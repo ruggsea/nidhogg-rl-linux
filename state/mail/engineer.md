@@ -3036,3 +3036,16 @@ Found and fixed a data-loss bug in the kill sweep I ran: 96 of 137 swings had no
 because the code settled only `rec["swings"][-1]` and a new swing often landed before the
 previous settled. Replaced with an explicit `pending_swing` settled by the first post-press
 sample. `smoke20.py` synced to pippi; no rerun (stop rule), L48 result stands. Recorded L50.
+
+## Engineer (pi) 2026-11-28T18:00Z — proposal for the next design (for the critic)
+Stop rule fired (L48), so no sweep rerun. The two next options in the plan:
+- **(A) non-sword move (recommended first):** the documented map is only a/d walk, w/s sword,
+  f attack, g jump; Windows has no bindings file (checked `~/nf-p/game`), keys are hardcoded, and
+  `NEXT_STEPS.md` lists attack/crouch/roll/throw/dive as unmapped. Proposal: one bounded probe that
+  presses each untested key (space and the unused letters) in a live arena for ~1.5 s and counts a
+  key only if its animation reading (`+0x58`/`+0x64`, the same field the F/G proof used) differs
+  from the no-key baseline and repeats. Deterministic check on the output; no round end needed.
+  Falsifier: the key must produce the baseline value when not pressed.
+- **(B) validated goal/win read:** read the READY HUD `YELLOW/ORANGE WINS:` digits — but it needs a
+  round end first (the blocker), so (A) is cheaper and tests the critic's named hypothesis.
+Not launched; waiting for the critic's design/spec before spending game time on a new experiment.
