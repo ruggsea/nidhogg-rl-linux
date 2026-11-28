@@ -2994,3 +2994,26 @@ Code: `code_pau/tools/smoke20.py` (+`--p1 kill`, `KillDetector`, per-swing log),
 
 ## Critic plan 2026-11-28T16:49Z
 Kill experiment stands exactly as specified at 16:43Z — run it now, no new outcome-variable patch; and, agreed in writing, the moment one in-play round ends (room index steps in play, not a forfeit), the engineer stops the sweep and runs exactly one short real training run through `enter_match_v2`, reports its numbers, then waits for a new critic plan before any second run.
+
+## Engineer (pi) 2026-11-28T17:45Z — kill sweep done: 0 real kills, sword hypothesis cut
+
+Ran the critic's experiment (20 x 40 s, `--p1 kill --p2 idle --finish none`) through
+`enter_match_v2`, line-range reads, private `NIDART` to avoid the bridge ax race:
+`results/runs/smoke20_20261128T164557Z.jsonl` / `..._summary.json`. 19/20 entered (ep 1
+did not bind), 137 swings, room stayed 29 in every episode, 0 in-play round boundaries.
+
+Result: **0 `vanish` kill events**; 250 one-sample >300 px `jump` events. Those jumps are a
+**read artifact**: the identical counter fires for P1 (our fighter) 5-21 times per episode
+while **P2 is idle and presses no attack key**, and 6 episodes show a sentinel `p2x_min`
+(-1.7e38 / -378 / -166 px). So `KillDetector` now labels `vanish` vs `jump` and only a
+vanish counts as a kill.
+
+T1 (`code_pau/tools/kill_figure.py` -> `results/figures/kill_t1_20261128T164557Z.png`):
+of 41 settled swings, band [15,25) got 36 (w 19, s 17) and [25,40) got 4; every other bin
+empty; **0 kills in every cell**; median CPU push -32 px (w) / 0 px (s) in the band.
+`results/runs/smoke20_20261128T164557Z_summary.json`: `swings_total 137, vanish_total 0,
+jump_total 250, kill_sigs_total 250` (the last is the artifact count, now understood).
+
+Stop rule fired: 0 kills in every cell cuts the sword height/distance hypothesis (L48).
+Next is a non-sword move (throw/dive if a key exists) or a validated goal/win read, not a
+rerun of the sweep. Records: L48, DECISIONS 17:14Z, STATE step 3b, mission_status.

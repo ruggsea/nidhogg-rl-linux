@@ -354,6 +354,7 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
             rec["kill_sigs"] += 1
             if rec["swings"] and round(now - t0, 2) - rec["swings"][-1]["t"] < 2.0:
                 rec["swings"][-1]["kill"] = True
+                rec["swings"][-1]["kill_kind"] = kev["kind"]
         # Settle the most recent swing's cpu_after once its press has landed.
         if (p1_policy == "kill" and rec["swings"]
                 and "cpu_after" not in rec["swings"][-1]

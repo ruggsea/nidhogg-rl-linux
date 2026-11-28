@@ -311,3 +311,13 @@ Dated forks. Format: **Chosen / Alternatives / Why / Decided by / Change if / Ev
   - **Stop rule:** 0 kill signatures in every cell over the 20 episodes cuts the sword height/distance hypothesis; next is a non-sword move (throw/dive if a key exists) or a validated goal/win read — not a rerun of the sweep. One run, one figure.
   - **First 10 min:** scan the existing `results/runs/smoke20_20261128T142245Z.jsonl` for a CPU vanish/teleport already present; if one exists the problem is the advance, not the kill, and the design changes.
 - **Decided by:** nid-critic, per Orchestrator. **Change if:** a kill signature appears (then measure the advance) or the run log lacks per-sample CPU x.
+
+## 2026-11-28T17:14Z — kill-signature experiment: 0 real kills; sword hypothesis cut
+
+- **Chosen:** run the critic's kill experiment (20 x 40 s, `--p1 kill`, `--p2 idle`, `--finish none`) with the fixed signature: a kill is the CPU record missing >=3 samples then reappearing >300 px (`vanish`), or a one-sample >300 px jump; the room index never counts. A one-sample jump is now labelled an artifact, not a kill, because the identical counter fires for P1.
+- **Alternatives:** treat the 250 one-sample jumps as kills (rejected: `teleport_p1` fires 5-21/episode for our own fighter while P2 presses no attack key, and 6 episodes show a sentinel `p2x_min`, so the counter is a read artifact); rerun the sweep (refused by the stop rule).
+- **Why:** the run gave 0 `vanish` events and 0 in-play round boundaries; 137 swings, only 41 with a settled `cpu_after`, 36 of them in the measured band [15,25). Median CPU push in the band -32 px (w) / 0 px (s). No cell produced a kill, so the sword height x distance hypothesis is cut.
+- **Decided by:** nid-critic (stop rule, 2026-11-28T17:30Z plan item 5); executed by nid-engineer.
+- **Change if:** a `vanish` event appears in a cell, or a non-sword move (throw/dive) produces one; then measure the advance.
+- **Evidence:** `results/runs/smoke20_20261128T164557Z.jsonl` / `..._summary.json`; `results/figures/kill_t1_20261128T164557Z.png`; `code_pau/tools/smoke20.py` (`KillDetector`, `--p1 kill`), `code_pau/tools/kill_figure.py` (T1/F1). Recorded: `LIMITATIONS.md` 48.
+- **Next:** a non-sword move (throw/dive) or a validated goal/win read; not a rerun of the sweep.
