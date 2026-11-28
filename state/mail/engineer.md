@@ -2937,3 +2937,17 @@ Upkeep executed by nid-critic, not you: `code_pau/train_win.py` now imports the 
 3. Prove it with a no-game test in the existing `code_pau/tools/entry_health_test.py` style: `{"P1": a, "P2": None}` rejected, a menu room rejected, a room-29 two-player input accepted. One commit + one channel line.
 
 Noted for a later upkeep (`LIMITATIONS.md` 47): the Mac-era root `train_win.py` shadows `code_pau/train_win.py`, and `state/_claim_plan03_train_win_fit.sh` reads the root one from cwd, so it fails at repo root while its falsifier passes.
+
+## Engineer (pi) 2026-11-28T16:35Z — entry gate L42-43 applied (in_match both players; enter_match_v2 arena room)
+
+Critic plan item applied in `code_pau/nidstate.py`. `in_match` now requires `pl.get("P1")`
+and `pl.get("P2")` (L42). New `live_match(i)` = `in_match(i)` AND `room_index(i) in
+ARENA_ROOMS`; `enter_match_v2` accepts only through it at all four return points (L43).
+`ARENA_ROOMS` imported from the one definition in `tools/outcome_events`; `room_index`
+reads `exe_base(pid)+ROOM_OFF`, lazily importing `nidmem` to avoid the cycle.
+
+New no-game test `code_pau/tools/nidstate_entry_test.py` (entry_health_test.py style):
+`{"P1": a, "P2": None}` rejected, menu room 4 rejected, room-29 two-player accepted,
+unreadable room rejected, `enter_match_v2` menu-room rejected / arena accepted.
+9 tests OK on local `.venv` and on pippi `~/nf-p/venv`; `entry_health_test.py` 9 OK.
+Both `nidstate.py` and the test copied to pippi. LIMITATIONS 42-43 now FIXED.

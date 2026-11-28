@@ -27,6 +27,9 @@ from pathlib import Path
 
 import numpy as np
 
+# Single source of the arena-room set (LIMITATION 45; also used by train_win.py).
+from tools.outcome_events import ARENA_ROOMS  # noqa: E402
+
 spec = importlib.util.spec_from_file_location(
     "n", Path(__file__).resolve().parent / "nidlinux.py")
 n = importlib.util.module_from_spec(spec)
@@ -1175,38 +1178,72 @@ PAD_OFFSET_FRAC = 0.333
 PAD_OFFSET_BAND = (0.28, 0.42)
 
 
-def in_match(i, name="im"):
-    """A live match: no menu, no READY wall, and pressing keys moves exactly one record each.
+def room_index(i):
+    """The game's verified room index (ROOM_OFF) for instance i, or None if unreadable.
 
-    Drivability alone is NOT enough — READY is drivable and so are the pause/OPTIONS screens.
-    The wall is the discriminator: it exists only on READY.
+    ROOM_OFF/exe_base come from nidmem (imported lazily: nidmem imports nidstate at
+    module load, so a top-level import here would be circular). None must be treated as
+    not-an-arena by callers.
+    """
+    pid = pid_of(i)
+    if not pid:
+        return None
+    try:
+        from nidmem import ROOM_OFF, exe_base
+        raw = n.memory(pid, exe_base(pid) + ROOM_OFF, 4, "/tmp/nid_pyroom.bin")
+    except Exception:
+        return None
+    if not raw or len(raw) < 4:
+        return None
+    return struct.unpack("<i", raw[:4])[0]
+
+
+def in_match(i, name="im"):
+    """A live match: no menu, no READY wall, and pressing keys moves BOTH records.
+
+    Drivability alone is NOT enough — READY is drivable and so are the pause/OPTIONS
+    screens, and `find_players_by_input` returns a truthy ``{"P1": addr, "P2": None}``
+    when only one record responds (LIMITATION 42). The wall is the READY discriminator;
+    the room index (see `live_match`) is the arena discriminator.
     """
     if menu_geometry(i, name + "m") is not None:
         return False
     if _wall_x(i, name + "w") is not None:
         return False
-    return bool(find_players_by_input(i, hold=0.8))
+    pl = find_players_by_input(i, hold=0.8)
+    return bool(pl and pl.get("P1") and pl.get("P2"))
+
+
+def live_match(i, name="lm"):
+    """`in_match` AND the verified room index is an arena (LIMITATION 43).
+
+    A menu/lobby screen (e.g. room 4) can still expose a drivable pair, so entry must
+    also see the verified room index inside ARENA_ROOMS before it counts as live.
+    """
+    return bool(in_match(i, name) and room_index(i) in ARENA_ROOMS)
 
 
 def enter_match_v2(i, verbose=True, stand=1.6, tries=2):
     """The measured recipe. Returns True only for a verified live match.
 
     READY -> park both at wall ∓ 0.333 W -> hold ~1.5 s -> stage select -> Return -> match.
+    "Verified" now means both players respond AND the room index is an arena
+    (LIMITATIONS 42-43), not just a drivable pair.
     Critic 12:15 (T121159Z): stage-select during park → Return → 3s in_match miss → next
     attempt enter_ready fail ("not on READY") while already live/transitioning → False.
-    Poll in_match after Return; if enter_ready fails but in_match → True.
+    Poll live_match after Return; if enter_ready fails but live_match → True.
     """
     for attempt in range(tries):
         if not enter_ready(i):
             # may already be live / mid-spawn after prior Return (T121159Z)
-            if in_match(i):
+            if live_match(i):
                 if verbose:
-                    print("  not on READY but in_match — accept live")
+                    print("  not on READY but live_match — accept live")
                 return True
             if verbose:
                 print("  not on READY")
             return False
-        if in_match(i):                      # already live
+        if live_match(i):                    # already live in an arena
             return True
         wx = _wall_x(i, "v2w")
         if wx is None:
@@ -1278,16 +1315,16 @@ def enter_match_v2(i, verbose=True, stand=1.6, tries=2):
         # T121159Z: single 3.0s sleep missed spawn; poll up to ~7.5s
         t_spawn = time.time()
         while time.time() - t_spawn < 7.5:
-            if in_match(i):
+            if live_match(i):
                 if verbose:
-                    print(f"  in_match after Return +{time.time()-t_spawn:.1f}s")
+                    print(f"  live_match after Return +{time.time()-t_spawn:.1f}s")
                 return True
             time.sleep(0.4)
         if verbose:
             print("  stage select accepted but not a live match yet")
     # final chance: spawn completed after last attempt's Return
-    if in_match(i):
+    if live_match(i):
         if verbose:
-            print("  in_match after attempts exhausted — accept live")
+            print("  live_match after attempts exhausted — accept live")
         return True
     return False
