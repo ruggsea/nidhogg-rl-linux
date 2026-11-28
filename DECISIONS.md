@@ -321,3 +321,12 @@ Dated forks. Format: **Chosen / Alternatives / Why / Decided by / Change if / Ev
 - **Change if:** a `vanish` event appears in a cell, or a non-sword move (throw/dive) produces one; then measure the advance.
 - **Evidence:** `results/runs/smoke20_20261128T164557Z.jsonl` / `..._summary.json`; `results/figures/kill_t1_20261128T164557Z.png`; `code_pau/tools/smoke20.py` (`KillDetector`, `--p1 kill`), `code_pau/tools/kill_figure.py` (T1/F1). Recorded: `LIMITATIONS.md` 48.
 - **Next:** a non-sword move (throw/dive) or a validated goal/win read; not a rerun of the sweep.
+
+## 2026-11-28T17:53Z — upkeep review of the live reward: arena→menu pays a loss (L49)
+
+- **Chosen:** record one new correctness finding in the live reward path (`code_pau/train_win.py`), read-only; no code change. L44 (arena→arena win from `advanced_right`) reconfirmed in the same review.
+- **Finding:** `room_change_round` returns `"lost"` for any non-arena `cur` (`train_win.py:118-119`), so `arena→rLevelSelect(17)`, `arena→rMultiMenu(3)`, `arena→__Setup(0)` each pay `-30` via `fitness_delta_on_room_change` (`:130-135`), checked every tick in `play` (`:360-372`). The verified outcome layer treats those transitions as navigation, not rounds (`outcome_events.py:58-66`: only `arena→rMatchStats(20)` is a match end; menu returns None).
+- **Why:** the reward and the outcome source must agree on what a round is; a re-entry that leaves the arena currently buys a phantom match loss, which corrupts selection once training runs.
+- **Decided by:** nid-engineer (standing rule 9 priority 1: adversarial review of the other agent's code), no critic ruling yet.
+- **Change if:** a winner read exists; then price only `arena→rMatchStats` and unpriced arena→arena, and drive both reward and outcome from one function.
+- **Evidence:** live import on pippi `~/nf-p/venv` (no game): `room_change_round(29,20)=lost`, `(29,35)=won`, `(29,17)=lost`, `(29,3)=lost`, `(29,0)=lost`, `(29,69)=lost`. Recorded: `LIMITATIONS.md` 49.

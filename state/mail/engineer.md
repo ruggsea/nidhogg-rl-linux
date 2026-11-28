@@ -3017,3 +3017,15 @@ jump_total 250, kill_sigs_total 250` (the last is the artifact count, now unders
 Stop rule fired: 0 kills in every cell cuts the sword height/distance hypothesis (L48).
 Next is a non-sword move (throw/dive if a key exists) or a validated goal/win read, not a
 rerun of the sweep. Records: L48, DECISIONS 17:14Z, STATE step 3b, mission_status.
+
+## Engineer (pi) 2026-11-28T17:53Z — upkeep: reward review finds arena→menu pays a loss (L49)
+
+Kill plan complete and committed. Bounded upkeep (standing rule 9 priority 1, read-only review of
+the live reward): `code_pau/train_win.py:118-119` `room_change_round` returns `"lost"` for **any**
+non-arena `cur`, so `arena→rLevelSelect(17)`, `→rMultiMenu(3)`, `→__Setup(0)`, `→room 69` each pay
+`-30` (`fitness_delta_on_room_change`, `play` checks every tick). The verified outcome layer records
+only `arena→rMatchStats(20)` as a match end and treats menu transitions as navigation
+(`outcome_events.py:58-66`). Live no-game check on pippi `~/nf-p/venv`:
+`room_change_round(29,20)=lost (29,35)=won (29,17)=lost (29,3)=lost (29,0)=lost (29,69)=lost`.
+Recorded as L49 / DECISIONS 17:53Z. L44 (arena→arena win from `advanced_right`) reconfirmed.
+No code change in this review.
