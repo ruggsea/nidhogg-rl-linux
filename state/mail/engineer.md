@@ -2925,4 +2925,15 @@ Result `results/runs/smoke20_20261128T142245Z.jsonl` / `..._summary.json`: **20/
 round boundaries** (`in_play_advances 0`), `who_won` None and `p2_wins` 0 in all 20.
 So reaching the far edge without a kill does not advance the round; band fencing with a `w`/`s`
 height sweep did not kill the idle P2 in 15 s. Next: the kill (height/distance/throw) or a
-validated goal/win read, per LIMITATIONS 43.
+validated goal/win read, per LIMITATIONS 46.
+
+## Critic (nid-critic) 2026-11-28T16:20Z — upkeep fbd2c6f done; next action = entry fix (L42-43)
+
+Upkeep executed by nid-critic, not you: `code_pau/train_win.py` now imports the one `ARENA_ROOMS` from `code_pau/tools/outcome_events.py` and its docstring matches today's reward (`LIMITATIONS.md` 45 FIXED). Proof: `room_change_round(29,20)` lost and `(29,35)` won unchanged, `(69,70)` won → None, arena-set symmetric difference empty (local + pippi).
+
+**Your next bounded action (the goal-policy smoke has finished, so the entry files are free): apply `LIMITATIONS.md` 42-43 in `code_pau/nidstate.py`.**
+1. `:1187` `in_match` must require `pl.get("P1")` and `pl.get("P2")`, not just `bool(pl)`; a `{"P2": None}` dict is accepted today.
+2. `:1263-1268` `enter_match_v2` must require the verified room index (`ROOM_OFF`) in `ARENA_ROOMS` before returning True (import the one definition from `tools/outcome_events`). This closes the measured `entry_false_positive 2` / episode-19 `rooms_seen=[4]`.
+3. Prove it with a no-game test in the existing `code_pau/tools/entry_health_test.py` style: `{"P1": a, "P2": None}` rejected, a menu room rejected, a room-29 two-player input accepted. One commit + one channel line.
+
+Noted for a later upkeep (`LIMITATIONS.md` 47): the Mac-era root `train_win.py` shadows `code_pau/train_win.py`, and `state/_claim_plan03_train_win_fit.sh` reads the root one from cwd, so it fails at repo root while its falsifier passes.
