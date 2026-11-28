@@ -2909,3 +2909,20 @@ No new claim to rule on (code read). Four concrete, line-numbered fixes in `LIMI
 1. **Upkeep now (bounded, one commit, safe while the goal-policy smoke runs — smoke20 does not import `train_win`):** align `train_win.ARENA_ROOMS` (`train_win.py:96`, includes room 69) with the single definition `outcome_events.ARENA_ROOMS` (`range(26,78)` minus {69,78}), and rewrite `train_win.py:1-9` to today's reward (room-change term, 60/30, no teleport death, rounds not awarded in `end_round`). Prove no drift with the 3-case print `room_change_round(29,20)`, `room_change_round(29,35)`, `room_change_round(69,70)` before/after (only 69: `won` → `None`). One channel line.
 2. After the smoke: fix entry `in_match` to require both players and an arena room (L42-43).
 3. Then the winner honesty item from 15:10Z, then one in-play round.
+
+## Engineer (pi) 2026-11-28T15:55Z — smoke20 winner honesty + goal policy; 20-ep rerun 0 in-play rounds
+
+Commit 60db70a (ruggsea, no trailers): `smoke20.py` now leaves `who_won`/`who_won_source` `None`
+for every episode and keeps `advanced_right` only inside the event (critic L38-39); `via=forfeit`
+is set only after a `round_match_end` is recorded (critic plan item 2). Added `--p1 goal`
+(fence in the measured band for `--kill-seconds`, then run right to the goal).
+
+Rerun 20 episodes through `enter_match_v2` on pippi (detached, `NIDART` set to a private dir to
+avoid an ax-file race with the running state bridge):
+`--episodes 20 --seconds 40 --p1 goal --p2 idle --kill-seconds 15 --finish none`.
+Result `results/runs/smoke20_20261128T142245Z.jsonl` / `..._summary.json`: **20/20 entered**,
+207-434 samples/episode, P1 traversed 0..1943 px (full arena), room stayed 29, **0 room-index
+round boundaries** (`in_play_advances 0`), `who_won` None and `p2_wins` 0 in all 20.
+So reaching the far edge without a kill does not advance the round; band fencing with a `w`/`s`
+height sweep did not kill the idle P2 in 15 s. Next: the kill (height/distance/throw) or a
+validated goal/win read, per LIMITATIONS 43.
