@@ -1,13 +1,18 @@
-"""Win-reward trainer: fitness = rounds won / lost / matches won.
+"""Win-reward trainer: room-index round outcomes + continuous territory shaping.
 
-Round logic, all from published state (no vision):
-  * a single player's x teleporting => that player died this round
-  * BOTH teleporting at once        => the round ended and reset
-  * the round goes to whoever did NOT die
-  * first to 3 round wins takes the match (Nidhogg is best-of-5)
+Round logic from the verified room index (no vision, no x-teleport death test):
+  * an arena -> rMatchStats (20) transition  => the match ended; room_change_round
+    returns "lost" (a forfeit from an arena is a loss). No winner is read.
+  * an arena -> a different arena            => a screen advance; scored "won"/"lost"
+    from the direction. advanced_right is a hint, not a measured winner (L44).
+  * first to ROUNDS_TO_WIN (3) round wins takes the match (Nidhogg is best-of-5).
 
-Fitness = 10*rounds_won - 6*rounds_lost + 30*match_won + small shaping so early
-random policies still get a gradient (advance toward the enemy goal).
+Fitness = 60*rounds_won - 30*rounds_lost + 150*matches_won - 80*matches_lost
+          + 6*(them_deaths - me_deaths)
+          + clip(progress, -5, 5) + clip(territory, -12, 12)
+territory = 2*advance - 4*conceded + proximity + 12*pushed + closeness, in metres
+(px/100); closeness pays for reaching striking range. The continuous terms are
+directional shaping only, not outcomes.
 """
 import argparse
 import sys
@@ -20,6 +25,7 @@ import numpy as np
 
 import neuro
 import train_state as TS
+from tools.outcome_events import ARENA_ROOMS
 
 LOG = "/tmp/nid_win_train.jsonl"
 # DURABLE RUN RECORD. Everything until now lived in /tmp, so every restart destroyed the
@@ -92,8 +98,8 @@ GOAL_X_OPP = 20.0      # the CPU goal line is at the left end
 CROSS_MAX_STEP = 60.0
 
 # PLAN03: round term fires ONLY on the MET plan02 signal (room_change from an arena).
-# Arena indices 26..77 (castle/mines/sky/wilds/cemetery); rMatchStats=20 etc. are outside.
-ARENA_ROOMS = range(26, 78)
+# Arena indices from the one definition in tools/outcome_events.py (26..77, minus 69/78).
+# Was range(26, 78), which wrongly counted room 69 (L45); do not redefine it here.
 ROUND_WIN_W, ROUND_LOSS_W = 60.0, 30.0
 
 
