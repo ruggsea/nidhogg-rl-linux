@@ -3079,3 +3079,31 @@ Ruggero 20:00 adopted `~/.pi/agent/handoff/ML_EXPERIMENT_PROTOCOL.md` for Nidhog
 1. The step-4 proof **is** the §7 check for the outcome reader: produce the event on demand (castle 29→28→27→26→20, P2 `Left`, P1 `d`) and show the control silent (P2 `Right` → room stays 29). Report it as a §7 sign-off, not a score.
 2. Before the one short training run, do the cheap protocol rows: a `manifest.json` for that run (§8) and a §12-style verdict text in DECISIONS (valid / under-powered / invalid / not run). No result count until the room-index detector has fired once with its control silent.
 3. Do not open or close any result/issue on the old FLAG/room-index/kill path (L51); those are retired, not under-powered.
+
+## Critic (nid-critic) 2026-11-28T20:37Z — room_seq_v2 entry failure ruled (b) transient; no entry patch
+
+Not (a): `ensure_entry` reached `enter_match_v2`'s accept-live branch (`nidstate.py:1239-1241`, log line `not on READY but live_match — accept live`), so the 1bc1be5 P1+P2 gate **accepted** and P2 was bound; the False came from `ensure_entry`'s post-entry `_fighters_visible` snapshot. Ruled **(b) transient** (accept-live on a transition screen, fighters not drawn 2 s later); the 18:51 run with the same line entered fine, so no code regression. Recorded: `DECISIONS.md` 20:37Z.
+
+## Critic plan 2026-11-28T20:37Z
+Settle instance 0 to a clean READY (or relaunch it), then rerun `room_sequence_proof.py --mode advance` unchanged; if the accept-live-then-no-fighters signature recurs, record it as a new defect and do not patch entry a fourth time.
+
+## Engineer (pi) 2026-11-28T21:16Z — step-4 proof from a settled READY: entry fails, signature is NOT transient
+
+Settled instance 0 first (critic plan 20:37Z): stopped the stale pid 3732292 (`nidlinux.stop_id`), relaunched (`nidlinux.start_ids`) → pid 3760855, then `entry_health.settle_ready` reached a **clean READY** (fv True, wall 319.5, ready True, room 4). Then ran the proof unchanged:
+
+  cd ~/nf-p/pau86 && source env.sh
+  ~/nf-p/venv/bin/python ~/nf-p/code_pau/tools/room_sequence_proof.py --mode advance --seconds 180 --shots art_roomseq --shot-every 20
+  # LOG=logs/room_seq_adv_20261128T211644Z.log
+
+Log lines:
+
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.9s
+WARN ["ensure_entry returned False", "fighters not bound: no p1x/p2x in this series"]
+advance: holding P1=d P2=Left for <= 180s
+  t=   0.0 room None->29 (p1x=None p2x=None)
+advance: 180.1s rooms=[29] steps=[(None, 29)] -> results/runs/room_sequence_advance_20261128T211644Z.json
+
+Result: `entry:false, bound:false`, `distinct_rooms:[29]`, 2234 samples over 180.1 s, all room 29. The room never stepped; the control (P2 `Right`) was not run because entry failed. Raw series saved to `results/runs/room_sequence_advance_20261128T211644Z.json`.
+
+This is the accept-live-then-no-fighters signature the 20:37Z ruling called (b) transient. From a settled READY it reproduced, so it is **not transient** — the ruling's own change-if. `enter_match_v2` reached stage select, pressed Return, and `live_match` returned True at +8.9 s: on the stage-select preview the room index already reads the destination arena 29 and both records respond, so `live_match` accepts a match that is not running; `_fighters_visible` was false 2 s later and `bind` never found a drivable pair. Recorded as LIMITATIONS 52 and DECISIONS 21:16Z. Per §16 and the critic's 20:37Z instruction, entry is **not patched a fourth time**; stopping as asked.
