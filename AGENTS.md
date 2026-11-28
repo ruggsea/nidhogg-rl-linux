@@ -12,6 +12,9 @@ Train on **Pau’s versus path** in real Nidhogg. No simulator. Memory reads onl
 
 **Mac = git / state / claims mirror only. Never train or launch the game here.**
 
+## Protocol (binding, adopted 2026-11-28)
+`docs/PROTOCOL.md` = the ML Experiment Protocol. Every experiment follows it: proposal (hypothesis, metric, win margin, matched baseline), code tests shown failing once on a planted fault, launch sign-off (premises verified at the source, detectors shown able to fire with a silent control), validity checks, an outside reviewer per result, a written verdict, and the auditor who closes. **No result counts and no issue closes unless the result follows the protocol.** Gap list: `docs/PROTOCOL_GAPS.md`.
+
 | | |
 |---|---|
 | Farm root | `pippi:~/nf-p/pau86` |

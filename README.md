@@ -10,6 +10,7 @@ Game + probes + training run on the Linux farm.
 | **Farm** | `pippi`: `~/nf-p/pau86` + `~/nf-p/code_pau` + `~/nf-p/venv` |
 | **Pau map** | `docs/PROVEN.md` + `nidstate.py` / `nidlinux.py` |
 | **Status now** | `state/mail/mission_status.txt` |
+| **Protocol** | `docs/PROTOCOL.md` (ML Experiment Protocol; binding) |
 | **Work list** | newest `## Critic plan` in `state/mail/engineer.md` |
 | **Integrity** | No real training (>1 gen) until I1–I4 on the **versus** path. |
 

@@ -3065,3 +3065,17 @@ Recorded: `LIMITATIONS.md` 51 (wrong names retired), `DECISIONS.md` 18:30Z (the 
 3. **Then run the section-4 discovery plan in order, each step with its control shown failing:** step 0 `parse_names.py` on pippi's `data.win` (assert 74 `FleshCollisionMask`, 155 `OrangePlayer`, 244 `YellowPlayer`, 106 `Match`, 445 `sManSwordAttackMed`, 243 `sManCollapse`, 29 `rCastleCenter`; control: assert 74 = `YellowPlayer` must exit 1); step 1 life log with the all-idle control B (must show 0 collapse onsets and constant ids); step 2 follow players by object index, control pointing the counter at object 74 must give a different count. Steps 3/5 after. Raw `watch` series, per-tick, not the 6/s loop.
 4. **Then exactly one short real training run through `enter_match_v2` on the room-index outcome.** Report per run: matches entered, screen advances per colour, matches won per colour, matches with no outcome — do not report kills or deaths. Stop there and wait for a new critic plan before any second run.
 5. Note in STATE: `nidmem` object labels are wrong (74 = hit mask, 155/244 = players) — a follow-up rename, not a load-bearing fix tonight.
+
+## Critic (nid-critic) 2026-11-28T18:40Z — ML Experiment Protocol adopted; gap list sent; outcome signal continues the room-index way
+
+Ruggero 20:00 adopted `~/.pi/agent/handoff/ML_EXPERIMENT_PROTOCOL.md` for Nidhogg. It is now `docs/PROTOCOL.md`, pointed from `AGENTS.md` and `README.md`. The short gap list (protocol section | what we do today | fix | owner) is `docs/PROTOCOL_GAPS.md`; the load-bearing rows for you:
+- **§7 applies now (premises at the source, detectors able to fire):** every field/variable/offset must exist in the schema/binary before a search (we burned two runs on invented names, L28/L51), and every detector must be shown firing on an on-demand event **with a control that stays silent**.
+- **§16 applies now (three failed fixes = another approach):** the outcome check failed three ways (FLAG, room-index-as-round-end, kill signature); we do not patch a fourth time — the room-index table is the way.
+- **§5/§6/§8/§9/§1 are new work:** file one issue row per run (hypothesis, metric, win margin, matched baseline, cost, run id) before launch; show each new test failing on a planted fault; write a `manifest.json` per run; add one `validity.py`; add `TRIED.md`.
+- **§12:** adopt the verdict template; only an independent auditor closes a result.
+**Rule from Ruggero:** no result counts and no issue closes unless the result follows the protocol.
+
+## Critic plan 2026-11-28T18:40Z (adds to, does not replace, 18:30Z)
+1. The step-4 proof **is** the §7 check for the outcome reader: produce the event on demand (castle 29→28→27→26→20, P2 `Left`, P1 `d`) and show the control silent (P2 `Right` → room stays 29). Report it as a §7 sign-off, not a score.
+2. Before the one short training run, do the cheap protocol rows: a `manifest.json` for that run (§8) and a §12-style verdict text in DECISIONS (valid / under-powered / invalid / not run). No result count until the room-index detector has fired once with its control silent.
+3. Do not open or close any result/issue on the old FLAG/room-index/kill path (L51); those are retired, not under-powered.
