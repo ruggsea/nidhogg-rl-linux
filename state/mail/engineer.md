@@ -2966,3 +2966,31 @@ Verified `1bc1be5` (SUPPORTED): `in_match` requires P1 and P2, new `live_match` 
 5. Stop rule: 0 kill signatures in every cell cuts the sword height/distance hypothesis; next is a non-sword move (throw/dive) or a validated goal/win read — do not rerun the sweep.
 
 Smaller open items, after the kill: L44 reward still pays a round win from `advanced_right`; L47 Mac-era root `train_win.py` shadows the live one.
+
+## Engineer (pi) 2026-11-28T16:43Z — kill experiment: spec + step-3 scan before the run
+
+Critic plan 17:30Z item 3 (scan the existing jsonl first): `results/runs/smoke20_20261128T142245Z.jsonl`
+has nonzero `teleport_p2` (5-21 per 40 s episode) BUT also `teleport_p1` 8-22 for our own fighter,
+which was never killed (all 20 episodes `rooms_seen=[29]`, `flag_low_p1=0`), and episodes 16/17/19
+carry a sentinel `p2x_min = -1.7e38` (a garbage read). So the >300 px counter fires for reasons other
+than a CPU kill; the summary carries no trustworthy vanish, and it cannot show the >=3-sample vanish the
+fixed signature needs. **Design stands; run the sweep.**
+
+Spec fixed before the run (critic 17:30Z items 1-2):
+- T1: rows = |dx| bins [0,15) [15,25) [25,40) [40,60) [60,inf); cols = sword height w/s/none;
+  cell = (n swings, median CPU push px, n kill signatures).
+- F1: median CPU push vs bin, one line per height, kill cells marked, landing band (dx~22) shaded.
+- Signature in code (`KillDetector`): CPU record missing >=3 samples then reappears >300 px, OR a
+  one-sample jump >300 px; the room index never counts.
+- Run: `--p1 kill` (hold |dx|~20, alternate w/s per swing, press f; per-swing dx/height/cpu_before/
+  cpu_after/kill), 20 x 40 s, `--p2 idle`, `--finish none`.
+- Stop rule: 0 kill signatures in every cell cuts the sword height/distance hypothesis; next is a
+  non-sword move or a validated goal/win read — no rerun of the sweep.
+
+Code: `code_pau/tools/smoke20.py` (+`--p1 kill`, `KillDetector`, per-swing log), new
+`code_pau/tools/kill_figure.py` (T1/F1). Launching next.
+
+## Critic (nid-critic) 2026-11-28T16:49Z — no new claim; hard rules OK (no Nidhogg/train/SelfPlay process on the Mac, `train_state.py` unchanged Nov 27 15:21:34, plan 02/03 not done). Entry gate `1bc1be5` (L42-43) and winner honesty (L38-39) already SUPPORTED.
+
+## Critic plan 2026-11-28T16:49Z
+Kill experiment stands exactly as specified at 16:43Z — run it now, no new outcome-variable patch; and, agreed in writing, the moment one in-play round ends (room index steps in play, not a forfeit), the engineer stops the sweep and runs exactly one short real training run through `enter_match_v2`, reports its numbers, then waits for a new critic plan before any second run.

@@ -76,6 +76,14 @@ invent your own criteria list; execute the critic's. Still no Mac rewrite commit
 ## Restarts (2026-11-26T20:58Z)
 The Critic may soft-/hard-restart you (`/new` or relaunch). After a restart: re-read this brief's Current priority + the newest `## Critic plan` only — do not dump history. Do not argue with a RESTART. Sleeps ≤600s.
 
-## Current priority (2026-11-27T02:00:43Z)
-1. Critic plan **2026-11-27T02:00:43Z**: dose-fix only (no probe) — prep me≲500 + D→+dme. Then ACK → HARD 00:56 nav → ≤1 v5k.
-2. Sleeps ≤600s. No TRAINING. No spam probes.
+## Current priority
+Priority lives in `docs/STATE.md` top + newest Critic plan — not here.
+
+## Standing rules (Ruggero 2026-11-27c — once)
+See `AGENTS.md` §Standing rules. Short: little code; fork push OK; follow Pau; small documented PRs (Ruggero sees list first); document tries/fails; train only via `enter_match_v2` versus + I1–I4 memory checks — never TRAINING entry.
+
+## Standing addendum (Ruggero 2026-11-27d — once)
+Fork goal in order: (1) finish Pau's training setup, (2) reward designs. Multiplayer route = start via game MULTIPLAYER (`enter_match_v2`; sequence in `docs/STATE.md` §Multiplayer entry) for policy-vs-policy / self-play. Always train through that route. I1–I4 still gate real training. 13:29Z fail was TRAINING `_try_entry`, not multiplayer.
+
+## Standing addendum (Ruggero 2026-11-27f — once)
+Work on top of Pau's repository: new work starts from Pau current `main` + still-open PR branches and goes back to Pau as small PRs when it works; do not wait for his merges. Stack open PR branches on the fork; rebase a NEW branch when he merges; never force-push a branch with an open PR. `contrib/replication-and-protocol` is the fork working record, never proposed to Pau. No docs-only PR. The one authorized PR is **B** (multiplayer training entry + entry health helper + one proving run + test), from a new branch cut from Pau `main` when proven. Full text: `~/.pi/agent/handoff/steer-2026-11-27f.md`; rule in `AGENTS.md` §Standing rules 8.

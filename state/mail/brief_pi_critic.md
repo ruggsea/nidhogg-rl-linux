@@ -94,6 +94,19 @@ You own the engineer. When they stall, you restart them — do not wait for the 
 
 Orchestrator may restart only if you are also stuck. Prefer plan-in-mail over rex-steers when they are Working.
 
-## Current priority (2026-11-27T14:21:39Z)
-1. Own-print eng long-hold `D` measure (no park). Rule with numbers. **REFUSE** further I1 park-dose patches. **REFUSE I1** until a real path holds (claim0+falsifier1).
-2. Sleep ≤600s. No TRAINING.
+## Idle stop line (Ruggero steer 2026-11-27b)
+When a turn has nothing to act on, end with this exact line (nothing else after it):
+`NOTHING TO DO - waiting on: <X>`
+(example: `NOTHING TO DO - waiting on: eng I2 json`)
+
+## Current priority
+Priority lives in `docs/STATE.md` top banner + newest `## Critic plan` in engineer.md — not here.
+
+## Standing rules (Ruggero 2026-11-27c — once)
+See `AGENTS.md` §Standing rules. Short: little code; fork push OK; follow Pau; small documented PRs (Ruggero sees list first); document tries/fails; train only via `enter_match_v2` versus + I1–I4 memory checks — never TRAINING entry.
+
+## Standing addendum (Ruggero 2026-11-27d — once)
+Fork goal in order: (1) finish Pau's training setup, (2) reward designs. Multiplayer route = start via game MULTIPLAYER (`enter_match_v2`; sequence in `docs/STATE.md` §Multiplayer entry) for policy-vs-policy / self-play. Always train through that route. I1–I4 still gate real training. 13:29Z fail was TRAINING `_try_entry`, not multiplayer.
+
+## Standing addendum (Ruggero 2026-11-27f — once)
+Work on top of Pau's repository: new work starts from Pau current `main` + still-open PR branches and goes back to Pau as small PRs when it works; do not wait for his merges. Stack open PR branches on the fork; rebase a NEW branch when he merges; never force-push a branch with an open PR. `contrib/replication-and-protocol` is the fork working record, never proposed to Pau. No docs-only PR. The one authorized PR is **B** (multiplayer training entry + entry health helper + one proving run + test), from a new branch cut from Pau `main` when proven; you review the diff against Pau main before it opens and refuse it if it carries mail/state/critic notes or anything beyond code+test+short docs. Full text: `~/.pi/agent/handoff/steer-2026-11-27f.md`; rule in `AGENTS.md` §Standing rules 8.

@@ -42,8 +42,45 @@ from tools.outcome_events import ARENA_ROOMS, OutcomeTracker, round_boundary  # 
 IID = int(os.environ.get("NID_IID", "0"))
 RUN = Path(os.environ.get("NIDRUN", os.path.expanduser("~/nf-p/pau86/results/runs")))
 TELEPORT = 300.0                          # train_state.SPAWN_JUMP: walk is <3 px/sample
+SPAWN_JUMP = TELEPORT                     # kill signature: one sample > this, or vanish
+VANISH_N = 3                              # consecutive missing CPU samples = a vanish
 DECIDE = 0.15                             # key hold + sample interval
 EDGE = 60.0                               # respawn/round boundary at the arena ends
+
+
+class KillDetector:
+    """CPU kill signature from the p2 record alone (critic 2026-11-28T17:30Z).
+
+    A kill is one of: the CPU record is missing for >= ``VANISH_N`` consecutive
+    samples and reappears > ``SPAWN_JUMP`` px away, or it jumps > ``SPAWN_JUMP`` px
+    in a single sample. The room index never feeds this: it stays 29 on a kill.
+    """
+
+    def __init__(self):
+        self.last_x = None
+        self.miss = 0
+        self.events = []
+
+    def missing(self):
+        self.miss += 1
+
+    def sample(self, x, t):
+        if x is None:
+            self.missing()
+            return None
+        miss = self.miss
+        self.miss = 0
+        ev = None
+        if self.last_x is not None:
+            jump = abs(x - self.last_x)
+            if miss >= VANISH_N and jump > SPAWN_JUMP:
+                ev = {"kind": "vanish", "t": t, "gap": miss, "jump": round(jump, 1)}
+            elif miss == 0 and jump > SPAWN_JUMP:
+                ev = {"kind": "jump", "t": t, "jump": round(jump, 1)}
+        self.last_x = x
+        if ev:
+            self.events.append(ev)
+        return ev
 
 # Keys that work today. P1 measured (a/d/w/s/f/g). P2: arrows move; attack/jump unproven.
 P1_FWD, P1_BACK, P1_ATK, P1_JUMP = "d", "a", "f", "g"
@@ -148,6 +185,10 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
            # step-2 cut: round boundaries from the verified room index (ROOM_OFF),
            # never the FLAG_P1/P2 death debounce (commit 38c5d0e, LIMITATION 28).
            "room_rounds": 0, "_room_bounds": [],
+           # kill experiment (--p1 kill): per-swing records and the CPU kill signature.
+           # A swing = {t, dx, height, cpu_before, cpu_after, kill}. A kill event =
+           # {kind: vanish|jump, t, gap, jump} from KillDetector, never the room index.
+           "swings": [], "kill_events": [], "kill_sigs": 0,
            # raw spy-flag diagnostics: prove whether FLAG_P1/P2 ever drop at all.
            # nidspy.zig:225 inRange() is a mapping-bounds check, so these are expected
            # to stay 1 for the whole match; that is the point of measuring them.
@@ -174,6 +215,7 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
     start = prev
 
     tracker = OutcomeTracker(debounce=3)     # event-tied kills/deaths/round counter
+    kd = KillDetector()                      # --p1 kill: CPU vanish/jump signature
     prev_room = None
     t0 = time.time()
     last_decide = 0.0
@@ -228,6 +270,22 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
                         n.key(IID, P1_FWD, hold=0.10)
                         if rng.random() < 0.30:
                             n.key(IID, P1_ATK, hold=0.10)
+                elif p1_policy == "kill":
+                    # Hold |dx| in the measured landing band (~20 px), alternate the
+                    # sword height w/s each swing, press f, and log the swing. Per-swing
+                    # records fill table T1; KillDetector marks the CPU vanish/jump.
+                    adx = abs(dx)
+                    if adx > 30:
+                        n.key(IID, P1_FWD if dx > 0 else P1_BACK, hold=0.10)
+                    elif adx < 12:
+                        n.key(IID, P1_BACK if dx > 0 else P1_FWD, hold=0.10)
+                    else:
+                        h = "w" if sweep_i % 2 == 0 else "s"
+                        n.key(IID, h, hold=0.08)
+                        n.key(IID, P1_ATK, hold=0.10)
+                        rec["swings"].append({"t": round(now - t0, 2), "dx": round(dx, 1),
+                                              "height": h, "cpu_before": round(p2x, 1)})
+                        sweep_i += 1
                 else:
                     n.key(IID, P1_FWD if dx > 0 else P1_BACK, hold=0.10)
                     if abs(dx) < 60:
@@ -240,6 +298,7 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
                     n.key(IID, P2_BACK if dx > 0 else P2_FWD, hold=0.10)
         st = n.state(pid)
         if st is None:
+            kd.missing()
             blank_since = blank_since or now
             time.sleep(0.03)
             continue
@@ -287,6 +346,19 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
             rec["teleport_p2"] += 1
             if p2x < EDGE or p2x > 400.0:
                 rec["flag_drop_p2"] += 1
+        # Kill signature from the CPU record (only meaningful under --p1 kill, but
+        # cheap to track always). Attribute a hit to the most recent swing.
+        kev = kd.sample(p2x, round(now - t0, 2))
+        if kev:
+            rec["kill_events"].append(kev)
+            rec["kill_sigs"] += 1
+            if rec["swings"] and round(now - t0, 2) - rec["swings"][-1]["t"] < 2.0:
+                rec["swings"][-1]["kill"] = True
+        # Settle the most recent swing's cpu_after once its press has landed.
+        if (p1_policy == "kill" and rec["swings"]
+                and "cpu_after" not in rec["swings"][-1]
+                and round(now - t0, 2) - rec["swings"][-1]["t"] >= 0.2):
+            rec["swings"][-1]["cpu_after"] = round(p2x, 1)
         prev = (p2x, p2y, p1x, p1y)
         time.sleep(0.03)
     rec["play_seconds"] = round(time.time() - t0, 1)
@@ -347,9 +419,11 @@ def main():
     ap.add_argument("--seed", type=int, default=20261128)
     ap.add_argument("--p2", choices=("mirror", "idle"), default="mirror",
                     help="P2 policy: mirror P1 with the arrows, or stay idle")
-    ap.add_argument("--p1", choices=("mirror", "engage", "run", "goal"), default="mirror",
+    ap.add_argument("--p1", choices=("mirror", "engage", "run", "goal", "kill"),
+                    default="mirror",
                     help="P1 policy: mirror approach, strike-band engage with height sweep, "
-                         "run-right-and-attack, or fence-then-run-to-goal")
+                         "run-right-and-attack, fence-then-run-to-goal, or hold ~20 px and "
+                         "alternate w/s + f, logging per-swing CPU push and kill signatures")
     ap.add_argument("--finish", choices=("none", "forfeit"), default="none",
                     help="if play ends no round, end the episode with the game's own forfeit")
     ap.add_argument("--kill-seconds", type=float, default=18.0,
@@ -377,7 +451,8 @@ def main():
                   f"room_rounds={rec['room_rounds']} "
                   f"p1_px={rec['p1_moved_px']} p2_px={rec['p2_moved_px']} "
                   f"samples={rec['samples']} flaglow_p1={rec['flag_low_p1']} "
-                  f"flaglow_p2={rec['flag_low_p2']}", flush=True)
+                  f"flaglow_p2={rec['flag_low_p2']} swings={len(rec['swings'])} "
+                  f"kill_sigs={rec['kill_sigs']}", flush=True)
     summary = {
         "stamp": stamp, "episodes": args.episodes, "file": str(out),
         "entered": sum(1 for r in recs if r["entered"]),
@@ -396,6 +471,12 @@ def main():
         "p2_wins": sum(1 for r in recs if r["who_won"] == "P2"),
         "undecided": sum(1 for r in recs if r["who_won"] is None),
         "kills_total": sum(r["kills"] for r in recs),
+        "swings_total": sum(len(r.get("swings", [])) for r in recs),
+        "kill_sigs_total": sum(r.get("kill_sigs", 0) for r in recs),
+        "vanish_total": sum(1 for r in recs for e in r.get("kill_events", [])
+                            if e.get("kind") == "vanish"),
+        "jump_total": sum(1 for r in recs for e in r.get("kill_events", [])
+                          if e.get("kind") == "jump"),
         "deaths_total": sum(r["deaths"] for r in recs),
         "p2_moved_in": sum(1 for r in recs if r["entered"] and r["p2_moved_px"] > 10.0),
         "flag_low_p1_total": sum(r["flag_low_p1"] for r in recs),
