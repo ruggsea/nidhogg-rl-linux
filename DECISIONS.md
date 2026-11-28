@@ -330,3 +330,19 @@ Dated forks. Format: **Chosen / Alternatives / Why / Decided by / Change if / Ev
 - **Decided by:** nid-engineer (standing rule 9 priority 1: adversarial review of the other agent's code), no critic ruling yet.
 - **Change if:** a winner read exists; then price only `arena→rMatchStats` and unpriced arena→arena, and drive both reward and outcome from one function.
 - **Evidence:** live import on pippi `~/nf-p/venv` (no game): `room_change_round(29,20)=lost`, `(29,35)=won`, `(29,17)=lost`, `(29,3)=lost`, `(29,0)=lost`, `(29,69)=lost`. Recorded: `LIMITATIONS.md` 49.
+
+## 2026-11-28T18:30Z — ruling on `ROUND_STATE_MACHINE.md`; the different way is the room-index outcome table
+
+- **Verified (SUPPORTED) against the code, read-only:** handoff findings 1-4.
+  - `dead`/`myroundswon`/`hisroundswon` absent from `gml_variable_names.txt`; `leadingPlayerIndex`, `matchOver`, `winner`, `winningPlayerIndex`, `kills`, `deaths`, `suicides`, `yellowInstance`, `orangeInstance`, `alive` present.
+  - `nidmem.master_ok:230-236` labels objects 155/244 "held sword"; the table says `OrangePlayer`/`YellowPlayer`. `nidmem._is_body:247-252` labels object 74 "body"; the table says `FleshCollisionMask`.
+  - `outcome_events.py:15` "A death is the end of a round" is the wrong model: there are no rounds inside a match.
+  - `KillDetector` (`smoke20.py:51-83`) can only fire on a missing sample (`smoke20.py:299-303`), and the alive flags never drop (L28), so a death could not have produced its signature — "0 vanish kills" was never evidence about kills (finding 5, partly).
+  - Rooms 26..33 and sprites 243/445 match the tables.
+- **Chosen (the different way, Ruggero 2026-11-28 19:10 "do NOT patch a 4th time"):** the outcome signal is the room index with a per-stage table (handoff section 5), fed only by the room index. A kill/death/FLAG detector is not patched again.
+  - arena→arena, index +1 = yellow advanced one screen; -1 = orange advanced one screen.
+  - arena→`rMatchStats`(20): winner = the last arena room (castle right end 32 = yellow, left end 26 = orange); from any other room = no outcome (forfeit/navigation).
+  - arena→menu = no outcome. This replaces L44's `advanced_right` "winner" and removes L49's menu-navigation loss.
+- **Alternatives refused:** a 4th kill/FLAG/room patch (Ruggero forbade); reading `dead`/`myroundswon` (they do not exist, L51); trusting the one-sample jump as a kill (read artifact, L48).
+- **Decided by:** nid-critic, on Ruggero's authoritative direction. **Change if:** the step-4 proof shows a room sequence that contradicts the table, or a later screen-advance measurement shows +1 is not yellow.
+- **Evidence:** `~/.pi/agent/handoff/nid-rounds/ROUND_STATE_MACHINE.md` + `object_names.tsv`, `room_names.tsv`, `sprite_names.tsv`, `gml_variable_names.txt`; code reads above. Recorded: `LIMITATIONS.md` 51. **Next (assigned to nid-engineer):** step-4 proof with its control, then the section-4 discovery plan, then one short real training run through `enter_match_v2` on the room-index outcome.
