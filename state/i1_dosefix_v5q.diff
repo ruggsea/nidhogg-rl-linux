@@ -1,0 +1,84 @@
+--- /home/ruggsea/nf-p/pau86/results/runs/i1_fighter_identity_v5p_pre_v5q.py	2026-11-27 12:51:06.648043268 +0000
++++ /home/ruggsea/nf-p/code_pau/tools/i1_fighter_identity.py	2026-11-27 13:39:09.280693958 +0000
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""I1 v5p: dose-fix — short D-verify (no tele); hard repark ≤500; rebind-before-verify or abort (T122037Z)."""
++"""I1 v5q: dose-fix — prove bind A-response; face-D longer then repark; tap-D confirm (T125707Z dme=0)."""
+ import json, os, sys, time, threading
+ sys.path.insert(0, os.environ.get("CODE_PAU", "/home/ruggsea/nf-p/code_pau"))
+ import train_state as ts
+@@ -189,7 +189,7 @@
+     return b
+ 
+ def prep_after_rebind(mgr, max_x=500.0):
+-    """Critic 12:50 v5p: short D-verify (no tele); hard repark ≤500; rebind-before-verify or abort clean."""
++    """Critic 13:37 v5q: D dme=0 at park≤500 = facing/bind dead. Prove A-response; face-D longer+repark; tap-D confirm."""
+     target = min(PARK_X, max_x - 180.0)  # ≪500 (was max_x-80 → ~420)
+     _p2_stop.set()  # pause p2 so orange cannot shove us right during park
+     time.sleep(0.1)
+@@ -256,17 +256,38 @@
+         return ok, None if not bb else bb.get("me_x")
+ 
+     def _face_d_verify():
+-        """Short face-D + short D hold: prove +dme without soft/hard tele (T122037Z +718/+1012)."""
+-        hold(mgr, 68, 0.22)  # face RIGHT only — do not walk far
++        """Critic 13:37: short D left dme=0 at park≤500 (facing/bind dead, not tele).
++        Prove bound responds (A -dme); face-D longer then repark; tap-D confirm +dme."""
++        # 1) ensure bound inst responds before dose (A should pull left after park)
++        ok_a, d_a = drive_ok(mgr, code=65, min_px=3.0, hold_s=0.20, max_abs=140.0)
++        if not ok_a:
++            print("prep_after_rebind bind_no_A_response", d_a, flush=True)
++            bb0 = read_me(mgr)
++            return False, d_a, None if not bb0 else bb0.get("me_x")
++        ok_rp, _ = _hard_repark("post_A_prove")
++        if not ok_rp:
++            bb0 = read_me(mgr)
++            return False, None, None if not bb0 else bb0.get("me_x")
++        # 2) face RIGHT longer (0.55s) without committing verify walk; repark if shove >max_x
++        hold(mgr, 68, 0.55)
+         bb = read_me(mgr)
+         if not bb or not valid_x(bb.get("me_x")):
+             print("prep_after_rebind dead_me_after_park", None if not bb else bb.get("me_x"), flush=True)
+             return False, None, None if not bb else bb.get("me_x")
+         if bb["me_x"] > max_x:
+-            print("prep_after_rebind still_too_right", bb["me_x"], flush=True)
+-            return False, None, bb["me_x"]
+-        # short hold + tight max_abs: need +dme≥4 without overshoot tele
+-        ok, dme = drive_ok(mgr, code=68, min_px=4.0, hold_s=0.18, max_abs=160.0)
++            ok_rp, park_x = _hard_repark("post_face")
++            if not ok_rp:
++                return False, None, park_x
++            hold(mgr, 68, 0.18)  # re-face after repark (short)
++            bb = read_me(mgr)
++            if not bb or not valid_x(bb.get("me_x")):
++                print("prep_after_rebind dead_me_after_park", None if not bb else bb.get("me_x"), flush=True)
++                return False, None, None if not bb else bb.get("me_x")
++            if bb["me_x"] > max_x:
++                print("prep_after_rebind still_too_right", bb["me_x"], flush=True)
++                return False, None, bb["me_x"]
++        # 3) tap-D confirm +dme (short; tight max_abs — not the old 0.55–0.70 tele hold)
++        ok, dme = drive_ok(mgr, code=68, min_px=4.0, hold_s=0.22, max_abs=180.0)
+         return ok, dme, bb.get("me_x")
+ 
+     # Critic 12:50: rebind before verify must succeed or abort clean
+@@ -294,9 +315,8 @@
+         if not ok_rp:
+             _ensure_p2()
+             return False, park_at
+-        hold(mgr, 68, 0.22)
+-        ok_d, d_d = drive_ok(mgr, code=68, min_px=4.0, hold_s=0.20, max_abs=160.0)
+-        park_at = (read_me(mgr) or {}).get("me_x", park_at)
++        # retry uses same face-longer + tap-D (not bare short hold)
++        ok_d, d_d, park_at = _face_d_verify()
+     if not ok_d:
+         print("prep_after_rebind D_no_drive_after_park", d_d, flush=True)
+         _ensure_p2()
+@@ -476,7 +496,7 @@
+     print("WROTE", OUT, flush=True)
+ 
+ def main():
+-    out = {"ok": False, "probe": "i1_fighter_identity_v5p", "step_s": STEP, "park_x": PARK_X,
++    out = {"ok": False, "probe": "i1_fighter_identity_v5q", "step_s": STEP, "park_x": PARK_X,
+            "entry_family": "enter_match_v2"}
+     try:
+         out["game_pid"] = n._game_pid(IID)

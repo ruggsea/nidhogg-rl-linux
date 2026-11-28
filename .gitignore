@@ -19,3 +19,10 @@ ckpt*
 legacy/work_small/*.app
 *.app/
 *.ios
+
+# agent state, backups, generated frames and run logs (not source of truth)
+.claude/
+*.bak*
+results/runs/plan10_frames/
+results/runs/*.log
+state/*.log

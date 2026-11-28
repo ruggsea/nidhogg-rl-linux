@@ -1,0 +1,16 @@
+{
+  "nav_ok": true,
+  "wall_gate_ok": true,
+  "state": {
+    "ready": true,
+    "fv": true,
+    "wall": 319.5,
+    "central": true,
+    "fw": 640.0,
+    "room": 4
+  },
+  "screenshot": "/home/ruggsea/nf-p/pau86/art/i1_nav_ready_20261127T120905Z.png",
+  "game_pid": 3251313,
+  "stamp": "20261127T120905Z",
+  "note": "Critic 00:54 boot+ensure_menu fresh READY"
+}

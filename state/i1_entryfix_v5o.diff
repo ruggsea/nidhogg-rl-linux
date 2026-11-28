@@ -1,0 +1,43 @@
+--- /home/ruggsea/nf-p/pau86/results/runs/nidstate.py.pre_v5o_entry	2026-11-27 12:16:05.071416667 +0000
++++ /home/ruggsea/nf-p/code_pau/nidstate.py	2026-11-27 12:16:05.083416629 +0000
+@@ -1192,9 +1192,17 @@
+     """The measured recipe. Returns True only for a verified live match.
+ 
+     READY -> park both at wall ∓ 0.333 W -> hold ~1.5 s -> stage select -> Return -> match.
++    Critic 12:15 (T121159Z): stage-select during park → Return → 3s in_match miss → next
++    attempt enter_ready fail ("not on READY") while already live/transitioning → False.
++    Poll in_match after Return; if enter_ready fails but in_match → True.
+     """
+     for attempt in range(tries):
+         if not enter_ready(i):
++            # may already be live / mid-spawn after prior Return (T121159Z)
++            if in_match(i):
++                if verbose:
++                    print("  not on READY but in_match — accept live")
++                return True
+             if verbose:
+                 print("  not on READY")
+             return False
+@@ -1267,9 +1275,19 @@
+                 print(f"  attempt {attempt}: no stage select")
+             continue
+         n.key(i, "Return", hold=0.12)
+-        time.sleep(3.0)                       # spawn + fall
+-        if in_match(i):
+-            return True
++        # T121159Z: single 3.0s sleep missed spawn; poll up to ~7.5s
++        t_spawn = time.time()
++        while time.time() - t_spawn < 7.5:
++            if in_match(i):
++                if verbose:
++                    print(f"  in_match after Return +{time.time()-t_spawn:.1f}s")
++                return True
++            time.sleep(0.4)
+         if verbose:
+             print("  stage select accepted but not a live match yet")
++    # final chance: spawn completed after last attempt's Return
++    if in_match(i):
++        if verbose:
++            print("  in_match after attempts exhausted — accept live")
++        return True
+     return False

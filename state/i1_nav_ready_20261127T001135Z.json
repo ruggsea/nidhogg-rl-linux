@@ -1,0 +1,18 @@
+{
+  "nav_ok": true,
+  "state": {
+    "ready": false,
+    "fv": true,
+    "wall": 159.5,
+    "central": true,
+    "yel": 25,
+    "ora": 103,
+    "match_state": "unknown",
+    "room": 4,
+    "geo": null
+  },
+  "screenshot": "/home/ruggsea/nf-p/pau86/art/i1_nav_ready_20261127T001135Z.png",
+  "game_pid": 1984396,
+  "stamp": "20261127T001135Z",
+  "note": "Escape\u00d72+Return; Critic 23:54 ACK v5j"
+}

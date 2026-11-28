@@ -1,0 +1,137 @@
+--- /tmp/nidstate.py.pre_bindfix	2026-11-27 00:51:15.709391460 +0000
++++ /home/ruggsea/nf-p/code_pau/nidstate.py	2026-11-27 00:51:44.039262766 +0000
+@@ -873,9 +873,17 @@
+     return float(max(groups, key=len).mean())
+ 
+ 
+-def _walk_to_x(i, which, target, tol=8, max_steps=30):
++def _walk_to_x(i, which, target, tol=None, max_steps=None):
++    """Walk colour blob to target x. tol/steps scale with frame width (READY often 320 or 640)."""
+     left, right = P1_KEYS if which == "yellow" else P2_KEYS
+-    for _ in range(max_steps):
++    a0 = frame(i, f"wx0_{which}")
++    fw = float(a0.shape[1]) if a0 is not None else 320.0
++    scale = max(1.0, fw / 320.0)
++    if tol is None:
++        tol = 8.0 * scale
++    if max_steps is None:
++        max_steps = int(30 * scale) + 10
++    for _ in range(int(max_steps)):
+         a = frame(i, f"wx_{which}")
+         if a is None:
+             return False
+@@ -887,7 +895,7 @@
+         off = target - float(xs.mean())
+         if abs(off) <= tol:
+             return True
+-        n.key(i, right if off > 0 else left, hold=min(0.30, max(0.05, abs(off) / 600.0)))
++        n.key(i, right if off > 0 else left, hold=min(0.35, max(0.05, abs(off) / (600.0 * scale))))
+         time.sleep(0.10)
+     return False
+ 
+@@ -1185,9 +1193,23 @@
+             if verbose:
+                 print("  wall missing")
+             return False
+-        off = PAD_OFFSET_FRAC * frame(i, "v2g").shape[1]
++        fr = frame(i, "v2g")
++        if fr is None:
++            if verbose:
++                print("  no frame for park")
++            return False
++        off = PAD_OFFSET_FRAC * fr.shape[1]
+         ok1 = _walk_to_x(i, "yellow", wx - off)
+         ok2 = _walk_to_x(i, "orange", wx + off)
++        # Critic 00:48: both colours must park (orange=False left bind in non-arena / bad spawn)
++        if not ok2:
++            if verbose:
++                print(f"  orange park miss; retry walk (yellow={ok1} orange={ok2})")
++            ok2 = _walk_to_x(i, "orange", wx + off)
++        if not (ok1 and ok2):
++            if verbose:
++                print(f"  park incomplete yellow={ok1} orange={ok2}; re-READY")
++            continue
+         if verbose:
+             print(f"  parked at wall ∓{PAD_OFFSET_FRAC:.3f}W (yellow={ok1} orange={ok2}); holding")
+         t0 = time.time()
+====
+--- /tmp/i1_fighter_identity.py.pre_bindfix	2026-11-27 00:51:15.708391465 +0000
++++ /home/ruggsea/nf-p/code_pau/tools/i1_fighter_identity.py	2026-11-27 00:51:44.039262766 +0000
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""I1 v5j+: central wall gate -> enter_match_v2 -> dose; fail label no_fighters≠wall_null; continuous keydown; drive_ok; pause p2; prep A."""
++"""I1 v5k: wall gate -> enter_match_v2 (both parks) -> sync room/wait arena -> bind/dose; fail label no_fighters≠wall_null."""
+ import json, os, sys, time, threading
+ sys.path.insert(0, os.environ.get("CODE_PAU", "/home/ruggsea/nf-p/code_pau"))
+ import train_state as ts
+@@ -138,7 +138,44 @@
+     ok, _ = corridor_ok(mgr)
+     return ok
+ 
++def sync_room_file(iid=IID, path="/tmp/nid_room_now_%s.txt"):
++    """Critic 00:48: in_arena() reads this file; bridge can lag/die → stale menu room → bind_failed."""
++    room = None
++    try:
++        import nidmem_room as mr
++        room = mr.read_room(iid)
++    except Exception as e:
++        print("sync_room nidmem_err", repr(e), flush=True)
++    if room is None:
++        try:
++            room = ns.read_room(iid) if hasattr(ns, "read_room") else None
++        except Exception:
++            room = None
++    if room is None:
++        return None
++    try:
++        open(path % iid, "w").write(str(int(room)) + "\n")
++        open("/tmp/nid_room_%s.txt" % iid, "w").write(str(int(room)) + "\n")
++    except Exception as e:
++        print("sync_room write_err", repr(e), flush=True)
++    print("sync_room", room, flush=True)
++    return int(room)
++
++def wait_arena(mgr, timeout=12.0):
++    """Refresh room file until InstanceManager.in_arena() or timeout."""
++    t0 = time.time()
++    last = None
++    while time.time() - t0 < timeout:
++        last = sync_room_file()
++        if mgr.in_arena():
++            print("wait_arena ok", last, "t", round(time.time() - t0, 2), flush=True)
++            return True, last
++        time.sleep(0.4)
++    print("wait_arena FAIL", last, "in_arena", mgr.in_arena(), flush=True)
++    return False, last
++
+ def rebind(mgr, hold_s=1.0, attempts=4):
++
+     b = mgr.bind_by_response(hold=hold_s, min_px=6.0, attempts=attempts)
+     print("rebind", b, flush=True)
+     return b
+@@ -335,7 +372,7 @@
+     print("WROTE", OUT, flush=True)
+ 
+ def main():
+-    out = {"ok": False, "probe": "i1_fighter_identity_v5j", "step_s": STEP, "park_x": PARK_X,
++    out = {"ok": False, "probe": "i1_fighter_identity_v5k", "step_s": STEP, "park_x": PARK_X,
+            "entry_family": "enter_match_v2"}
+     try:
+         out["game_pid"] = n._game_pid(IID)
+@@ -380,6 +417,16 @@
+     t.start()
+     mgr = ts.InstanceManager(IID)
+     mgr.started_at = time.monotonic()
++    # Critic 00:48: room file was stale(=2) while nidmem room=29 → refuse bind
++    ok_ar, room_now = wait_arena(mgr, timeout=15.0)
++    out["room_after_entry"] = room_now
++    out["in_arena"] = bool(ok_ar)
++    if not ok_ar:
++        out["fail"] = "not_arena_after_entry"
++        _p2_stop.set()
++        write_out(out)
++        print(json.dumps(out, indent=2), flush=True)
++        return 1
+     bound = recover_bind(mgr) or rebind(mgr)
+     out["bound_inst"] = bound
+     if not bound:

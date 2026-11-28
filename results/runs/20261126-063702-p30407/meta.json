@@ -1,0 +1,19 @@
+{
+ "argv": [
+  "train_win.py",
+  "--gens",
+  "3",
+  "--pop",
+  "2",
+  "--instances",
+  "1",
+  "--window",
+  "25",
+  "--reps",
+  "1",
+  "--seed",
+  "7"
+ ],
+ "started": 1795671422.148994,
+ "cwd": "/Users/ruggsea/Projects/nidhogg-pau"
+}

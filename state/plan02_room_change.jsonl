@@ -1,0 +1,18 @@
+{"phase": "trial_start", "trial": 1, "ready": true, "live": false, "room": 4}
+{"phase": "park", "yellow": false, "orange": true, "orange2": false, "wx": 319.5}
+{"phase": "stage", "after": 0.92}
+{"phase": "live", "trial": 1, "room": 29}
+{"phase": "room_change", "from": 29, "to": 20, "trial": 1, "t": 7.06}
+{"phase": "trial_end", "trial": 1, "n": 1, "room": 20, "ready": true}
+{"phase": "trial_start", "trial": 2, "ready": true, "live": false, "room": 4}
+{"phase": "park", "yellow": false, "orange": true, "orange2": true, "wx": 319.5}
+{"phase": "fallback_enter", "ok": true, "live": true}
+{"phase": "live", "trial": 2, "room": 29}
+{"phase": "room_change", "from": 29, "to": 20, "trial": 2, "t": 6.62}
+{"phase": "trial_end", "trial": 2, "n": 1, "room": 20, "ready": true}
+{"phase": "summary", "n": 2, "kinds": {"room_change": 2}, "same_kind_twice": true, "events": [{"from": 29, "to": 20, "trial": 1, "t": 7.06}, {"from": 29, "to": 20, "trial": 2, "t": 6.62}]}
+{"phase": "trial_start", "trial": 3, "ready": true, "live": false, "room": 4, "source_run": "pippi_plan02_room_watch"}
+{"phase": "live", "trial": 3, "room": 29}
+{"phase": "room_change", "from": 29, "to": 20, "trial": 3, "t": 47.0}
+{"phase": "trial_end", "trial": 3, "n": 1, "room": 20, "ready": true}
+{"phase": "summary", "n": 3, "kinds": {"room_change": 3}, "same_kind_twice": true, "events": [{"from": 29, "to": 20, "trial": 1, "t": 7.06}, {"from": 29, "to": 20, "trial": 2, "t": 6.62}, {"from": 29, "to": 20, "trial": 3, "t": 47.0}]}

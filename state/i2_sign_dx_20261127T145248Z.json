@@ -1,0 +1,147 @@
+{
+  "ok": false,
+  "probe": "i2_sign_dx",
+  "stamp": "20261127T145248Z",
+  "entry": "enter_match_v2",
+  "started": "enter_match_v2",
+  "nav": "i1_nav_ready_20261127T144851Z",
+  "bound_inst": 1,
+  "method": "continuous_hold_sample",
+  "n_steps_target": 220,
+  "n_ok": 216,
+  "dt": 23.197,
+  "sample_dt_s": 0.1,
+  "deadband_px": 1.5,
+  "keys_used": {
+    "D": 109,
+    "A": 107
+  },
+  "hit_rate_me_x": 0.0231,
+  "hits_me_x": 5,
+  "majority_sign_me_x": 0,
+  "majority_baseline_me_x": 0.9444,
+  "n_nonzero_dx": 12,
+  "hit_rate_nonzero_me_x": 0.4167,
+  "hit_rate_me_y": 0.9398,
+  "hits_me_y": 203,
+  "pred_rule": "while D held predict +1 \u0394me_x; while A held predict -1; me_y predict 0",
+  "margin_vs_majority": -0.9213,
+  "no_park": true,
+  "no_dose_ladder": true,
+  "note": "continuous-hold sample after pulsed T144932Z/T145105Z dx\u22480",
+  "sample": [
+    {
+      "i": 1,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1,
+      "x": 1296.0
+    },
+    {
+      "i": 2,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1,
+      "x": 1296.0
+    },
+    {
+      "i": 3,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1,
+      "x": 1296.0
+    },
+    {
+      "i": 4,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1,
+      "x": 1296.0
+    },
+    {
+      "i": 5,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1,
+      "x": 1296.0
+    },
+    {
+      "i": 6,
+      "key": "D",
+      "dx": 112.0,
+      "dy": -16.0,
+      "sx": 1,
+      "pred_x": 1,
+      "x": 1408.0
+    },
+    {
+      "i": 7,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1,
+      "x": 1408.0
+    },
+    {
+      "i": 40,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1,
+      "x": 1312.0
+    },
+    {
+      "i": 80,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1,
+      "x": 1296.0
+    },
+    {
+      "i": 120,
+      "key": "A",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": -1,
+      "x": 1232.0
+    },
+    {
+      "i": 160,
+      "key": "A",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": -1,
+      "x": 1088.0
+    },
+    {
+      "i": 200,
+      "key": "A",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": -1,
+      "x": 149.0
+    }
+  ],
+  "sign_counts_me_x": {
+    "0": 204,
+    "1": 7,
+    "-1": 5
+  }
+}

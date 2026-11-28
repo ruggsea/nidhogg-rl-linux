@@ -1,0 +1,106 @@
+{
+  "ok": false,
+  "probe": "i1_fighter_identity_v5p",
+  "step_s": 0.08,
+  "park_x": 400.0,
+  "entry_family": "enter_match_v2",
+  "game_pid": 3348902,
+  "wall_gate": {
+    "ok": true,
+    "wall": 319.5,
+    "trace": [
+      {
+        "i": 0,
+        "fighters": true,
+        "wall": 319.5,
+        "central": true,
+        "on_ready": true,
+        "fw": 640.0
+      }
+    ]
+  },
+  "entry": "enter_match_v2",
+  "room_after_entry": 29,
+  "in_arena": true,
+  "bound_inst": 2,
+  "stability": {
+    "n": 40,
+    "me_eq_them": 0,
+    "head": [
+      {
+        "t": 0.0,
+        "me": [
+          992.0,
+          208.0
+        ],
+        "them": [
+          1008.0,
+          208.0
+        ],
+        "eq": false
+      },
+      {
+        "t": 0.2,
+        "me": [
+          992.0,
+          208.0
+        ],
+        "them": [
+          1008.0,
+          208.0
+        ],
+        "eq": false
+      }
+    ],
+    "tail": [
+      {
+        "t": 7.6,
+        "me": [
+          1072.0,
+          192.0
+        ],
+        "them": [
+          1088.0,
+          208.0
+        ],
+        "eq": false
+      },
+      {
+        "t": 7.8,
+        "me": [
+          1072.0,
+          192.0
+        ],
+        "them": [
+          160.1,
+          21.4
+        ],
+        "eq": false
+      }
+    ]
+  },
+  "stable_ok": true,
+  "doses": [
+    {
+      "N": 5,
+      "attempt": 3,
+      "fail": "prep_fail",
+      "park_x": 791.8451538085938
+    },
+    {
+      "N": 10,
+      "attempt": 3,
+      "fail": "prep_fail",
+      "park_x": 592.0
+    },
+    {
+      "N": 20,
+      "attempt": 3,
+      "fail": "prep_fail",
+      "park_x": 320.0
+    }
+  ],
+  "mono": false,
+  "them_uncorr": true,
+  "dose_ok": false
+}

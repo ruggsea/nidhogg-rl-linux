@@ -1,0 +1,93 @@
+{
+  "ok": false,
+  "probe": "i2_sign_dx",
+  "stamp": "20261127T150012Z",
+  "entry": "enter_match_v2",
+  "nav": "i1_nav_ready_20261127T145843Z",
+  "bound_inst": 1,
+  "method": "block_hold_1_2s_nonzero_only",
+  "hold_s": 1.2,
+  "deadband_px": 0.5,
+  "n_windows": 14,
+  "n_zero_dx_skipped": 3,
+  "n_ok": 7,
+  "dt": 32.046,
+  "keys_used": {
+    "D": 7,
+    "A": 0
+  },
+  "hit_rate_me_x": 0.5714,
+  "hits_me_x": 4,
+  "majority_sign_me_x": 1,
+  "majority_baseline_me_x": 0.5714,
+  "hit_rate_me_y": 0.0,
+  "hits_me_y": 0,
+  "pred_rule": "1.2s D\u2192+1; 1.2s A\u2192-1; count |dx|\u2265deadband only",
+  "margin_vs_majority": 0.0,
+  "left_wall_before": true,
+  "no_park": true,
+  "no_dose_ladder": true,
+  "note": "retry after T145857Z bind FAIL; face-D + bind hold=1.5",
+  "sample": [
+    {
+      "k": "D",
+      "dx": 67.35,
+      "sx": 1,
+      "pred": 1,
+      "x0": 1072.0,
+      "x1": 1139.3
+    },
+    {
+      "k": "D",
+      "dx": 82.91,
+      "sx": 1,
+      "pred": 1,
+      "x0": 228.0,
+      "x1": 310.9
+    },
+    {
+      "k": "D",
+      "dx": -96.0,
+      "sx": -1,
+      "pred": 1,
+      "x0": 1248.0,
+      "x1": 1152.0
+    },
+    {
+      "k": "D",
+      "dx": 240.0,
+      "sx": 1,
+      "pred": 1,
+      "x0": 1152.0,
+      "x1": 1392.0
+    },
+    {
+      "k": "D",
+      "dx": -96.0,
+      "sx": -1,
+      "pred": 1,
+      "x0": 1392.0,
+      "x1": 1296.0
+    },
+    {
+      "k": "D",
+      "dx": 116.0,
+      "sx": 1,
+      "pred": 1,
+      "x0": 1136.0,
+      "x1": 1252.0
+    },
+    {
+      "k": "D",
+      "dx": -37.75,
+      "sx": -1,
+      "pred": 1,
+      "x0": 1139.8,
+      "x1": 1102.0
+    }
+  ],
+  "sign_counts_me_x": {
+    "1": 4,
+    "-1": 3
+  }
+}

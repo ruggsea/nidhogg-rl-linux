@@ -1,0 +1,40 @@
+{
+  "n_instances": 2,
+  "nidhogg_pids_after_enter": [
+    12605,
+    39431
+  ],
+  "nidhogg_pids_during": [
+    12605,
+    39431
+  ],
+  "n_pids": 2,
+  "fresh_samples": {
+    "0": 691,
+    "1": 693
+  },
+  "any_samples": {
+    "0": 691,
+    "1": 693
+  },
+  "samples_total_fresh": 1384,
+  "seconds": 40.02,
+  "aggregate_fresh_sps": 34.59,
+  "per_instance_fresh_sps": {
+    "0": 17.27,
+    "1": 17.32
+  },
+  "rooms_seen": {
+    "0": [
+      20
+    ],
+    "1": [
+      29
+    ]
+  },
+  "entry_alive": {
+    "0": true,
+    "1": true
+  },
+  "pass": true
+}

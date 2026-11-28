@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "probe": "i1_longhold_D",
+  "stamp": "20261127T143129Z",
+  "entry": "enter_match_v2",
+  "room": 29,
+  "bound_inst": 1,
+  "hold_key": "D",
+  "hold_s": 20.0,
+  "dt": 20.153,
+  "x0": 936.3858642578125,
+  "x1": 1344.0,
+  "dme": 407.6141357421875,
+  "px_per_s": 20.23,
+  "anchor_STATE": "Holding D 20s: 8 \u2192 245 (+237 px, ~12 px/s)",
+  "note": "Critic plan 14:21 steer B \u2014 no park / no N dose ladder",
+  "no_park": true,
+  "no_dose_ladder": true
+}

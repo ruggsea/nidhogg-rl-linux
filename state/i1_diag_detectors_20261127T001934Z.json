@@ -1,0 +1,48 @@
+{
+  "utc": "20261127T001934Z",
+  "live": {
+    "tag": "live",
+    "shape": [
+      200,
+      320,
+      3
+    ],
+    "counts": {
+      "yel_strict": 0,
+      "ora_nav": 129,
+      "yel_mask": 0,
+      "ora_mask": 129,
+      "blu": 149
+    },
+    "fv_mask_counts": {
+      "yellow": 0,
+      "orange": 129
+    },
+    "fv_from_counts": false,
+    "ns_fighters_visible": false,
+    "ns_on_ready": false,
+    "ns_wall_x": 159.5,
+    "ns_central": true,
+    "fw": 320.0,
+    "match_state": "unknown",
+    "pad_yel": null,
+    "pad_ora": [
+      248,
+      316,
+      127,
+      311.15503875968994
+    ],
+    "nav_yel": 0,
+    "nav_ora": 129,
+    "nav_cols_ok": false,
+    "old_nav_ok": false,
+    "wall_gate_ok": false,
+    "aligned_nav_ok": false,
+    "shot": "/home/ruggsea/nf-p/pau86/art/i1_diag_detectors_20261127T001934Z.png",
+    "game_pid": 1984396
+  },
+  "saved": {
+    "tag": "saved_png",
+    "path": "/home/ruggsea/nf-p/pau86/art/i1_nav_ready_20261127T001135Z.png"
+  }
+}

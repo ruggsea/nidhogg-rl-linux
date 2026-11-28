@@ -1,0 +1,82 @@
+{
+ "rounds_won": 1,
+ "rounds_lost": 11,
+ "rounds_total": 12,
+ "win_rate": 0.08333333333333333,
+ "events": [
+  {
+   "t": 9.72,
+   "from": 29,
+   "to": 28,
+   "outcome": "lost"
+  },
+  {
+   "t": 49.74,
+   "from": 28,
+   "to": 27,
+   "outcome": "lost"
+  },
+  {
+   "t": 75.77,
+   "from": 27,
+   "to": 26,
+   "outcome": "lost"
+  },
+  {
+   "t": 83.58,
+   "from": 26,
+   "to": 20,
+   "outcome": "lost"
+  },
+  {
+   "t": 157.95,
+   "from": 29,
+   "to": 28,
+   "outcome": "lost"
+  },
+  {
+   "t": 194.23,
+   "from": 28,
+   "to": 27,
+   "outcome": "lost"
+  },
+  {
+   "t": 220.22,
+   "from": 27,
+   "to": 26,
+   "outcome": "lost"
+  },
+  {
+   "t": 227.7,
+   "from": 26,
+   "to": 20,
+   "outcome": "lost"
+  },
+  {
+   "t": 275.94,
+   "from": 29,
+   "to": 65,
+   "outcome": "won"
+  },
+  {
+   "t": 294.11,
+   "from": 65,
+   "to": 64,
+   "outcome": "lost"
+  },
+  {
+   "t": 363.58,
+   "from": 64,
+   "to": 63,
+   "outcome": "lost"
+  },
+  {
+   "t": 388.17,
+   "from": 63,
+   "to": 62,
+   "outcome": "lost"
+  }
+ ],
+ "seconds": 388.7,
+ "source": "train_win.room_change_round"
+}

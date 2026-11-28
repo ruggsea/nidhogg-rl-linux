@@ -1,0 +1,275 @@
+{
+  "layer_dump": {
+    "W0": {
+      "shape": [
+        8,
+        32
+      ],
+      "nnz": 0,
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "l2": 0.0,
+      "values": null
+    },
+    "b0": {
+      "shape": [
+        32
+      ],
+      "nnz": 0,
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "l2": 0.0,
+      "values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "W1": {
+      "shape": [
+        32,
+        16
+      ],
+      "nnz": 0,
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "l2": 0.0,
+      "values": null
+    },
+    "b1": {
+      "shape": [
+        16
+      ],
+      "nnz": 0,
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "l2": 0.0,
+      "values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "W2": {
+      "shape": [
+        16,
+        5
+      ],
+      "nnz": 0,
+      "mean": 0.0,
+      "std": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "l2": 0.0,
+      "values": null
+    },
+    "b2": {
+      "shape": [
+        5
+      ],
+      "nnz": 1,
+      "mean": 0.6,
+      "std": 1.2000000000000002,
+      "min": 0.0,
+      "max": 3.0,
+      "l2": 3.0,
+      "values": [
+        3.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "reasoning": "Best /tmp/nid_best_win.json is exactly scripted seed index 1 (dist 0): all hidden weights zero, only last-layer bias b2=[3,0,0,0,0] so argmax is always A/left. That walks yellow toward the CPU goal and matches plan07 W1/L11. Hand-edit: flip constant action to D/right (yellow advance) and route obs[6] in-reach through one hidden unit to F/attack (same structure as neuro.scripted_seeds()[3]).",
+  "base_probe": {
+    "far_right": {
+      "action": 65,
+      "logits": [
+        0.995,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "in_reach": {
+      "action": 65,
+      "logits": [
+        0.995,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "far_left": {
+      "action": 65,
+      "logits": [
+        0.995,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "edit_probe": {
+    "far_right": {
+      "action": 68,
+      "logits": [
+        0.0,
+        0.905,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "in_reach": {
+      "action": 70,
+      "logits": [
+        0.0,
+        0.905,
+        1.0,
+        0.0,
+        0.0
+      ]
+    },
+    "far_left": {
+      "action": 68,
+      "logits": [
+        0.0,
+        0.905,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "base_eval": {
+    "rounds_won": 0,
+    "rounds_lost": 6,
+    "rounds_total": 6,
+    "win_rate": 0.0,
+    "events": [
+      {
+        "t": 2.46,
+        "from": 29,
+        "to": 28,
+        "outcome": "lost"
+      },
+      {
+        "t": 29.67,
+        "from": 28,
+        "to": 27,
+        "outcome": "lost"
+      },
+      {
+        "t": 49.2,
+        "from": 27,
+        "to": 26,
+        "outcome": "lost"
+      },
+      {
+        "t": 56.41,
+        "from": 26,
+        "to": 20,
+        "outcome": "lost"
+      },
+      {
+        "t": 160.62,
+        "from": 29,
+        "to": 28,
+        "outcome": "lost"
+      },
+      {
+        "t": 188.87,
+        "from": 28,
+        "to": 27,
+        "outcome": "lost"
+      }
+    ],
+    "seconds": 189.4,
+    "source": "train_win.room_change_round"
+  },
+  "edit_eval": {
+    "rounds_won": 1,
+    "rounds_lost": 2,
+    "rounds_total": 3,
+    "win_rate": 0.3333333333333333,
+    "events": [
+      {
+        "t": 4.26,
+        "from": 27,
+        "to": 26,
+        "outcome": "lost"
+      },
+      {
+        "t": 11.72,
+        "from": 26,
+        "to": 20,
+        "outcome": "lost"
+      },
+      {
+        "t": 39.36,
+        "from": 29,
+        "to": 68,
+        "outcome": "won"
+      }
+    ],
+    "seconds": 360.0,
+    "source": "train_win.room_change_round"
+  },
+  "winner": "edited"
+}

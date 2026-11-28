@@ -1,0 +1,28 @@
+{
+  "weights": "/tmp/nid_handedit_win.json",
+  "seconds": 90.0,
+  "rounds_won": 0,
+  "rounds_lost": 3,
+  "events": [
+    {
+      "t": 1.8,
+      "from": 28,
+      "to": 27,
+      "outcome": "lost"
+    },
+    {
+      "t": 11.9,
+      "from": 27,
+      "to": 26,
+      "outcome": "lost"
+    },
+    {
+      "t": 19.7,
+      "from": 26,
+      "to": 20,
+      "outcome": "lost"
+    }
+  ],
+  "entry_ok": true,
+  "script": "play_vs_agent.sh"
+}
