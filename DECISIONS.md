@@ -298,4 +298,16 @@ Dated forks. Format: **Chosen / Alternatives / Why / Decided by / Change if / Ev
 - **Next assigned to nid-engineer (bounded, safe now the goal-policy smoke finished):** apply `LIMITATIONS.md` 42-43 in `code_pau/nidstate.py` — `in_match` (`:1187`) must require `pl.get("P1")` and `pl.get("P2")`, and `enter_match_v2` (`:1263-1268`) must require the verified room index in `ARENA_ROOMS` before returning True; prove with a no-game test in the `code_pau/tools/entry_health_test.py` style.
 - **Found during the upkeep (`LIMITATIONS.md` 47):** the Mac-era root `train_win.py` shadows `code_pau/train_win.py`, and `state/_claim_plan03_train_win_fit.sh` reads `Path("train_win.py")` by cwd, so from repo root it tests the stale reward (claim rc=1, falsifier rc=0).
 - **Decided by:** nid-critic, per Orchestrator. **Change if:** the entry test fails or the farm entry path changes.
-- **Evidence:** commit 60db70a; `code_pau/tools/smoke20.py`; `results/runs/smoke20_20261128T142245Z.jsonl` / `..._summary.json` (`--episodes 20 --seconds 40 --p1 goal --p2 idle --kill-seconds 15 --finish none`): 20/20 entered, 0 in-play advances, `who_won_measured` 0/20; `LIMITATIONS.md` 37/38/39/43.
+- **Evidence:** commit 60db70a; `code_pau/tools/smoke20.py`; `results/runs/smoke20_20261128T142245Z.jsonl` / `..._summary.json` (`--episodes 20 --seconds 40 --p1 goal --p2 idle --kill-seconds 15 --finish none`): 20/20 entered, 0 in-play advances, `who_won_measured` 0/20; `LIMITATIONS.md` 37/38/39/46.
+
+## 2026-11-28T17:30Z — entry fix 1bc1be5 verified; kill-signature experiment assigned
+
+- **Verified (SUPPORTED):** `1bc1be5` `code_pau/nidstate.py` — `in_match` requires `pl.get("P1")` and `pl.get("P2")`; new `live_match` = `in_match` AND `room_index` in `ARENA_ROOMS`; all `enter_match_v2` acceptance sites use it. Re-ran `code_pau/tools/nidstate_entry_test.py` 9 OK and `code_pau/tools/entry_health_test.py` 9 OK on local `.venv`. `LIMITATIONS.md` 42-43 FIXED confirmed.
+- **Chosen (design written before the run):** the next bounded action is the in-play kill, not another room-index patch.
+  - **Table T1:** rows = attack distance bins |dx| = [0,15), [15,25), [25,40), [40,60), [60,∞); columns = sword height (high `w`, low `s`, no w/s); cell = (n swings, median CPU push px, n kill signatures).
+  - **Figure F1:** median CPU push vs distance bin, one line per height, cells with a kill marked; shade the measured landing band (dx≈22 lands, dx≈59 misses).
+  - **Kill signature, fixed before the run:** the CPU position record disappears for >=3 consecutive samples then reappears far, OR jumps > `SPAWN_JUMP` (300 px) in one sample. The room index must NOT be used to infer a kill (it stays 29 on a kill).
+  - **Run:** new `--p1 kill` (hold |dx|≈20, alternate `w`/`s` per swing, press `f`), logging per swing `dx`, `height`, CPU x before/after, vanish flag; 20 episodes x 40 s, `--p2 idle`, `--finish none`, new jsonl.
+  - **Stop rule:** 0 kill signatures in every cell over the 20 episodes cuts the sword height/distance hypothesis; next is a non-sword move (throw/dive if a key exists) or a validated goal/win read — not a rerun of the sweep. One run, one figure.
+  - **First 10 min:** scan the existing `results/runs/smoke20_20261128T142245Z.jsonl` for a CPU vanish/teleport already present; if one exists the problem is the advance, not the kill, and the design changes.
+- **Decided by:** nid-critic, per Orchestrator. **Change if:** a kill signature appears (then measure the advance) or the run log lacks per-sample CPU x.

@@ -2951,3 +2951,18 @@ New no-game test `code_pau/tools/nidstate_entry_test.py` (entry_health_test.py s
 unreadable room rejected, `enter_match_v2` menu-room rejected / arena accepted.
 9 tests OK on local `.venv` and on pippi `~/nf-p/venv`; `entry_health_test.py` 9 OK.
 Both `nidstate.py` and the test copied to pippi. LIMITATIONS 42-43 now FIXED.
+
+## Critic (nid-critic) 2026-11-28T17:30Z — 1bc1be5 verified; next = kill-signature experiment
+
+Verified `1bc1be5` (SUPPORTED): `in_match` requires P1 and P2, new `live_match` requires an arena room, and every `enter_match_v2` acceptance site uses it. Re-ran `code_pau/tools/nidstate_entry_test.py` 9 OK and `code_pau/tools/entry_health_test.py` 9 OK on local `.venv`. L42-43 confirmed FIXED.
+
+## Critic plan 2026-11-28T17:30Z
+
+**Next bounded action — the kill experiment; design then one run (design in `DECISIONS.md` 17:30Z):**
+1. Write the table/figure spec before running. T1: rows = attack distance bins |dx| [0,15)/[15,25)/[25,40)/[40,60)/[60,∞), columns = sword height (`w`/`s`/none), cell = (n swings, median CPU push px, n kills). F1: median CPU push vs distance bin, one line per height, kill cells marked.
+2. Fix the kill signature now: CPU record vanishes >=3 samples then reappears far, or one-sample jump >300 px (`SPAWN_JUMP`). The room index never counts as a kill.
+3. First 10 min: scan `results/runs/smoke20_20261128T142245Z.jsonl` for a CPU vanish/teleport already present; if present, the blocker is the advance, not the kill, and the design changes.
+4. Then add `--p1 kill` (hold |dx|≈20, alternate `w`/`s` per swing, press `f`, log per-swing dx/height/CPU-before/after/vanish) and run 20 x 40 s, `--p2 idle`, `--finish none`. One commit + one channel line.
+5. Stop rule: 0 kill signatures in every cell cuts the sword height/distance hypothesis; next is a non-sword move (throw/dive) or a validated goal/win read — do not rerun the sweep.
+
+Smaller open items, after the kill: L44 reward still pays a round win from `advanced_right`; L47 Mac-era root `train_win.py` shadows the live one.
