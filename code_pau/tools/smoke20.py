@@ -5,9 +5,11 @@ Purpose: the end-to-end check that says whether Pau's training setup is finished
 Each episode enters a live multiplayer match (entry_health.ensure_entry -> enter_match_v2),
 binds the two fighters with the existing input test, drives P1 with the keys that work today
 (a/d/w/s/f/g) and P2 with the documented arrows (Left/Right), samples the spy state, and
-records the outcome: who won, kills, deaths, round counter. Those four fields come from
-tools/outcome_events.OutcomeTracker, an event-tied source (game room + fighter alive
-flags with a 3-sample death debounce), never an x-jump. Every field that could not be
+records the outcome: kills, deaths, round counter and the room-index round boundaries.
+Those fields come from tools/outcome_events.OutcomeTracker, an event-tied source (game
+room + fighter alive flags with a 3-sample death debounce), never an x-jump. `who_won`
+stays None until a HUD/score/`myroundswon` read backs it (the alive flags never drop,
+L28); the room index gives a boundary but not a winner. Every field that could not be
 read is listed in `missing`.
 
 Writes one JSONL row per episode under results/runs/smoke20_<stamp>.jsonl and prints a
@@ -108,6 +110,7 @@ def forfeit_round(pid, prev_room, rec, t0):
             b.update(t=round(time.time() - t0, 1), via="forfeit")
             rec["_room_bounds"].append(b)
             rec["room_rounds"] += 1
+            rec["via"] = "forfeit"          # only after a boundary is really recorded
             return room
         prev_room = room
     settle_end = time.time() + 12.0           # poll for rMatchStats to appear
@@ -118,6 +121,7 @@ def forfeit_round(pid, prev_room, rec, t0):
             b.update(t=round(time.time() - t0, 1), via="forfeit")
             rec["_room_bounds"].append(b)
             rec["room_rounds"] += 1
+            rec["via"] = "forfeit"          # only after a boundary is really recorded
             return room
         prev_room = room
         time.sleep(0.2)
@@ -132,10 +136,11 @@ def room_now(pid):
 
 
 def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
-                finish="none"):
+                finish="none", kill_seconds=18.0):
     entry_returned = bool(eh.ensure_entry(IID))
     rec = {"episode": ep, "entry_returned": entry_returned, "entered": False, "samples": 0,
-           "who_won": None, "kills": 0, "deaths": 0, "round_counter": 0,
+           "who_won": None, "who_won_source": None,
+           "kills": 0, "deaths": 0, "round_counter": 0,
            "rounds_won": 0, "rounds_lost": 0,
            "p1_moved_px": 0.0, "p2_moved_px": 0.0,
            "teleport_p1": 0, "teleport_p2": 0, "flag_drop_p1": 0, "flag_drop_p2": 0,
@@ -205,6 +210,24 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
                     n.key(IID, P1_ATK, hold=0.10)
                     if rng.random() < 0.12:
                         n.key(IID, P1_JUMP, hold=0.10)
+                elif p1_policy == "goal":
+                    # Fence in the measured striking band first (kill the idle P2), then
+                    # run right to the goal for the rest of the episode, so a kill turns
+                    # into a room advance. P2 idle. This is the "attack to the goal" recipe.
+                    if now - t0 < kill_seconds:
+                        adx = abs(dx)
+                        if adx > 45:
+                            n.key(IID, P1_FWD if dx > 0 else P1_BACK, hold=0.10)
+                        elif adx < 18:
+                            n.key(IID, P1_BACK if dx > 0 else P1_FWD, hold=0.10)
+                        else:
+                            n.key(IID, "w" if sweep_i % 2 == 0 else "s", hold=0.08)
+                            n.key(IID, P1_ATK, hold=0.10)
+                            sweep_i += 1
+                    else:
+                        n.key(IID, P1_FWD, hold=0.10)
+                        if rng.random() < 0.30:
+                            n.key(IID, P1_ATK, hold=0.10)
                 else:
                     n.key(IID, P1_FWD if dx > 0 else P1_BACK, hold=0.10)
                     if abs(dx) < 60:
@@ -274,7 +297,6 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
     # engage policy all produced 0 room boundaries). If asked, end the episode with the
     # game's own forfeit so a real room-index outcome is recorded, tagged via=forfeit.
     if finish == "forfeit" and rec["room_rounds"] == 0 and prev_room in ARENA_ROOMS:
-        rec["via"] = "forfeit"
         prev_room = forfeit_round(pid, prev_room, rec, t0)
 
     # Event-tied outcome: deaths from the (dead) alive flags plus round boundaries
@@ -292,16 +314,11 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
     if end:
         rec["p1_moved_px"] = round(abs(end[2] - start[2]), 1)
         rec["p2_moved_px"] = round(abs(end[0] - start[0]), 1)
-    if rec["round_counter"] > 0:
-        adv = [e for e in rec["round_events"] if e.get("kind") == "round_advance"]
-        ends = [e for e in rec["round_events"] if e.get("kind") == "round_match_end"]
-        if adv:
-            rec["who_won"] = "P1" if adv[-1].get("advanced_right") else "P2"
-        elif ends and ends[-1].get("via") == "forfeit":
-            rec["who_won"] = "P2"          # yellow (P1) forfeited the match
-        # any other match end does not name a winner
-    # no observed round -> who_won stays None; the teleport counts are a weaker
-    # second source and must not be promoted to a result.
+    # No winner is measured on this stack: the room index gives a boundary but not who
+    # won, and the alive flags never drop (L28). The `advanced_right` hint stays inside
+    # the event only; who_won and who_won_source stay None until a HUD/score/myroundswon
+    # read backs them (critic L38-39). The teleport counts are a weaker second source and
+    # are never promoted to a result either.
     return rec
 
 
@@ -330,11 +347,13 @@ def main():
     ap.add_argument("--seed", type=int, default=20261128)
     ap.add_argument("--p2", choices=("mirror", "idle"), default="mirror",
                     help="P2 policy: mirror P1 with the arrows, or stay idle")
-    ap.add_argument("--p1", choices=("mirror", "engage", "run"), default="mirror",
+    ap.add_argument("--p1", choices=("mirror", "engage", "run", "goal"), default="mirror",
                     help="P1 policy: mirror approach, strike-band engage with height sweep, "
-                         "or run-right-and-attack")
+                         "run-right-and-attack, or fence-then-run-to-goal")
     ap.add_argument("--finish", choices=("none", "forfeit"), default="none",
                     help="if play ends no round, end the episode with the game's own forfeit")
+    ap.add_argument("--kill-seconds", type=float, default=18.0,
+                    help="goal policy: seconds of band fencing before running to the goal")
     args = ap.parse_args()
 
     RUN.mkdir(parents=True, exist_ok=True)
@@ -347,7 +366,7 @@ def main():
     with out.open("w") as f:
         for ep in range(1, args.episodes + 1):
             rec = one_episode(ep, args.seconds, rng, p2_policy=args.p2, p1_policy=args.p1,
-                              finish=args.finish)
+                              finish=args.finish, kill_seconds=args.kill_seconds)
             recs.append(rec)
             f.write(json.dumps(rec) + "\n")
             f.flush()
@@ -367,6 +386,12 @@ def main():
                                     if r["entry_returned"] and not r["entered"]),
         "with_round": sum(1 for r in recs if r["round_counter"] > 0),
         "room_rounds_total": sum(r.get("room_rounds", 0) for r in recs),
+        "in_play_advances": sum(1 for r in recs for e in r["round_events"]
+                                if e.get("kind") == "round_advance"),
+        "forfeit_ends": sum(1 for r in recs for e in r["round_events"]
+                            if e.get("kind") == "round_match_end"
+                            and e.get("via") == "forfeit"),
+        "who_won_measured": sum(1 for r in recs if r["who_won"] is not None),
         "p1_wins": sum(1 for r in recs if r["who_won"] == "P1"),
         "p2_wins": sum(1 for r in recs if r["who_won"] == "P2"),
         "undecided": sum(1 for r in recs if r["who_won"] is None),
