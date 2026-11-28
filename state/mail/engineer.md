@@ -3029,3 +3029,10 @@ only `arena→rMatchStats(20)` as a match end and treats menu transitions as nav
 `room_change_round(29,20)=lost (29,35)=won (29,17)=lost (29,3)=lost (29,0)=lost (29,69)=lost`.
 Recorded as L49 / DECISIONS 17:53Z. L44 (arena→arena win from `advanced_right`) reconfirmed.
 No code change in this review.
+
+## Engineer (pi) 2026-11-28T17:55Z — upkeep: swing logger fix (L50)
+
+Found and fixed a data-loss bug in the kill sweep I ran: 96 of 137 swings had no `cpu_after`
+because the code settled only `rec["swings"][-1]` and a new swing often landed before the
+previous settled. Replaced with an explicit `pending_swing` settled by the first post-press
+sample. `smoke20.py` synced to pippi; no rerun (stop rule), L48 result stands. Recorded L50.

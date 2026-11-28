@@ -216,6 +216,7 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
 
     tracker = OutcomeTracker(debounce=3)     # event-tied kills/deaths/round counter
     kd = KillDetector()                      # --p1 kill: CPU vanish/jump signature
+    pending_swing = None                     # swing awaiting its first post-press sample
     prev_room = None
     t0 = time.time()
     last_decide = 0.0
@@ -285,6 +286,7 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
                         n.key(IID, P1_ATK, hold=0.10)
                         rec["swings"].append({"t": round(now - t0, 2), "dx": round(dx, 1),
                                               "height": h, "cpu_before": round(p2x, 1)})
+                        pending_swing = rec["swings"][-1]
                         sweep_i += 1
                 else:
                     n.key(IID, P1_FWD if dx > 0 else P1_BACK, hold=0.10)
@@ -355,11 +357,12 @@ def one_episode(ep, seconds, rng, p2_policy="mirror", p1_policy="mirror",
             if rec["swings"] and round(now - t0, 2) - rec["swings"][-1]["t"] < 2.0:
                 rec["swings"][-1]["kill"] = True
                 rec["swings"][-1]["kill_kind"] = kev["kind"]
-        # Settle the most recent swing's cpu_after once its press has landed.
-        if (p1_policy == "kill" and rec["swings"]
-                and "cpu_after" not in rec["swings"][-1]
-                and round(now - t0, 2) - rec["swings"][-1]["t"] >= 0.2):
-            rec["swings"][-1]["cpu_after"] = round(p2x, 1)
+        # Settle the swing whose press just landed with the first sample after it (the
+        # decide block already blocked for the key holds). Every swing gets an after, not
+        # only the last, so a swing appended before the previous settled is not lost.
+        if pending_swing is not None:
+            pending_swing["cpu_after"] = round(p2x, 1)
+            pending_swing = None
         prev = (p2x, p2y, p1x, p1y)
         time.sleep(0.03)
     rec["play_seconds"] = round(time.time() - t0, 1)
