@@ -446,3 +446,11 @@ So the episodes are real fights now, and the id term is still identically 0 for 
 **Cost of the probe-absent rule, measured:** 3 of the 6 `no_match` rows here were discarded for `id_reward_invalid` (probe never started) while the fight was real (our fighter moved 829 px and 240 px respectively). The critic's rule (09:40Z defect 1: no probe ⇒ episode invalid) is doing what it says; the price is ~3 of 10 episodes. An alternative (keep the row, mark only the id term missing, select on the territory terms) needs the critic's word, since the rule was his.
 
 **Next measurement that decides the reward design:** re-run the 45 s variant with the *current* tracker and read `orange_deaths` / `orange_stale` separately. If orange drops are `stale` (never recreated), the death reward has no event to attach to and the outcome definition needs revisiting before any reward experiment.
+
+## 2026-11-29T23:26Z — the id term fires, and the first firing is not yet trustworthy
+
+Run `20261129-215725-p377027` at 22 episodes produced the first nonzero id term of the project: `orange_deaths 7, orange_transitions 8, orange_zero_reads 66`, all from episodes after `g1i0r0`. Highest fitness of the run, 43.455, belongs to `g1i0r1`, the episode with `od 7 / yd 1`. On the surface the reward moves with deaths for the first time.
+
+It cannot be claimed. In that same episode every logged coordinate is frozen (`1024.0,176.0` / `956.0,217.0` for the whole window), `rounds_won/rounds_lost` are 0-0, and our fighter's travel is 0 px. Seven orange "deaths" inside 30 s with nobody moving looks like instance churn at round boundaries, not seven lost fights, and the tracker does not record the id sequence, so the two cannot be separated. LIMITATIONS 62.
+
+**Decision:** the run is left to finish (its exit code is the thing Ruggero asked for), but no claim of "fitness tracks orange-minus-yellow" is made from it. The next instrumentation is to have `InstanceDeathTracker` emit `t, who, old_id, new_id, room, round_flag` for every drop/recreate so the first real killing event can be checked against the room and the round boundary. Then the 45 s variant is re-measured with the current tracker (DECISIONS 22:40Z) and only after that does the reward design get a verdict.
