@@ -27,6 +27,17 @@ import neuro
 import train_state as TS
 from tools.outcome_events import ARENA_ROOMS
 
+# Critic 2026-11-29T00:57Z step 4: the death outcome comes from the game's own player
+# instance id (+0xB4, counted through the 0 read), watched live during the episode and
+# gated per episode by the liveness check (P1 x-range from the bridge). Guarded so the
+# trainer still runs if the spy/detector is unavailable.
+try:
+    from tools import death_detector as _dd
+    from tools.outcome_events import InstanceDeathTracker as _IDTracker
+except Exception:                                       # pragma: no cover
+    _dd = None
+    _IDTracker = None
+
 LOG = "/tmp/nid_win_train.jsonl"
 # DURABLE RUN RECORD. Everything until now lived in /tmp, so every restart destroyed the
 # evidence for the previous run - including tonight's falsified claims, which had to be
@@ -324,6 +335,25 @@ def play(mgr, w, seconds, seed, tag, log=print):
         mgr.press(27); time.sleep(1.5)
         mgr.run_entry()
 
+    # Start the id-change death probe on the game we just bound. No probe => the episode
+    # still runs on its previous terms (never crash the pool over a missing spy).
+    id_probe = None
+    if _dd is not None and _IDTracker is not None and not inert:
+        try:
+            _pid = getattr(getattr(mgr, "proc", None), "pid", None)
+            _objs = _dd.find_player_objects(_pid) if _pid else None
+            if _objs and 155 in _objs and 244 in _objs:
+                _addrs = []
+                for _o in (155, 244):
+                    _addrs += [_objs[_o][0] + 0xB4, _objs[_o][0] + 0xBC]
+                if _dd.set_watch(_pid, _addrs):
+                    id_probe = {"pid": _pid, "tracker": _IDTracker(), "p1x": []}
+                    log(f"  {tag}: id-change probe on pid {_pid} "
+                        f"(orange id {_objs[155][1]}, yellow id {_objs[244][1]})")
+        except Exception as _e:
+            log(f"  {tag}: id-change probe setup skipped: {_e}")
+            id_probe = None
+
     t0 = time.time()
     trace = []
     prev = None
@@ -389,6 +419,17 @@ def play(mgr, w, seconds, seed, tag, log=print):
         # DEATH = the fighter's existence flag drops. read_state() deliberately
         # returns None when a flag is 0, so this check MUST run before that gate -
         # otherwise the death is never observed (measured: 0 deaths in 10 episodes).
+        # id-change death source: read the spy watch + the bridge position every tick.
+        if id_probe is not None:
+            try:
+                _w = _dd.watch_file(id_probe["pid"])
+                if _w and len(_w[1]) >= 4:
+                    id_probe["tracker"].update(_w[1][0], _w[1][2], time.time() - t0)
+            except Exception:
+                pass
+            _br = _dd.read_bridge_state()
+            if _br:
+                id_probe["p1x"].append(_br["p1x"])
         raw = read_raw(mgr.iid)
         # TRACE THE FIRST SECONDS. Episodes are dying ~1 s after a passing gate with
         # "accept-failed", and a round cannot end in one second - so the loop is almost
@@ -645,6 +686,29 @@ def play(mgr, w, seconds, seed, tag, log=print):
             mgr.press(held_code)
         time.sleep(0.02)
 
+    # ID-CHANGE OUTCOME (critic 00:57Z step 4). Orange = P2 = them, yellow = P1 = us;
+    # transitions are counted through the 0 read by InstanceDeathTracker. A phase below
+    # the liveness gate is recorded but never counted as a zero (I3). These counts replace
+    # the retired edge-teleport death source in the reward below.
+    id_summary = None
+    if id_probe is not None:
+        try:
+            _s = id_probe["tracker"].summary()
+            _orange = _s["transitions"]["P2"]
+            _yellow = _s["transitions"]["P1"]
+            _p1 = id_probe["p1x"]
+            _rng = (max(_p1) - min(_p1)) if _p1 else None
+            _live = bool(_rng is not None and _rng >= _dd.P1_X_RANGE_MIN
+                         and len(_p1) >= 20)
+            id_summary = {"orange_transitions": _orange, "yellow_transitions": _yellow,
+                          "orange_zero_reads": _s["zero_reads"]["P2"],
+                          "yellow_zero_reads": _s["zero_reads"]["P1"],
+                          "p1x_range": round(_rng, 1) if _rng is not None else None,
+                          "n_pos": len(_p1), "live": _live}
+            them_deaths, me_deaths = _orange, _yellow
+        except Exception as _e:
+            id_summary = {"error": str(_e)}
+
     progress = 0.0
     if start_me is not None:
         progress = ((best_me - start_me) - (best_them - worst_them)) / 100.0
@@ -816,6 +880,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
                     "rounds_won": rounds_won, "rounds_lost": rounds_lost,
                     "cross_verified": cross_verdicts, "loss_verified": loss_verified,
                     "death_acts": death_actions, "gate_px": mgr.gate_px,
+                    "id_change": id_summary,
                     "fitness": round(fitness, 3), "ts": time.time(),
                 }) + "\n")
         except Exception:
@@ -825,7 +890,8 @@ def play(mgr, w, seconds, seed, tag, log=print):
         f"opp_span={(_th_span if _th_span is not None else -1):.0f} "
         f"death_acts={death_actions} cross_verified={cross_verdicts} "
         f"reset={_reset_ok} screen={_screen}")
-    rec = {"no_match": bool(no_match), "adversary": _adv,
+    log(f"  {tag}: id_change={id_summary}")
+    rec = {"no_match": bool(no_match), "adversary": _adv, "id_change": id_summary,
            "real_samples": real_samples,
            "advance": round(advance, 2), "conceded": round(conceded, 2),
            "territory": round(territory, 2), "fitness": round(fitness, 2),

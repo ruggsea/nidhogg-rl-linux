@@ -1,0 +1,17 @@
+{
+ "argv": [
+  "train_win.py",
+  "--gens",
+  "1",
+  "--instances",
+  "1",
+  "--pop",
+  "4",
+  "--window",
+  "30",
+  "--reps",
+  "1"
+ ],
+ "started": 1795943143.7640538,
+ "cwd": "/home/ruggsea/nf-p/code_pau"
+}

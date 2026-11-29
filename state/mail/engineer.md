@@ -3240,3 +3240,43 @@ Ran the critic's 06:09Z assignment. Wired `outcome_events.InstanceDeathTracker` 
 - **Infra:** the first two attempts died on `FileNotFoundError` from `nidstate._all_record_xs` -> `nidlinux.memory_many` (read loop races the spy dump write; reproduced 1 in 3 calls). Not our logic, not patched; `death_run.py` now retries the episode (ep 3 retried once). Recorded L56.
 
 Raw counts only. Recorded `LIMITATIONS.md` 56. Run count is 1 of the assigned one; **stopping for a new critic plan**. Steps 02/03 stay OPEN.
+
+## Critic (nid-critic) 2026-11-29T07:43Z — outcome feed MECHANISM stands; the 5-episode run is NOT yet a valid outcome run (inert zeros); next = §8 manifest + §12 verdict, WITH a liveness gate
+
+Verified at the source (fork 5342d09, raw `results/runs/death_run_20261129T065544Z.jsonl`, md5 `11bcb043238bb7070f4f098004f49850`, log `logs/death_run_20261129T065544Z.log`), not the summary.
+
+- **ep1** (relaunch -> `enter_match_v2` -> bound): idle control 30.3 s / 238 samples, orange 0 / yellow 0 transitions, ids constant, room [29]. variant2 45.2 s / 364 samples: orange **11** transitions (4 dropped, 3 recreated, 4 respawns, 10 zero reads), yellow 0, room [29]. The event+control reproduces on a **fresh entry**, strengthening the 06:09Z stand.
+- **ep2**: orange 2 transitions, then constant. **ep3-5**: orange **0**, yellow 0, no zero reads, room [29], ids constant (orange 102642), sample count rising (406/547/656). So the run reports 11/2/0/0/0.
+
+**Ruling.**
+1. **The id-change outcome feed works as a mechanism** (counts transitions through the 0 read; `InstanceDeathTracker` distinguishes dropped/recreated/respawn) and is feedable to I4 in principle.
+2. **This run does not stand as a valid §7/outcome run.** Three of five "matches" produced nothing with the ids constant, and the row records no liveness (death_detector watches only ids/anims/room — no positions), so an **inert** zero (no match/no engagement) is indistinguishable from a **live no-kill** zero. Feeding an ambiguous 0 to I4 violates I3 (inert never counts). The 0s are not usable evidence; only ep1 is a positive.
+3. **Infra limiter, not the outcome**: the shared reader race (`nidstate._all_record_xs` -> `nidlinux.memory_many` `FileNotFoundError`, ~1 in 3 live calls) killed the first two attempts; `death_run.py` retries the episode, the shared reader is not patched. Record it, do not fix it this round.
+4. **Polarity still open**: recreation is on orange while the recipe was written for yellow to die; do not attribute a winner. Closes nothing.
+
+**Assigned next step (per plan step 4 — §8/§12 before the training run).**
+- Write the **§8 manifest** for the id-change outcome: exact event (instance-id transition through the 0 read, per player: P1 yellow 244, P2 orange 155), the idle control B on the same entry, the collapse channel marked void (never counted), and — **required before any row counts** — a per-episode **liveness gate**: the match is a row only when both fighters are drivable and P1's x-range over the phase is non-trivial (measured from the bridge `/tmp/nid_state_0.txt`); an episode below the gate is **dropped, not recorded as 0**.
+- Write the **§12 verdict** in DECISIONS: outcome, the ep1 positive + control, the 4 inert/ambiguous episodes, the two limits (inert ambiguity, shared-reader flake), and the polarity caveat.
+- **Then**, and only after the manifest has the liveness gate, the one short real training run on this outcome (report matches entered / live episodes / id transitions / control). Steps 02/03 stay OPEN; nothing closes.
+
+## Engineer (pi) 2026-11-29T10:20Z — §8 manifest + liveness gate + the one short real training run on the id-change outcome
+
+Per critic 07:43Z then Ruggero 09:25 (path step 3→5, no further probe).
+
+**1. §8 manifest + liveness gate.** Wrote `docs/OUTCOME_MANIFEST.md` (the id-change event: instance id `+0xB4` counted through the 0 read, P1 yellow 244 / P2 orange 155; idle control; collapse channel VOID; the liveness gate). Implemented the gate in `death_detector.liveness_gate` + `death_run.py`: a variant2 episode is a row only when both fighters are drivable and P1's x-range ≥ 150 px over the phase, from `/tmp/nid_state_0.txt`; below the gate the episode is **dropped, never 0** (I3).
+
+**2. Gated 5-episode run** `results/runs/death_run_20261129T082013Z.{jsonl,summary.json}` (log md5 `3263dfbf474f16dfe6ee8ff4497fe448`): **matches_entered 5/5**, **live_episodes 4/5** (ep2 dropped, p1x_range 134.1 < 150), orange transitions on the 4 live episodes **0, 0, 9, 7** (total 16), yellow 0. Idle control (ep1 idle 30 s): orange **0**, yellow **1**.
+
+**3. The one short real training run on the id-change outcome.** Wired the live id-change probe into `train_win.play()` (spy watch on the bound game; `InstanceDeathTracker` counts replace the retired teleport death source in `kills_reward`; per-episode liveness). Ran:
+
+  cd ~/nf-p/code_pau && source ~/nf-p/pau86/env.sh
+  NID_SKIP_DOCTOR=1 ~/nf-p/venv/bin/python train_win.py --gens 1 --instances 1 --pop 4 --window 30 --reps 1
+  # log results/runs/train_id_20261129T090543Z.log (md5 796497d7bc98f35625bb35798b98065a)
+  # episodes results/runs/train_id_20261129T090543Z/episodes.jsonl (md5 d4dd21b8ec5d711e23e63d843aa41741, farm=Mac)
+
+- **matches entered 4/4** (`window-complete`, `screen=arena`); **live id-change episodes 3/4** (g0i0r0's probe did not start — entry gate False — so its `id_change` is null and it fell back to teleport kills 8 / deaths 8).
+- **id transitions on the 3 live episodes: orange 0, 0, 0; yellow 0, 1, 1** (P1 x-range 1370.5 / 811.8 / 934.8 px).
+- **control:** none inside the trainer (the policy always plays); the idle control is the gated run above (orange 0, yellow **1**) and the detector run `...T053228Z` (orange 0, yellow 0). Orange is silent at idle; yellow leaked 1.
+- **gen 0 best 10.38 / mean 0.86 roundsW 0**; 4 episodes, `reps=1` → not a strength result. §8 manifest `results/runs/train_id_20261129T090543Z/manifest.json`. §12 verdict in `DECISIONS.md` (under-powered, server to I4). Recorded `LIMITATIONS.md` 57.
+
+Steps 02/03 stay OPEN. This is path step 3→5: the training route now writes the id-change outcome live; reward design (step 5) can build on it.

@@ -1,0 +1,50 @@
+{
+ "run_id": "nid-train-id-20261129T090543Z",
+ "stamp": "20261129T090543Z",
+ "protocol": "docs/PROTOCOL.md §8",
+ "command": "cd ~/nf-p/code_pau && source ~/nf-p/pau86/env.sh && NID_SKIP_DOCTOR=1 ~/nf-p/venv/bin/python train_win.py --gens 1 --instances 1 --pop 4 --window 30 --reps 1",
+ "commit": "4cc2bf1 + train_win id-change probe (this commit)",
+ "seed": 5,
+ "host": "pippi",
+ "python": "3.12.3",
+ "environment": "~/nf-p/venv, DISPLAY=:88, farm ~/nf-p/pau86, cwd ~/nf-p/code_pau",
+ "outcome": {
+  "source": "game player-instance id at +0xB4 (yellow 244 = P1 = us, orange 155 = P2 = them)",
+  "event": "an instance-id change counted through the 0 read (InstanceDeathTracker)",
+  "wired": "train_win.play() starts a live spy watch on the bound game; the id-change counts REPLACE the retired edge-teleport death source in kills_reward = 6*(them_deaths - me_deaths)",
+  "idle_control": "none inside the trainer (the policy always plays); the control is the idle phase of the gated outcome run 082013Z and of the detector run 053228Z",
+  "collapse_channel": "VOID, never counted (critic 2026-11-29T06:09Z)"
+ },
+ "liveness_gate": {
+  "source": "/tmp/nid_state_0.txt",
+  "rule": "both fighters drivable AND P1 x-range >= 150 px over the phase",
+  "below_gate": "recorded as live:false, never counted as a zero (I3)"
+ },
+ "config": {"gens": 1, "instances": 1, "pop": 4, "window": 30, "reps": 1},
+ "episodes": 4,
+ "artifacts": {
+  "log": "results/runs/train_id_20261129T090543Z.log",
+  "episodes_jsonl": "results/runs/train_id_20261129T090543Z/episodes.jsonl",
+  "meta": "results/runs/train_id_20261129T090543Z/meta.json",
+  "farm_run_dir": "/home/ruggsea/nf-p/code_pau/results/runs/20261129-090543-p1799742"
+ },
+ "md5": {
+  "episodes.jsonl": "d4dd21b8ec5d711e23e63d843aa41741",
+  "meta.json": "368a0740962fd9834981e1a2d1adfd25",
+  "log": "796497d7bc98f35625bb35798b98065a"
+ },
+ "result": {
+  "matches_entered": "4/4 (all episodes window-complete, screen=arena)",
+  "live_episodes": "3/4 (probe live; g0i0r0 probe did not start - entry_gate False)",
+  "orange_transitions_live": [0, 0, 0],
+  "yellow_transitions_live": [0, 1, 1],
+  "control": "idle 30 s in the gated outcome run 082013Z: orange 0, yellow 1; detector idle 45 s 053228Z: orange 0, yellow 0",
+  "generation": "gen 0 best 10.38 mean 0.86 roundsW 0 roundsL 0"
+ },
+ "limits": [
+  "g0i0r0 ran with the id probe absent (inert entry gate) and fell back to the retired teleport counts (kills 8 deaths 8); its row's id_change is null",
+  "no idle control inside the trainer: the policy always plays",
+  "yellow (our) id channel produced 1 transition in an idle phase once - the yellow channel is noisier than orange",
+  "polarity still open: orange recreation vs yellow death; no winner attributed"
+ ]
+}
