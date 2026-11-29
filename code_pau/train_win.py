@@ -324,6 +324,10 @@ def _acquire_episode(mgr, log=print):
         # close()/alive() do not act on the dead one.
         mgr.proc = _ProcStub(pid)
         mgr.started_at = time.time()
+        # CLEAR THE BINDING: it belongs to the process that just died (train_state.py:1342
+        # sets it once and never clears it), so a stale value would attribute the new
+        # process's fighters to the wrong instance (L61 secondary break).
+        mgr.bound_inst = None
         if TRACE_ACQUIRE:
             log(f"  acquired pid={pid} how={how} trace={trace}")
     return pid
@@ -382,28 +386,24 @@ def play(mgr, w, seconds, seed, tag, log=print):
         # then judge the episode on that proof plus fresh state. A per-tick motion test
         # cannot work because a policy may legitimately stand still.
         try:
-            # Use the RETRYING path, not a single shot. Measured: a one-shot gate at
-            # episode start returned A_px=7.0 against the 8 px threshold and the episode
-            # was thrown away, even though entry seconds earlier had passed with 15.0.
-            # _drivable_now() primes, re-gates, and uses the cheap Enter accept between
-            # attempts, which is exactly what this situation needs.
-            gok = mgr._drivable_now()
-            mgr.gate_ts = time.time()
+            # THE ACQUISITION IS THE DRIVABILITY PROOF (L61, critic/gemini-judge 19:40Z).
+            # `_drivable_now()` used to be called here. Its READY pre-check
+            # (train_state.py:1332: me_y<300 and them_y<300) fires on Linux arena ground
+            # (y~192), so break_ready() pressed Return 61 times and the gate then FAILed;
+            # `inert` sent the episode to the Escape + run_entry fallback below and the 30 s
+            # window was spent off-arena: 44 episodes, 0 kills, 0 deaths. `enter_bound`
+            # already binds a pair by KEY RESPONSE (sm.bind -> find_players_by_input), which
+            # is a real drivability proof, so this only re-reads the state and presses nothing.
             st1 = state_of(mgr)
             fresh = st1 is not None and mgr.has_players(st1)
-            _adv = {"entry_gate": gok, "A_px": round(mgr.gate_px, 1),
-                    "fresh_state": fresh}
-            inert = not (gok and fresh)
+            _adv = {"drivability": "enter_bound", "fresh_state": fresh}
+            inert = not fresh
         except Exception as e:
-            _adv = {"why": f"gate error: {e}"}
+            _adv = {"why": f"state error: {e}"}
             inert = True
-        except Exception as e:
-            _adv = {"why": f"adversary unavailable: {e}"}
-            inert = True
-    if inert:
-        mgr.press(27); time.sleep(1.5)
-        mgr.press(27); time.sleep(1.5)
-        mgr.run_entry()
+    # No Escape/run_entry fallback: going back through the menu-accepting entry is what put
+    # the L52 accept-live false-positive back into the loop (L61). An episode that cannot
+    # see both fighters is a no_match row, not an invitation to re-enter.
 
     # Start the id-change death probe on the game we just bound. No probe => the episode
     # still runs on its previous terms (never crash the pool over a missing spy).
