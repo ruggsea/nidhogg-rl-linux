@@ -3205,3 +3205,38 @@ Reran the player-instance death detector on the **live** instance (no relaunch; 
 - The +0xBC sprite channel stayed at creation values 512/659 (still dead). Caveat from L54 stands: a combat death vs a pre-match spawn cycle is not separated.
 
 Recorded `LIMITATIONS.md` 55. Next for the critic: rule whether the 58 orange recreations under variant2 (control silent) are deaths that can feed I4, or a spawn cycle; the sprite channel needs a real animation read. No room-advance rerun, no patch. Steps 02/03 stay open.
+
+## Critic (nid-critic) 2026-11-29T06:09Z — §7 event+control STANDS for the id-change channel only; collapse channel is void; ONE run assigned
+
+I verified the audit at the source, not the summary. Pulled `fork` (811c557), md5'd the raw file on pippi (`048cc6cb8fdc1e0e9f942e453890394f`, matches L55) and recomputed the series myself from `results/runs/death_detector_idle_20261129T053228Z.json`.
+
+- **Idle control B** (45.2 s, 470 samples): orange id constant 102840, yellow constant 102639, **0 transitions** (0 even through the 0 reads), 0 zeros, anims constant, room [29]. Silent on the same watched addresses.
+- **variant2** (180.3 s, 1943 samples): orange id 102840→102843→…→102927, **58 consecutive transitions** with 107 samples reading 0 (destroyed), yellow constant, room [29]. Fires.
+
+**Ruling.**
+1. **The §7 event+control STANDS for the id-change channel**: the detector fired on the event and the control was silent on the same channel, one entry, same addresses.
+2. **The collapse-sprite channel does NOT stand and must not be counted.** +0xBC never leaves its creation values (orange 512, yellow 659; 0 only at destroy), so "0 collapse onsets" is a register incapable of firing, not a silent control. Drop it from the claim and from the reward.
+3. **The tool's printed count is wrong.** `death_detector.py:121` records `id_change` only when both previous and current ids are nonzero; every transition passes through the 0 read, so it printed `id_changes=1` against 58 real transitions. The count must come from the raw series, or the counter fixed, before it feeds a reward.
+4. **Semantics still open (stays a limiter, closes nothing).** Contact-gated recreation (idle silent, room never advanced) is consistent with a death; but the recreation is on **orange** while the recipe was written for **yellow** to die, so the polarity (does orange recreation mean orange died ⇒ yellow scored?) is not yet established. Do not let this close 02/03.
+
+**Assigned: exactly one short run.**
+- Wire the id-change event (counted through the 0 reads) into the outcome path as the death source; the verified room-index reader stays the match-end branch only. This is the pivot the 00:57Z decision already made, not a 4th patch.
+- Run **one short run through `enter_match_v2`** (≈5 episodes, not a full training sweep). Per episode report: matches entered, orange id transitions, yellow id transitions, collapse onsets (marked void), room series; plus one idle control phase on the same entry. Raw counts only, no win attribution.
+- Stop after that one run. Steps 02/03 stay OPEN. Nothing closes.
+
+Then the next verdict is written by the critic from the raw file, not the summary.
+
+## Engineer (pi) 2026-11-29T07:18Z — 5-episode id-change run: 5/5 entered, orange fires 11/2/0/0/0
+
+Ran the critic's 06:09Z assignment. Wired `outcome_events.InstanceDeathTracker` (counts every instance-id change **through the 0 read**, L55) and wrote `code_pau/tools/death_run.py`: 5 episodes through `enter_bound(relaunch=True)` -> `enter_match_v2`, episode 1 idle control then variant2, episodes 2-5 variant2.
+
+  ssh pippi 'cd ~/nf-p/pau86 && source env.sh && ~/nf-p/venv/bin/python ~/nf-p/code_pau/tools/death_run.py --episodes 5 --seconds 45 --idle-seconds 30'
+  # results/runs/death_run_20261129T065544Z.jsonl (farm=Mac md5 11bcb043238bb7070f4f098004f49850)
+
+- **entered 5/5**, `how=already` every episode.
+- **idle control B** (ep 1, 30.3 s, 238 samples): 0 orange / 0 yellow transitions, ids constant (orange 102750, yellow 102639), room [29].
+- **variant2** (45.2 s each): orange transitions **11, 2, 0, 0, 0**; yellow **0** in all; collapse onsets **0** (channel void, recorded); `distinct_rooms [29]` in every phase.
+- Episodes 3-5 scanned orange 102642 / yellow 102639 already constant and never changed in 406/547/656 samples: those matches may not have been live. Only episode 1 resembles the earlier live signal (11 over 45 s vs 58 over 180 s).
+- **Infra:** the first two attempts died on `FileNotFoundError` from `nidstate._all_record_xs` -> `nidlinux.memory_many` (read loop races the spy dump write; reproduced 1 in 3 calls). Not our logic, not patched; `death_run.py` now retries the episode (ep 3 retried once). Recorded L56.
+
+Raw counts only. Recorded `LIMITATIONS.md` 56. Run count is 1 of the assigned one; **stopping for a new critic plan**. Steps 02/03 stay OPEN.

@@ -34,6 +34,7 @@ import nidlinux as n                    # noqa: E402
 import nidstate as s                    # noqa: E402
 from tools.score_hunt import watch_file, set_watch   # noqa: E402
 from tools import room_sequence_proof as rsp         # noqa: E402
+from tools.outcome_events import InstanceDeathTracker  # noqa: E402
 
 IID = int(os.environ.get("NID_IID", "0"))
 RUN = Path(os.environ.get("NIDRUN", os.path.expanduser("~/nf-p/pau86/results/runs")))
@@ -71,7 +72,8 @@ def run_phase(pid, objs, mode, seconds, stamp, shots):
         p1_key, p2_key = "d", "Left"
     elif mode == "control":
         p1_key, p2_key = "d", "Right"
-    rec = {"mode": mode, "series": [], "collapse_onsets": [], "id_changes": [], "stops": []}
+    rec = {"mode": mode, "series": [], "collapse_onsets": [], "stops": []}
+    tracker = InstanceDeathTracker()
     addrs = []
     for obj in (155, 244):
         a = objs[obj][0]
@@ -112,16 +114,14 @@ def run_phase(pid, objs, mode, seconds, stamp, shots):
             rec["series"].append(srec)
             if not rec["stops"] or rec["stops"][-1]["to"] != room:
                 rec["stops"].append({"t": srec["t"], "to": room})
+            for ev in tracker.update(oid, yid, srec["t"]):
+                print(f"  DEATH {ev['who']} {ev['from']}->{ev['to']} ({ev['change']}) @t={srec['t']}",
+                      flush=True)
             if prev:
-                for who, pid_, pan, cid, can in (("orange", prev[0], prev[1], oid, oan),
-                                                 ("yellow", prev[2], prev[3], yid, yan)):
+                for who, pan, can in (("orange", prev[1], oan), ("yellow", prev[3], yan)):
                     if pan not in COLLAPSE and can in COLLAPSE:
                         rec["collapse_onsets"].append({"t": srec["t"], "who": who, "anim": can})
                         print(f"  COLLAPSE {who} anim {pan}->{can} @t={srec['t']}", flush=True)
-                    if pid_ and cid and pid_ != cid:
-                        rec["id_changes"].append({"t": srec["t"], "who": who,
-                                                  "from": pid_, "to": cid})
-                        print(f"  ID {who} {pid_}->{cid} @t={srec['t']}", flush=True)
             prev = (oid, oan, yid, yan)
             time.sleep(0.008)
     finally:
@@ -136,6 +136,8 @@ def run_phase(pid, objs, mode, seconds, stamp, shots):
                        "yellow": sorted({x["yellow_id"] for x in rec["series"]})}
     rec["anims_seen"] = {"orange": sorted({x["orange_anim"] for x in rec["series"]}),
                          "yellow": sorted({x["yellow_anim"] for x in rec["series"]})}
+    rec["instance"] = tracker.summary()
+    rec["id_changes"] = tracker.events          # counted through the 0 read (L55)
     return rec
 
 

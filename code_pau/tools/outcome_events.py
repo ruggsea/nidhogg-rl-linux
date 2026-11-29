@@ -118,9 +118,70 @@ class OutcomeTracker:
                 "room_name": room_name(self.room) if self.room is not None else None}
 
 
+class InstanceDeathTracker:
+    """Fold per-tick player-instance ids (+0xB4) into event-tied life/death counters.
+
+    Critic 2026-11-29T06:09Z: the id-change event is the death source, and it must be
+    **counted through the 0 read** the game leaves at the destroyed instant (L55: the
+    raw transition count is the event, not a nonzero->nonzero print). The first id seen
+    per player seeds the field and is not an event. A death for a player is any change
+    of its instance id: nonzero->0 (destroyed) or nonzero->nonzero (a replacement).
+    P1 = yellow (244), P2 = orange (155), matching ``OutcomeTracker``.
+    """
+
+    WHO = {155: "P2", 244: "P1"}
+
+    def __init__(self):
+        self.ids = {"P1": None, "P2": None}
+        self.transitions = {"P1": 0, "P2": 0}
+        self.dropped = {"P1": 0, "P2": 0}
+        self.recreated = {"P1": 0, "P2": 0}
+        self.zero_reads = {"P1": 0, "P2": 0}
+        self.events = []
+
+    def update(self, orange_id, yellow_id, ts=None):
+        out = []
+        for who, raw in (("P2", orange_id), ("P1", yellow_id)):
+            cur = int(raw) if raw is not None else None
+            if cur == 0:
+                self.zero_reads[who] += 1
+            prev = self.ids[who]
+            if prev is None or cur == prev:
+                self.ids[who] = cur
+                continue
+            self.transitions[who] += 1
+            if prev and cur == 0:
+                change = "dropped"
+                self.dropped[who] += 1
+            elif prev and cur:
+                change = "recreated"
+                self.recreated[who] += 1
+            else:
+                change = "respawn"
+            ev = {"kind": "death", "t": ts, "who": who,
+                  "from": prev, "to": cur, "change": change}
+            self.events.append(ev)
+            out.append(ev)
+            self.ids[who] = cur
+        return out
+
+    def summary(self):
+        return {"transitions": self.transitions, "dropped": self.dropped,
+                "recreated": self.recreated, "zero_reads": self.zero_reads,
+                "ids_last": dict(self.ids), "n_death_events": len(self.events)}
+
+
 def summarize_fixture(samples, debounce=3):
     """Run the tracker over a sample list; helper for the claim/falsifier and tests."""
     tr = OutcomeTracker(debounce=debounce)
     for i, (room, p1, p2) in enumerate(samples):
         tr.update(room, p1, p2, ts=i)
+    return tr.summary(), tr.events
+
+
+def summarize_instance_fixture(samples):
+    """Instance-id fixture helper: feed (orange_id, yellow_id) pairs to the tracker."""
+    tr = InstanceDeathTracker()
+    for i, (o, y) in enumerate(samples):
+        tr.update(o, y, ts=i)
     return tr.summary(), tr.events
