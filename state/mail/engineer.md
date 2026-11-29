@@ -3192,3 +3192,16 @@ Built `code_pau/tools/death_detector.py` (critic 00:57Z steps 1-2): finds the pl
 - **Caveat:** the +0xBC sprite stayed at its creation values 512 `sOrangePlayerMatchEntry` / 659 `sYellowPlayerMatchEntry` in **both** phases (orange also 0 at the destroyed instants), so the sprite channel is not a live animation read and a collapse onset cannot be measured there. The instance id (+0xB4) is the working life/death signal; whether the 17 orange changes are combat deaths or a pre-match spawn cycle is for the critic.
 
 Recorded `LIMITATIONS.md` 54. Step 0 committed `aee43ad`. Step 4 (wire the death event as the reward outcome) not started. Raw series `results/runs/death_detector_idle_20261129T040853Z.json`.
+
+## Engineer (pi) 2026-11-29T05:37Z — live-instance death detector: idle control silent, variant2 recreates orange 58x
+
+Reran the player-instance death detector on the **live** instance (no relaunch; `how=live`, game pid 707916, room 29, `in_match True`), the critic's 00:57Z step 2-3:
+
+  ssh pippi 'cd ~/nf-p/pau86 && source env.sh && ~/nf-p/venv/bin/python ~/nf-p/code_pau/tools/death_detector.py --mode idle --session --idle-seconds 45 --seconds 180'
+  # results/runs/death_detector_idle_20261129T053228Z.json (farm=Mac md5 048cc6cb8fdc1e0e9f942e453890394f)
+
+- **idle control B** (45.2 s, n=470): **0 id changes, 0 collapse onsets**, ids constant (orange 102840, yellow 102639).
+- **variant2** (P1 tap `w` + hold `d`, P2 hold `Left`, 180.3 s, n=1943): orange id 102840→102843→…→102927, **58 real transitions** (+3 per return) with 107 zero-reads; yellow constant; room [29]; 0 collapse onsets. The detector's recorded `id_changes=1` is an undercount: it requires both endpoints nonzero and every transition passes through the destroyed 0 read.
+- The +0xBC sprite channel stayed at creation values 512/659 (still dead). Caveat from L54 stands: a combat death vs a pre-match spawn cycle is not separated.
+
+Recorded `LIMITATIONS.md` 55. Next for the critic: rule whether the 58 orange recreations under variant2 (control silent) are deaths that can feed I4, or a spawn cycle; the sprite channel needs a real animation read. No room-advance rerun, no patch. Steps 02/03 stay open.
