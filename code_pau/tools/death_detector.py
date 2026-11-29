@@ -41,6 +41,42 @@ RUN = Path(os.environ.get("NIDRUN", os.path.expanduser("~/nf-p/pau86/results/run
 COLLAPSE = set(range(242, 254)) | {266, 267, 351, 352, 381, 382}
 NAMES = {155: "orange", 244: "yellow"}
 
+# Critic 2026-11-29T07:43Z liveness gate: a match is a row only when both fighters are
+# drivable and P1's x-range over the phase is non-trivial. Positions come from the bridge
+# `/tmp/nid_state_0.txt` (`p2_x p2_y p1_x p1_y p2_alive p1_alive`). P1_X_RANGE_MIN is a
+# chosen floor (P1 holding `d` for a 45 s live phase covers hundreds of px; read noise and
+# a static select screen stay near 0); calibrate on the first gated run, never lower it to
+# make an episode pass.
+P1_X_RANGE_MIN = 150.0
+BRIDGE_STATE = os.environ.get("NID_BRIDGE_STATE", "/tmp/nid_state_0.txt")
+
+
+def read_bridge_state():
+    """(p1x, p2x, p1_alive, p2_alive) from the bridge file, or None if absent/stale-by-read."""
+    try:
+        v = Path(BRIDGE_STATE).read_text().split()
+        if len(v) < 6:
+            return None
+        p2x, _p2y, p1x, _p1y, p2a, p1a = map(float, v[:6])
+        return {"p1x": p1x, "p2x": p2x, "p1_alive": int(p1a), "p2_alive": int(p2a)}
+    except Exception:
+        return None
+
+
+def liveness_gate(series):
+    """Critic 2026-11-29T07:43Z: drivable pair + non-trivial P1 x-range over the phase."""
+    p1 = [s["p1x_bridge"] for s in series if s.get("p1x_bridge") is not None]
+    p2 = [s["p2x_bridge"] for s in series if s.get("p2x_bridge") is not None]
+    n = max(1, len(series))
+    drivable = len(p1) >= max(5, n // 2) and len(p2) >= max(5, n // 2)
+    p1_range = (max(p1) - min(p1)) if p1 else None
+    p2_range = (max(p2) - min(p2)) if p2 else None
+    live = bool(drivable and p1_range is not None and p1_range >= P1_X_RANGE_MIN)
+    return {"drivable": drivable, "p1x_n": len(p1), "p2x_n": len(p2),
+            "p1x_range": round(p1_range, 1) if p1_range is not None else None,
+            "p2x_range": round(p2_range, 1) if p2_range is not None else None,
+            "p1x_range_min": P1_X_RANGE_MIN, "live": live}
+
 
 def find_player_objects(pid):
     """{155: (addr, id, sprite), 244: (...)}: the nearest co-located pair of player records."""
@@ -109,8 +145,11 @@ def run_phase(pid, objs, mode, seconds, stamp, shots):
             last_tick = tick
             oid, oan, yid, yan = vals[0], vals[1], vals[2], vals[3]
             room = s.room_index(IID)
+            br = read_bridge_state()
             srec = {"t": round(time.time() - t0, 2), "tick": tick, "room": room,
-                    "orange_id": oid, "orange_anim": oan, "yellow_id": yid, "yellow_anim": yan}
+                    "orange_id": oid, "orange_anim": oan, "yellow_id": yid, "yellow_anim": yan,
+                    "p1x_bridge": br["p1x"] if br else None,
+                    "p2x_bridge": br["p2x"] if br else None}
             rec["series"].append(srec)
             if not rec["stops"] or rec["stops"][-1]["to"] != room:
                 rec["stops"].append({"t": srec["t"], "to": room})
@@ -138,6 +177,7 @@ def run_phase(pid, objs, mode, seconds, stamp, shots):
                          "yellow": sorted({x["yellow_anim"] for x in rec["series"]})}
     rec["instance"] = tracker.summary()
     rec["id_changes"] = tracker.events          # counted through the 0 read (L55)
+    rec["liveness"] = liveness_gate(rec["series"])
     return rec
 
 
