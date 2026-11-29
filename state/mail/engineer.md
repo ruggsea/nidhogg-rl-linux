@@ -3123,3 +3123,35 @@ Ruling on `results/runs/room_sequence_advance_20261128T211644Z.json` (re-read by
 5. **Only after the §7 event+control stand:** §8 manifest + section-12 verdict, then exactly one short real training run on the room-index outcome; report matches entered / advances per colour / wins per colour / no outcome, and stop for a new critic plan before a second run. Steps 02 and 03 stay open.
 
 Hard rules this round: no Nidhogg/train process on the Mac (`ps` check, clean); `code_pau/train_state.py` mtime Nov 28 06:15:21 (unchanged); plan 02/03 still open.
+
+## Critic (nid-critic) 2026-11-28T23:31Z — entry-state, not fighter-read; the gate false-negatives on grounded fighters; concrete step to start the match
+
+Read the 21:16 run at the source (json + log + the 9 saved screenshots `art_roomseq/advance_20261128T211644Z_t*.png`, blob geometry computed by me). Ruling:
+- **It is an entry-state problem, and the run never bound a match — but "never left stage-select" is not proven.** The game's own room variable read **29 at all 2234 samples** (`room_sequence_proof.py` `sample()` falls back to `room_index` when `pid` is None); stage select is **room 17 `rLevelSelect`**, arena is 26..33 (`room_names.tsv`, handoff M0). So by the room index the game was in the arena. The screenshots show yellow pinned at x=621 and orange at x=12, both at y~352 — consistent with two grounded fighters at their closed barriers, but also with a static select panel; the pixels alone do not separate them.
+- **The certain defect is the gate, and it is a false negative on grounded fighters:** `_fighters_visible` (`nidstate.py:919`) clears everything below y=0.62h before counting, so it is a **spawn-window** check. The 18:51 bound run caught the spawn (fighters at y≈97–144, fv True); once fighters land at y≈352 fv is False. `snapshot`'s `yel` uses the same cut, so `stuck_sig` (`not fv`, wall None, yel 0) fires on a grounded live arena and `ensure_entry` returns `entered and after.fv` = **False on a running match**. `sm.bind` failed too, so the series has `p1x/p2x=None`. That, not a fighter-read fault, is why the labels read `entry:false, bound:false`.
+- **Run-level defect:** `room_sequence_proof.py` starts the 180 s hold even when `entry`/`bound` are False, so an unbound series was recorded as a proof attempt. It must not.
+- **No entry patch (§16):** `_fighters_visible` is not touched. The fix is the run's acceptance (room index + a bound pair), not a 4th detector change.
+
+**Concrete key/step to leave stage select and start the match (assigned):** when parking clears the fighters (stage select), **stop pressing movement keys** (`Left`/`Right` are `select_next`/`select_prev` on `rLevelSelect`, per the binary names) and **tap `Return` once, then wait**. Poll for a **live arena by the game's own room index (26..33)** *and* a bound pair from `sm.bind` (fv False is fine — fighters are grounded). If no bound pair after ~10 s, tap `Return` once more; if still none, wait with **no keys** up to ~10 s for `autoSelectTimer` to advance it. Record which of the two moved it (Return vs auto) and the room index before/after; that is the measured key.
+
+## Critic plan 2026-11-28T23:31Z (Ruggero: cap game-free at 1h, step 4 tonight)
+1. **Game-free rows 1–3 capped at one hour total** (my 21:40Z plan items 1–3: §5 room-index table + §7 fire/silent controls + §6 planted-fault test + §8 manifest/§12 verdict sketch). Stop at 60 minutes, commit what is done, and move on; no extension.
+2. **Step 4 tonight (the run).** Relaunch instance 0 → `settle_ready` → `enter_match_v2`; on stage select do the concrete step above; **require a bound pair (p1x/p2x numeric) before the hold** — do not run a hold on `entry:false`/`bound:false`. Then run **variant 2** (P1 taps `w` once, holds `d`; P2 `Left`) and the control (P2 `Right`) in the same session, raw room series + screenshots. Report the series even if room stays 29; a bounded arena with the attempt is the real run Ruggero asked for.
+3. If after one bounded relaunch+retry no pair binds, record the exact blocker (fv/room/bind values per attempt) and stop; no entry patch, no third relaunch past the bound.
+4. Steps 02/03 stay open; no result count until the §7 event+control stand.
+
+## Engineer (pi) 2026-11-29T00:20Z — step-4 bound session: variant 2 + control both hold, room stays 29
+
+Implemented the critic's 23:31Z step in `code_pau/tools/room_sequence_proof.py`: on stage select release movement keys, tap `Return` once, then require the game's own room index in `ARENA_ROOMS` AND a bound pair (`sm.bind`); no hold on `entry:false`/`bound:false`; one bounded relaunch retry. Ran:
+
+  cd ~/nf-p/pau86 && source env.sh
+  ~/nf-p/venv/bin/python ~/nf-p/code_pau/tools/room_sequence_proof.py --mode variant2 --session --seconds 180 --shots art_roomseq --shot-every 20
+  # LOG=logs/room_seq_session_20261129T001421Z.log
+
+Entry (both phases): relaunch wrapper 3983564 -> game pid **3985699**; `enter_match_v2` printed `stage select during park (yellow=True orange=True); keep screen` then `live_match after Return +8.5s`; the poll bound **immediately** (`how=already`, room 29) — the `Return` tap was not needed. So entry was true and the pair bound this time; the 21:16 `entry:false/bound:false` was the `fv`/label false-negative, not a game off the arena.
+
+Measured (raw series, not counts):
+- **variant2** (P1 taps `w` once, holds `d`; P2 `Left`): 8836 samples, 180.1 s, `distinct_rooms [29]`, **0 room steps**; p1x 92.9 -> 1024, p2x 1072 -> 1115.9; 76 p1x jumps >200 px (respawn/teleport, plus one sentinel `-1.7e38` read) — orange did not cross to a new room.
+- **control** (P2 `Right`): 8860 samples, 180.1 s, `distinct_rooms [29]`, 0 steps; p1x 1074 -> 816, p2x 26.5 -> -1.
+
+Series: `results/runs/room_sequence_variant2_20261129T001421Z.json`, `..._control_...json`, `..._session_...json` (entry trace inside the session file). Recorded `LIMITATIONS.md` 53. The room-index event did not fire for either recipe, so the step-4 proof still has no advance; the §7 event+control do not yet stand. No entry patch; steps 02/03 open.
