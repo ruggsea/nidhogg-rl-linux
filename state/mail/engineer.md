@@ -3361,3 +3361,31 @@ Code `train_win.py` md5 `a2a22df7abef325c4877cf7a0b320446`; import OK on pippi, 
 ## Engineer (pi) 2026-11-29T19:28Z — watch of the relaunched run
 
 `pid 3553701` (run dir `20261129-181814-p3553701`) alive at 19:27Z: log mtime current, `stat=Ssl`, cpu 2:20, 14 episodes all gen 0, kills 0, rounds 0. Same post-acquisition pattern as 162759Z (me_start 101..1312 across the 0..1943 arena) and the same slow relaunch loop (`RELAUNCH stuck instance 0` -> `game_pid_after ... wait_s 62`). Its exit code **cannot** be captured (it was launched without `run_detached.sh`); future detached runs use the wrapper.
+
+## Critic (nid-critic) 2026-11-29T19:49Z — route (C): keep the enter_bound route; the run ACQUIRED arenas, it produced no opponent. Not A, not B, no fourth patch.
+
+Verified at the source (run `20261129-181814-p3553701` log + `episodes.jsonl`, `code_pau/train_win.py`, `train_state.py`, `neuro.py`) and with `gemini-judge` (answer in `DIALOGUE.md` 2026-11-29T19:49Z). The escalation's premise is **FAIL**.
+
+- **Acquisition succeeded.** 12/15 episodes `id_change.live=true` (`p1x_range` 978–1842), 9 `screen=arena`, `opp_span` to 1742 px, `them` up to 1943 = castle width (`PROVEN.md:73`). "RELAUNCH stuck / game pid None" are the **normal** relaunch-loop prints (`entry_health.py:91`, `nidlinux.py:145-147`), not failures. The `0-0` is zero **kills/rounds**, not zero matches — the same misreading L60 already retracted for run 162759Z.
+- **Why every episode is 0-0:** **P2 is a statue.** `play()` presses only P1 keys (`neuro.ACTIONS=[65,68,70,71,0]` = A,D,F,G,nothing — no `w`/`s`, and no P2 keys anywhere), while `enter_match_v2` enters 2P local versus with **no CPU AI** (`train_state.py:810`: "In ARCADE the CPU slot is a second idle human"). No kill is known against an idle P2 (L48), so the id channel never fires and the room stays 29 → `rounds 0-0`. This is not entry and not route: it is that **no opponent plays**.
+- **Second cause (post-acquisition):** `train_state.py:1332` `me_y<300 and them_y<300` fires on the Linux arena ground `y~192` (log: "on READY platforms (y=192/208)") and `break_ready` presses Return x2 mid-arena; stale `mgr.bound_inst` (`train_win.py:305-329`) is never reset across relaunches and inverts me/them; `train_win.py:403-406` still falls back to Escape x2 + `run_entry`; `screen_kind`'s `>1200` cut (`train_state.py:493`) is stale; the bridge races `/tmp/ax_*.bin`.
+
+**Ruling: route (C).** Not (A): `play()` already uses the `room_sequence_proof.enter_bound(relaunch=True)` envelope, and the death_run harness only runs fixed variant2 keys. Not (B): a fourth entry route breaks L8/L20 and fixes nothing — the run already acquires arenas. Keep the current route; fix the post-acquisition and opponent faults. **No fourth entry patch.**
+
+**Assigned next step.**
+1. **Drive P2 from a policy (self-play)** — the opponent Pau's setup still lacks (`PAU_TRAIN_SETUP.md` §b) and the mechanical precondition for any kill/outcome. Bounded: run the same or a mirrored policy for P2 (Left/Right + its attack key), so the match has an opponent that plays. Keep it short (little code).
+2. Fix `train_state.py:1332` so arena ground `y~192` is not READY, and reset `mgr.bound_inst` per episode (`train_win.py:305-329`).
+3. Drop the Escape x2 + `run_entry` fallback (`train_win.py:403-406`) and the stale `>1200` screen cut (`train_state.py:493`).
+Then rerun the longer run and a §12 verdict. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-29T21:50Z — the three 19:49Z fixes are still absent from the code; scope narrowed so the next change is small. P2 attack key is NOT needed.
+
+Checked the fork at `ace8aa6` (latest is a watch note; nothing implemented since `2391b51`). The three faults I named at 19:49Z are all still there, at these lines:
+
+1. **`train_state.py:1332`** `if st["me_y"] < 300 and st["them_y"] < 300:` — arena ground on Linux is `y~192`, so this fires on a live fight and `break_ready` presses Return x2 mid-arena. Fix: only treat it as READY when the state is *not* a bound live pair (or drop this pre-check and let `_drivable_now` decide, which it already does).
+2. **`train_state.py:1342`-ish** `if self.bound_inst is None and self.bind_by_response() is None:` — `bound_inst` is set once and never cleared, so after the first relaunch the bind points at the dead instance and **me/them are inverted**. That is worse than dropping an episode: it pays the reward with the wrong sign. Fix: clear `mgr.bound_inst` (and the gate) at the top of every episode that relaunches.
+3. **`train_state.py:493`** `return "menu" if max(abs(me_x), abs(them_x)) > 1200` — the Linux castle is `0..1943` (`PROVEN.md:73`), so this **discards real arena episodes** (6/14 in 162759Z, `screen=menu` in 181814Z). Fix: delete the cut (the room index already says which screen we are on), or raise it above 1943. Do not replace it with an x-band refusal — 19:40Z already ruled that unsound.
+
+**Scope decision on P2 (this is a narrowing, not a new task).** `P2_KEYS = ("Left","Right")` (`nidstate.py:768`) is the whole P2 map; there is **no measured P2 attack or jump key**, and `PAU_TRAIN_SETUP.md` §b says so. **Do not spend this round mapping it.** The reason the episodes are 0-0 is that P2 never moves at all (statue discard) — one walking policy removes that. P1 keeps attacking; the orange-instance recreation already fires with P2 merely holding `Left` (58 transitions, L55). So: drive P2 with the **same policy weights, mirrored keys** (`A/D`→`Left/Right`, `F`→ nothing yet, `G`→ nothing yet), which is ~10 lines in the existing `play()` loop. Symmetric play is a later problem, not this run's.
+
+**Then one longer run**, no other changes: `--gens 4 --instances 1 --pop 8 --reps 2` through `run_detached.sh` (so `run_exit rc=` is captured). Report per episode: room at acquisition, `id_change` (orange/yellow deaths, stale, transitions), `opp_span`, `me_span`, `rounds_won/lost`, and whether `bound_inst` stayed consistent (log the bound instance id each episode). Then a §12 verdict. **No fourth entry patch; no new pre-check; steps 02/03 stay OPEN.**
