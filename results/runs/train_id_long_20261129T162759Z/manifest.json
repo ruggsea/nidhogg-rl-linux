@@ -1,0 +1,46 @@
+{
+ "run_id": "nid-train-id-long-20261129T162759Z",
+ "stamp": "20261129T162759Z",
+ "protocol": "docs/PROTOCOL.md §8",
+ "command": "cd ~/nf-p/code_pau && source ~/nf-p/pau86/env.sh && NID_SKIP_DOCTOR=1 ~/nf-p/venv/bin/python train_win.py --gens 6 --instances 1 --pop 8 --window 30 --reps 3",
+ "commit": "a6e11ef (acquisition) + the enter_bound routing commit",
+ "code_md5": {"train_win.py": "a2a22df7abef325c4877cf7a0b320446"},
+ "seed": 5,
+ "host": "pippi",
+ "python": "3.12.3",
+ "environment": "~/nf-p/venv, DISPLAY=:88, farm ~/nf-p/pau86, cwd ~/nf-p/code_pau",
+ "detached": true,
+ "config": {"gens": 6, "instances": 1, "pop": 8, "window": 30, "reps": 3},
+ "farm_run_dir": "/home/ruggsea/nf-p/code_pau/results/runs/20261129-162759-p3192159",
+ "acquired_through": "room_sequence_proof.enter_bound(relaunch=True) per episode (critic 15:32Z)",
+ "artifacts": {
+  "episodes_jsonl": "results/runs/train_id_long_20261129T162759Z/episodes.jsonl",
+  "meta": "results/runs/train_id_long_20261129T162759Z/meta.json",
+  "log": "results/runs/train_id_long_20261129T162759Z/run.log"
+ },
+ "md5": {"episodes.jsonl": "71d01762d2412861c5d230843ee67fcc"},
+ "result": {
+  "generations_completed": 0,
+  "episodes": 14,
+  "no_match": 9,
+  "live_id_outcome": 10,
+  "kills_total": 0,
+  "deaths_total": 0,
+  "rounds_won": 0,
+  "rounds_lost": 0,
+  "generation": "gen 0 only; best: None (run stopped in the relaunch path, see death)"
+ },
+ "death": {
+  "when": "log's last write after 'RELAUNCH stuck instance 0' -> 'game_pid_after 3508999 wait_s 62' (~17:37Z); the lines carry no timestamp",
+  "traceback": "none in run.log",
+  "exit_code": "NOT CAPTURED (the detached launcher did not wrap the process; the process was reparented to init and no waiter remained). Fixed forward with code_pau/tools/run_detached.sh",
+  "cause": "CANNOT-TELL (gemini-judge 19:40Z): no signal/OOM/timestamp line; the print is followed by a silent window so a kill, a BaseException or a crash cannot be told apart",
+  "last_episode": "g0i4r2 fit=7.0 me=[1190..1190] frozen_agent=True DISCARDED"
+ },
+ "why_no_result": "acquisition succeeded (enter_bound requires room_index in ARENA_ROOMS + a bound pair), and the episodes INCLUDE real arena motion (me_span_range starts 285.3 and -45.4; opp_span up to 1628 px; Linux castle room is 0..1943 per docs/PROVEN.md:73). The 14 episodes still produced kills 0 and rounds 0-0 because play() breaks the acquired arena after entry: train_state.py:1332 tests me_y<300/them_y<300 for READY while Linux arena ground is y~192; mgr.bound_inst is set once (train_state.py:1342) and never cleared across relaunches (train_win.py:305-329), inverting me/them; train_win.py:403-406 still falls back to Escape x2 + run_entry; nid_state_bridge.py races sm.bind over /tmp/ax_*.bin (run.log:636 FileNotFoundError). screen_kind's 'arena = x 0..512' docstring (train_state.py:487) and its >1200 menu cut (:493) are stale. Corrected by the 19:40Z gemini-judge FAIL (DIALOGUE.md).",
+ "limits": [
+  "run stopped after gen 0; no generation completed",
+  "exit code not captured; death cause CANNOT-TELL (exit-code logging added: code_pau/tools/run_detached.sh)",
+  "post-acquisition breakage: train_state.py:1332 y<300 READY misread + stale mgr.bound_inst (see LIMITATIONS 60)"
+ ]
+}

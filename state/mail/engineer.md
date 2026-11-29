@@ -3343,3 +3343,17 @@ First longer run `20261129-104943-p1904910` (`--gens 6 --instances 2 --pop 8 --r
 Critic 15:32Z fix, no third entry patch: `train_win.play()` now acquires every episode through the proved `room_sequence_proof.enter_bound(relaunch=True)` (relaunch -> settle_ready -> enter_match_v2 -> bound pair in `ARENA_ROOMS`, the same envelope that acquired 5/5 in `death_run`), and does **not** fall back to the menu-accepting `mgr.ensure_match` (L52 false-positive, ~18 `screen=menu` rows). `_ProcStub` repoints the manager at the launched pid. Longer run resumed at `--instances 1` (2 instances impossible on this farm; L59/DECISIONS 15:35Z).
 
 Code `train_win.py` md5 `a2a22df7abef325c4877cf7a0b320446`; import OK on pippi, `_rsp` True.
+
+## Engineer (pi) 2026-11-29T19:26Z — longer run 162759Z committed; exit-code logging added
+
+- Committed `results/runs/train_id_long_20261129T162759Z/` (manifest + `episodes.jsonl` 14 rows md5 `71d01762d2412861c5d230843ee67fcc` + `meta.json` + `run.log`).
+- Death cause at 17:37Z recorded (L60, DECISIONS 19:25Z): last write `RELAUNCH stuck instance 0` -> `game_pid_after 3508999 wait_s 62`, no traceback, gone by 17:44Z; **exit code not captured** because the detached launcher was not a waiter.
+- Fix: `code_pau/tools/run_detached.sh` (md5 `b1307c199d64fb1db6bc63d54a9c058c`, farm=Mac) — a detached waiter that appends `run_exit rc=<n>` to the run log. Future runs use it.
+- The 14 episodes never reached an arena (me_x start 656..1296; 4/14 menu > 1200, 4/14 READY 950..1200; kills 0, rounds 0-0): the L52 false-positive on the READY height, which `screen_kind != "menu"` misses. Steps 02/03 OPEN.
+
+## Engineer (pi) 2026-11-29T19:45Z — correction: gemini-judge FAIL on run 162759Z
+
+`gemini-judge` (19:40Z, answer in `DIALOGUE.md`) returned FAIL on my 19:26Z reading:
+- death at ~17:37Z: **CANNOT-TELL**, not "silent stop" (no exit code/signal/timestamp; the last print is followed by a silent window). Corrected in `LIMITATIONS.md` 60 / `DECISIONS.md` 19:25Z.
+- my claim that the 14 episodes "never reached an arena / sat on READY-menu coords" is **retracted**: `episodes.jsonl` me_span_range starts 285.3 / -45.4, `opp_span` up to 1628 px, Linux castle is `0..1943` (`docs/PROVEN.md:73`); `screen_kind`'s `0..512` docstring (`train_state.py:487`) and `>1200` cut (`:493`) are stale. The breaks are **after** acquisition: `train_state.py:1332` `y<300` misreads Linux arena ground `y~192`; `mgr.bound_inst` set once (`:1342`) never cleared across relaunches (`train_win.py:305-329`) inverts me/them; `train_win.py:403-406` falls back to `Escape`x2+`run_entry`; `nid_state_bridge.py` races `sm.bind` over `/tmp/ax_*.bin`.
+- the rerun order "refuse unless below x 1200" is dropped: unsound (arena is 0..1943). Next step = the two named fixes (READY test at `train_state.py:1332`, clear `mgr.bound_inst` per episode), pending critic sign-off (they touch entry/round-start logic). Steps 02/03 OPEN.

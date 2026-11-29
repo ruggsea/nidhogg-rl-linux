@@ -1,0 +1,18 @@
+# DIALOGUE — outside reviews (Ruggero 2026-11-29: gemini-judge next to the cs2 section-E reviewer)
+
+Question, answer, and what was done about it. A FAIL is answered in writing here before the verdict.
+
+## 2026-11-29T19:40Z — gemini-judge on train_id_long_20261129T162759Z (run 20261129-162759-p3192159)
+
+**Tool:** `gemini-judge /Users/ruggsea/Projects/nidhogg-pau "<question>"` (model `gemini-4-hydrogen-xhigh`, plan mode, read-only).
+**Question:** Is the recorded cause of the run's death at ~17:37Z (silent stop in the relaunch path, exit code not captured) supported? Is it supported that the 14 episodes never reached an arena and that `screen_kind`'s `>1200` menu cut misfiles the READY screen? Is the rerun order sound (enter_bound + refuse unless arena room AND below menu x band)? PASS/FAIL/CANNOT-TELL with file:line.
+
+**Answer (verbatim summary):**
+- (1) Death cause — **CANNOT-TELL**. `run.log:677-680` ends at `game_pid_after 3508999 wait_s 62`; no traceback, no exit code, no signal/OOM line and no timestamp on those lines. The code after that print runs a silent window (`entry_health.py:104` sleep 8, `room_sequence_proof.py:80` settle_ready, `nidstate.py:1237-1262` enter_match_v2) with zero stdout, so a kill, a `BaseException`, or a crash cannot be told apart.
+- (2) "Never reached an arena" — **FAIL**. `episodes.jsonl` me_span_range starts at `285.3` (g0i2r2) and `-45.4` (g0i3r0); `opp_span` reaches `1628 px`; `docs/PROVEN.md:73` / `nidstate.py:598` give the Linux castle room width `0..1943`. `screen_kind`'s `arena = x 0..512` docstring (`train_state.py:487`) and `>1200` menu cut (`:493`) are stale: they falsely reject valid `x>1200` arena positions (6/14) and do not reject narrow (`<=1200`) READY. The breaks are post-acquisition: `train_state.py:1332` `y<300` misreads Linux arena ground `y~192` as READY; `mgr.bound_inst` is set once (`:1342`) and never cleared across relaunches (`train_win.py:305-329`), inverting me/them (bound to instance 2 = P2 while `train_win.py:755` drives P1); `train_win.py:403-406` still falls back to `Escape`x2 + `mgr.run_entry()`; `nid_state_bridge.py:87-113` races `sm.bind` over `/tmp/ax_*.bin`.
+- (3) Rerun order — **FAIL**. A `<=1200` x-band refusal is unsound (arena is `0..1943`). `enter_bound` + room check alone does not fix `play()`, which breaks the acquired arena at `train_win.py:359` (`start_from_round_boundary` presses Return), `:390` (`_drivable_now` → `train_state.py:1332,942`), `:403-406` (`inert` fallback), and via stale `mgr.bound_inst`. Missing: per-line timestamps + exit code in the log; per-episode `room_index`/acquisition trace; per-launch binding reset; removal of stale macOS height/width assumptions (`y<300`, `y>500`, `x 0..512`, `>1200`); fuller manifest hashes.
+
+**What was done about it (answer in writing, per the rule):**
+1. The death-cause record is corrected to **CANNOT-TELL** (`LIMITATIONS.md` 60, `DECISIONS.md` 19:25Z). `run_detached.sh` now logs `run_exit rc=<n>` for future runs.
+2. The "never reached an arena / READY coords" claim is **retracted** (`LIMITATIONS.md` 60). The run did acquire a real arena; the breakage is after acquisition.
+3. The rerun order is **not** adopted as stated. A `<=1200` x-band refusal is dropped. The next step is the two concrete fixes the review named — `train_state.py:1332` READY test (arena ground `y~192`) and clearing `mgr.bound_inst` per episode (`train_win.py:305-329`) — which are read-only-diagnosed here and need the critic's sign-off because they touch `train_state.py` entry/round-start logic. Steps 02/03 stay OPEN.
