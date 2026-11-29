@@ -1,0 +1,1999 @@
+run records -> results/runs/20261129-181814-p3553701
+doctor --gate SKIPPED (NID_SKIP_DOCTOR=1)
+instance 0: display :88, wrapper 3553799
+instance 0: game pid None
+[18:19:41] instance 0: linux game pid 3556611
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.6s
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3574192
+instance 0: game pid None
+game_pid_after 3576268 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +7.9s
+[18:24:24] instance 0: round boundary (reset) -> me=1340 them=625
+[18:24:27] instance 0: on READY platforms (y=23/172) - trying to start the round
+[18:24:45] instance 0: BOUND to instance 1 (D +48 A -1344)
+[18:24:52] instance 0: direction gate D=+95.1 A=256.0 -> PASS
+  g0i0r0: id-change probe on pid 3576268 (orange id 102642, yellow id 102639)
+    g0i0r0 t= 0.00 raw=(361.69580078125, 339.26226806640625, 1143.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 0.21 raw=(361.69580078125, 339.26226806640625, 1328.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 0.41 raw=(361.69580078125, 339.26226806640625, 1328.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 0.61 raw=(361.69580078125, 339.26226806640625, 1328.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 0.82 raw=(1184.0, 208.0, 1328.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 1.02 raw=(1184.0, 208.0, 1328.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 1.22 raw=(1184.0, 208.0, 1328.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 1.43 raw=(1184.0, 208.0, 1328.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 1.63 raw=(1184.0, 208.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 1.68 raw=(1184.0, 208.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 1.73 raw=(1184.0, 208.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 1.78 raw=(1184.0, 208.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 1.83 raw=(1184.0, 208.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 1.88 raw=(1184.0, 208.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 1.93 raw=(1184.0, 208.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 1.98 raw=(1184.0, 208.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.03 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.08 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.13 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.18 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.23 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.28 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.33 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.38 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.43 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.48 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.53 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.58 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.63 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.68 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.73 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.78 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.83 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.88 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.93 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 2.98 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 3.03 raw=(1264.0, 192.0, 0.0, 1.0, 1.0, 1.0)
+    g0i0r0 t= 3.08 raw=(1264.0, 192.0, 1088.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 3.29 raw=(1264.0, 192.0, 1088.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 3.49 raw=(1184.0, 192.0, 1088.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 3.70 raw=(1184.0, 192.0, 1088.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 3.90 raw=(1184.0, 192.0, 1088.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 4.10 raw=(1184.0, 192.0, 1088.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 4.31 raw=(1184.0, 192.0, 1088.0, 192.0, 1.0, 1.0)
+    g0i0r0 t= 4.51 raw=(1184.0, 192.0, 118.52864074707031, 566.902099609375, 1.0, 1.0)
+    g0i0r0 t= 4.71 raw=(1184.0, 192.0, 118.52864074707031, 566.902099609375, 1.0, 1.0)
+    g0i0r0 t= 4.92 raw=(1943.0, 224.0, 118.52864074707031, 566.902099609375, 1.0, 1.0)
+    g0i0r0 t= 5.12 raw=(1943.0, 224.0, 118.52864074707031, 566.902099609375, 1.0, 1.0)
+    g0i0r0 t= 5.32 raw=(1943.0, 224.0, 118.52864074707031, 566.902099609375, 1.0, 1.0)
+    g0i0r0 t= 5.52 raw=(1943.0, 224.0, 118.52864074707031, 566.902099609375, 1.0, 1.0)
+    g0i0r0 t= 5.73 raw=(1943.0, 224.0, 118.52864074707031, 566.902099609375, 1.0, 1.0)
+    g0i0r0 t= 5.93 raw=(1943.0, 224.0, 1281.0, 192.0, 1.0, 1.0)
+  g0i0r0: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=1339.5, them_x=625.0)
+  g0i0r0: exit=window-complete samples=141 inert=False adv={'entry_gate': True, 'A_px': 256.0, 'fresh_state': True} me=[1168..1456] them=[194..1440] kills=0 deaths=0 opp_span=1246 death_acts=['D_right', 'D_right', 'D_right', 'A_left', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=True screen=menu
+  g0i0r0: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1456.0, 'n_pos': 170, 'live': True} reward_invalid=False
+  g0i0r0 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3597723
+instance 0: game pid None
+game_pid_after 3601163 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  stage select accepted but not a live match yet
+  not on READY but live_match — accept live
+[18:28:47] instance 0: no round boundary within 3s - starting anyway
+[18:28:51] instance 0: on READY platforms (y=224/93) - trying to start the round
+[18:29:07] instance 0: direction gate D=+171.0 A=766.0 -> PASS
+  g0i0r1: id-change probe on pid 3601163 (orange id 102642, yellow id 102639)
+    g0i0r1 t= 0.00 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 0.21 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 0.41 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 0.61 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 0.82 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 1.02 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 1.22 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 1.43 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 1.63 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 1.83 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 2.04 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 2.24 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 2.45 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 2.65 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 2.86 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 3.06 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 3.26 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 3.47 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 3.67 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 3.88 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 4.08 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 4.28 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 4.49 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 4.69 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+    g0i0r1 t= 4.90 raw=(928.0, 193.0, 896.0, 192.0, 1.0, 1.0)
+  g0i0r1: DISCARDED - our fighter moved only 0.0 px in 140 samples (no policy signal)
+  g0i0r1: DISCARDED - opponent moved only 0.0 px in 140 samples (inert opponent, not a training match)
+  g0i0r1: exit=window-complete samples=140 inert=False adv={'entry_gate': True, 'A_px': 766.0, 'fresh_state': True} me=[1216..1216] them=[1008..1008] kills=0 deaths=0 opp_span=0 death_acts=['D_right', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i0r1: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1217.0, 'n_pos': 170, 'live': True} reward_invalid=False
+  g0i0r1 (inst 0): fit=-12.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3621198
+instance 0: game pid None
+game_pid_after 3623575 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.0s
+[18:32:39] instance 0: no round boundary within 3s - starting anyway
+[18:32:42] instance 0: on READY platforms (y=192/176) - trying to start the round
+[18:32:59] instance 0: direction gate D=+176.0 A=344.5 -> PASS
+  g0i0r2: id-change probe on pid 3623575 (orange id 102642, yellow id 102639)
+    g0i0r2 t= 0.00 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 0.20 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 0.41 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 0.61 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 0.81 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 1.01 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 1.22 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 1.42 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 1.62 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 1.82 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 2.03 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 2.23 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 2.43 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 2.63 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 2.84 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 3.04 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 3.24 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 3.45 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 3.65 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 3.85 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 4.05 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 4.26 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 4.46 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 4.67 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+    g0i0r2 t= 4.87 raw=(0.0, 0.0, 1138.0623779296875, 167.0617218017578, 1.0, 1.0)
+  g0i0r2: exit=window-complete samples=149 inert=False adv={'entry_gate': True, 'A_px': 344.5, 'fresh_state': True} me=[1312..1392] them=[302..1376] kills=0 deaths=0 opp_span=1074 death_acts=['D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i0r2: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1390.0, 'n_pos': 149, 'live': True} reward_invalid=False
+  g0i0r2 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+  g0i0: reps=1 fits=[-17.0] mean=-17.00
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3643129
+instance 0: game pid None
+game_pid_after 3644545 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +9.0s
+[18:36:32] instance 0: no round boundary within 3s - starting anyway
+[18:36:36] instance 0: on READY platforms (y=224/208) - trying to start the round
+[18:37:03] instance 0: direction gate D=+0.0 A=0.0 -> FAIL
+[18:37:03] instance 0: on READY platforms (y=192/192) - trying to start the round
+[18:37:16] instance 0: direction gate D=+524.0 A=240.0 -> PASS
+  g0i1r0: id-change probe on pid 3644545 (orange id 102642, yellow id 102639)
+    g0i1r0 t= 0.00 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 0.21 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 0.41 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 0.61 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 0.82 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 1.02 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 1.22 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 1.42 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 1.63 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 1.83 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 2.03 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 2.23 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 2.44 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 2.64 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 2.84 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 3.05 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 3.25 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 3.45 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 3.65 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 3.86 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 4.06 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 4.26 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 4.46 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 4.67 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+    g0i1r0 t= 4.87 raw=(864.0, 208.0, 1024.0, 208.0, 1.0, 1.0)
+  g0i1r0: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=1943.0, them_x=832.0)
+  g0i1r0: DISCARDED - our fighter moved only 0.0 px in 148 samples (no policy signal)
+  g0i1r0: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 524.0, 'fresh_state': True} me=[785..785] them=[640..792] kills=0 deaths=0 opp_span=152 death_acts=['A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=menu
+  g0i1r0: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 978.1, 'n_pos': 148, 'live': True} reward_invalid=False
+  g0i1r0 (inst 0): fit=10.5 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3662338
+instance 0: game pid None
+game_pid_after 3663892 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.1s
+[18:40:49] instance 0: no round boundary within 3s - starting anyway
+[18:40:59] instance 0: direction gate D=+71.0 A=80.0 -> PASS
+  g0i1r1: id-change probe on pid 3663892 (orange id 102642, yellow id 102639)
+    g0i1r1 t= 0.00 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 0.21 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 0.41 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 0.61 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 0.82 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 1.02 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 1.22 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 1.43 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 1.63 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 1.84 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 2.04 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 2.24 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 2.45 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 2.65 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 2.85 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 3.06 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 3.26 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 3.47 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 3.67 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 3.88 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 4.08 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 4.28 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 4.49 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 4.69 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+    g0i1r1 t= 4.89 raw=(1308.957763671875, 142.5747833251953, 1056.0, 208.0, 1.0, 1.0)
+  g0i1r1: round over, accepting next (try 1)
+  g0i1r1: accept via alternate keys -> True
+  g0i1r1: exit=window-complete samples=119 inert=False adv={'entry_gate': True, 'A_px': 80.0, 'fresh_state': True} me=[1216..1344] them=[201..1943] kills=0 deaths=0 opp_span=1742 death_acts=['A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=arena
+  g0i1r1: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1344.0, 'n_pos': 232, 'live': True} reward_invalid=False
+  g0i1r1 (inst 0): fit=7.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3679301
+instance 0: game pid None
+game_pid_after 3680472 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.1s
+[18:44:27] instance 0: no round boundary within 3s - starting anyway
+[18:44:31] instance 0: on READY platforms (y=208/58) - trying to start the round
+[18:44:54] instance 0: direction gate D=+0.0 A=807.0 -> FAIL
+[18:44:54] instance 0: on READY platforms (y=209/208) - trying to start the round
+[18:45:15] instance 0: direction gate D=+697.5 A=0.0 -> FAIL
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3695932
+instance 0: game pid None
+game_pid_after 3697095 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.2s
+    g0i1r2 t= 0.00 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 0.21 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 0.41 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 0.61 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 0.81 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 1.02 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 1.22 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 1.43 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 1.63 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 1.83 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 2.04 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 2.24 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 2.44 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 2.64 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 2.85 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 3.05 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 3.25 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 3.45 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 3.66 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 3.86 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 4.06 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 4.26 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 4.46 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 4.66 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+    g0i1r2 t= 4.87 raw=(45.10279083251953, 63.89783477783203, 1296.75, 222.0, 1.0, 1.0)
+  g0i1r2: exit=window-complete samples=147 inert=True adv={'entry_gate': False, 'A_px': 697.5, 'fresh_state': True} me=[1152..1312] them=[-1..1328] kills=0 deaths=0 opp_span=1329 death_acts=['A_left', 'A_left', 'A_left', 'F_attack', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=arena
+  g0i1r2: id_change=None reward_invalid=True
+  g0i1r2 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+  g0i1: reps=1 fits=[7.0] mean=7.00
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3712145
+instance 0: game pid None
+game_pid_after 3713657 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.2s
+[18:51:25] instance 0: round boundary (reset) -> me=1312 them=1024
+[18:51:28] instance 0: on READY platforms (y=192/208) - trying to start the round
+[18:51:41] instance 0: direction gate D=+43.8 A=1255.2 -> PASS
+  g0i2r0: id-change probe on pid 3713657 (orange id 102750, yellow id 102639)
+    g0i2r0 t= 0.00 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 0.21 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 0.41 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 0.61 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 0.82 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 1.02 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 1.22 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 1.42 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 1.62 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 1.83 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 2.03 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 2.23 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 2.43 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 2.64 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 2.84 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 3.05 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 3.25 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 3.45 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 3.65 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 3.86 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 4.06 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 4.26 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 4.47 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 4.67 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+    g0i2r0 t= 4.87 raw=(229.5980987548828, -44.766883850097656, 1264.0, 241.0, 1.0, 1.0)
+  g0i2r0: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=1311.8494873046875, them_x=1024.0)
+  g0i2r0: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 1255.2, 'fresh_state': True} me=[1264..1296] them=[0..1456] kills=0 deaths=0 opp_span=1456 death_acts=['F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack'] cross_verified=[] reset=True screen=menu
+  g0i2r0: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1275.5, 'n_pos': 148, 'live': True} reward_invalid=False
+  g0i2r0 (inst 0): fit=7.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3729165
+instance 0: game pid None
+game_pid_after 3730624 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +12.6s
+[18:55:17] instance 0: no round boundary within 3s - starting anyway
+[18:55:20] instance 0: on READY platforms (y=271/166) - trying to start the round
+[18:55:34] instance 0: direction gate D=+1377.5 A=224.0 -> PASS
+  g0i2r1: id-change probe on pid 3730624 (orange id 102642, yellow id 102639)
+    g0i2r1 t= 0.00 raw=(1328.0, 192.0, 1312.0, 192.0, 1.0, 1.0)
+    g0i2r1 t= 0.21 raw=(1328.0, 192.0, 1312.0, 192.0, 1.0, 1.0)
+    g0i2r1 t= 0.41 raw=(1163.0, 22.0, 1312.0, 192.0, 1.0, 1.0)
+    g0i2r1 t= 0.61 raw=(1163.0, 22.0, 1312.0, 192.0, 1.0, 1.0)
+    g0i2r1 t= 0.82 raw=(1163.0, 22.0, 1312.0, 192.0, 1.0, 1.0)
+    g0i2r1 t= 1.02 raw=(1163.0, 22.0, 1184.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 1.23 raw=(1163.0, 22.0, 1184.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 1.43 raw=(1163.0, 22.0, 1184.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 1.63 raw=(1163.0, 22.0, 1184.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 1.83 raw=(53.5, 144.0, 1184.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 2.04 raw=(53.5, 144.0, 1184.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 2.24 raw=(53.5, 144.0, 1184.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 2.44 raw=(53.5, 144.0, 1168.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 2.64 raw=(53.5, 144.0, 1168.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 2.84 raw=(53.5, 144.0, 1168.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 3.05 raw=(53.5, 144.0, 1168.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 3.25 raw=(1472.0, 160.0, 1168.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 3.46 raw=(1472.0, 160.0, 1168.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 3.66 raw=(1472.0, 160.0, 1168.0, 208.0, 1.0, 1.0)
+    g0i2r1 t= 3.86 raw=(1472.0, 160.0, 269.0, 138.0, 1.0, 1.0)
+    g0i2r1 t= 4.07 raw=(1472.0, 160.0, 269.0, 138.0, 1.0, 1.0)
+    g0i2r1 t= 4.27 raw=(1472.0, 160.0, 269.0, 138.0, 1.0, 1.0)
+    g0i2r1 t= 4.47 raw=(1472.0, 160.0, 269.0, 138.0, 1.0, 1.0)
+    g0i2r1 t= 4.68 raw=(511.7565612792969, 36.89988708496094, 269.0, 138.0, 1.0, 1.0)
+    g0i2r1 t= 4.88 raw=(511.7565612792969, 36.89988708496094, 269.0, 138.0, 1.0, 1.0)
+  g0i2r1: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=1328.0, them_x=1290.638427734375)
+  g0i2r1: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 1377.5, 'fresh_state': True} me=[1312..1424] them=[10..1472] kills=0 deaths=0 opp_span=1462 death_acts=['F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'A_left', 'F_attack', 'F_attack', 'F_attack'] cross_verified=[] reset=False screen=menu
+  g0i2r1: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1503.0, 'n_pos': 148, 'live': True} reward_invalid=False
+  g0i2r1 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3746469
+instance 0: game pid None
+game_pid_after 3747649 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.2s
+[18:59:04] instance 0: no round boundary within 3s - starting anyway
+[18:59:07] instance 0: on READY platforms (y=192/208) - trying to start the round
+[18:59:34] instance 0: direction gate D=+0.0 A=0.0 -> FAIL
+[18:59:35] instance 0: on READY platforms (y=192/224) - trying to start the round
+[19:00:01] instance 0: direction gate D=+80.0 A=0.0 -> FAIL
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3762731
+instance 0: game pid None
+game_pid_after 3763850 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.1s
+    g0i2r2 t= 0.00 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 0.20 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 0.41 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 0.61 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 0.81 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 1.01 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 1.22 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 1.42 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 1.62 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 1.83 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 2.03 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 2.23 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 2.43 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 2.63 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 2.84 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 3.04 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 3.25 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 3.45 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 3.65 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 3.85 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 4.06 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 4.26 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 4.46 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 4.67 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+    g0i2r2 t= 4.87 raw=(357.60650634765625, -26.70789337158203, 320.0, 0.0, 1.0, 1.0)
+  g0i2r2: DISCARDED - our fighter moved only 0.0 px in 148 samples (no policy signal)
+  g0i2r2: DISCARDED - opponent moved only 0.0 px in 148 samples (inert opponent, not a training match)
+  g0i2r2: exit=window-complete samples=148 inert=True adv={'entry_gate': False, 'A_px': 80.0, 'fresh_state': True} me=[320..320] them=[358..358] kills=0 deaths=0 opp_span=0 death_acts=[] cross_verified=[] reset=False screen=arena
+  g0i2r2: id_change=None reward_invalid=True
+  g0i2r2 (inst 0): fit=0.8 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3778859
+instance 0: game pid None
+game_pid_after 3780162 wait_s 61
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.3s
+[19:06:09] instance 0: no round boundary within 3s - starting anyway
+[19:06:12] instance 0: on READY platforms (y=176/192) - trying to start the round
+[19:06:29] instance 0: direction gate D=+23.6 A=1028.6 -> PASS
+  g0i3r0: id-change probe on pid 3780162 (orange id 102642, yellow id 102776)
+    g0i3r0 t= 0.00 raw=(1136.0, 192.0, 113.4957046508789, 57.35597610473633, 1.0, 1.0)
+    g0i3r0 t= 0.21 raw=(1136.0, 192.0, 113.4957046508789, 57.35597610473633, 1.0, 1.0)
+    g0i3r0 t= 0.41 raw=(1136.0, 192.0, 1118.8494873046875, 188.88739013671875, 1.0, 1.0)
+    g0i3r0 t= 0.61 raw=(1136.0, 192.0, 1118.8494873046875, 188.88739013671875, 1.0, 1.0)
+    g0i3r0 t= 0.82 raw=(1096.8912353515625, 105.36256408691406, 1118.8494873046875, 188.88739013671875, 1.0, 1.0)
+    g0i3r0 t= 1.02 raw=(1096.8912353515625, 105.36256408691406, 1118.8494873046875, 188.88739013671875, 1.0, 1.0)
+    g0i3r0 t= 1.22 raw=(1096.8912353515625, 105.36256408691406, 1118.8494873046875, 188.88739013671875, 1.0, 1.0)
+    g0i3r0 t= 1.43 raw=(1096.8912353515625, 105.36256408691406, 1118.8494873046875, 188.88739013671875, 1.0, 1.0)
+    g0i3r0 t= 1.63 raw=(1096.8912353515625, 105.36256408691406, 1118.8494873046875, 188.88739013671875, 1.0, 1.0)
+    g0i3r0 t= 1.83 raw=(1096.8912353515625, 105.36256408691406, 1008.0, 176.0, 1.0, 1.0)
+    g0i3r0 t= 2.04 raw=(1096.8912353515625, 105.36256408691406, 1008.0, 176.0, 1.0, 1.0)
+    g0i3r0 t= 2.24 raw=(1096.8912353515625, 105.36256408691406, 1008.0, 176.0, 1.0, 1.0)
+    g0i3r0 t= 2.44 raw=(1133.4803466796875, 160.60360717773438, 1008.0, 176.0, 1.0, 1.0)
+    g0i3r0 t= 2.65 raw=(1133.4803466796875, 160.60360717773438, 1008.0, 176.0, 1.0, 1.0)
+    g0i3r0 t= 2.85 raw=(1133.4803466796875, 160.60360717773438, 1008.0, 176.0, 1.0, 1.0)
+    g0i3r0 t= 3.05 raw=(1133.4803466796875, 160.60360717773438, 1008.0, 176.0, 1.0, 1.0)
+    g0i3r0 t= 3.25 raw=(1133.4803466796875, 160.60360717773438, 1008.0, 176.0, 1.0, 1.0)
+    g0i3r0 t= 3.45 raw=(1133.4803466796875, 160.60360717773438, 1008.0, 192.0, 1.0, 1.0)
+    g0i3r0 t= 3.66 raw=(1133.4803466796875, 160.60360717773438, 1008.0, 192.0, 1.0, 1.0)
+    g0i3r0 t= 3.86 raw=(1264.0, 241.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i3r0 t= 4.06 raw=(1264.0, 241.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i3r0 t= 4.26 raw=(1264.0, 241.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i3r0 t= 4.47 raw=(1264.0, 241.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i3r0 t= 4.67 raw=(1264.0, 241.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i3r0 t= 4.87 raw=(1264.0, 241.0, 1139.6636962890625, 169.97166442871094, 1.0, 1.0)
+  g0i3r0: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 1028.6, 'fresh_state': True} me=[113..1168] them=[129..1264] kills=0 deaths=0 opp_span=1135 death_acts=['D_right', 'F_attack', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i3r0: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1054.5, 'n_pos': 148, 'live': True} reward_invalid=False
+  g0i3r0 (inst 0): fit=-10.4 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3796405
+instance 0: game pid None
+game_pid_after 3797731 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.3s
+[19:10:02] instance 0: no round boundary within 3s - starting anyway
+[19:10:06] instance 0: on READY platforms (y=224/208) - trying to start the round
+[19:10:26] instance 0: direction gate D=+0.0 A=176.0 -> FAIL
+[19:10:26] instance 0: on READY platforms (y=224/208) - trying to start the round
+[19:10:43] instance 0: direction gate D=+1139.7 A=153.0 -> PASS
+  g0i3r1: id-change probe on pid 3797731 (orange id 102642, yellow id 102639)
+    g0i3r1 t= 0.00 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 0.21 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 0.41 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 0.61 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 0.82 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 1.02 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 1.23 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 1.43 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 1.63 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 1.84 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 2.04 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 2.24 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 2.45 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 2.65 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 2.85 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 3.06 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 3.26 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 3.46 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 3.67 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 3.87 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 4.08 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 4.28 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 4.49 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 4.69 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+    g0i3r1 t= 4.89 raw=(642.010009765625, 402.010009765625, 1943.0, 224.0, 1.0, 1.0)
+  g0i3r1: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=625.0, them_x=1232.0)
+  g0i3r1: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 1139.7, 'fresh_state': True} me=[101..1471] them=[-1..1456] kills=0 deaths=0 opp_span=1457 death_acts=['D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'F_attack'] cross_verified=[] reset=False screen=menu
+  g0i3r1: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1841.9, 'n_pos': 148, 'live': True} reward_invalid=False
+  g0i3r1 (inst 0): fit=-12.9 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3815334
+instance 0: game pid None
+game_pid_after 3816902 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.6s
+[19:14:17] instance 0: no round boundary within 3s - starting anyway
+[19:14:20] instance 0: on READY platforms (y=16/176) - trying to start the round
+[19:14:37] instance 0: direction gate D=+810.0 A=128.0 -> PASS
+  g0i3r2: id-change probe on pid 3816902 (orange id 102642, yellow id 103688)
+    g0i3r2 t= 0.00 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 0.21 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 0.41 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 0.61 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 0.82 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 1.02 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 1.22 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 1.43 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 1.63 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 1.83 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 2.04 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 2.24 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 2.44 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 2.65 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 2.85 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 3.06 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 3.27 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 3.47 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 3.68 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 3.88 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 4.09 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 4.29 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 4.50 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 4.70 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+    g0i3r2 t= 4.91 raw=(816.0, 192.0, 1024.0, 192.0, 1.0, 1.0)
+  g0i3r2: exit=window-complete samples=147 inert=False adv={'entry_gate': True, 'A_px': 810.0, 'fresh_state': True} me=[1024..1168] them=[15..1168] kills=0 deaths=0 opp_span=1153 death_acts=['D_right', 'D_right', 'D_right', 'D_right', 'F_attack', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i3r2: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1269.6, 'n_pos': 147, 'live': True} reward_invalid=False
+  g0i3r2 (inst 0): fit=2.4 rounds 0-0 matches 0-0
+  g0i3: reps=2 fits=[-10.35, 2.36] mean=-4.00
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3831637
+instance 0: game pid None
+game_pid_after 3832875 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.2s
+[19:18:12] instance 0: no round boundary within 3s - starting anyway
+[19:18:15] instance 0: on READY platforms (y=208/224) - trying to start the round
+[19:18:31] instance 0: direction gate D=+80.0 A=15.0 -> PASS
+  g0i4r0: id-change probe on pid 3832875 (orange id 102642, yellow id 102639)
+    g0i4r0 t= 0.00 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 0.21 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 0.41 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 0.61 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 0.81 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 1.02 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 1.22 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 1.43 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 1.63 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 1.83 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 2.03 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 2.24 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 2.44 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 2.64 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 2.84 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 3.05 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 3.25 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 3.45 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 3.66 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 3.87 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 4.07 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 4.27 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 4.47 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 4.68 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+    g0i4r0 t= 4.88 raw=(800.0, 208.0, 944.0, 208.0, 1.0, 1.0)
+  g0i4r0: DISCARDED - opponent moved only 0.0 px in 148 samples (inert opponent, not a training match)
+  g0i4r0: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 80.0, 'fresh_state': True} me=[269..944] them=[1008..1008] kills=0 deaths=0 opp_span=0 death_acts=['D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i4r0: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1123.2, 'n_pos': 148, 'live': True} reward_invalid=False
+  g0i4r0 (inst 0): fit=16.9 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3848754
+instance 0: game pid None
+game_pid_after 3850253 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.2s
+[19:22:08] instance 0: no round boundary within 3s - starting anyway
+[19:22:11] instance 0: on READY platforms (y=222/192) - trying to start the round
+[19:22:38] instance 0: direction gate D=+0.0 A=288.0 -> FAIL
+[19:22:38] instance 0: on READY platforms (y=224/172) - trying to start the round
+[19:22:58] instance 0: direction gate D=+0.0 A=292.1 -> FAIL
+  not on READY but live_match — accept live
+    g0i4r1 t= 0.00 raw=(1392.0, 176.0, 156.15269470214844, 43.582252502441406, 1.0, 1.0)
+    g0i4r1 t= 0.20 raw=(1328.0, 208.0, 1392.0, 208.0, 1.0, 1.0)
+    g0i4r1 t= 0.41 raw=(1328.0, 208.0, 1392.0, 208.0, 1.0, 1.0)
+    g0i4r1 t= 0.61 raw=(1328.0, 208.0, 1392.0, 208.0, 1.0, 1.0)
+    g0i4r1 t= 0.81 raw=(1328.0, 208.0, 1392.0, 208.0, 1.0, 1.0)
+    g0i4r1 t= 1.01 raw=(236.06771850585938, 304.53973388671875, 1392.0, 208.0, 1.0, 1.0)
+    g0i4r1 t= 1.21 raw=(236.06771850585938, 304.53973388671875, 1392.0, 208.0, 1.0, 1.0)
+    g0i4r1 t= 1.42 raw=(236.06771850585938, 304.53973388671875, 1216.0, 192.0, 1.0, 1.0)
+    g0i4r1 t= 1.62 raw=(236.06771850585938, 304.53973388671875, 1216.0, 192.0, 1.0, 1.0)
+    g0i4r1 t= 1.82 raw=(236.06771850585938, 304.53973388671875, 1216.0, 192.0, 1.0, 1.0)
+    g0i4r1 t= 2.02 raw=(236.06771850585938, 304.53973388671875, 1216.0, 192.0, 1.0, 1.0)
+    g0i4r1 t= 2.22 raw=(347.447021484375, 69.67520904541016, 1216.0, 192.0, 1.0, 1.0)
+    g0i4r1 t= 2.43 raw=(347.447021484375, 69.67520904541016, 1216.0, 192.0, 1.0, 1.0)
+    g0i4r1 t= 2.63 raw=(347.447021484375, 69.67520904541016, 1216.0, 192.0, 1.0, 1.0)
+    g0i4r1 t= 2.83 raw=(347.447021484375, 69.67520904541016, 186.23770141601562, 89.98291015625, 1.0, 1.0)
+    g0i4r1 t= 3.04 raw=(347.447021484375, 69.67520904541016, 186.23770141601562, 89.98291015625, 1.0, 1.0)
+    g0i4r1 t= 3.24 raw=(347.447021484375, 69.67520904541016, 186.23770141601562, 89.98291015625, 1.0, 1.0)
+    g0i4r1 t= 3.44 raw=(347.447021484375, 69.67520904541016, 186.23770141601562, 89.98291015625, 1.0, 1.0)
+    g0i4r1 t= 3.64 raw=(1392.0, 224.0, 186.23770141601562, 89.98291015625, 1.0, 1.0)
+    g0i4r1 t= 3.84 raw=(1392.0, 224.0, 186.23770141601562, 89.98291015625, 1.0, 1.0)
+    g0i4r1 t= 4.05 raw=(1392.0, 224.0, 337.13775634765625, 175.3001708984375, 1.0, 1.0)
+    g0i4r1 t= 4.25 raw=(1392.0, 224.0, 337.13775634765625, 175.3001708984375, 1.0, 1.0)
+    g0i4r1 t= 4.45 raw=(1392.0, 224.0, 337.13775634765625, 175.3001708984375, 1.0, 1.0)
+    g0i4r1 t= 4.65 raw=(1392.0, 224.0, 337.13775634765625, 175.3001708984375, 1.0, 1.0)
+    g0i4r1 t= 4.85 raw=(279.7472229003906, 130.04530334472656, 337.13775634765625, 175.3001708984375, 1.0, 1.0)
+  g0i4r1: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=1392.0, them_x=1296.0)
+  g0i4r1: exit=window-complete samples=149 inert=True adv={'entry_gate': False, 'A_px': 292.1, 'fresh_state': True} me=[1184..1504] them=[1..1312] kills=0 deaths=0 opp_span=1311 death_acts=['D_right', 'D_right', 'D_right', 'F_attack', 'D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=False screen=menu
+  g0i4r1: id_change=None reward_invalid=True
+  g0i4r1 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3873904
+instance 0: game pid None
+game_pid_after 3878376 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.3s
+[19:27:00] instance 0: no round boundary within 3s - starting anyway
+[19:27:03] instance 0: on READY platforms (y=54/208) - trying to start the round
+[19:27:16] instance 0: direction gate D=+32.0 A=152.4 -> PASS
+  g0i4r2: id-change probe on pid 3878376 (orange id 102642, yellow id 102639)
+    g0i4r2 t= 0.00 raw=(-26.840042114257812, 106.6162338256836, 1328.0, 208.0, 1.0, 1.0)
+    g0i4r2 t= 0.21 raw=(-26.840042114257812, 106.6162338256836, 1328.0, 208.0, 1.0, 1.0)
+    g0i4r2 t= 0.41 raw=(-26.840042114257812, 106.6162338256836, 1248.0, 208.0, 1.0, 1.0)
+    g0i4r2 t= 0.61 raw=(-26.840042114257812, 106.6162338256836, 1248.0, 208.0, 1.0, 1.0)
+    g0i4r2 t= 0.81 raw=(-26.840042114257812, 106.6162338256836, 1248.0, 208.0, 1.0, 1.0)
+    g0i4r2 t= 1.02 raw=(7.2410736083984375, 27.232437133789062, 1248.0, 208.0, 1.0, 1.0)
+    g0i4r2 t= 1.22 raw=(7.2410736083984375, 27.232437133789062, 1248.0, 208.0, 1.0, 1.0)
+    g0i4r2 t= 1.42 raw=(7.2410736083984375, 27.232437133789062, 1248.0, 208.0, 1.0, 1.0)
+    g0i4r2 t= 1.62 raw=(7.2410736083984375, 27.232437133789062, 1248.0, 208.0, 1.0, 1.0)
+    g0i4r2 t= 1.83 raw=(7.2410736083984375, 27.232437133789062, 1392.0, 192.0, 1.0, 1.0)
+    g0i4r2 t= 2.03 raw=(7.2410736083984375, 27.232437133789062, 1392.0, 192.0, 1.0, 1.0)
+    g0i4r2 t= 2.24 raw=(7.2410736083984375, 27.232437133789062, 1392.0, 192.0, 1.0, 1.0)
+    g0i4r2 t= 2.44 raw=(143.54026794433594, 116.91342163085938, 1392.0, 192.0, 1.0, 1.0)
+    g0i4r2 t= 2.64 raw=(143.54026794433594, 116.91342163085938, 1392.0, 192.0, 1.0, 1.0)
+    g0i4r2 t= 2.84 raw=(143.54026794433594, 116.91342163085938, 1392.0, 192.0, 1.0, 1.0)
+    g0i4r2 t= 3.05 raw=(143.54026794433594, 116.91342163085938, 1344.0, 224.0, 1.0, 1.0)
+    g0i4r2 t= 3.25 raw=(143.54026794433594, 116.91342163085938, 1344.0, 224.0, 1.0, 1.0)
+    g0i4r2 t= 3.45 raw=(143.54026794433594, 116.91342163085938, 1344.0, 224.0, 1.0, 1.0)
+    g0i4r2 t= 3.66 raw=(143.54026794433594, 116.91342163085938, 1344.0, 224.0, 1.0, 1.0)
+    g0i4r2 t= 3.86 raw=(143.54026794433594, 116.91342163085938, 1344.0, 224.0, 1.0, 1.0)
+    g0i4r2 t= 4.06 raw=(143.54026794433594, 116.91342163085938, 1344.0, 224.0, 1.0, 1.0)
+    g0i4r2 t= 4.27 raw=(143.54026794433594, 116.91342163085938, 1344.0, 224.0, 1.0, 1.0)
+    g0i4r2 t= 4.47 raw=(143.54026794433594, 116.91342163085938, 1344.0, 224.0, 1.0, 1.0)
+    g0i4r2 t= 4.67 raw=(143.54026794433594, 116.91342163085938, 1344.0, 224.0, 1.0, 1.0)
+    g0i4r2 t= 4.88 raw=(143.54026794433594, 116.91342163085938, 1344.0, 224.0, 1.0, 1.0)
+  g0i4r2: exit=window-complete samples=128 inert=False adv={'entry_gate': True, 'A_px': 152.4, 'fresh_state': True} me=[1296..1408] them=[-106..1236] kills=0 deaths=0 opp_span=1342 death_acts=['D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i4r2: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1441.0, 'n_pos': 210, 'live': True} reward_invalid=False
+  g0i4r2 (inst 0): fit=7.0 rounds 0-0 matches 0-0
+  g0i4: reps=1 fits=[7.0] mean=7.00
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3893540
+instance 0: game pid None
+game_pid_after 3894615 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.5s
+[19:30:48] instance 0: no round boundary within 3s - starting anyway
+[19:30:51] instance 0: on READY platforms (y=171/16) - trying to start the round
+[19:31:12] instance 0: direction gate D=+324.4 A=0.0 -> FAIL
+[19:31:12] instance 0: on READY platforms (y=192/192) - trying to start the round
+[19:31:32] instance 0: direction gate D=+1023.0 A=0.0 -> FAIL
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3909939
+instance 0: game pid None
+game_pid_after 3911055 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.2s
+    g0i5r0 t= 0.00 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 0.20 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 0.41 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 0.61 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 0.81 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 1.02 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 1.22 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 1.42 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 1.62 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 1.83 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 2.04 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 2.24 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 2.44 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 2.64 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 2.85 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 3.05 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 3.25 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 3.46 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 3.66 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 3.86 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 4.07 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 4.27 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 4.47 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 4.67 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+    g0i5r0 t= 4.88 raw=(0.0, 0.0, 960.0, 176.0, 1.0, 1.0)
+  g0i5r0: DISCARDED - our fighter moved only 0.0 px in 148 samples (no policy signal)
+  g0i5r0: exit=window-complete samples=148 inert=True adv={'entry_gate': False, 'A_px': 1023.0, 'fresh_state': True} me=[992..992] them=[848..880] kills=0 deaths=0 opp_span=32 death_acts=['D_right', 'F_attack', 'F_attack', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i5r0: id_change=None reward_invalid=True
+  g0i5r0 (inst 0): fit=-2.5 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3926642
+instance 0: game pid None
+game_pid_after 3928036 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.3s
+[19:37:38] instance 0: no round boundary within 3s - starting anyway
+[19:37:42] instance 0: on READY platforms (y=224/192) - trying to start the round
+[19:38:02] instance 0: direction gate D=+0.0 A=81.5 -> FAIL
+[19:38:02] instance 0: on READY platforms (y=107/95) - trying to start the round
+[19:38:18] instance 0: direction gate D=+217.2 A=119.2 -> PASS
+  g0i5r1: id-change probe on pid 3928036 (orange id 102642, yellow id 102639)
+    g0i5r1 t= 0.00 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 0.21 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 0.41 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 0.61 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 0.82 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 1.02 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 1.23 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 1.43 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 1.63 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 1.84 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 2.04 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 2.24 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 2.45 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 2.65 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 2.86 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 3.06 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 3.27 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 3.47 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 3.68 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 3.88 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 4.08 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 4.29 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 4.49 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 4.69 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+    g0i5r1 t= 4.90 raw=(1120.0, 208.0, 375.5555419921875, -26.70603370666504, 1.0, 1.0)
+  g0i5r1: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 217.2, 'fresh_state': True} me=[1440..1472] them=[-1..1392] kills=0 deaths=0 opp_span=1393 death_acts=['D_right', 'D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i5r1: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1475.2, 'n_pos': 148, 'live': True} reward_invalid=False
+  g0i5r1 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3944404
+instance 0: game pid None
+game_pid_after 3945412 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +12.5s
+[19:41:53] instance 0: no round boundary within 3s - starting anyway
+[19:41:56] instance 0: on READY platforms (y=62/171) - trying to start the round
+[19:42:23] instance 0: direction gate D=+0.0 A=0.0 -> FAIL
+[19:42:23] instance 0: on READY platforms (y=192/224) - trying to start the round
+[19:42:46] instance 0: direction gate D=+160.0 A=82.0 -> PASS
+  g0i5r2: id-change probe on pid 3945412 (orange id 102642, yellow id 103693)
+    g0i5r2 t= 0.00 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 0.21 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 0.41 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 0.61 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 0.81 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 1.02 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 1.22 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 1.42 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 1.62 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 1.83 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 2.03 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 2.23 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 2.43 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 2.63 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 2.84 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 3.04 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 3.24 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 3.45 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 3.65 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 3.85 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 4.06 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 4.26 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 4.46 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 4.67 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+    g0i5r2 t= 4.87 raw=(1088.0, 192.0, 1008.2743530273438, 174.99984741210938, 1.0, 1.0)
+  g0i5r2: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 160.0, 'fresh_state': True} me=[320..640] them=[28..1175] kills=0 deaths=0 opp_span=1147 death_acts=['D_right', 'D_right', 'F_attack', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i5r2: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1148.3, 'n_pos': 148, 'live': True} reward_invalid=False
+  g0i5r2 (inst 0): fit=7.0 rounds 0-0 matches 0-0
+  g0i5: reps=2 fits=[-17.0, 7.0] mean=-5.00
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3962223
+instance 0: game pid None
+game_pid_after 3963353 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +7.6s
+[19:46:15] instance 0: no round boundary within 3s - starting anyway
+[19:46:19] instance 0: on READY platforms (y=172/224) - trying to start the round
+[19:46:39] instance 0: direction gate D=+642.9 A=0.0 -> FAIL
+[19:46:40] instance 0: on READY platforms (y=176/139) - trying to start the round
+[19:46:57] instance 0: direction gate D=+16.0 A=323.7 -> PASS
+  g0i6r0: id-change probe on pid 3963353 (orange id 102642, yellow id 102639)
+    g0i6r0 t= 0.00 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 0.21 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 0.41 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 0.61 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 0.81 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 1.02 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 1.22 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 1.42 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 1.63 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 1.83 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 2.03 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 2.24 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 2.44 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 2.64 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 2.85 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 3.05 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 3.25 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 3.46 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 3.66 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 3.87 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 4.07 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 4.27 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 4.48 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 4.68 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+    g0i6r0 t= 4.88 raw=(1312.0, 176.0, 511.0, 76.9000015258789, 1.0, 1.0)
+  g0i6r0: exit=window-complete samples=142 inert=False adv={'entry_gate': True, 'A_px': 323.7, 'fresh_state': True} me=[444..1360] them=[39..1422] kills=0 deaths=0 opp_span=1383 death_acts=['D_right', 'D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i6r0: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1421.0, 'n_pos': 167, 'live': True} reward_invalid=False
+  g0i6r0 (inst 0): fit=7.3 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3978705
+instance 0: game pid None
+game_pid_after 3979865 wait_s 62
+  parked at wall ∓0.333W (yellow=True orange=True); holding
+  attempt 0: no stage select
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +7.6s
+[19:50:36] instance 0: no round boundary within 3s - starting anyway
+[19:50:40] instance 0: on READY platforms (y=192/171) - trying to start the round
+[19:50:59] instance 0: direction gate D=+176.0 A=894.0 -> PASS
+  g0i6r1: id-change probe on pid 3979865 (orange id 102642, yellow id 102639)
+    g0i6r1 t= 0.00 raw=(832.0, 208.0, 728.0, 192.0, 1.0, 1.0)
+    g0i6r1 t= 0.21 raw=(832.0, 192.0, 728.0, 192.0, 1.0, 1.0)
+    g0i6r1 t= 0.41 raw=(832.0, 192.0, 728.0, 192.0, 1.0, 1.0)
+    g0i6r1 t= 0.61 raw=(832.0, 192.0, 728.0, 192.0, 1.0, 1.0)
+    g0i6r1 t= 0.81 raw=(832.0, 192.0, 864.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 1.02 raw=(832.0, 192.0, 864.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 1.22 raw=(832.0, 192.0, 864.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 1.42 raw=(832.0, 192.0, 864.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 1.63 raw=(832.0, 192.0, 864.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 1.83 raw=(832.0, 192.0, 864.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 2.03 raw=(816.0, 208.0, 864.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 2.23 raw=(816.0, 208.0, 864.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 2.44 raw=(816.0, 208.0, 864.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 2.64 raw=(816.0, 208.0, 992.0, 208.0, 1.0, 1.0)
+    g0i6r1 t= 2.84 raw=(816.0, 208.0, 992.0, 208.0, 1.0, 1.0)
+    g0i6r1 t= 3.04 raw=(816.0, 208.0, 992.0, 208.0, 1.0, 1.0)
+    g0i6r1 t= 3.25 raw=(816.0, 208.0, 992.0, 208.0, 1.0, 1.0)
+    g0i6r1 t= 3.45 raw=(816.0, 208.0, 992.0, 208.0, 1.0, 1.0)
+    g0i6r1 t= 3.65 raw=(1056.0, 192.0, 992.0, 208.0, 1.0, 1.0)
+    g0i6r1 t= 3.86 raw=(1056.0, 192.0, 992.0, 208.0, 1.0, 1.0)
+    g0i6r1 t= 4.06 raw=(1056.0, 192.0, 992.0, 208.0, 1.0, 1.0)
+    g0i6r1 t= 4.26 raw=(1056.0, 192.0, 912.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 4.46 raw=(1056.0, 192.0, 912.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 4.66 raw=(1056.0, 192.0, 912.0, 224.0, 1.0, 1.0)
+    g0i6r1 t= 4.86 raw=(1056.0, 192.0, 912.0, 224.0, 1.0, 1.0)
+  g0i6r1: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 894.0, 'fresh_state': True} me=[728..1264] them=[0..1072] kills=0 deaths=0 opp_span=1072 death_acts=['D_right', 'D_right', 'G_jump', 'G_jump', 'A_left', 'F_attack', 'G_jump', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i6r1: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1400.8, 'n_pos': 148, 'live': True} reward_invalid=False
+  g0i6r1 (inst 0): fit=-6.7 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3998272
+instance 0: game pid None
+game_pid_after 3999635 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +7.5s
+[19:54:27] instance 0: round boundary (reset) -> me=320 them=300
+[19:54:31] instance 0: on READY platforms (y=167/224) - trying to start the round
+[19:54:47] instance 0: direction gate D=+701.0 A=64.0 -> PASS
+  g0i6r2: id-change probe on pid 3999635 (orange id 102642, yellow id 102639)
+    g0i6r2 t= 0.00 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 0.21 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 0.41 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 0.61 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 0.82 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 1.02 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 1.23 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 1.43 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 1.64 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 1.84 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 2.05 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 2.25 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 2.46 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 2.66 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 2.87 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 3.07 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 3.28 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 3.48 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 3.68 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 3.89 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 4.09 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 4.29 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 4.50 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 4.70 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+    g0i6r2 t= 4.91 raw=(280.0, 171.0, 1104.0, 192.0, 1.0, 1.0)
+  g0i6r2: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 701.0, 'fresh_state': True} me=[1104..1129] them=[17..1104] kills=0 deaths=0 opp_span=1087 death_acts=['G_jump', 'D_right', 'F_attack', 'D_right', 'A_left'] cross_verified=[] reset=True screen=arena
+  g0i6r2: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 992.7, 'n_pos': 148, 'live': True} reward_invalid=False
+  g0i6r2 (inst 0): fit=7.0 rounds 0-0 matches 0-0
+  g0i6: reps=3 fits=[7.33, -6.7, 7.0] mean=2.54
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 4015537
+instance 0: game pid None
+game_pid_after 4017224 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.1s
+[19:58:22] instance 0: no round boundary within 3s - starting anyway
+[19:58:45] instance 0: direction gate D=+0.0 A=336.0 -> FAIL
+[19:59:06] instance 0: direction gate D=+0.0 A=1079.0 -> FAIL
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 4033664
+instance 0: game pid None
+game_pid_after 4034895 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +12.6s
+    g0i7r0 t= 0.00 raw=(1056.0, 192.0, 864.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 0.21 raw=(1056.0, 192.0, 864.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 0.41 raw=(1056.0, 192.0, 864.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 0.61 raw=(1056.0, 192.0, 864.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 0.82 raw=(1056.0, 192.0, 864.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 1.02 raw=(1056.0, 192.0, 864.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 1.23 raw=(1056.0, 192.0, 832.0, 224.0, 1.0, 1.0)
+    g0i7r0 t= 1.43 raw=(0.0, 200.0, 832.0, 224.0, 1.0, 1.0)
+    g0i7r0 t= 1.64 raw=(0.0, 200.0, 832.0, 224.0, 1.0, 1.0)
+    g0i7r0 t= 1.84 raw=(0.0, 200.0, 832.0, 224.0, 1.0, 1.0)
+    g0i7r0 t= 2.04 raw=(0.0, 200.0, 832.0, 224.0, 1.0, 1.0)
+    g0i7r0 t= 2.25 raw=(0.0, 200.0, 832.0, 224.0, 1.0, 1.0)
+    g0i7r0 t= 2.45 raw=(0.0, 200.0, 832.0, 224.0, 1.0, 1.0)
+    g0i7r0 t= 2.66 raw=(0.0, 200.0, 832.0, 224.0, 1.0, 1.0)
+    g0i7r0 t= 2.86 raw=(0.0, 200.0, 848.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 3.06 raw=(322.221923828125, 17.943389892578125, 848.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 3.27 raw=(322.221923828125, 17.943389892578125, 848.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 3.47 raw=(322.221923828125, 17.943389892578125, 848.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 3.68 raw=(322.221923828125, 17.943389892578125, 848.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 3.88 raw=(322.221923828125, 17.943389892578125, 848.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 4.09 raw=(322.221923828125, 17.943389892578125, 848.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 4.29 raw=(322.221923828125, 17.943389892578125, 848.0, 192.0, 1.0, 1.0)
+    g0i7r0 t= 4.49 raw=(322.221923828125, 17.943389892578125, 992.0, 224.0, 1.0, 1.0)
+    g0i7r0 t= 4.70 raw=(322.221923828125, 17.943389892578125, 992.0, 224.0, 1.0, 1.0)
+    g0i7r0 t= 4.90 raw=(680.0, 192.0, 992.0, 224.0, 1.0, 1.0)
+  g0i7r0: exit=window-complete samples=147 inert=True adv={'entry_gate': False, 'A_px': 1079.0, 'fresh_state': True} me=[864..1264] them=[-1..1120] kills=0 deaths=0 opp_span=1121 death_acts=['F_attack', 'F_attack', 'F_attack', 'F_attack', 'A_left', 'A_left', 'A_left', 'F_attack', 'F_attack', 'A_left'] cross_verified=[] reset=False screen=arena
+  g0i7r0: id_change=None reward_invalid=True
+  g0i7r0 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 4053613
+instance 0: game pid None
+game_pid_after 4054686 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.1s
+[20:05:19] instance 0: no round boundary within 3s - starting anyway
+[20:05:22] instance 0: on READY platforms (y=176/208) - trying to start the round
+[20:05:42] instance 0: direction gate D=+796.5 A=648.0 -> PASS
+  g0i7r1: id-change probe on pid 4054686 (orange id 102642, yellow id 102639)
+    g0i7r1 t= 0.00 raw=(1040.0, 192.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 0.21 raw=(1040.0, 192.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 0.41 raw=(1040.0, 192.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 0.61 raw=(1040.0, 192.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 0.82 raw=(1040.0, 192.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 1.02 raw=(1040.0, 192.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 1.23 raw=(1040.0, 192.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 1.43 raw=(912.0, 208.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 1.63 raw=(912.0, 208.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 1.84 raw=(912.0, 208.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 2.04 raw=(912.0, 208.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 2.25 raw=(912.0, 208.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 2.45 raw=(912.0, 208.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 2.65 raw=(912.0, 208.0, 864.0, 208.0, 1.0, 1.0)
+    g0i7r1 t= 2.86 raw=(1072.0, 176.0, 100.41874694824219, 64.77519989013672, 1.0, 1.0)
+    g0i7r1 t= 3.06 raw=(1072.0, 176.0, 100.41874694824219, 64.77519989013672, 1.0, 1.0)
+    g0i7r1 t= 3.27 raw=(1072.0, 176.0, 100.41874694824219, 64.77519989013672, 1.0, 1.0)
+    g0i7r1 t= 3.47 raw=(1072.0, 176.0, 100.41874694824219, 64.77519989013672, 1.0, 1.0)
+    g0i7r1 t= 3.67 raw=(1072.0, 176.0, 100.41874694824219, 64.77519989013672, 1.0, 1.0)
+    g0i7r1 t= 3.88 raw=(1072.0, 176.0, 100.41874694824219, 64.77519989013672, 1.0, 1.0)
+    g0i7r1 t= 4.08 raw=(1072.0, 176.0, 100.41874694824219, 64.77519989013672, 1.0, 1.0)
+    g0i7r1 t= 4.29 raw=(1072.0, 176.0, 1067.6893310546875, 189.03640747070312, 1.0, 1.0)
+    g0i7r1 t= 4.49 raw=(992.0, 192.0, 1067.6893310546875, 189.03640747070312, 1.0, 1.0)
+    g0i7r1 t= 4.69 raw=(992.0, 192.0, 1067.6893310546875, 189.03640747070312, 1.0, 1.0)
+    g0i7r1 t= 4.90 raw=(992.0, 192.0, 1067.6893310546875, 189.03640747070312, 1.0, 1.0)
+  g0i7r1: exit=window-complete samples=147 inert=False adv={'entry_gate': True, 'A_px': 796.5, 'fresh_state': True} me=[91..1120] them=[0..1120] kills=0 deaths=0 opp_span=1120 death_acts=['D_right', 'A_left', 'D_right', 'A_left', 'D_right', 'A_left', 'F_attack', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=arena
+  g0i7r1: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1121.0, 'n_pos': 147, 'live': True} reward_invalid=False
+  g0i7r1 (inst 0): fit=-9.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 4069942
+instance 0: game pid None
+game_pid_after 4071644 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +7.7s
+[20:09:11] instance 0: no round boundary within 3s - starting anyway
+[20:09:15] instance 0: on READY platforms (y=224/224) - trying to start the round
+[20:09:34] instance 0: direction gate D=+1012.0 A=785.8 -> PASS
+  g0i7r2: id-change probe on pid 4071644 (orange id 102642, yellow id 103690)
+    g0i7r2 t= 0.00 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 0.21 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 0.41 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 0.61 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 0.82 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 1.02 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 1.23 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 1.43 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 1.64 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 1.85 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 2.05 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 2.26 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 2.46 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 2.66 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 2.87 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 3.08 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 3.28 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 3.49 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 3.69 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 3.90 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 4.10 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 4.30 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 4.51 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 4.71 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+    g0i7r2 t= 4.92 raw=(1104.0, 192.0, 1008.0, 192.0, 1.0, 1.0)
+  g0i7r2: exit=window-complete samples=147 inert=False adv={'entry_gate': True, 'A_px': 1012.0, 'fresh_state': True} me=[174..979] them=[130..928] kills=0 deaths=0 opp_span=798 death_acts=['D_right', 'D_right', 'F_attack', 'A_left', 'D_right', 'F_attack', 'A_left', 'D_right'] cross_verified=[] reset=False screen=arena
+  g0i7r2: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1059.5, 'n_pos': 147, 'live': True} reward_invalid=False
+  g0i7r2 (inst 0): fit=12.1 rounds 0-0 matches 0-0
+  g0i7: reps=2 fits=[-9.01, 12.06] mean=1.53
+== gen 0: 1 individuals had no match, resetting
+  [reset] sweeping all game processes and relaunching the pool
+instance 0: display :88, wrapper 4088325
+instance 0: game pid None
+[20:11:44] instance 0: linux game pid 4089819
+  wall missing
+ensure_entry: fighters appeared after enter_match_v2 gave up
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 4093844
+instance 0: game pid None
+game_pid_after 4094817 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.6s
+[20:15:44] instance 0: round boundary (reset) -> me=1360 them=1389
+[20:15:47] instance 0: on READY platforms (y=57/224) - trying to start the round
+[20:16:07] instance 0: direction gate D=+0.0 A=107.1 -> FAIL
+[20:16:07] instance 0: on READY platforms (y=101/192) - trying to start the round
+[20:16:27] instance 0: direction gate D=+1087.3 A=0.0 -> FAIL
+  not on READY but live_match — accept live
+    g0i2 t= 0.00 raw=(1499.807861328125, 95.0, 315.11175537109375, 142.59027099609375, 1.0, 1.0)
+    g0i2 t= 0.21 raw=(1499.807861328125, 95.0, 315.11175537109375, 142.59027099609375, 1.0, 1.0)
+    g0i2 t= 0.41 raw=(1499.807861328125, 95.0, 315.11175537109375, 142.59027099609375, 1.0, 1.0)
+    g0i2 t= 0.62 raw=(1312.0, 160.0, 315.11175537109375, 142.59027099609375, 1.0, 1.0)
+    g0i2 t= 0.82 raw=(1312.0, 160.0, 315.11175537109375, 142.59027099609375, 1.0, 1.0)
+    g0i2 t= 1.02 raw=(1312.0, 160.0, 315.11175537109375, 142.59027099609375, 1.0, 1.0)
+    g0i2 t= 1.22 raw=(1312.0, 160.0, 1488.0, 192.0, 1.0, 1.0)
+    g0i2 t= 1.43 raw=(1312.0, 160.0, 1488.0, 192.0, 1.0, 1.0)
+    g0i2 t= 1.63 raw=(1312.0, 160.0, 1488.0, 192.0, 1.0, 1.0)
+    g0i2 t= 1.83 raw=(1232.0, 192.0, 1488.0, 192.0, 1.0, 1.0)
+    g0i2 t= 2.04 raw=(1232.0, 192.0, 1488.0, 192.0, 1.0, 1.0)
+    g0i2 t= 2.24 raw=(1232.0, 192.0, 1488.0, 192.0, 1.0, 1.0)
+    g0i2 t= 2.44 raw=(1232.0, 192.0, 1488.0, 192.0, 1.0, 1.0)
+    g0i2 t= 2.64 raw=(1232.0, 192.0, 1280.0, 192.0, 1.0, 1.0)
+    g0i2 t= 2.85 raw=(1232.0, 192.0, 1280.0, 192.0, 1.0, 1.0)
+    g0i2 t= 3.06 raw=(1232.0, 192.0, 1280.0, 192.0, 1.0, 1.0)
+    g0i2 t= 3.26 raw=(625.0, 56.900001525878906, 1280.0, 192.0, 1.0, 1.0)
+    g0i2 t= 3.47 raw=(625.0, 56.900001525878906, 1280.0, 192.0, 1.0, 1.0)
+    g0i2 t= 3.67 raw=(625.0, 56.900001525878906, 1280.0, 192.0, 1.0, 1.0)
+    g0i2 t= 3.87 raw=(625.0, 56.900001525878906, 1280.0, 192.0, 1.0, 1.0)
+    g0i2 t= 4.08 raw=(625.0, 56.900001525878906, 1424.0, 224.0, 1.0, 1.0)
+    g0i2 t= 4.28 raw=(625.0, 56.900001525878906, 1424.0, 224.0, 1.0, 1.0)
+    g0i2 t= 4.48 raw=(625.0, 56.900001525878906, 1424.0, 224.0, 1.0, 1.0)
+    g0i2 t= 4.69 raw=(1280.0, 176.0, 1424.0, 224.0, 1.0, 1.0)
+    g0i2 t= 4.89 raw=(1280.0, 176.0, 1424.0, 224.0, 1.0, 1.0)
+  g0i2: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=1360.0, them_x=1388.74609375)
+  g0i2: exit=window-complete samples=135 inert=True adv={'entry_gate': False, 'A_px': 1087.3, 'fresh_state': True} me=[315..1488] them=[0..1500] kills=0 deaths=0 opp_span=1500 death_acts=['F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack', 'F_attack'] cross_verified=[] reset=True screen=menu
+  g0i2: id_change=None reward_invalid=True
+  g0i2 (inst 0): fit=-15.3 rounds 0-0 matches 0-0
+  g0i2: retry also invalid (no match)
+== gen 0: selection excludes 1 invalid episode(s)
+== gen 0 best 7.00 mean -1.13 roundsW 0 roundsL 0 matchW 0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 4116229
+instance 0: game pid None
+game_pid_after 4117397 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.0s
+[20:20:28] instance 0: no round boundary within 3s - starting anyway
+[20:20:32] instance 0: on READY platforms (y=208/103) - trying to start the round
+[20:20:52] instance 0: direction gate D=+951.0 A=0.0 -> FAIL
+[20:20:54] instance 0: on READY platforms (y=170/172) - trying to start the round
+[20:21:21] instance 0: direction gate D=+0.0 A=0.0 -> FAIL
+  not on READY but live_match — accept live
+    g1i0r0 t= 0.00 raw=(960.0, 192.0, 1072.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 0.21 raw=(960.0, 192.0, 1072.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 0.41 raw=(960.0, 192.0, 1072.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 0.61 raw=(960.0, 192.0, 1072.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 0.82 raw=(960.0, 192.0, 1072.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 1.02 raw=(1280.0, 144.0, 1120.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 1.23 raw=(1133.8878173828125, 166.5746612548828, 1120.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 1.43 raw=(1133.8878173828125, 166.5746612548828, 1120.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 1.64 raw=(1133.8878173828125, 166.5746612548828, 1120.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 1.84 raw=(1133.8878173828125, 166.5746612548828, 1120.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 2.05 raw=(1133.8878173828125, 166.5746612548828, 1120.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 2.25 raw=(1133.8878173828125, 166.5746612548828, 1184.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 2.46 raw=(1133.8878173828125, 166.5746612548828, 1184.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 2.66 raw=(1216.0, 192.0, 1184.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 2.87 raw=(1216.0, 192.0, 1184.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 3.07 raw=(1216.0, 192.0, 1184.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 3.28 raw=(1216.0, 192.0, 1184.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 3.48 raw=(1216.0, 192.0, 1184.0, 208.0, 1.0, 1.0)
+    g1i0r0 t= 3.68 raw=(1216.0, 192.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 3.73 raw=(1216.0, 192.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 3.78 raw=(1216.0, 192.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 3.83 raw=(1216.0, 192.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 3.88 raw=(1216.0, 192.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 3.93 raw=(1216.0, 192.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 3.98 raw=(1216.0, 192.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.03 raw=(1216.0, 192.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.08 raw=(1216.0, 192.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.13 raw=(1216.0, 192.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.18 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.23 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.28 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.33 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.38 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.44 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.49 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.54 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.59 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.64 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.69 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.74 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.79 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.84 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.89 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.94 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 4.99 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 5.04 raw=(1104.0, 176.0, 0.0, 200.0, 1.0, 1.0)
+    g1i0r0 t= 5.09 raw=(1104.0, 176.0, 1140.5296630859375, 171.48257446289062, 1.0, 1.0)
+    g1i0r0 t= 5.30 raw=(1104.0, 176.0, 1140.5296630859375, 171.48257446289062, 1.0, 1.0)
+    g1i0r0 t= 5.50 raw=(1104.0, 176.0, 1140.5296630859375, 171.48257446289062, 1.0, 1.0)
+    g1i0r0 t= 5.71 raw=(1104.0, 176.0, 1140.5296630859375, 171.48257446289062, 1.0, 1.0)
+    g1i0r0 t= 5.92 raw=(1024.0, 640.0, 1140.5296630859375, 171.48257446289062, 1.0, 1.0)
+  g1i0r0: exit=window-complete samples=133 inert=True adv={'entry_gate': False, 'A_px': 0.0, 'fresh_state': True} me=[1024..1136] them=[265..1182] kills=0 deaths=0 opp_span=917 death_acts=['A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=arena
+  g1i0r0: id_change=None reward_invalid=True
+  g1i0r0 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 4137736
+instance 0: game pid None
+game_pid_after 4139554 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.6s
+[20:25:25] instance 0: no round boundary within 3s - starting anyway
+[20:25:29] instance 0: on READY platforms (y=192/95) - trying to start the round
+[20:25:55] instance 0: direction gate D=+0.0 A=0.0 -> FAIL
+[20:25:56] instance 0: on READY platforms (y=176/176) - trying to start the round
+[20:26:16] instance 0: direction gate D=+16.0 A=0.0 -> FAIL
+  not on READY but live_match — accept live
+    g1i0r1 t= 0.00 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.05 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.10 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.15 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.20 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.25 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.30 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.35 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.40 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.45 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.50 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.55 raw=(1248.0, 208.0, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.60 raw=(511.0, 116.9000015258789, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.65 raw=(511.0, 116.9000015258789, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.70 raw=(511.0, 116.9000015258789, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.75 raw=(511.0, 116.9000015258789, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.80 raw=(511.0, 116.9000015258789, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.85 raw=(511.0, 116.9000015258789, 0.013427734375, 152.0, 1.0, 1.0)
+    g1i0r1 t= 0.90 raw=(511.0, 116.9000015258789, 1552.0, 208.0, 1.0, 1.0)
+    g1i0r1 t= 1.11 raw=(511.0, 116.9000015258789, 1552.0, 208.0, 1.0, 1.0)
+    g1i0r1 t= 1.31 raw=(511.0, 116.9000015258789, 1552.0, 208.0, 1.0, 1.0)
+    g1i0r1 t= 1.52 raw=(511.0, 116.9000015258789, 1552.0, 208.0, 1.0, 1.0)
+    g1i0r1 t= 1.72 raw=(511.0, 116.9000015258789, 1552.0, 208.0, 1.0, 1.0)
+    g1i0r1 t= 1.93 raw=(1536.0, 208.0, 1552.0, 208.0, 1.0, 1.0)
+    g1i0r1 t= 2.13 raw=(1536.0, 208.0, 1552.0, 208.0, 1.0, 1.0)
+    g1i0r1 t= 2.33 raw=(1536.0, 208.0, 319.986572265625, 139.0, 1.0, 1.0)
+    g1i0r1 t= 2.54 raw=(1536.0, 208.0, 319.986572265625, 139.0, 1.0, 1.0)
+    g1i0r1 t= 2.74 raw=(1536.0, 208.0, 319.986572265625, 139.0, 1.0, 1.0)
+    g1i0r1 t= 2.94 raw=(1536.0, 208.0, 319.986572265625, 139.0, 1.0, 1.0)
+    g1i0r1 t= 3.15 raw=(1536.0, 208.0, 319.986572265625, 139.0, 1.0, 1.0)
+    g1i0r1 t= 3.35 raw=(1520.0, 160.0, 319.986572265625, 139.0, 1.0, 1.0)
+    g1i0r1 t= 3.56 raw=(1520.0, 160.0, 1424.0, 224.0, 1.0, 1.0)
+    g1i0r1 t= 3.76 raw=(1520.0, 160.0, 1424.0, 224.0, 1.0, 1.0)
+    g1i0r1 t= 3.96 raw=(1520.0, 160.0, 1424.0, 224.0, 1.0, 1.0)
+    g1i0r1 t= 4.17 raw=(1520.0, 160.0, 1424.0, 224.0, 1.0, 1.0)
+    g1i0r1 t= 4.37 raw=(1520.0, 160.0, 1424.0, 224.0, 1.0, 1.0)
+    g1i0r1 t= 4.58 raw=(511.0, 116.9000015258789, 1424.0, 224.0, 1.0, 1.0)
+    g1i0r1 t= 4.79 raw=(511.0, 116.9000015258789, 135.78665161132812, 360.6606750488281, 1.0, 1.0)
+    g1i0r1 t= 4.99 raw=(511.0, 116.9000015258789, 135.78665161132812, 360.6606750488281, 1.0, 1.0)
+    g1i0r1 t= 5.19 raw=(511.0, 116.9000015258789, 135.78665161132812, 360.6606750488281, 1.0, 1.0)
+    g1i0r1 t= 5.39 raw=(511.0, 116.9000015258789, 135.78665161132812, 360.6606750488281, 1.0, 1.0)
+    g1i0r1 t= 5.60 raw=(511.0, 116.9000015258789, 135.78665161132812, 360.6606750488281, 1.0, 1.0)
+    g1i0r1 t= 5.80 raw=(1280.0, 176.0, 135.78665161132812, 360.6606750488281, 1.0, 1.0)
+  g1i0r1: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=1248.0, them_x=1418.0401611328125)
+  g1i0r1: exit=window-complete samples=138 inert=True adv={'entry_gate': False, 'A_px': 16.0, 'fresh_state': True} me=[1552..1600] them=[0..1536] kills=0 deaths=0 opp_span=1536 death_acts=['A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=menu
+  g1i0r1: id_change=None reward_invalid=True
+  g1i0r1 (inst 0): fit=7.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 4161567
+instance 0: game pid None
+game_pid_after 4162429 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.8s
+[20:30:19] instance 0: no round boundary within 3s - starting anyway
+[20:30:22] instance 0: on READY platforms (y=224/101) - trying to start the round
+[20:30:43] instance 0: direction gate D=+352.0 A=0.0 -> FAIL
+[20:30:43] instance 0: on READY platforms (y=171/0) - trying to start the round
+[20:31:03] instance 0: direction gate D=+1185.9 A=637.1 -> PASS
+  g1i0r2: id-change probe on pid 4162429 (orange id 102642, yellow id 102639)
+    g1i0r2 t= 0.00 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 0.21 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 0.41 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 0.61 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 0.82 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 1.02 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 1.22 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 1.43 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 1.63 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 1.83 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 2.04 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 2.24 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 2.44 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 2.64 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 2.85 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 3.05 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 3.25 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 3.45 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 3.65 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 3.86 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 4.06 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 4.27 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 4.47 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 4.67 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+    g1i0r2 t= 4.88 raw=(896.0, 192.0, 791.0, 192.0, 1.0, 1.0)
+  g1i0r2: exit=window-complete samples=133 inert=False adv={'entry_gate': True, 'A_px': 1185.9, 'fresh_state': True} me=[-1..788] them=[15..906] kills=0 deaths=0 opp_span=891 death_acts=['A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=arena
+  g1i0r2: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 792.0, 'n_pos': 192, 'live': True} reward_invalid=False
+  g1i0r2 (inst 0): fit=5.5 rounds 0-0 matches 0-0
+  g1i0: reps=1 fits=[5.46] mean=5.46
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 4178347
+instance 0: game pid None
+game_pid_after 4179596 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +7.9s
+[20:34:34] instance 0: no round boundary within 3s - starting anyway
+[20:34:37] instance 0: on READY platforms (y=123/197) - trying to start the round
+[20:35:04] instance 0: direction gate D=+0.0 A=48.0 -> FAIL
+[20:35:04] instance 0: on READY platforms (y=160/117) - trying to start the round
+[20:35:17] instance 0: direction gate D=+306.1 A=48.0 -> PASS
+  g1i1r0: id-change probe on pid 4179596 (orange id 102642, yellow id 102639)
+    g1i1r0 t= 0.00 raw=(1312.0, 160.0, 1168.0, 208.0, 1.0, 1.0)
+    g1i1r0 t= 0.21 raw=(1312.0, 160.0, 1168.0, 208.0, 1.0, 1.0)
+    g1i1r0 t= 0.41 raw=(1312.0, 160.0, 1168.0, 208.0, 1.0, 1.0)
+    g1i1r0 t= 0.61 raw=(1312.0, 160.0, 1168.0, 208.0, 1.0, 1.0)
+    g1i1r0 t= 0.82 raw=(1312.0, 160.0, 29.0, 171.0, 1.0, 1.0)
+    g1i1r0 t= 1.02 raw=(1296.0, 176.0, 29.0, 171.0, 1.0, 1.0)
+    g1i1r0 t= 1.23 raw=(1296.0, 176.0, 29.0, 171.0, 1.0, 1.0)
+    g1i1r0 t= 1.43 raw=(1296.0, 176.0, 29.0, 171.0, 1.0, 1.0)
+    g1i1r0 t= 1.63 raw=(1296.0, 176.0, 29.0, 171.0, 1.0, 1.0)
+    g1i1r0 t= 1.84 raw=(1296.0, 176.0, 29.0, 171.0, 1.0, 1.0)
+    g1i1r0 t= 2.04 raw=(1296.0, 176.0, 29.0, 171.0, 1.0, 1.0)
+    g1i1r0 t= 2.24 raw=(1296.0, 176.0, 1344.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 2.45 raw=(1280.0, 160.0, 1344.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 2.65 raw=(1280.0, 160.0, 1344.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 2.85 raw=(1280.0, 160.0, 1344.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 3.06 raw=(1280.0, 160.0, 1344.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 3.26 raw=(1280.0, 160.0, 1344.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 3.46 raw=(1280.0, 160.0, 1136.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 3.67 raw=(1296.0, 160.0, 1136.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 3.87 raw=(1296.0, 160.0, 1136.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 4.07 raw=(1296.0, 160.0, 1136.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 4.27 raw=(1296.0, 160.0, 1136.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 4.48 raw=(1296.0, 160.0, 1136.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 4.68 raw=(1296.0, 160.0, 1136.0, 192.0, 1.0, 1.0)
+    g1i1r0 t= 4.88 raw=(1296.0, 160.0, 1376.0, 160.0, 1.0, 1.0)
+  g1i1r0: exit=window-complete samples=142 inert=False adv={'entry_gate': True, 'A_px': 306.1, 'fresh_state': True} me=[1250..1440] them=[84..1440] kills=0 deaths=0 opp_span=1356 death_acts=['A_left', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=False screen=arena
+  g1i1r0: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1440.0, 'n_pos': 165, 'live': True} reward_invalid=False
+  g1i1r0 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3122
+instance 0: game pid None
+game_pid_after 4697 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.1s
+[20:38:47] instance 0: no round boundary within 3s - starting anyway
+[20:38:50] instance 0: on READY platforms (y=224/112) - trying to start the round
+[20:38:56] instance 0: READY broken - on the ground (y=640/208)
+[20:39:10] instance 0: direction gate D=+220.6 A=1280.0 -> PASS
+  g1i1r1: id-change probe on pid 4697 (orange id 102642, yellow id 102639)
+    g1i1r1 t= 0.00 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 0.21 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 0.41 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 0.61 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 0.81 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 1.01 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 1.22 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 1.42 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 1.62 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 1.83 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 2.03 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 2.23 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 2.43 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 2.64 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 2.84 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 3.05 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 3.25 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 3.45 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 3.66 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 3.86 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 4.06 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 4.27 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 4.47 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 4.67 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+    g1i1r1 t= 4.88 raw=(656.0, 192.0, 1072.0, 224.0, 1.0, 1.0)
+  g1i1r1: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=1296.0, them_x=1040.0)
+  g1i1r1: exit=window-complete samples=147 inert=False adv={'entry_gate': True, 'A_px': 1280.0, 'fresh_state': True} me=[99..1472] them=[67..1456] kills=0 deaths=0 opp_span=1389 death_acts=['D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=False screen=menu
+  g1i1r1: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1471.0, 'n_pos': 147, 'live': True} reward_invalid=False
+  g1i1r1 (inst 0): fit=-1.1 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 20752
+instance 0: game pid None
+game_pid_after 22421 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.6s
+[20:42:42] instance 0: no round boundary within 3s - starting anyway
+[20:42:45] instance 0: on READY platforms (y=165/1) - trying to start the round
+[20:43:08] instance 0: direction gate D=+0.0 A=258.0 -> FAIL
+[20:43:08] instance 0: on READY platforms (y=194/97) - trying to start the round
+[20:43:24] instance 0: direction gate D=+64.0 A=1110.8 -> PASS
+  g1i1r2: id-change probe on pid 22421 (orange id 102642, yellow id 102639)
+    g1i1r2 t= 0.00 raw=(-1.0, -1.0, 300.09686279296875, 126.10086059570312, 1.0, 1.0)
+    g1i1r2 t= 0.21 raw=(-1.0, -1.0, 300.09686279296875, 126.10086059570312, 1.0, 1.0)
+    g1i1r2 t= 0.41 raw=(-1.0, -1.0, 300.09686279296875, 126.10086059570312, 1.0, 1.0)
+    g1i1r2 t= 0.62 raw=(-1.0, -1.0, 300.09686279296875, 126.10086059570312, 1.0, 1.0)
+    g1i1r2 t= 0.82 raw=(-1.0, -1.0, 300.09686279296875, 126.10086059570312, 1.0, 1.0)
+    g1i1r2 t= 1.03 raw=(1408.0, 208.0, 300.09686279296875, 126.10086059570312, 1.0, 1.0)
+    g1i1r2 t= 1.23 raw=(1408.0, 208.0, 300.09686279296875, 126.10086059570312, 1.0, 1.0)
+    g1i1r2 t= 1.44 raw=(1408.0, 208.0, 1174.248046875, 222.0, 1.0, 1.0)
+    g1i1r2 t= 1.64 raw=(1408.0, 208.0, 1174.248046875, 222.0, 1.0, 1.0)
+    g1i1r2 t= 1.84 raw=(1408.0, 208.0, 1174.248046875, 222.0, 1.0, 1.0)
+    g1i1r2 t= 2.05 raw=(1408.0, 208.0, 1174.248046875, 222.0, 1.0, 1.0)
+    g1i1r2 t= 2.25 raw=(1392.0, 176.0, 1174.248046875, 222.0, 1.0, 1.0)
+    g1i1r2 t= 2.46 raw=(1392.0, 176.0, 1174.248046875, 222.0, 1.0, 1.0)
+    g1i1r2 t= 2.66 raw=(1392.0, 176.0, 1376.0, 224.0, 1.0, 1.0)
+    g1i1r2 t= 2.87 raw=(1392.0, 176.0, 1376.0, 224.0, 1.0, 1.0)
+    g1i1r2 t= 3.07 raw=(1392.0, 176.0, 1376.0, 224.0, 1.0, 1.0)
+    g1i1r2 t= 3.28 raw=(1392.0, 176.0, 1376.0, 224.0, 1.0, 1.0)
+    g1i1r2 t= 3.48 raw=(1392.0, 176.0, 1376.0, 224.0, 1.0, 1.0)
+    g1i1r2 t= 3.69 raw=(1408.0, 160.0, 1376.0, 224.0, 1.0, 1.0)
+    g1i1r2 t= 3.89 raw=(1408.0, 160.0, 1376.0, 224.0, 1.0, 1.0)
+    g1i1r2 t= 4.10 raw=(1408.0, 160.0, 926.322265625, 130.77435302734375, 1.0, 1.0)
+    g1i1r2 t= 4.30 raw=(1408.0, 160.0, 926.322265625, 130.77435302734375, 1.0, 1.0)
+    g1i1r2 t= 4.51 raw=(1408.0, 160.0, 926.322265625, 130.77435302734375, 1.0, 1.0)
+    g1i1r2 t= 4.71 raw=(1408.0, 160.0, 926.322265625, 130.77435302734375, 1.0, 1.0)
+    g1i1r2 t= 4.91 raw=(124.36058807373047, 92.15769958496094, 926.322265625, 130.77435302734375, 1.0, 1.0)
+  g1i1r2: exit=window-complete samples=141 inert=False adv={'entry_gate': True, 'A_px': 1110.8, 'fresh_state': True} me=[-96..1520] them=[157..1472] kills=0 deaths=0 opp_span=1315 death_acts=['D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'A_left', 'D_right', 'D_right'] cross_verified=[] reset=False screen=arena
+  g1i1r2: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1616.1, 'n_pos': 169, 'live': True} reward_invalid=False
+  g1i1r2 (inst 0): fit=1.2 rounds 0-0 matches 0-0
+  g1i1: reps=2 fits=[-17.0, 1.16] mean=-7.92
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 38162
+instance 0: game pid None
+game_pid_after 39520 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.5s
+[20:46:55] instance 0: round boundary (reset) -> me=150 them=1327
+[20:46:58] instance 0: on READY platforms (y=-1/208) - trying to start the round
+[20:47:22] instance 0: direction gate D=+0.0 A=370.5 -> FAIL
+[20:47:22] instance 0: on READY platforms (y=0/208) - trying to start the round
+[20:47:38] instance 0: direction gate D=+109.6 A=256.0 -> PASS
+  g1i2r0: id-change probe on pid 39520 (orange id 102642, yellow id 102639)
+    g1i2r0 t= 0.00 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 0.21 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 0.41 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 0.61 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 0.82 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 1.02 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 1.22 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 1.43 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 1.63 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 1.83 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 2.04 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 2.24 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 2.45 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 2.65 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 2.86 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 3.06 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 3.26 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 3.47 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 3.67 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 3.87 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 4.08 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 4.28 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 4.48 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 4.68 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+    g1i2r0 t= 4.89 raw=(1286.0699462890625, 1.0003204345703125, 1136.0, 176.0, 1.0, 1.0)
+  g1i2r0: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=150.2926025390625, them_x=1327.429931640625)
+  g1i2r0: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 256.0, 'fresh_state': True} me=[71..1943] them=[20..1408] kills=0 deaths=0 opp_span=1388 death_acts=['A_left', 'A_left', 'A_left', 'A_left', 'D_right', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=True screen=menu
+  g1i2r0: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1872.4, 'n_pos': 148, 'live': True} reward_invalid=False
+  g1i2r0 (inst 0): fit=16.8 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 54775
+instance 0: game pid None
+game_pid_after 56193 wait_s 62
+  parked at wall ∓0.333W (yellow=True orange=True); holding
+  attempt 0: no stage select
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +9.7s
+[20:51:48] instance 0: no round boundary within 3s - starting anyway
+[20:52:05] instance 0: direction gate D=+176.0 A=64.0 -> PASS
+  g1i2r1: id-change probe on pid 56193 (orange id 102642, yellow id 102639)
+    g1i2r1 t= 0.00 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 0.21 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 0.42 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 0.62 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 0.82 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 1.02 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 1.23 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 1.43 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 1.64 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 1.84 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 2.04 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 2.25 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 2.45 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 2.65 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 2.85 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 3.06 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 3.26 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 3.46 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 3.67 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 3.87 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 4.07 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 4.28 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 4.48 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 4.68 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+    g1i2r1 t= 4.89 raw=(-131.06259155273438, 15.59469985961914, 656.0, 224.0, 1.0, 1.0)
+  g1i2r1: DISCARDED - our fighter moved only 0.0 px in 148 samples (no policy signal)
+  g1i2r1: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 176.0, 'fresh_state': True} me=[944..944] them=[103..1041] kills=0 deaths=0 opp_span=938 death_acts=['A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=arena
+  g1i2r1: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 906.4, 'n_pos': 148, 'live': True} reward_invalid=False
+  g1i2r1 (inst 0): fit=7.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 80908
+instance 0: game pid None
+game_pid_after 82133 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  stage select accepted but not a live match yet
+  not on READY but live_match — accept live
+[20:56:08] instance 0: no round boundary within 3s - starting anyway
+[20:56:11] instance 0: on READY platforms (y=160/171) - trying to start the round
+[20:56:28] instance 0: direction gate D=+609.0 A=224.0 -> PASS
+  g1i2r2: id-change probe on pid 82133 (orange id 102750, yellow id 102639)
+    g1i2r2 t= 0.00 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 0.21 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 0.42 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 0.62 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 0.83 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 1.03 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 1.23 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 1.44 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 1.64 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 1.85 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 2.05 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 2.25 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 2.45 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 2.66 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 2.86 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 3.06 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 3.27 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 3.47 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 3.68 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 3.88 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 4.08 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 4.29 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 4.50 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 4.70 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+    g1i2r2 t= 4.90 raw=(1376.0, 160.0, 45.37890625, 171.0, 1.0, 1.0)
+  g1i2r2: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=1427.1900634765625, them_x=1264.0)
+  g1i2r2: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 609.0, 'fresh_state': True} me=[45..1392] them=[0..1376] kills=0 deaths=0 opp_span=1376 death_acts=['A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=menu
+  g1i2r2: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1372.0, 'n_pos': 148, 'live': True} reward_invalid=False
+  g1i2r2 (inst 0): fit=-12.3 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 103157
+instance 0: game pid None
+game_pid_after 104271 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.5s
+[20:59:51] instance 0: no round boundary within 3s - starting anyway
+[20:59:54] instance 0: on READY platforms (y=224/208) - trying to start the round
+[21:00:21] instance 0: direction gate D=+0.0 A=0.0 -> FAIL
+[21:00:25] instance 0: on READY platforms (y=192/192) - trying to start the round
+[21:00:52] instance 0: direction gate D=+0.0 A=5.3 -> FAIL
+  not on READY
+ensure_entry: no verified match -> relaunch and retry
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 125056
+instance 0: game pid None
+game_pid_after 126305 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +13.0s
+    g1i3r0 t= 0.00 raw=(0.0, 0.0, 1264.0, 192.0, 1.0, 1.0)
+    g1i3r0 t= 0.20 raw=(0.0, 0.0, 156.09747314453125, 56.974609375, 1.0, 1.0)
+    g1i3r0 t= 0.41 raw=(0.0, 0.0, 156.09747314453125, 56.974609375, 1.0, 1.0)
+    g1i3r0 t= 0.61 raw=(0.0, 0.0, 156.09747314453125, 56.974609375, 1.0, 1.0)
+    g1i3r0 t= 0.81 raw=(0.0, 0.0, 156.09747314453125, 56.974609375, 1.0, 1.0)
+    g1i3r0 t= 1.01 raw=(0.0, 0.0, 156.09747314453125, 56.974609375, 1.0, 1.0)
+    g1i3r0 t= 1.21 raw=(0.0, 0.0, 156.09747314453125, 56.974609375, 1.0, 1.0)
+    g1i3r0 t= 1.42 raw=(0.0, 0.0, 1376.0, 192.0, 1.0, 1.0)
+    g1i3r0 t= 1.62 raw=(0.0, 0.0, 1376.0, 192.0, 1.0, 1.0)
+    g1i3r0 t= 1.82 raw=(0.0, 0.0, 1376.0, 192.0, 1.0, 1.0)
+    g1i3r0 t= 2.03 raw=(0.0, 0.0, 1376.0, 192.0, 1.0, 1.0)
+    g1i3r0 t= 2.23 raw=(0.0, 0.0, 1376.0, 192.0, 1.0, 1.0)
+    g1i3r0 t= 2.43 raw=(0.0, 0.0, 1376.0, 192.0, 1.0, 1.0)
+    g1i3r0 t= 2.63 raw=(0.0, 0.0, 1376.0, 192.0, 1.0, 1.0)
+    g1i3r0 t= 2.84 raw=(0.0, 0.0, 235.46533203125, 108.7898941040039, 1.0, 1.0)
+    g1i3r0 t= 3.04 raw=(0.0, 0.0, 235.46533203125, 108.7898941040039, 1.0, 1.0)
+    g1i3r0 t= 3.24 raw=(0.0, 0.0, 235.46533203125, 108.7898941040039, 1.0, 1.0)
+    g1i3r0 t= 3.44 raw=(0.0, 0.0, 235.46533203125, 108.7898941040039, 1.0, 1.0)
+    g1i3r0 t= 3.64 raw=(0.0, 0.0, 235.46533203125, 108.7898941040039, 1.0, 1.0)
+    g1i3r0 t= 3.85 raw=(0.0, 0.0, 235.46533203125, 108.7898941040039, 1.0, 1.0)
+    g1i3r0 t= 4.05 raw=(0.0, 0.0, 235.46533203125, 108.7898941040039, 1.0, 1.0)
+    g1i3r0 t= 4.25 raw=(0.0, 0.0, 844.7572631835938, 6.144989013671875, 1.0, 1.0)
+    g1i3r0 t= 4.45 raw=(0.0, 0.0, 844.7572631835938, 6.144989013671875, 1.0, 1.0)
+    g1i3r0 t= 4.65 raw=(0.0, 0.0, 844.7572631835938, 6.144989013671875, 1.0, 1.0)
+    g1i3r0 t= 4.86 raw=(0.0, 0.0, 844.7572631835938, 6.144989013671875, 1.0, 1.0)
+  g1i3r0: DISCARDED - opponent moved only 0.0 px in 129 samples (inert opponent, not a training match)
+  g1i3r0: exit=window-complete samples=129 inert=True adv={'entry_gate': False, 'A_px': 5.3, 'fresh_state': True} me=[1264..1456] them=[0..0] kills=0 deaths=0 opp_span=0 death_acts=['D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=False screen=arena
+  g1i3r0: id_change=None reward_invalid=True
+  g1i3r0 (inst 0): fit=-0.8 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 142005
+instance 0: game pid None
+game_pid_after 143147 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.6s
+[21:07:49] instance 0: round boundary (reset) -> me=-1 them=-1
+[21:07:52] instance 0: on READY platforms (y=224/200) - trying to start the round
+[21:08:18] instance 0: direction gate D=+0.0 A=774.6 -> FAIL
+[21:08:19] instance 0: on READY platforms (y=117/224) - trying to start the round
+[21:08:38] instance 0: direction gate D=+848.0 A=271.8 -> PASS
+  g1i3r1: id-change probe on pid 143147 (orange id 102642, yellow id 102639)
+    g1i3r1 t= 0.00 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 0.21 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 0.41 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 0.62 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 0.82 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 1.03 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 1.23 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 1.44 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 1.64 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 1.85 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 2.05 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 2.26 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 2.46 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 2.67 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 2.87 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 3.07 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 3.28 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 3.48 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 3.69 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 3.89 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 4.10 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 4.30 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 4.51 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 4.72 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+    g1i3r1 t= 4.92 raw=(848.0, 192.0, 1008.0, 208.0, 1.0, 1.0)
+  g1i3r1: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 848.0, 'fresh_state': True} me=[319..1072] them=[10..1264] kills=0 deaths=0 opp_span=1254 death_acts=['D_right', 'D_right', 'D_right'] cross_verified=[] reset=True screen=arena
+  g1i3r1: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 753.0, 'n_pos': 148, 'live': True} reward_invalid=False
+  g1i3r1 (inst 0): fit=7.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 159355
+instance 0: game pid None
+game_pid_after 160592 wait_s 62
+  parked at wall ∓0.333W (yellow=True orange=True); holding
+  attempt 0: no stage select
+  parked at wall ∓0.333W (yellow=True orange=True); holding
+  attempt 1: no stage select
+  attempt 0: no bound pair {'attempt': 0, 'entered': False, 'room_before': 4, 'room_after': 4, 'how': None, 'bound': False}
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 179354
+instance 0: game pid None
+game_pid_after 180580 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.1s
+[21:15:34] instance 0: no round boundary within 3s - starting anyway
+[21:15:38] instance 0: on READY platforms (y=181/224) - trying to start the round
+[21:15:58] instance 0: direction gate D=+266.9 A=0.0 -> FAIL
+[21:15:58] instance 0: on READY platforms (y=192/192) - trying to start the round
+[21:16:18] instance 0: direction gate D=+259.0 A=0.0 -> FAIL
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 195568
+instance 0: game pid None
+game_pid_after 196857 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.5s
+    g1i3r2 t= 0.00 raw=(136.59588623046875, 183.96694946289062, 896.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 0.20 raw=(136.59588623046875, 183.96694946289062, 1072.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 0.41 raw=(17.094512939453125, 143.6501007080078, 1072.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 0.61 raw=(17.094512939453125, 143.6501007080078, 1072.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 0.81 raw=(17.094512939453125, 143.6501007080078, 1072.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 1.01 raw=(17.094512939453125, 143.6501007080078, 1072.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 1.22 raw=(17.094512939453125, 143.6501007080078, 1072.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 1.42 raw=(17.094512939453125, 143.6501007080078, 1072.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 1.62 raw=(17.094512939453125, 143.6501007080078, 1072.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 1.82 raw=(17.094512939453125, 143.6501007080078, 1072.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 2.03 raw=(0.0, 200.0, 960.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 2.23 raw=(0.0, 200.0, 960.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 2.43 raw=(0.0, 200.0, 960.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 2.63 raw=(0.0, 200.0, 960.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 2.84 raw=(0.0, 200.0, 960.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 3.04 raw=(0.0, 200.0, 960.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 3.24 raw=(0.0, 200.0, 960.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 3.45 raw=(0.0, 200.0, 960.0, 208.0, 1.0, 1.0)
+    g1i3r2 t= 3.65 raw=(1943.0, 224.0, -1.0, -1.0, 1.0, 1.0)
+    g1i3r2 t= 3.85 raw=(1943.0, 224.0, -1.0, -1.0, 1.0, 1.0)
+    g1i3r2 t= 4.06 raw=(1943.0, 224.0, -1.0, -1.0, 1.0, 1.0)
+    g1i3r2 t= 4.26 raw=(1943.0, 224.0, -1.0, -1.0, 1.0, 1.0)
+    g1i3r2 t= 4.46 raw=(1943.0, 224.0, -1.0, -1.0, 1.0, 1.0)
+    g1i3r2 t= 4.66 raw=(1943.0, 224.0, -1.0, -1.0, 1.0, 1.0)
+    g1i3r2 t= 4.87 raw=(1943.0, 224.0, -1.0, -1.0, 1.0, 1.0)
+  g1i3r2: DISCARDED - our fighter moved only 0.0 px in 140 samples (no policy signal)
+  g1i3r2: exit=window-complete samples=140 inert=True adv={'entry_gate': False, 'A_px': 259.0, 'fresh_state': True} me=[896..896] them=[208..1104] kills=0 deaths=0 opp_span=896 death_acts=['D_right', 'D_right', 'D_right', 'D_right', 'D_right', 'D_right'] cross_verified=[] reset=False screen=arena
+  g1i3r2: id_change=None reward_invalid=True
+  g1i3r2 (inst 0): fit=-7.4 rounds 0-0 matches 0-0
+  g1i3: reps=1 fits=[7.0] mean=7.00
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 212187
+instance 0: game pid None
+game_pid_after 213369 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +6.8s
+[21:22:26] instance 0: no round boundary within 3s - starting anyway
+[21:22:29] instance 0: on READY platforms (y=192/58) - trying to start the round
+[21:22:52] instance 0: direction gate D=+1430.9 A=71.9 -> PASS
+  g1i4r0: id-change probe on pid 213369 (orange id 102750, yellow id 102639)
+    g1i4r0 t= 0.00 raw=(1360.0, 144.0, 1143.0, 192.0, 1.0, 1.0)
+    g1i4r0 t= 0.21 raw=(1360.0, 144.0, 1143.0, 192.0, 1.0, 1.0)
+    g1i4r0 t= 0.41 raw=(219.8217010498047, 144.01768493652344, 1143.0, 192.0, 1.0, 1.0)
+    g1i4r0 t= 0.62 raw=(219.8217010498047, 144.01768493652344, 1143.0, 192.0, 1.0, 1.0)
+    g1i4r0 t= 0.82 raw=(219.8217010498047, 144.01768493652344, 1143.0, 192.0, 1.0, 1.0)
+    g1i4r0 t= 1.03 raw=(219.8217010498047, 144.01768493652344, 435.5797119140625, 95.37218475341797, 1.0, 1.0)
+    g1i4r0 t= 1.23 raw=(219.8217010498047, 144.01768493652344, 435.5797119140625, 95.37218475341797, 1.0, 1.0)
+    g1i4r0 t= 1.44 raw=(219.8217010498047, 144.01768493652344, 435.5797119140625, 95.37218475341797, 1.0, 1.0)
+    g1i4r0 t= 1.64 raw=(219.8217010498047, 144.01768493652344, 435.5797119140625, 95.37218475341797, 1.0, 1.0)
+    g1i4r0 t= 1.84 raw=(1280.0, 208.0, 435.5797119140625, 95.37218475341797, 1.0, 1.0)
+    g1i4r0 t= 2.05 raw=(1280.0, 208.0, 435.5797119140625, 95.37218475341797, 1.0, 1.0)
+    g1i4r0 t= 2.25 raw=(1280.0, 208.0, 435.5797119140625, 95.37218475341797, 1.0, 1.0)
+    g1i4r0 t= 2.46 raw=(1280.0, 208.0, 1376.0, 160.0, 1.0, 1.0)
+    g1i4r0 t= 2.66 raw=(1280.0, 208.0, 1376.0, 160.0, 1.0, 1.0)
+    g1i4r0 t= 2.87 raw=(1280.0, 208.0, 1376.0, 160.0, 1.0, 1.0)
+    g1i4r0 t= 3.07 raw=(1280.0, 208.0, 1376.0, 160.0, 1.0, 1.0)
+    g1i4r0 t= 3.28 raw=(1280.0, 208.0, 1376.0, 160.0, 1.0, 1.0)
+    g1i4r0 t= 3.48 raw=(1360.0, 160.0, 1376.0, 160.0, 1.0, 1.0)
+    g1i4r0 t= 3.69 raw=(1360.0, 160.0, 1376.0, 160.0, 1.0, 1.0)
+    g1i4r0 t= 3.89 raw=(1360.0, 160.0, 1280.0, 208.0, 1.0, 1.0)
+    g1i4r0 t= 4.09 raw=(1360.0, 160.0, 1280.0, 208.0, 1.0, 1.0)
+    g1i4r0 t= 4.30 raw=(1360.0, 160.0, 1280.0, 208.0, 1.0, 1.0)
+    g1i4r0 t= 4.51 raw=(1360.0, 160.0, 1280.0, 208.0, 1.0, 1.0)
+    g1i4r0 t= 4.71 raw=(1360.0, 160.0, 1280.0, 208.0, 1.0, 1.0)
+    g1i4r0 t= 4.92 raw=(511.0, 96.9000015258789, 1280.0, 208.0, 1.0, 1.0)
+  g1i4r0: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=1280.0, them_x=-136.3134002685547)
+  g1i4r0: DISCARDED - our fighter moved only 0.0 px in 141 samples (no policy signal)
+  g1i4r0: exit=window-complete samples=141 inert=False adv={'entry_gate': True, 'A_px': 1430.9, 'fresh_state': True} me=[1344..1344] them=[2..1344] kills=0 deaths=0 opp_span=1342 death_acts=['A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=menu
+  g1i4r0: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1547.3, 'n_pos': 168, 'live': True} reward_invalid=False
+  g1i4r0 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 229092
+instance 0: game pid None
+game_pid_after 230106 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +7.4s
+[21:26:24] instance 0: no round boundary within 3s - starting anyway
+[21:26:27] instance 0: on READY platforms (y=192/208) - trying to start the round
+[21:26:51] instance 0: direction gate D=+0.0 A=785.1 -> FAIL
+[21:26:51] instance 0: on READY platforms (y=180/193) - trying to start the round
+[21:27:18] instance 0: direction gate D=+0.0 A=0.0 -> FAIL
+  not on READY but live_match — accept live
+    g1i4r1 t= 0.00 raw=(108.11773681640625, 138.04263305664062, 832.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 0.20 raw=(108.11773681640625, 138.04263305664062, 832.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 0.41 raw=(108.11773681640625, 138.04263305664062, 832.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 0.61 raw=(108.11773681640625, 138.04263305664062, 832.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 0.81 raw=(108.11773681640625, 138.04263305664062, 832.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 1.02 raw=(108.11773681640625, 138.04263305664062, 832.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 1.22 raw=(108.11773681640625, 138.04263305664062, 832.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 1.42 raw=(108.11773681640625, 138.04263305664062, 832.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 1.62 raw=(108.11773681640625, 138.04263305664062, 1088.0, 208.0, 1.0, 1.0)
+    g1i4r1 t= 1.83 raw=(108.11773681640625, 138.04263305664062, 1088.0, 208.0, 1.0, 1.0)
+    g1i4r1 t= 2.03 raw=(108.11773681640625, 138.04263305664062, 1088.0, 208.0, 1.0, 1.0)
+    g1i4r1 t= 2.24 raw=(108.11773681640625, 138.04263305664062, 1088.0, 208.0, 1.0, 1.0)
+    g1i4r1 t= 2.44 raw=(108.11773681640625, 138.04263305664062, 1088.0, 208.0, 1.0, 1.0)
+    g1i4r1 t= 2.64 raw=(1024.0, 640.0, 1088.0, 208.0, 1.0, 1.0)
+    g1i4r1 t= 2.84 raw=(1024.0, 640.0, 1088.0, 208.0, 1.0, 1.0)
+    g1i4r1 t= 3.05 raw=(1024.0, 640.0, 1088.0, 208.0, 1.0, 1.0)
+    g1i4r1 t= 3.25 raw=(1024.0, 640.0, 1008.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 3.45 raw=(1024.0, 640.0, 1008.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 3.66 raw=(1024.0, 640.0, 1008.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 3.86 raw=(1024.0, 640.0, 1008.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 4.07 raw=(1024.0, 640.0, 1008.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 4.27 raw=(0.0, 0.0, 1008.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 4.47 raw=(0.0, 0.0, 1008.0, 224.0, 1.0, 1.0)
+    g1i4r1 t= 4.68 raw=(0.0, 0.0, 992.0, 208.0, 1.0, 1.0)
+    g1i4r1 t= 4.88 raw=(0.0, 0.0, 992.0, 208.0, 1.0, 1.0)
+  g1i4r1: exit=window-complete samples=142 inert=True adv={'entry_gate': False, 'A_px': 0.0, 'fresh_state': True} me=[832..1088] them=[0..1024] kills=0 deaths=0 opp_span=1024 death_acts=['A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=arena
+  g1i4r1: id_change=None reward_invalid=True
+  g1i4r1 (inst 0): fit=7.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 250813
+instance 0: game pid None
+game_pid_after 251966 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.7s
+[21:31:15] instance 0: no round boundary within 3s - starting anyway
+[21:31:19] instance 0: on READY platforms (y=192/224) - trying to start the round
+[21:31:32] instance 0: direction gate D=+144.3 A=75.1 -> PASS
+  g1i4r2: id-change probe on pid 251966 (orange id 102750, yellow id 102639)
+    g1i4r2 t= 0.00 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.05 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.10 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.15 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.20 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.25 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.30 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.35 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.40 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.45 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.50 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.55 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.60 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.65 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.70 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.75 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.80 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.85 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.90 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 0.95 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.00 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.05 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.10 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.15 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.20 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.25 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.30 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.35 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.40 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.45 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.50 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.56 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.61 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.66 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.71 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.76 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.81 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.86 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.91 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 1.96 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.01 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.06 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.11 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.16 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.21 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.26 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.31 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.36 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.41 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.46 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.51 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.56 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.61 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.66 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.71 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.76 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.81 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.86 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.91 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 2.96 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.01 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.06 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.11 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.16 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.21 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.26 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.31 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.36 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.41 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.46 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.51 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.56 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.61 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.66 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.71 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.76 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.81 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.86 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.91 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 3.96 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.01 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.06 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.11 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.16 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.21 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.26 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.31 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.36 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.41 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.46 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.51 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.56 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.61 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.67 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.72 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.77 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.82 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.87 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.92 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 4.97 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.02 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.07 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.12 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.17 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.22 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.27 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.32 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.37 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.42 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.47 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.52 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.57 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.62 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.67 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.72 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.77 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.82 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.87 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.92 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+    g1i4r2 t= 5.97 raw=(1142.2857666015625, 171.05287170410156, 0.0, 1.0, 1.0, 1.0)
+  g1i4r2: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=1264.0, them_x=1088.0)
+  g1i4r2: exit=window-complete samples=80 inert=False adv={'entry_gate': True, 'A_px': 144.3, 'fresh_state': True} me=[1328..1344] them=[82..1392] kills=0 deaths=0 opp_span=1310 death_acts=['A_left', 'A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=menu
+  g1i4r2: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 1344.0, 'n_pos': 355, 'live': True} reward_invalid=False
+  g1i4r2 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 266436
+instance 0: game pid None
+game_pid_after 267705 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.6s
+[21:35:03] instance 0: no round boundary within 3s - starting anyway
+[21:35:23] instance 0: direction gate D=+443.8 A=0.0 -> FAIL
+[21:35:23] instance 0: on READY platforms (y=208/224) - trying to start the round
+[21:35:43] instance 0: direction gate D=+0.0 A=1009.0 -> FAIL
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 283305
+instance 0: game pid None
+game_pid_after 284396 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +14.8s
+    g1i5r0 t= 0.00 raw=(1044.0, 192.0, 832.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 0.20 raw=(1044.0, 192.0, 832.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 0.41 raw=(1044.0, 192.0, 832.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 0.61 raw=(1044.0, 192.0, 1056.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 0.81 raw=(1042.0, 192.0, 1056.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 1.01 raw=(1040.0, 192.0, 1056.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 1.22 raw=(1039.0, 192.0, 1056.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 1.42 raw=(1036.0, 192.0, 1056.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 1.62 raw=(1034.0, 192.0, 1056.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 1.83 raw=(1032.0, 192.0, 1056.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 2.03 raw=(1030.0, 192.0, 1056.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 2.23 raw=(1028.0, 192.0, 944.0, 192.0, 1.0, 1.0)
+    g1i5r0 t= 2.43 raw=(1026.0, 192.0, 944.0, 192.0, 1.0, 1.0)
+    g1i5r0 t= 2.64 raw=(1024.0, 192.0, 944.0, 192.0, 1.0, 1.0)
+    g1i5r0 t= 2.84 raw=(1023.0, 192.0, 944.0, 192.0, 1.0, 1.0)
+    g1i5r0 t= 3.04 raw=(1021.0, 192.0, 944.0, 192.0, 1.0, 1.0)
+    g1i5r0 t= 3.24 raw=(1018.0, 192.0, 944.0, 192.0, 1.0, 1.0)
+    g1i5r0 t= 3.45 raw=(1016.0, 192.0, 944.0, 192.0, 1.0, 1.0)
+    g1i5r0 t= 3.65 raw=(1014.0, 192.0, 944.0, 192.0, 1.0, 1.0)
+    g1i5r0 t= 3.85 raw=(1012.0, 192.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 4.05 raw=(1010.0, 192.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 4.25 raw=(1008.0, 192.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 4.46 raw=(1006.0, 192.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 4.66 raw=(1005.0, 192.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r0 t= 4.86 raw=(1003.0, 192.0, 960.0, 208.0, 1.0, 1.0)
+  g1i5r0: exit=window-complete samples=149 inert=True adv={'entry_gate': False, 'A_px': 1009.0, 'fresh_state': True} me=[369..1264] them=[241..768] kills=0 deaths=0 opp_span=527 death_acts=['A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=arena
+  g1i5r0: id_change=None reward_invalid=True
+  g1i5r0 (inst 0): fit=15.7 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 299811
+instance 0: game pid None
+game_pid_after 301249 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.8s
+[21:41:59] instance 0: no round boundary within 3s - starting anyway
+[21:42:02] instance 0: on READY platforms (y=192/176) - trying to start the round
+[21:42:19] instance 0: direction gate D=+48.0 A=1033.5 -> PASS
+  g1i5r1: id-change probe on pid 301249 (orange id 102750, yellow id 102639)
+    g1i5r1 t= 0.00 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 0.21 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 0.41 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 0.61 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 0.81 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 1.02 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 1.22 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 1.42 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 1.62 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 1.82 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 2.03 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 2.23 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 2.43 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 2.63 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 2.84 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 3.04 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 3.24 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 3.45 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 3.65 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 3.85 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 4.05 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 4.26 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 4.46 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 4.67 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+    g1i5r1 t= 4.87 raw=(1152.0, 208.0, 1296.0, 192.0, 1.0, 1.0)
+  g1i5r1: DISCARDED - coordinates say MAIN SCREEN, not an arena (me_x=317.7490234375, them_x=1324.498046875)
+  g1i5r1: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 1033.5, 'fresh_state': True} me=[1040..1328] them=[-327..1328] kills=0 deaths=0 opp_span=1655 death_acts=['A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=menu
+  g1i5r1: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 288.0, 'n_pos': 148, 'live': True} reward_invalid=False
+  g1i5r1 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 316629
+instance 0: game pid None
+game_pid_after 318129 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.5s
+[21:45:51] instance 0: no round boundary within 3s - starting anyway
+[21:45:55] instance 0: on READY platforms (y=192/208) - trying to start the round
+[21:46:15] instance 0: direction gate D=+0.0 A=776.0 -> FAIL
+[21:46:15] instance 0: on READY platforms (y=171/192) - trying to start the round
+[21:46:35] instance 0: direction gate D=+332.0 A=0.0 -> FAIL
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 333231
+instance 0: game pid None
+game_pid_after 334344 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.7s
+    g1i5r2 t= 0.00 raw=(1056.0, 208.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r2 t= 0.20 raw=(1056.0, 208.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r2 t= 0.41 raw=(1056.0, 208.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r2 t= 0.61 raw=(1056.0, 208.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r2 t= 0.81 raw=(1056.0, 208.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r2 t= 1.02 raw=(1056.0, 208.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r2 t= 1.22 raw=(1056.0, 208.0, 960.0, 208.0, 1.0, 1.0)
+    g1i5r2 t= 1.43 raw=(1088.0, 176.0, 297.0092468261719, 153.8290557861328, 1.0, 1.0)
+    g1i5r2 t= 1.63 raw=(1088.0, 176.0, 297.0092468261719, 153.8290557861328, 1.0, 1.0)
+    g1i5r2 t= 1.84 raw=(1088.0, 176.0, 297.0092468261719, 153.8290557861328, 1.0, 1.0)
+    g1i5r2 t= 2.04 raw=(1088.0, 176.0, 297.0092468261719, 153.8290557861328, 1.0, 1.0)
+    g1i5r2 t= 2.24 raw=(1088.0, 176.0, 297.0092468261719, 153.8290557861328, 1.0, 1.0)
+    g1i5r2 t= 2.45 raw=(1088.0, 176.0, 297.0092468261719, 153.8290557861328, 1.0, 1.0)
+    g1i5r2 t= 2.65 raw=(1088.0, 176.0, 297.0092468261719, 153.8290557861328, 1.0, 1.0)
+    g1i5r2 t= 2.85 raw=(1088.0, 176.0, 297.0092468261719, 153.8290557861328, 1.0, 1.0)
+    g1i5r2 t= 3.05 raw=(832.0, 192.0, 1104.0, 192.0, 1.0, 1.0)
+    g1i5r2 t= 3.25 raw=(832.0, 192.0, 1104.0, 192.0, 1.0, 1.0)
+    g1i5r2 t= 3.46 raw=(832.0, 192.0, 1104.0, 192.0, 1.0, 1.0)
+    g1i5r2 t= 3.66 raw=(832.0, 192.0, 1104.0, 192.0, 1.0, 1.0)
+    g1i5r2 t= 3.86 raw=(832.0, 192.0, 1104.0, 192.0, 1.0, 1.0)
+    g1i5r2 t= 4.07 raw=(832.0, 192.0, 1104.0, 192.0, 1.0, 1.0)
+    g1i5r2 t= 4.27 raw=(832.0, 192.0, 1104.0, 192.0, 1.0, 1.0)
+    g1i5r2 t= 4.47 raw=(800.0, 22.0, 1104.0, 192.0, 1.0, 1.0)
+    g1i5r2 t= 4.68 raw=(800.0, 22.0, 1040.0, 176.0, 1.0, 1.0)
+    g1i5r2 t= 4.88 raw=(800.0, 22.0, 1040.0, 176.0, 1.0, 1.0)
+  g1i5r2: DISCARDED - our fighter moved only 0.0 px in 139 samples (no policy signal)
+  g1i5r2: exit=window-complete samples=139 inert=True adv={'entry_gate': False, 'A_px': 332.0, 'fresh_state': True} me=[1056..1056] them=[140..1008] kills=0 deaths=0 opp_span=868 death_acts=['A_left', 'A_left', 'A_left', 'A_left'] cross_verified=[] reset=False screen=arena
+  g1i5r2: id_change=None reward_invalid=True
+  g1i5r2 (inst 0): fit=7.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 349528
+instance 0: game pid None
+game_pid_after 350696 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +6.5s
+[21:52:42] instance 0: no round boundary within 3s - starting anyway
+[21:52:46] instance 0: on READY platforms (y=192/208) - trying to start the round
+[21:53:12] instance 0: direction gate D=+192.0 A=0.0 -> FAIL
+[21:53:13] instance 0: on READY platforms (y=271/69) - trying to start the round
+[21:53:35] instance 0: direction gate D=+692.9 A=1008.0 -> PASS
+  g1i6r0: id-change probe on pid 350696 (orange id 102642, yellow id 102639)
+    g1i6r0 t= 0.00 raw=(1008.0, 208.0, 944.0, 224.0, 1.0, 1.0)
+    g1i6r0 t= 0.21 raw=(1024.0, 176.0, 944.0, 224.0, 1.0, 1.0)
+    g1i6r0 t= 0.41 raw=(1024.0, 176.0, 944.0, 224.0, 1.0, 1.0)
+    g1i6r0 t= 0.62 raw=(1024.0, 176.0, 944.0, 224.0, 1.0, 1.0)
+    g1i6r0 t= 0.82 raw=(1024.0, 176.0, 944.0, 224.0, 1.0, 1.0)
+    g1i6r0 t= 1.03 raw=(1024.0, 176.0, 944.0, 224.0, 1.0, 1.0)
+    g1i6r0 t= 1.23 raw=(1024.0, 176.0, 944.0, 224.0, 1.0, 1.0)
+    g1i6r0 t= 1.44 raw=(1024.0, 176.0, 1088.0, 192.0, 1.0, 1.0)
+    g1i6r0 t= 1.64 raw=(1024.0, 176.0, 1088.0, 192.0, 1.0, 1.0)
+    g1i6r0 t= 1.84 raw=(0.0, 160.0, 1088.0, 192.0, 1.0, 1.0)
+    g1i6r0 t= 2.05 raw=(0.0, 160.0, 1088.0, 192.0, 1.0, 1.0)
+    g1i6r0 t= 2.25 raw=(0.0, 160.0, 1088.0, 192.0, 1.0, 1.0)
+    g1i6r0 t= 2.45 raw=(0.0, 160.0, 1088.0, 192.0, 1.0, 1.0)
+    g1i6r0 t= 2.66 raw=(0.0, 160.0, 1088.0, 192.0, 1.0, 1.0)
+    g1i6r0 t= 2.87 raw=(0.0, 160.0, 1088.0, 192.0, 1.0, 1.0)
+    g1i6r0 t= 3.07 raw=(0.0, 160.0, 1013.966064453125, 189.63699340820312, 1.0, 1.0)
+    g1i6r0 t= 3.28 raw=(0.0, 160.0, 1013.966064453125, 189.63699340820312, 1.0, 1.0)
+    g1i6r0 t= 3.48 raw=(0.0, 160.0, 1013.966064453125, 189.63699340820312, 1.0, 1.0)
+    g1i6r0 t= 3.69 raw=(1024.0, 224.0, 1013.966064453125, 189.63699340820312, 1.0, 1.0)
+    g1i6r0 t= 3.89 raw=(1024.0, 224.0, 1013.966064453125, 189.63699340820312, 1.0, 1.0)
+    g1i6r0 t= 4.10 raw=(1024.0, 224.0, 1013.966064453125, 189.63699340820312, 1.0, 1.0)
+    g1i6r0 t= 4.30 raw=(1024.0, 224.0, 1013.966064453125, 189.63699340820312, 1.0, 1.0)
+    g1i6r0 t= 4.51 raw=(1024.0, 224.0, 1013.966064453125, 189.63699340820312, 1.0, 1.0)
+    g1i6r0 t= 4.71 raw=(1024.0, 224.0, 800.0, 222.0, 1.0, 1.0)
+    g1i6r0 t= 4.92 raw=(1024.0, 224.0, 800.0, 222.0, 1.0, 1.0)
+  g1i6r0: exit=window-complete samples=148 inert=False adv={'entry_gate': True, 'A_px': 1008.0, 'fresh_state': True} me=[944..1088] them=[0..1120] kills=0 deaths=0 opp_span=1120 death_acts=['F_attack', 'F_attack', 'D_right', 'D_right', 'F_attack', 'D_right', 'F_attack', 'F_attack'] cross_verified=[] reset=False screen=arena
+  g1i6r0: id_change={'orange_deaths': 0, 'yellow_deaths': 0, 'orange_stale': 0, 'yellow_stale': 0, 'orange_transitions': 0, 'yellow_transitions': 0, 'orange_zero_reads': 0, 'yellow_zero_reads': 0, 'p1x_range': 886.0, 'n_pos': 148, 'live': True} reward_invalid=False
+  g1i6r0 (inst 0): fit=-17.0 rounds 0-0 matches 0-0
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 366791
+instance 0: game pid None
+game_pid_after 368216 wait_s 62
