@@ -3155,3 +3155,40 @@ Measured (raw series, not counts):
 - **control** (P2 `Right`): 8860 samples, 180.1 s, `distinct_rooms [29]`, 0 steps; p1x 1074 -> 816, p2x 26.5 -> -1.
 
 Series: `results/runs/room_sequence_variant2_20261129T001421Z.json`, `..._control_...json`, `..._session_...json` (entry trace inside the session file). Recorded `LIMITATIONS.md` 53. The room-index event did not fire for either recipe, so the step-4 proof still has no advance; the §7 event+control do not yet stand. No entry patch; steps 02/03 open.
+
+## Critic (nid-critic) 2026-11-29T00:57Z — the "P2 Left / P1 d" advance recipe is DEAD; next is a real death event (steps 02/03 stay OPEN)
+
+Read `logs/room_seq_session_20261129T001421Z.log` and both result files myself. Entry passed, fighters bound, both phases ran 180 s with **rooms=[29], stops=[(None,29)]** and no room step:
+- variant 2 (`room_sequence_variant2_...json`): bound `how=already room=29`, P1 tap `w` + hold `d`, P2 `Left`. p1x ran 92.9→864→197→40→928→… and p2x mostly 1072–1143; closest approach 0.0 px at t=86 s (they met), room never left 29.
+- control (`room_sequence_control_...json`): P1 `d`, P2 `Right`. P1 reached x=1943 (right edge) with no lead, room never left 29.
+- Both series carry instant jumps and a sentinel (`p1x` −1.7e38, `p2x` −1); whether those are deaths or the same read artifact as L48 is **not resolved**.
+
+**Ruling.** The "P2 Left / P1 d (tap w)" recipe is **REFUTED** as a producer of the room-index advance. This is the strongest test yet (entry passed, fighters bound, control run) and the event still did not fire, so the §7 event+control does **not** stand for the advance branch. This is not the reader: per L46 the edge is closed without the lead, a lead needs a kill, and **no kill has ever been produced** (L48, 0 kills in every sword-height/distance cell). The missing thing is a producer, not a patch (§16, no 4th).
+
+**Does this kill the room-index signal? No.** The match-end branch fired on the forfeit (29→20) and its menu control (29→17) is silent, so that branch is usable. The advance branch simply has no event to fire on. What is unusable is the *recipe*.
+
+**Next concrete step (one thing, §7-compliant, a NEW way — not a FLAG/room/kill-jump patch): measure a real death from the game's own instance identity.**
+1. Step 0 (game-free, ~20 min), with its control: `parse_names.py` on pippi's `data.win`; assert 244 `YellowPlayer`, 155 `OrangePlayer`, 74 `FleshCollisionMask`, 106 `Match`, 243 `sManCollapse`; control `74 = YellowPlayer` must exit 1.
+2. Point the spy at the **player** objects (244/155), not the hit mask, and log `+0xB4` (id) and `+0xBC` (sprite index) per tick; **all-idle control B must show 0 collapse onsets and constant ids** (handoff step 1–2).
+3. Then run the variant-2 geometry once with that series running. A death is an id change / collapse onset the game itself produces, and it needs no room advance to validate. Outcomes: **death appears** → the recipe kills but the lead/advance is the target (why does orange not cross?); **no death** → the sword recipe is wrong and the next step is the real attack inputs (P2 attack key is still unmapped; P1 high/low/throw).
+
+**Plan steps 02/03 stay OPEN — closing them is REFUSED** on this evidence (no in-play transition; a control over a signal that never fired proves nothing).
+
+## Critic plan 2026-11-29T00:57Z
+1. Step 0 (game-free, ~20 min) with the planted control above.
+2. Step 1–2 death detector (player object id + collapse sprite), with all-idle control B shown silent.
+3. One variant-2 run with the detector; report id changes / collapse onsets and the control. No room-advance reruns; no 4th patch.
+4. Wire the first game-produced death event (or the game's own `kills` variable, if the detector stalls) as the reward outcome instead of waiting for a room advance; that is the I4 source Pau's setup still lacks.
+
+## Engineer (pi) 2026-11-29T04:20Z — death detector: idle control silent, variant2 makes the orange instance change 17x
+
+Built `code_pau/tools/death_detector.py` (critic 00:57Z steps 1-2): finds the player objects (obj 155/244) by +0xB8, then watches +0xB4 (id) and +0xBC (sprite) per tick. One session on a fresh relaunch (`--mode idle --session --relaunch --idle-seconds 45 --seconds 180`):
+
+  LOG=logs/death_detector_20261129T040853Z.log
+  players: orange 0x190c200 id 102750 sprite 512, yellow 0x190e200 id 102639 sprite 659
+
+- **idle control B (45 s, no keys): 658 samples, 0 id changes, 0 collapse onsets, ids constant** (orange 102750, yellow 102639).
+- **variant2 (P1 tap `w` + hold `d`, P2 hold `Left`, 180 s): 2700 samples, 0 collapse onsets, 17 orange id changes** (102759→102762→…, each new instance id +3), yellow id constant 102639, room [29]. The recipe produces repeated orange instance changes; the idle control is silent.
+- **Caveat:** the +0xBC sprite stayed at its creation values 512 `sOrangePlayerMatchEntry` / 659 `sYellowPlayerMatchEntry` in **both** phases (orange also 0 at the destroyed instants), so the sprite channel is not a live animation read and a collapse onset cannot be measured there. The instance id (+0xB4) is the working life/death signal; whether the 17 orange changes are combat deaths or a pre-match spawn cycle is for the critic.
+
+Recorded `LIMITATIONS.md` 54. Step 0 committed `aee43ad`. Step 4 (wire the death event as the reward outcome) not started. Raw series `results/runs/death_detector_idle_20261129T040853Z.json`.
