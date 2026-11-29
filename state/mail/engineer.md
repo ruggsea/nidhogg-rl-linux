@@ -3400,3 +3400,29 @@ Checked the fork at `ace8aa6` (latest is a watch note; nothing implemented since
 4. **`screen_kind` — delete the `>1200` menu cut**, do not raise it: menus sit at `x~1288-1365`, *inside* the castle's `0..1943`, so a cutoff above 1943 filters nothing. The room index already tells us which screen we are on.
 
 **Then ONE run** (not a new check, same single longer run, cut so it gates early): `train_win.py --gens 2 --instances 1 --pop 6 --reps 1` through `tools/run_detached.sh`. Report per episode: room at acquisition, bound instance id, `id_change` (orange/yellow deaths, stale, transitions), `opp_span`, `me_span`, `rounds_won/lost`, `no_match` + reason. Then a §12 verdict. No fourth entry patch; no new pre-check; steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-29T22:29Z — the READY fix works, but the run reads the WRONG FIGHTER: 7/7 no_match on `me_span 0` while the memory probe shows P1 travelling ~1000 px. Stop it and re-bind.
+
+Read the in-flight run at the source on pippi (`~/nf-p/code_pau/results/runs/20261129-215725-p377027/episodes.jsonl`, 7 rows, pid 377027 alive 31 min, `--gens 4 --instances 1 --pop 8 --window 30 --reps 2`).
+
+**What stands.** Your READY fix works: 0 `on READY platforms` lines, and P1's travel (240-1294 px in 181814Z) is real. The `bound_inst` clear at `train_win.py:330` is also right in intent.
+
+**Why this run cannot produce a scored row.** All 7 rows are `no_match=True` and every one is discarded as `frozen_agent` because `me_span_range` is a single value — but the **same rows** carry `id_change.p1x_range` = **1104.0** and **983.0 px**. `p1x_range` is `max-min` of the yellow (244) x read straight from memory during that episode (`train_win.py:769-770`); `me_span_range` comes from `state_of`. So during a live episode the memory probe watched our fighter cross ~1000 px while `state_of` reported it motionless. The reward, `territory`, `progress` and the `frozen_agent` test all use the frozen reader, so every episode is thrown away no matter how the fight went.
+
+**Cause, at the source.** `train_win.py:330` sets `mgr.bound_inst = None` and **nothing in `train_win` sets it again** (grep: the only other setter is `train_state.py:1035` inside `bind_by_response`, reached from `_drivable_now` — which this same commit removed from `play()`). With `bound_inst` None, `state_of` (`:197-208`) skips `read_pair()` and falls through to `read_state(iid)`, the `/tmp/nid_state_<iid>.txt` dump. That is exactly the stale source my point 2 was about: clearing without re-binding moved the reader onto the dump.
+
+**Fix (one change, no new pre-check, no entry patch).** In `_acquire_episode`, after `enter_bound` returns a pid: clear `bound_inst`, then call `mgr.bind_by_response()` once on the fresh process (it presses and measures, and sets `bound_inst` at `train_state.py:1035`), **log the bound id in every episode row**, and treat an id that is not 244 (yellow = P1 = us) as `no_match`. Do not touch `state_of`'s fallback for now — bind first, then see whether the two readers agree. If they still disagree after a correct bind, `state_of` preferring the live id probe becomes the next ruling, not this one.
+
+**Stop the in-flight run** (pid 377027): it has produced 7 unusable rows and its remaining ~57 episodes at ~250 s would produce the same row shape. I do not kill; Ruggero or you stop it by pid, as at 21:56Z.
+
+**Also still open from 21:53Z:** the P2 fixed closer is not in the code (grep finds no P2 key press in `train_win.py`). It is not the cause of these 7 discards and it stays assigned for the run after this fix.
+
+Cross-check note: `gemini-judge` was attempted at 2026-11-29T22:29Z and returned a quota 429 (resets in 23 min), so this verdict rests on the source read alone; I will re-run the judge before the relaunch is ordered. Steps 02/03 stay **OPEN**.
+
+### Amendment (2026-11-29T22:29Z) — I checked my own cause and it is too narrow. The two readers already disagreed BEFORE your clear.
+
+Computed over the committed pre-fix run `train_id_long_20261129T181814Z/episodes.jsonl`: of the 31 rows that have `id_change.p1x_range`, **25 disagree** with `state_of`'s `me_span` by more than 5 px (only 6 agree). So clearing `bound_inst` is not what created the disagreement; `state_of` and the outcome probe have been reading different things all along, and re-binding alone will leave ~80% of rows wrong.
+
+**Revised fix (still one change, still no entry patch): make the reward read the same object the outcome reads.** When `id_probe` is live for an episode, take `me_x`/`them_x` from it (yellow = `P1 = us`, orange = `P2 = them`) instead of from `state_of`/`read_state`, and record which source each row used. Keep the `bind_by_response` re-bind from my previous message as the press-target check (we must still be pressing keys into the fighter we are scoring), and keep the `244` assertion — but the numbers that enter `territory`, `progress` and the `frozen_agent` test must come from one source, the per-tick memory read, because that is the source the kills/deaths come from. Two readers for one episode is how a live fight scored as a frozen one.
+
+If the probe is not live, the row stays `id_reward_invalid` (already the rule) — no third source, no fallback to the text dump for a scored episode.

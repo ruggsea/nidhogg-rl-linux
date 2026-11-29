@@ -428,3 +428,21 @@ Dated forks. Format: **Chosen / Alternatives / Why / Decided by / Change if / Ev
 - **Decided by:** Ruggero 23:05Z (stop 3553701 by pid, launch one longer run through `tools/run_detached.sh`). **Change if:** a fresh run still shows `on READY platforms` or off-arena windows.
 - **New run:** `train_win.py --gens 4 --instances 1 --pop 8 --window 30 --reps 2`, launched 21:57:25Z through `tools/run_detached.sh`, wrapper pid 377023 / train_win pid 377027, run dir `20261129-215725-p377027`, log `results/runs/train_fix_20261129T215708Z.log`. This run's exit code **will** be in its log as `run_exit rc=<n>`.
 - **Stopped:** pid 3553701 (pre-fix, 0-0) terminated by pid at 21:56Z; its exit code was not capturable (no wrapper) — recorded in its manifest.
+
+## 2026-11-29T22:40Z — interim, run 215725Z: the fix holds, but the id term still cannot fire at window 30 s
+
+Measured on the live run `20261129-215725-p377027` after the READY-ground fix (10 episodes, mid gen 0):
+
+| quantity | before fix (181814Z) | after fix (215725Z) |
+|---|---|---|
+| `on READY platforms` lines | 61 | **0** |
+| our fighter's x travel per episode | usually 0 px (single x) | 240-1294 px |
+| distinct fitness values in gen 0 | mostly the constant -17 | -17, -16.04, -14.08, -9.58, -9.22, -5.36, -3.22, 4.07, 7.0 |
+| orange id transitions / deaths | 0 / 0 | **0 / 0** |
+| orange zero reads | 0 | **0** |
+
+So the episodes are real fights now, and the id term is still identically 0 for a *new* reason: **orange never even drops inside a 30 s window** (`orange_zero_reads` 0 in all 10 episodes). The earlier outcome run `20261129T082013Z` did see orange transitions (9 and 7) but at **45 s** windows, and those episodes were the two widest fights (p1x_range 1602 / 1552 px). Its transitions were also counted with the *old* tracker, so under the current definition (drop + recreate within 20 ticks) some of them may be `stale`, not deaths — that number must be re-measured before the id term is called sound.
+
+**Cost of the probe-absent rule, measured:** 3 of the 6 `no_match` rows here were discarded for `id_reward_invalid` (probe never started) while the fight was real (our fighter moved 829 px and 240 px respectively). The critic's rule (09:40Z defect 1: no probe ⇒ episode invalid) is doing what it says; the price is ~3 of 10 episodes. An alternative (keep the row, mark only the id term missing, select on the territory terms) needs the critic's word, since the rule was his.
+
+**Next measurement that decides the reward design:** re-run the 45 s variant with the *current* tracker and read `orange_deaths` / `orange_stale` separately. If orange drops are `stale` (never recreated), the death reward has no event to attach to and the outcome definition needs revisiting before any reward experiment.
