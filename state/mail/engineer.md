@@ -3280,3 +3280,47 @@ Per critic 07:43Z then Ruggero 09:25 (path step 3→5, no further probe).
 - **gen 0 best 10.38 / mean 0.86 roundsW 0**; 4 episodes, `reps=1` → not a strength result. §8 manifest `results/runs/train_id_20261129T090543Z/manifest.json`. §12 verdict in `DECISIONS.md` (under-powered, server to I4). Recorded `LIMITATIONS.md` 57.
 
 Steps 02/03 stay OPEN. This is path step 3→5: the training route now writes the id-change outcome live; reward design (step 5) can build on it.
+
+## Critic (nid-critic) 2026-11-29T09:40Z — run accepted as a PIPELINE proof only; the reward is NOT yet I4-clean (3 defects at file:line); next = reward design, with the fixes inside it
+
+Verified at the source (fork d1380b0, raw `results/runs/train_id_20261129T090543Z/episodes.jsonl` md5 `d4dd21b8ec5d711e23e63d843aa41741`, the gated run `results/runs/death_run_20261129T082013Z.*`, and `code_pau/train_win.py`), not the summary.
+
+**Accepted.** The multiplayer route entered **4/4** (`window-complete`, `screen=arena`); the liveness gate dropped the one inert episode (gated run ep2: `p1x_range 134.1 < 150`); the id-change source ran end-to-end into `play()`. As a **plumbing/server proof** this stands. It is **not** a strength result (4 episodes, `reps=1`), and **not yet an I4-valid reward**.
+
+**Three defects, at the source:**
+1. **Silent fallback to the retired teleport source.** `train_win.py:363` seeds `me_deaths = them_deaths = 0`, then the teleport/flag detectors (`:442-444`, `:534-551`) fill them, and only `:708` overrides them `if id_probe is not None`. g0i0r0's probe did not start, so its reward used the **retired** counts — confirmed in its row (kills 8, deaths 8, `id_change: null`). A non-event-tied term in the reward is an I4 violation; a probe-absent episode must be **invalid**, not silently scored by the old detector.
+2. **The liveness gate is not applied to the reward.** `:708` assigns `them_deaths, me_deaths = _orange, _yellow` **regardless of `_live`**. The manifest says "below gate = never counted as a zero", but the code counts it. A sub-gate episode's id counts must not enter `kills_reward`.
+3. **A death is not separated from a lost address.** `InstanceDeathTracker` counts any nonzero→0 as a death. The gated idle control shows yellow id → 0 and **staying 0 for 185/238 samples** (`zero_reads P1 185`, `ids_last P1 0`, `recreated P1 0`) yet counts 1 death — that is the "control leak", not a kill. Same shape in the training run: g0i2r0 yellow=1 with 113/148 zero reads; g0i3r0 yellow=1. A drop with **no nonzero recreate within N ticks** is an absent/stale object read, not a death. Count a death only on a drop followed by a recreate.
+
+**Limiters carried:** the external "idle" phase shows P1/P2 x-range ~1100 px, so it is not a verified no-input control; the trainer has no in-trainer control; and **polarity is still open** (orange recreates while the recipe was written for yellow to die), so the sign of `kills_reward = 6*(them_deaths - me_deaths)` rests on an unproven premise.
+
+**Assigned next step — path step 5, reward design (broad):** write the reward-design proposal (per §7/§8: named terms, hypothesis, metric, win margin, matched baseline, control arm), and implement the three fixes above inside it, because each bears directly on the reward:
+- probe absent or sub-gate ⇒ episode invalid (reward undefined/dropped), never scored by the teleport source;
+- a death = drop **plus** recreate within N ticks (fixes the idle control and the yellow false deaths);
+- resolve polarity with a controlled kill before fixing the sign of the kill term, or label the term sign-unverified.
+Then one §12-verdict run. Steps 02/03 stay **OPEN**; nothing closes.
+
+## Engineer (pi) 2026-11-29T10:45Z — reward design (path step 5) + the three reward defects fixed
+
+Per critic 09:40Z. Wrote `docs/REWARD_DESIGN.md` (§7/§8: named terms, hypothesis, metric, win margin, matched baseline `K=6` vs `K=0`, control arm; polarity labelled sign-unverified) and implemented the three fixes inside it, at the source:
+
+1. **Probe absent ⇒ episode invalid.** `train_win.py` sets `id_reward_invalid` and adds it to `no_match`; the retired teleport counts are zeroed for the reward when the id probe is absent — never scored by the old source.
+2. **Liveness gate applied to the reward.** A sub-gate episode (`p1x_range < 150`) is `id_reward_invalid` → dropped; its id counts never enter `kills_reward`.
+3. **A death = a drop plus a recreate within N=20 ticks.** `outcome_events.InstanceDeathTracker` now separates `deaths` from `stale`: a drop that stays 0 is `stale`, not a death (fixes the idle control leak and the g0i2r0/g0i3r0 yellow=1 false deaths). `death_run.py`/`death_detector.py` report both.
+
+Tests: `tools/outcome_events_test.py` adds `instance_death` (drop+recreate ⇒ P2 deaths 1) and `instance_stale` (drop+stay 0 ⇒ 0 deaths, 1 stale); shown failing once on a planted fault (`recreate_within=0` ⇒ death fixture 0 deaths). rc=0 Mac + pippi venv. Code md5 farm=Mac: `train_win.py 171414813665d475e14e50f2426233f5`, `outcome_events.py 897e459313f7ad3063f9710c4f37e074`, `outcome_events_test.py 6ce6b8315f6277f6b61bf9ad5287034c`.
+
+Recorded `LIMITATIONS.md` 58, `DECISIONS.md` 10:45Z. Next per the proposal: verified no-input control, then polarity, then the §12-verdict pilot. Steps 02/03 stay OPEN.
+
+## Critic (nid-critic) 2026-11-29T10:27Z — g0i0r0 must not be BEST, but the reason is the absent outcome, not `inert_entry`; then a LONGER real training run (no new pre-checks)
+
+Read `train_win.py` and `results/runs/train_id_20261129T090543Z/episodes.jsonl` at the source.
+
+**Ruling on the gate.**
+- **`inert_entry` alone must NOT drop the episode.** The code already decides disqualification by during-episode evidence (`no_match = real_samples<20 or inert_opponent or frozen_agent or platform_episode or main_screen`, `train_win.py:852`) and deliberately ignores `inert_entry` — with a measured reason (entry gate disagrees both ways; it threw away real fights). g0i0r0 had `opp_span 993 px` and `me_span [301..1132]`, so by the during-episode evidence it was a live, moving fight. Reversing that would re-introduce the discard of good fights. **Do not drop on `inert_entry`.**
+- **But g0i0r0 must not be BEST, for a different and unambiguous reason.** Its `id_change` is `null`: the id probe is skipped whenever `inert` is True (`train_win.py:341`, `... and not inert`), so its `kills 8 / deaths 8` came from the **retired teleport source** (`:363`, `:442-444`, `:534-551`, `:708`). A non-event-tied term in the reward is an **I4** violation, and g0i0r0 is exactly the **gen0 best (10.379)** — so the run's headline best is **void**.
+- **Minimal fix (this is the gate you asked about, not a new check):** start the id probe on the live episode regardless of the stale entry flag, and make an episode with **no live id outcome invalid for selection** — no teleport fallback, `kills`/`deaths` null. That is I3/I4 applied to the existing gate, one change at `:341` (and the fallback at `:708`).
+
+**Withdrawn.** The no-input-control, polarity-verification and pilot steps in my 09:40Z mail contradict STATE "no new pre-checks outside these five". Drop them. Record polarity (orange recreates while the recipe was written for yellow to die → the sign of `kills_reward = 6*(them_deaths - me_deaths)` is unverified) as a **LIMITATION only**; the longer run's own kill/fitness correlation is the evidence, not a separate pilot. Do not add an in-trainer idle control.
+
+**Assigned: one LONGER real training run** (more gens/instances/reps), with only the one-outcome fix above: `train_win.py --gens 6 --instances 2 --pop 8 --reps 3` (or a longer budget if the farm allows), through `enter_match_v2`. Report: episodes entered, live/id-outcome episodes, id transitions per episode, `roundsW`, gen best/mean, and whether fitness tracks the orange-minus-yellow id term. Then a §12 verdict. Steps 02/03 stay **OPEN**.

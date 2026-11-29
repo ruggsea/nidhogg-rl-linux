@@ -67,6 +67,8 @@ def phase_record(rec):
     inst = rec["instance"]
     live = rec["liveness"]
     return {"mode": rec["mode"], "seconds": rec["seconds"], "n_samples": rec["n_samples"],
+            "orange_deaths": inst["deaths"]["P2"], "yellow_deaths": inst["deaths"]["P1"],
+            "orange_stale": inst["stale"]["P2"], "yellow_stale": inst["stale"]["P1"],
             "orange_transitions": inst["transitions"]["P2"],
             "yellow_transitions": inst["transitions"]["P1"],
             "orange_zero_reads": inst["zero_reads"]["P2"],
@@ -88,10 +90,16 @@ def summarise(rows):
         "episodes": len(rows),
         "live_episodes": len(live_variant),
         "dropped_episodes": dropped,
+        "orange_deaths_live": [p["orange_deaths"] for p in live_variant],
+        "yellow_deaths_live": [p["yellow_deaths"] for p in live_variant],
+        "orange_stale_live": [p["orange_stale"] for p in live_variant],
+        "yellow_stale_live": [p["yellow_stale"] for p in live_variant],
         "orange_transitions_live": [p["orange_transitions"] for p in live_variant],
         "yellow_transitions_live": [p["yellow_transitions"] for p in live_variant],
         "orange_transitions_total": sum(p["orange_transitions"] for p in live_variant),
         "control_live": ctrl[0]["live"] if ctrl else None,
+        "control_orange_deaths": ctrl[0]["orange_deaths"] if ctrl else None,
+        "control_yellow_deaths": ctrl[0]["yellow_deaths"] if ctrl else None,
         "control_orange_transitions": ctrl[0]["orange_transitions"] if ctrl else None,
         "control_yellow_transitions": ctrl[0]["yellow_transitions"] if ctrl else None,
     }

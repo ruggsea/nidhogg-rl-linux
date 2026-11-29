@@ -1,0 +1,120 @@
+# Reward design — proposal (PROTOCOL §5/§7/§8), path step 5
+
+Written 2026-11-29 by the engineer, on the critic's 09:40Z assignment: write the reward
+design and put the three reward defects inside it.
+
+Scope: the reward of `code_pau/train_win.py` used to select policies. The outcome that
+feeds the kill term is the game's own player-instance death (id at `+0xB4`, counted
+through the 0 read; `docs/OUTCOME_MANIFEST.md`). Steps 02/03 stay OPEN; nothing here
+closes them.
+
+## The three defects this proposal fixes (critic 09:40Z, at the source)
+
+| # | defect | file:line | fix in this proposal |
+|---|---|---|---|
+| 1 | silent fallback to the retired teleport death source when the probe is absent | `train_win.py:363,442-444,534-551,708` | probe absent ⇒ episode **invalid** (`no_match`), never scored by the old source |
+| 2 | the liveness gate is not applied to the reward | `train_win.py:708` | sub-gate episode ⇒ episode **invalid**; its id counts never enter `kills_reward` |
+| 3 | a nonzero→0 with no respawn counted as a death (the "control leak") | `outcome_events.InstanceDeathTracker` | a death = a drop **plus a recreate within N=20 ticks**; a drop that stays 0 is `stale`, not a death |
+
+Implemented: `outcome_events.InstanceDeathTracker(recreate_within=20)` now separates
+`deaths` from `stale`; `train_win.play()` takes the reward from `deaths` only, marks
+`id_reward_invalid` when the probe is absent or the episode is sub-gate, and adds
+`id_reward_invalid` to `no_match`. Fixtures in `tools/outcome_events_test.py`
+(`instance_death` = 1 death, `instance_stale` = 0 deaths / 1 stale); shown failing on a
+planted fault (`recreate_within=0` turns the death fixture into 0 deaths).
+
+## The reward, named terms
+
+`fitness = round_term + kill_term + territory_terms + match_terms`
+
+| term | formula | source | status |
+|---|---|---|---|
+| `round_term` | `60*rounds_won − 30*rounds_lost` | room index, `arena→rMatchStats` only | match-end branch verified; **not** the kill channel |
+| `kill_term` | `6*(them_deaths − me_deaths)` | player-instance death (drop+recreate), gated | **sign UNVERIFIED** (polarity open) |
+| `advance_term` | `+6*advance` (metres) | our mean x minus start | shaping, directional |
+| `conceded_term` | `−4*conceded` | their start minus their worst x | shaping |
+| `pushed_term` | `+12*pushed` | their displacement | shaping |
+| `closeness_term` | reaching striking range | `min_dx` band | shaping |
+| `match_term` | `+150/−80` per match | room index | match-end only |
+
+`advance/conceded/pushed/closeness` are continuous shaping, not outcomes (the docstring
+already says so). The only event-tied outcome term under design is `kill_term`.
+
+## Hypothesis (one falsifiable sentence)
+
+On the multiplayer route (`enter_match_v2`), a policy that reproduces orange (P2) instance
+deaths more often, with the kill term on, will win more rounds/matches than the same policy
+with the kill term off, by more than the across-rep spread.
+
+## Metric and win margin
+
+- **Primary metric:** rounds/matches won on the official evaluation path (`round_term`
+  counts from the room index), reported per generation.
+- **Secondary metric:** `them_deaths − me_deaths` (net orange deaths, drop+recreate) per
+  episode, the mechanical precondition.
+- **Win margin:** the kill-count spread measured earlier is ~5; the territory-term sd is
+  ~12 across reps of one policy. The kill idea counts only if the treated−baseline gap
+  exceeds **2× the same-policy across-rep spread** on the primary metric. If it cannot be
+  seen within budget, the design changes, not the conclusion.
+
+## Matched baseline
+
+The same population, generation count, instances, window, reps, seed and entry route, with
+**only `kill_term`'s coefficient differing**:
+
+| | treated | baseline |
+|---|---|---|
+| command | `train_win.py --gens G --instances I --pop P --window W --reps R` | identical |
+| `kill_term` coefficient | `K=6` | `K=0` |
+| everything else | equal | equal |
+
+`kill_term` off ⇒ the policy is selected on round/territory terms alone: the baseline.
+The side-by-side differs only in K.
+
+## Control arm
+
+Two silences are required, on the same entry and watched addresses:
+
+1. **Idle phase** (no keys): the death source must read **0 orange / 0 yellow deaths**
+   on a verified no-input episode. The external "idle" phase so far still showed
+   P1/P2 x-range ~1100 px (not a verified no-input control), so the control must be
+   re-run with input actually blocked and the x-range checked near 0.
+2. **Probe-absent / sub-gate episode**: must be **dropped** (`id_reward_invalid`), and
+   must never appear as a scored row or as a 0 in the treated/baseline comparison.
+
+A control where the event cannot happen staying silent, plus the event firing on demand
+(a scripted kill), is the §7 sign-off for the kill term.
+
+## Polarity (do not fix the sign until resolved)
+
+Recreation is observed on **orange** (P2, them) while the variant-2 recipe was written for
+**yellow** (P1, us) to die, so the sign of `6*(them_deaths − me_deaths)` rests on an
+unproven premise. Until a controlled kill produces a death on the intended victim:
+
+- label `kill_term` **sign-unverified** in the run record and the results README;
+- do not report the treated−baseline gap as evidence about strength until the polarity
+  is resolved by a controlled kill;
+- run the kill experiment (game-free input mapping + one scripted kill) before the
+  confirmatory treated/baseline generation.
+
+## Can the effect be seen?
+
+Reference spread: territory sd ~12, kill-count spread ~5. With `reps=2` and `instances=1`
+the per-policy sd is not yet measured on the gated id-change reward, so the first run is a
+**pilot** to measure the spread, not a decision. Cost: 0 GPU-h (wine + CPU). Kill criteria:
+if the pilot's same-policy across-rep spread exceeds the treated−baseline gap the design
+needs more reps or a smaller-variance metric (net orange deaths), not a stronger claim.
+
+## Parents / run ids
+
+- Builds on: `results/runs/death_run_20261129T082013Z.*` (gated outcome run),
+  `results/runs/train_id_20261129T090543Z.*` (pipeline proof), `docs/OUTCOME_MANIFEST.md`.
+- Run ids: `nid-reward-pilot-<date>` (spread pilot), `nid-reward-treat-<date>`,
+  `nid-reward-base-<date>`, `nid-kill-polarity-<date>`. Every run gets a §8 manifest.
+
+## Order of work
+
+1. This proposal + the three fixes (done here).
+2. Re-run the control with input actually blocked; verify the idle death count is 0.
+3. Controlled kill to resolve polarity (or keep the term labelled sign-unverified).
+4. §12-verdict pilot: spread of the gated reward, then the treated/baseline comparison.

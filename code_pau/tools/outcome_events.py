@@ -121,25 +121,38 @@ class OutcomeTracker:
 class InstanceDeathTracker:
     """Fold per-tick player-instance ids (+0xB4) into event-tied life/death counters.
 
-    Critic 2026-11-29T06:09Z: the id-change event is the death source, and it must be
-    **counted through the 0 read** the game leaves at the destroyed instant (L55: the
-    raw transition count is the event, not a nonzero->nonzero print). The first id seen
-    per player seeds the field and is not an event. A death for a player is any change
-    of its instance id: nonzero->0 (destroyed) or nonzero->nonzero (a replacement).
-    P1 = yellow (244), P2 = orange (155), matching ``OutcomeTracker``.
+    Critic 2026-11-29T06:09Z: the id-change event is the death source, counted through
+    the 0 read the game leaves at the destroyed instant (L55). P1 = yellow (244),
+    P2 = orange (155), matching ``OutcomeTracker``.
+
+    Critic 2026-11-29T09:40Z defect 3: a **death is a drop followed by a recreate within
+    ``recreate_within`` ticks** — not any nonzero->0. An id that goes 0 and stays 0 is an
+    absent/stale object read (the gated idle control leaked a death that way: P1 -> 0 for
+    185/238 samples). Counters:
+      * ``deaths``      drop + recreate within N ticks (the reward source)
+      * ``stale``       drop with no recreate within N ticks (not a death)
+      * ``transitions`` raw id changes, kept only for comparison with earlier runs
+
+    A nonzero->nonzero replacement is a death observed without the 0 sample in between.
     """
 
     WHO = {155: "P2", 244: "P1"}
 
-    def __init__(self):
+    def __init__(self, recreate_within=20):
+        self.recreate_within = max(1, int(recreate_within))
         self.ids = {"P1": None, "P2": None}
-        self.transitions = {"P1": 0, "P2": 0}
+        self.transitions = {"P1": 0, "P2": 0}   # raw id changes (diagnostic)
+        self.deaths = {"P1": 0, "P2": 0}         # drop + recreate within N ticks
+        self.stale = {"P1": 0, "P2": 0}          # drop with no recreate within N ticks
         self.dropped = {"P1": 0, "P2": 0}
         self.recreated = {"P1": 0, "P2": 0}
         self.zero_reads = {"P1": 0, "P2": 0}
+        self._pending = {"P1": None, "P2": None}  # (from_id, tick)
+        self._tick = 0
         self.events = []
 
     def update(self, orange_id, yellow_id, ts=None):
+        self._tick += 1
         out = []
         for who, raw in (("P2", orange_id), ("P1", yellow_id)):
             cur = int(raw) if raw is not None else None
@@ -151,24 +164,47 @@ class InstanceDeathTracker:
                 continue
             self.transitions[who] += 1
             if prev and cur == 0:
-                change = "dropped"
                 self.dropped[who] += 1
-            elif prev and cur:
-                change = "recreated"
+                self._pending[who] = (prev, self._tick)
+                ev = {"kind": "drop", "t": ts, "who": who, "from": prev, "to": cur}
+            elif prev == 0 and cur:
                 self.recreated[who] += 1
+                pend = self._pending[who]
+                fresh = pend is not None and (self._tick - pend[1]) <= self.recreate_within
+                if fresh:
+                    self.deaths[who] += 1
+                    ev = {"kind": "death", "t": ts, "who": who,
+                          "from": pend[0], "to": cur, "change": "drop+recreate"}
+                else:
+                    ev = {"kind": "appear", "t": ts, "who": who, "from": None, "to": cur}
+                self._pending[who] = None
             else:
-                change = "respawn"
-            ev = {"kind": "death", "t": ts, "who": who,
-                  "from": prev, "to": cur, "change": change}
+                # nonzero -> nonzero: a replacement; the 0 sample fell between ticks.
+                self.recreated[who] += 1
+                self.deaths[who] += 1
+                ev = {"kind": "death", "t": ts, "who": who,
+                      "from": prev, "to": cur, "change": "replaced"}
+                self._pending[who] = None
             self.events.append(ev)
             out.append(ev)
             self.ids[who] = cur
+        # expire drops not recreated within N ticks: absent/stale reads, not deaths
+        for who in ("P1", "P2"):
+            pend = self._pending[who]
+            if pend is not None and (self._tick - pend[1]) > self.recreate_within:
+                self.stale[who] += 1
+                self._pending[who] = None
         return out
 
     def summary(self):
-        return {"transitions": self.transitions, "dropped": self.dropped,
+        return {"deaths": self.deaths, "stale": self.stale,
+                "transitions": self.transitions, "dropped": self.dropped,
                 "recreated": self.recreated, "zero_reads": self.zero_reads,
-                "ids_last": dict(self.ids), "n_death_events": len(self.events)}
+                "ids_last": dict(self.ids),
+                "n_death_events": sum(self.deaths.values())}
+
+    def death_events(self):
+        return [e for e in self.events if e["kind"] == "death"]
 
 
 def summarize_fixture(samples, debounce=3):
@@ -179,9 +215,9 @@ def summarize_fixture(samples, debounce=3):
     return tr.summary(), tr.events
 
 
-def summarize_instance_fixture(samples):
+def summarize_instance_fixture(samples, recreate_within=20):
     """Instance-id fixture helper: feed (orange_id, yellow_id) pairs to the tracker."""
-    tr = InstanceDeathTracker()
+    tr = InstanceDeathTracker(recreate_within=recreate_within)
     for i, (o, y) in enumerate(samples):
         tr.update(o, y, ts=i)
     return tr.summary(), tr.events

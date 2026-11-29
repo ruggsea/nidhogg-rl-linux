@@ -17,10 +17,23 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from outcome_events import OutcomeTracker, summarize_fixture  # noqa: E402
+from outcome_events import (InstanceDeathTracker, OutcomeTracker,  # noqa: E402
+                            summarize_fixture, summarize_instance_fixture)
 
 SAMPLES = ([(29, 1, 1)] * 3 + [(29, 0, 1)] + [(29, 1, 1)] * 2
            + [(29, 1, 0)] * 4 + [(29, 1, 1)] * 2 + [(20, 1, 1)] * 3)
+
+# Critic 2026-11-29T09:40Z defect 3 fixtures. Instance ids: orange = P2, yellow = P1.
+# (a) a death: orange drops to 0 then recreates 3 ticks later -> 1 death.
+INST_DEATH = ([(100, 200)] * 5 + [(0, 200)] * 3 + [(101, 200)] * 5)
+# (b) the idle-control leak: yellow drops to 0 and STAYS 0 -> no death, one stale read.
+INST_STALE = ([(100, 200)] * 5 + [(100, 0)] * 40)
+
+
+def _instance(samples):
+    s, ev = summarize_instance_fixture(samples)
+    return {"deaths": s["deaths"], "stale": s["stale"],
+            "events": [e for e in ev if e["kind"] == "death"]}
 
 
 def main():
@@ -33,6 +46,8 @@ def main():
         "rooms": rooms,
         "deaths_n": len(deaths),
         "rounds_left_arena": sum(1 for e in rooms if e["left_arena"]),
+        "instance_death": _instance(INST_DEATH),
+        "instance_stale": _instance(INST_STALE),
     }))
 
 

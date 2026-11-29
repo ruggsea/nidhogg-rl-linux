@@ -686,28 +686,40 @@ def play(mgr, w, seconds, seed, tag, log=print):
             mgr.press(held_code)
         time.sleep(0.02)
 
-    # ID-CHANGE OUTCOME (critic 00:57Z step 4). Orange = P2 = them, yellow = P1 = us;
-    # transitions are counted through the 0 read by InstanceDeathTracker. A phase below
-    # the liveness gate is recorded but never counted as a zero (I3). These counts replace
-    # the retired edge-teleport death source in the reward below.
+    # ID-CHANGE OUTCOME (critic 00:57Z step 4; fixes critic 09:40Z defects 1-3). Orange =
+    # P2 = them, yellow = P1 = us. A **death** is a drop + recreate (InstanceDeathTracker,
+    # critic 09:40Z defect 3), NOT a bare nonzero->0. The reward is taken from this source
+    # only: if the probe is absent or the episode is below the liveness gate, the episode
+    # is INVALID (no_match) and the retired teleport source is never scored (defects 1-2).
     id_summary = None
+    id_reward_invalid = id_probe is None
     if id_probe is not None:
         try:
             _s = id_probe["tracker"].summary()
-            _orange = _s["transitions"]["P2"]
-            _yellow = _s["transitions"]["P1"]
             _p1 = id_probe["p1x"]
             _rng = (max(_p1) - min(_p1)) if _p1 else None
             _live = bool(_rng is not None and _rng >= _dd.P1_X_RANGE_MIN
                          and len(_p1) >= 20)
-            id_summary = {"orange_transitions": _orange, "yellow_transitions": _yellow,
+            id_summary = {"orange_deaths": _s["deaths"]["P2"],
+                          "yellow_deaths": _s["deaths"]["P1"],
+                          "orange_stale": _s["stale"]["P2"],
+                          "yellow_stale": _s["stale"]["P1"],
+                          "orange_transitions": _s["transitions"]["P2"],
+                          "yellow_transitions": _s["transitions"]["P1"],
                           "orange_zero_reads": _s["zero_reads"]["P2"],
                           "yellow_zero_reads": _s["zero_reads"]["P1"],
                           "p1x_range": round(_rng, 1) if _rng is not None else None,
                           "n_pos": len(_p1), "live": _live}
-            them_deaths, me_deaths = _orange, _yellow
+            if _live:
+                them_deaths, me_deaths = _s["deaths"]["P2"], _s["deaths"]["P1"]
+            else:
+                id_reward_invalid = True
         except Exception as _e:
             id_summary = {"error": str(_e)}
+            id_reward_invalid = True
+    # never score an episode by the retired edge-teleport source (defect 1)
+    if id_reward_invalid:
+        them_deaths = me_deaths = 0
 
     progress = 0.0
     if start_me is not None:
@@ -850,7 +862,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
     # this project. Disqualification is now decided by during-episode evidence only; an entry
     # failure is recorded as a warning.
     no_match = ((real_samples < 20) or inert_opponent or frozen_agent
-                or platform_episode or main_screen)
+                or platform_episode or main_screen or id_reward_invalid)
     # attribute every abandonment instead of inferring it later
     # COORDINATE CALIBRATION. The round win/loss detector compares against GOAL_X=1650 and
     # GOAL_X_OPP=250, and `me_armed` needs me_x > GOAL_X-700 = 950. Every position observed
@@ -880,7 +892,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
                     "rounds_won": rounds_won, "rounds_lost": rounds_lost,
                     "cross_verified": cross_verdicts, "loss_verified": loss_verified,
                     "death_acts": death_actions, "gate_px": mgr.gate_px,
-                    "id_change": id_summary,
+                    "id_change": id_summary, "id_reward_invalid": bool(id_reward_invalid),
                     "fitness": round(fitness, 3), "ts": time.time(),
                 }) + "\n")
         except Exception:
@@ -890,8 +902,9 @@ def play(mgr, w, seconds, seed, tag, log=print):
         f"opp_span={(_th_span if _th_span is not None else -1):.0f} "
         f"death_acts={death_actions} cross_verified={cross_verdicts} "
         f"reset={_reset_ok} screen={_screen}")
-    log(f"  {tag}: id_change={id_summary}")
+    log(f"  {tag}: id_change={id_summary} reward_invalid={id_reward_invalid}")
     rec = {"no_match": bool(no_match), "adversary": _adv, "id_change": id_summary,
+           "id_reward_invalid": bool(id_reward_invalid),
            "real_samples": real_samples,
            "advance": round(advance, 2), "conceded": round(conceded, 2),
            "territory": round(territory, 2), "fitness": round(fitness, 2),
