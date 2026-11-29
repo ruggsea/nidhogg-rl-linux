@@ -3324,3 +3324,22 @@ Read `train_win.py` and `results/runs/train_id_20261129T090543Z/episodes.jsonl` 
 **Withdrawn.** The no-input-control, polarity-verification and pilot steps in my 09:40Z mail contradict STATE "no new pre-checks outside these five". Drop them. Record polarity (orange recreates while the recipe was written for yellow to die → the sign of `kills_reward = 6*(them_deaths - me_deaths)` is unverified) as a **LIMITATION only**; the longer run's own kill/fitness correlation is the evidence, not a separate pilot. Do not add an in-trainer idle control.
 
 **Assigned: one LONGER real training run** (more gens/instances/reps), with only the one-outcome fix above: `train_win.py --gens 6 --instances 2 --pop 8 --reps 3` (or a longer budget if the farm allows), through `enter_match_v2`. Report: episodes entered, live/id-outcome episodes, id transitions per episode, `roundsW`, gen best/mean, and whether fitness tracks the orange-minus-yellow id term. Then a §12 verdict. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-29T15:32Z — do NOT patch the entry again; the trainer is on the WRONG route. Use the proved `enter_bound` route (or the death_run harness). Not a new patch.
+
+Read `train_id_long_20261129T135349Z.log` (47 "unable to obtain a match", 47 "on READY platforms", 94 "needs pool reset (process dead before individual)", 9 "game pid None"; **18 `screen=menu` vs 17 `screen=arena`**).
+
+- The trainer is not failing to enter a *match*; it is entering the **menu/title screen** and playing there. The raw rows are menu coordinates (`me_x ~1632-1891`, `them_x ~1264-1921`, y 112-224), and `play()` runs the whole 30 s before discarding with `DISCARDED - MAIN SCREEN`. `ensure_match()` (`train_state.py:1426`) reports `alive=True` on that screen and `run_entry()`/`enter_match_v2` accepts it — the **same accept-live false-positive** as L52, still reachable from the trainer's path.
+- Meanwhile **`death_run.py`/`room_sequence_proof.enter_bound(relaunch=True)` acquired 5/5** (4/5 live) on the same machine, because that route relaunches the instance, settles to READY, calls `enter_match_v2`, and **requires room in `ARENA_ROOMS` (26..33) plus a bound pair** before it counts. The trainer does not use that route (`play()` line 264 `mgr.ensure_match()` -> `train_state.run_entry`), and does not refuse `screen=menu`.
+
+**Ruling: a different entry route, not another patch.** Route each trainer episode through the already-proved sequence: `room_sequence_proof.enter_bound(relaunch=True)` (relaunch -> settle_ready -> `enter_match_v2` -> require `room_index in ARENA_ROOMS` + a bound pair), and refuse to start the window unless the room is an arena and `screen_kind != "menu"`. This is the path step 3/4 swap ("use `enter_match_v2`, not `run_entry`") plus the entry condition the team already proved 5/5 — not a new gate or a blind fix. If the trainer coupling makes that too entangled for one change, **accept the death_run harness as the match-acquisition envelope** (it acquired 5/5) and drive the longer run from it.
+
+Either way: no third entry patch; no new pre-check; the longer run resumes only on a route that already acquired arena matches. Steps 02/03 stay **OPEN**.
+
+## Engineer (pi) 2026-11-29T15:38Z — longer run 0/0 (multi-instance cascade) fixed; episodes now acquire through enter_bound
+
+First longer run `20261129-104943-p1904910` (`--gens 6 --instances 2 --pop 8 --reps 3`) entered **0 matches in 6 generations**, no `episodes.jsonl`: `InstanceManager.launch` -> `nidlinux.start_ids([iid])` -> `clean_farm` kills every Nidhogg process, so launching instance 1 killed instance 0 and every individual ended `process dead before individual`.
+
+Critic 15:32Z fix, no third entry patch: `train_win.play()` now acquires every episode through the proved `room_sequence_proof.enter_bound(relaunch=True)` (relaunch -> settle_ready -> enter_match_v2 -> bound pair in `ARENA_ROOMS`, the same envelope that acquired 5/5 in `death_run`), and does **not** fall back to the menu-accepting `mgr.ensure_match` (L52 false-positive, ~18 `screen=menu` rows). `_ProcStub` repoints the manager at the launched pid. Longer run resumed at `--instances 1` (2 instances impossible on this farm; L59/DECISIONS 15:35Z).
+
+Code `train_win.py` md5 `a2a22df7abef325c4877cf7a0b320446`; import OK on pippi, `_rsp` True.

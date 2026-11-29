@@ -38,6 +38,14 @@ except Exception:                                       # pragma: no cover
     _dd = None
     _IDTracker = None
 
+# Critic 2026-11-29T15:32Z: the proved entry envelope for every training episode.
+try:
+    from tools import room_sequence_proof as _rsp
+except Exception:                                       # pragma: no cover
+    _rsp = None
+
+TRACE_ACQUIRE = os.environ.get("NID_TRACE_ACQUIRE", "") not in ("", "0")
+
 LOG = "/tmp/nid_win_train.jsonl"
 # DURABLE RUN RECORD. Everything until now lived in /tmp, so every restart destroyed the
 # evidence for the previous run - including tonight's falsified claims, which had to be
@@ -260,8 +268,70 @@ def read_raw(iid):
         return None
 
 
+class _ProcStub:
+    """Minimal pid handle so a manager can point at a process enter_bound launched.
+
+    `train_state.launch` builds the same stub locally; `close()`/`alive()` only need
+    poll()/wait()/kill() to act on the live pid instead of the dead one.
+    """
+
+    def __init__(self, pid):
+        self.pid = pid
+
+    def poll(self):
+        try:
+            os.kill(self.pid, 0)
+            return None
+        except ProcessLookupError:
+            return 1
+
+    def wait(self, timeout=None):
+        t0 = time.time()
+        while True:
+            if self.poll() is not None:
+                return self.poll()
+            if timeout is not None and (time.time() - t0) >= timeout:
+                raise TimeoutError("stub wait")
+            time.sleep(0.05)
+
+    def kill(self):
+        import signal as _sig
+        try:
+            os.kill(self.pid, _sig.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def _acquire_episode(mgr, log=print):
+    """Proved acquisition envelope (critic 2026-11-29T15:32Z).
+
+    The trainer's own `ensure_match` accepts the menu/title screen (L52 accept-live
+    false-positive) and ~half the episodes were played on menu coordinates. Every episode
+    is now entered through the proved `room_sequence_proof.enter_bound` (relaunch ->
+    settle_ready -> enter_match_v2 -> a bound pair whose room index is in ARENA_ROOMS).
+    Returns the bound pid, or None when nothing bound.
+    """
+    if _rsp is None:
+        return None
+    try:
+        pid, how, trace = _rsp.enter_bound(iid=getattr(mgr, "iid", 0),
+                                           relaunch=True, verbose=True)
+    except Exception as e:
+        log(f"  acquire error: {e}")
+        return None
+    if pid:
+        # enter_bound relaunched the game: repoint the manager at the live process so
+        # close()/alive() do not act on the dead one.
+        mgr.proc = _ProcStub(pid)
+        mgr.started_at = time.time()
+        if TRACE_ACQUIRE:
+            log(f"  acquired pid={pid} how={how} trace={trace}")
+    return pid
+
+
 def play(mgr, w, seconds, seed, tag, log=print):
-    if not mgr.ensure_match():
+    if not _acquire_episode(mgr, log):
+        # Proven arena acquisition failed; do not fall back to the menu-accepting entry.
         # Do NOT restart here: the generation loop does one global reset instead.
         return {"fitness": -100.0, "rounds_won": 0, "rounds_lost": 0,
                 "match_won": 0, "trace": [], "tag": tag, "no_match": True}
