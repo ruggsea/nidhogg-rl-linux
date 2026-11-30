@@ -539,6 +539,7 @@ SCREEN_WIDTH_PX = 1943.0
 MENU_LOGO_BAND = (1288.0, 1365.0)     # the two named characters on the title screen (PROVEN.md:73)
 MENU_SPAN_FRAC = 0.9                  # a span this close to the screen width IS the screen
 FIGHTER_PRESS_MAX = 60.0              # largest measured fighter step: 18.0 px (184535/185526)
+REPS_THIS_RUN = 2                     # main() sets this from --reps; the row's ep depends on it
 
 
 def main_screen(me_span, them_span, me_x, them_x, room, ident):
@@ -564,20 +565,19 @@ def main_screen(me_span, them_span, me_x, them_x, room, ident):
 
 
 def _tag_ids(tag):
-    """(gen, ind, ep) parsed from the loop's tag: "g<gen>i<ind>r<rep>".
+    """(gen, iid, rep) parsed from the loop's tag: "g<gen>i<iid>r<rep>".
 
-    THIS IS THE ONE PLACE THE ROW GETS ITS POSITION IN THE RUN. The training loop keeps `gen`
-    as a plain local int in main() and hands play() only a seed and this tag, so nothing in the
-    writer could see the counter, and rows written before this fix carried no gen and no ep at
-    all (20261130-211211-p2359370: two rows with valid content, fitness 11.59 and 11.577, and
-    nothing to group them by - the critic's "16 scored episodes in generation 0" was untestable).
-    ep is the rep index the tag carries; the post-reset retry in main() calls play() with
-    "g<gen>i<i>" and no r, which reads as ep 0. Anything unparseable gives None, never a guess.
+    THIS IS WHERE THE ROW LEARNS WHICH EPISODE IT IS. The training loop keeps `gen` as a plain
+    local int in main() and hands play() only a seed and this tag, so the writer has to read the
+    position out of the tag; nothing else carries it. Rows written before this fix carried no
+    gen/iid/rep at all (20261130-211211-p2359370), and the first fixed version (212906) wrote a
+    rep index in a field named `ep`, which repeated - ind 0 rep 0 was ep 0 and ind 1 rep 0 was
+    ep 0 again - so (gen, ep) was not a key. Anything unparseable gives None, never a guess.
     """
     try:
         g, rest = tag.split("i", 1)
-        ind, ep = (rest.split("r", 1) + ["0"])[:2]
-        return int(g[1:]), int(ind), int(ep)
+        iid, rep = (rest.split("r", 1) + ["0"])[:2]
+        return int(g[1:]), int(iid), int(rep)
     except Exception:
         return None, None, None
 
@@ -597,7 +597,7 @@ def row_validity(ident, live, no_match):
     return "valid:infra-soak"
 
 
-def play(mgr, w, seconds, seed, tag, log=print):
+def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     global _ACTOR_PRINTED, _ACTOR_LINE, _IDENT   # one measured ACTOR line per episode
     _ACTOR_PRINTED = False
     _ACTOR_LINE = None
@@ -1339,14 +1339,23 @@ def play(mgr, w, seconds, seed, tag, log=print):
     _th_rng = ""
     if start_them is not None and worst_them is not None:
         _th_rng = f" them=[{worst_them:.0f}..{best_them:.0f}]"
-    _row_gen, _row_ind, _row_ep = _tag_ids(tag)
+    # EP IS THE EPISODE'S ORDINAL INSIDE THE GENERATION, and (gen, ep) has to be a key, so the
+    # loop passes it in: i*reps + rep for the scheduled episodes, then pop*reps + k for the k-th
+    # retry of that generation. The first fixed version wrote the rep index as ep, which repeated
+    # across individuals (212906: iid 0 rep 0 and iid 1 rep 0 both read ep 0). The fallback below
+    # only serves a caller that passes no ep.
+    _row_gen, _row_iid, _row_rep = _tag_ids(tag)
+    _row_ep = ep
+    if _row_ep is None and None not in (_row_iid, _row_rep):
+        _row_ep = _row_iid * REPS_THIS_RUN + _row_rep
     if RUN_DIR:
         try:
             import os as _os, json as _json
             _os.makedirs(RUN_DIR, exist_ok=True)
             with open(_os.path.join(RUN_DIR, "episodes.jsonl"), "a") as _f:
                 _f.write(_json.dumps({
-                    "tag": tag, "gen": _row_gen, "ind": _row_ind, "ep": _row_ep,
+                    "tag": tag, "gen": _row_gen, "iid": _row_iid, "ind": _row_iid,
+                    "rep": _row_rep, "ep": _row_ep,
                     "no_match": bool(no_match), "exit": exit_reason,
                     "samples": real_samples, "inert_entry": bool(inert),
                     "inert_opponent": bool(inert_opponent),
@@ -1435,7 +1444,8 @@ def main():
     ap.add_argument("--init", action="store_true")
     ap.add_argument("--reps", type=int, default=2)
     args = ap.parse_args()
-    global RUN_DIR
+    global RUN_DIR, REPS_THIS_RUN
+    REPS_THIS_RUN = max(1, int(getattr(args, "reps", 2)))
     RUN_DIR = os.path.join("results", "runs",
                            time.strftime("%Y%m%d-%H%M%S") + f"-p{os.getpid()}")
     os.makedirs(RUN_DIR, exist_ok=True)
@@ -1558,7 +1568,8 @@ def main():
                     # cannot rank two policies; per-episode noise swamps the difference. Each
                     # individual is played `reps` times and the fitness averaged.
                     runs = [play(mgrs[slot], pop.W[i], args.window,
-                                 gen * 997 + i * 7 + rep, f"g{gen}i{i}r{rep}")
+                                 gen * 997 + i * 7 + rep, f"g{gen}i{i}r{rep}",
+                                 ep=i * getattr(args, "reps", 2) + rep)
                             for rep in range(getattr(args, "reps", 2))]
                     valid = [r for r in runs if r and not r.get("no_match")]
                     if not valid:
@@ -1597,10 +1608,13 @@ def main():
             print(f"== gen {gen}: {len(missing)} individuals had no match, resetting",
                   flush=True)
             reset_all(mgrs)
-            for i in missing:
+            for k, i in enumerate(missing):
                 w = pop.W[i]
-                tag = f"g{gen}i{i}"
-                r2 = play(mgrs[i % len(mgrs)], w, args.window, gen * 997 + i, tag)
+                tag = f"g{gen}i{i}r{REPS_THIS_RUN}"   # the retry is its own attempt: r=reps, so its
+                                                        # ep goes after the scheduled block, never on
+                                                        # top of a row it replaces
+                r2 = play(mgrs[i % len(mgrs)], w, args.window, gen * 997 + i, tag,
+                          ep=len(pop.W) * REPS_THIS_RUN + k)
                 # re-check the retry as well; a policy that does not move stays frozen after a
                 # reset, so the retry frequently returns no_match too
                 results[i] = r2
