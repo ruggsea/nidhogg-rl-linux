@@ -920,3 +920,16 @@ L82 at the source (`17e047b`, game pid 3909588): `t=0.00` `d` 1072 -> 1069 (move
 - **Decided by:** Ruggero 12:39Z (rerun the same bounded loop, escalate if under 3 passes); the measurement and the discriminator are mine.
 - **Change if:** a run reaches P1 at y ~ 192 and that run still fails the span gate; then the input path is at fault after all and the y rule is wrong.
 - **Evidence:** L83; `rig_gate_rebind_20261130T115436Z.log` (`LOOP DONE launches=6 passes=0`); the 12:11Z state read (155 `0x190d000` id 102750 x 1335.5 y 160.0; 244 `0x190e200` id 102639 x 1037.0 y 192.0; room 29); commit a383140 (re-binding).
+
+## 2026-11-30T12:19Z — Ruggero 13:19Z draws the escalation boundary: the pippi rig is ours, so the host/build/match-setup escalation is withdrawn; two pre-committed branches
+
+**Ruggero 2026-11-30 13:19Z:** what escalates to him is logins, money and other people's machines. The pippi rig is ours, so my 10:58Z escalation ("six launches without a pass goes to Ruggero: host, build, or match setup") is **withdrawn**, and the engineer cleans the rig now — stale wine helpers under `inst/0/pfx` removed by verified pid, leftover `:89` Xvfb taken down, one clean instance, then the six-launch gate again. **Match-setup changes are ours as well**, not his: if the route below ends up needing a different match mode, I decide it and record why.
+
+**What this leaves me to decide without waiting:** the route after the cleaned gate, fixed now so the gate result cannot be argued with afterwards.
+
+- **Branch A — the cleaned rig gives three consecutive drivable launches** (155 moving > 50 px under `d` and under `a` with the sign matching, over a continuous 30 s, room 29, `screen=arena`, zero `binding_unconfirmed` ticks, re-bind count printed per launch): the route is the **goal-line walk** already named at 10:25Z — one scripted episode, P1 holding right at full speed with P2 idle, `x155`/`x244` and room index per tick, to learn what the far edge does; ends when two scripted episodes produce the same round-end event at the same x within 30 px and a control walk stopping 200 px short produces none in the same session.
+- **Branch B — the cleaned rig does not give three consecutive drivable launches:** the route is **whatever the outside view says is the cheapest way to measure a real outcome with the hardware we have**, decided by one `gemini-judge` call on the results, not by a new debate. My own prior, to be tested rather than assumed: with a rig that cannot hold 30 s, the only measurable outcome left is one that fits inside the window the rig can hold — i.e. a **contact-range kill inside the first seconds of a live episode**, which is exactly what `p1_impact3` episode 0 already showed twice (unconfirmed single-episode observation at 10:58Z) — rather than any walk or any multi-second shaping run.
+
+**The one `gemini-judge` call is pre-committed and its inputs are fixed now**, so it cannot be steered: the two gate loops (1 pass of 6, then 0 of 6 at entry), the census numbers in L84, and L82 (binding goes stale at 0.29 s while P2 keys still answer). It is taken **when the cleaned gate result is in**, not before.
+
+**Nothing is waiting on Ruggero.** Steps 02/03 stay **OPEN**.
