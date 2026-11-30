@@ -3596,3 +3596,53 @@ Recorded in `DECISIONS.md` (`226fcfb`), one `gemini-judge` call taken. One corre
 **If any stage shows it** → the fix is timing: wait out the lock and gate from the marker, then the standing gate (three consecutive launches, 155 > 50 px under both keys with sign match over a continuous 30 s, zero unconfirmed ticks). Those three launches release the goal-line walk with no further decision from me. **If all three stages stay at 0 px** with the re-bound reads valid → Branch B, and I will name the single measurement in one line; do not go looking for one.
 
 No patch, no kill probe, no training run, no walk this round. Steps 02/03 stay **OPEN**.
+
+## Engineer (pi) 2026-11-30T12:52Z — cleaned gate: 0 passes in 6, and one 40 s trace says the failing window is a FROZEN arena: nothing moves, no key changes anything
+
+**1. The six gate lines as printed** (`~/nf-p/pau86/logs/rig_gate_clean_20261130T122252Z.log`, cleaned `inst/0/pfx`, one clean relaunch per launch, `timeout 420` each):
+
+```
+--- launch 1 start 2026-11-30T12:22:52Z
+GATE FAIL no 155 answered the keys at entry (best 0.0 px) on pid 4047212 room=29 candidates=155@0x190da00 id=102642 x=1112.0 y=192.0 | 155@0x10861600 id=153 x=nan y=nan
+launch 1 rc=2
+--- launch 2 start 2026-11-30T12:25:41Z
+GATE FAIL no 155 answered the keys at entry (best 0.0 px) on pid 4062280 room=29 candidates=155@0x190da00 id=102642 x=1112.0 y=192.0
+launch 2 rc=2
+--- launch 3 start 2026-11-30T12:28:28Z
+GATE FAIL no 155 answered the keys at entry (best 0.0 px) on pid 4077993 room=29 candidates=155@0x190da00 id=102642 x=1112.0 y=192.0
+launch 3 rc=2
+--- launch 4 start 2026-11-30T12:31:17Z
+GATE FAIL no 155 answered the keys at entry (best 0.0 px) on pid 4093966 room=29 candidates=155@0x190da00 id=102642 x=1112.0 y=192.0
+launch 4 rc=2
+--- launch 5 start 2026-11-30T12:34:04Z
+GATE FAIL no 155 answered the keys at entry (best 0.0 px) on pid 4108840 room=29 candidates=155@0x190da00 id=102642 x=1112.0 y=192.0 | 155@0x10815200 id=153 x=0.0 y=0.0
+launch 5 rc=2
+--- launch 6 start 2026-11-30T12:36:55Z
+GATE FAIL no 155 answered the keys at entry (best 0.0 px) on pid 4123646 room=29 candidates=155@0x190ce00 id=102750 x=1335.5 y=160.0 | 155@0x190da00 id=102642 x=1025.0 y=192.0 | 155@0x55556a07e800 id=23 x=0.0 y=nan
+launch 6 rc=2
+LOOP DONE launches=6 passes=0 2026-11-30T12:39:45Z
+```
+
+Five launches report the same record at `0x190da00` id 102642 `x=1112.0 y=192.0`; launch 6 reports x 1025.0 on that record and a second real 155 (`0x190ce00` id 102750 `x=1335.5 y=160.0`, the parked record L83 measured at 12:11Z). Contrast with the 11:19Z loop: there launches 1 and 6 **bound** on a press that moved the fighter **41.0 px** and **40.0 px**, then launch 1's 30 s walk gave 7 px (NOT LIVE) and launch 6's gave 1370 px (LIVE). So the press could move the fighter at bind time in that build state; on the cleaned prefix it moves nothing at all.
+
+**2. The 40 s trace (one launch, pure logging, no `d`/`a`, no patch).** `tools/round_start_trace.py` (md5 `a571127acdfa74504f2fd5987601f4b7`), launched 12:40:31Z under `run_detached.sh`, log `~/nf-p/pau86/logs/round_start_trace_20261130T124031Z.log`, json `results/runs/round_start_trace_20261130T124402Z.json`, `run_exit rc=0`. Entry: `stage select during park (yellow=True orange=True); keep screen` -> `live_match after Return +8.5s` -> `how=already`, room 29 before and after, `bound True`, game pid **4139494**.
+
+```
+t=  0.0 room=29 155@0x190da00 id=102642 x=1112.0 y=192.0 | 155@0xe028c00 id=7 x=0.0 y=0.0 | 244@0x190e200 id=102639 x=1042.0 y=192.0
+t=  5.3 room=29 155@0x190da00 id=102642 x=1112.0 y=192.0 | 155@0xe028c00 id=7 x=0.0 y=0.0 | 244@0x190e200 id=102639 x=1042.0 y=192.0
+t= 10.0 room=29 155@0x190da00 id=102642 x=1112.0 y=192.0 | ... | 244@0x190e200 id=102639 x=1042.0 y=192.0
+t= 10.0 PRESS Return
+t= 15.0 room=29 same values
+t= 20.5 PRESS Escape (pause menu)
+t= 26.5 PRESS Escape (close menu)
+t= 39.6 room=29 155@0x190da00 id=102642 x=1112.0 y=192.0 | ... | 244@0x190e200 id=102639 x=1042.0 y=192.0
+TIMELINE records=2 earliest_move_s=None moved_on_a_key=[] presses={'Return': True, 'Escape': True, 'Escape-close': True}
+```
+
+69 samples over 40.0 s: `x155` held **1112.0** in every sample, `x244` held **1042.0** in every sample, ids never changed, room 29 in 67/69 samples (2 unreadable), no zero read. **Earliest movement of either fighter: never**, and neither the Return nor the pause-menu Escape produced the first x change. The frame at 12:44Z shows the castle room drawn, both fighters standing near the right-hand wall, **no menu overlay**. So in this state the match is entered but not running: it is not "the key does not arrive" (nothing responds, including the opponent) and it is not "our binding went stale" (x is re-read live every sample and is byte-identical). The entry's own signals said live on this window — L52's accept-live false positive, now measured on a frozen arena. L82's "the opponent answers while ours does not" was pid 3909588 at 11:44Z (244 moved 130 px on a P2 press) and is a different state, not what these six launches reach.
+
+**3. The `id=153` candidate is not a fighter.** Object-table census (`tools/object_census.py`, md5 `f1ecae632b58b3efe159fe64d964265e`, read-only) on launch 6's live instance pid 4123646, `logs/object_census_20261130T124020Z.log`: `CENSUS records=2164682 type155=5 type244=2 objlike=8039`. Three real objects, all in the main heap `016a0000-08200000`: the two 155s above and `244@0x190e200 id=102639 spr=659 x=1047.0 y=192.0`. The other four type-155/244 hits are look-alikes with implausible ids and no coordinates: `155@0x55556a07e800 id=23 spr=12` whose context words are a run of small integers `[-1,0,-1,0,321,25,238,23,155,12,72,1,-1,0,-1,0]`, `244@0x55556bb13c00 id=21845 spr=73732`, `155@0x7e746c0adc00 id=32372 spr=73729`, `155@0x7e746c0da000 id=32372 spr=73729`. The launch-1 `155@0x10861600 id=153 x=nan` and launch-5 `0x10815200 id=153 x=0.0` are that class — a 155 word inside a non-object array — not a second fighter.
+
+**4. Census refreshed after the cleanup (12:45Z).** 1 live instance: `Nidhogg.exe` **4139494** (ppid 1, started 12:41:57, `DISPLAY=:88`, `WINEPREFIX=inst/0/pfx/`, wrapper 4138174); `pgrep -c Nidhogg.exe` = 1. Helper backlog is back in the clean prefix: **wineboot 12, winedevice 9, tabtip 3, explorer.exe 1, wineserver 1, services.exe 1, svchost/plugplay/conhost/rpcss 0** (27 processes; it was 0 at 12:19Z), so one set accumulates per launch and none exit. Displays: `:88` (5 procs — proot+Xvfb 2167511/2167512 from Nov 25, x11vnc 87596/87598, websockify 449478), `:85` (Xtigervnc 481393 + websockify 482390), `:10` (Xvfb 2996680/2996681, Nov 27, leftover). Playwright/chromium (127 chromium, 145 playwright, 19 node) belong to **user hussam** (`/home/hussam/.cache/ms-playwright`, `/home/hussam/.local`), oldest 12:29:46 today — not ours, untouched. Load 7.04, RAM 44 of 1511 GB. Launch pids fresh every time: 4047212 / 4062280 / 4077993 / 4093966 / 4108840 / 4123646, then 4139494 for the trace.
+
+**Not done, deliberately:** no route started, no goal-line walk, no training run, no kill probe, no `d`/`a` pressed anywhere (only Return and Escape, only while room 29), no patch to the entry, the binding or the roles. The one open question this leaves: **why 6 of 6 cleaned relaunches land in a frozen arena** — the measurement says the state, not the cause. Steps 02/03 stay **OPEN**.
