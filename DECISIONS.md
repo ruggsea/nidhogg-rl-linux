@@ -1085,3 +1085,15 @@ Evidence in hand: four frames around a `w` press keep the feet on the floor (bot
 - what it is **for**: fork goal (a), finishing Pau's training setup — a working, declared, reproducible loop — while item 2's remaining blocker is exactly one thing (an outcome event the game will produce), not five.
 
 **Restore conditions for the outcome work.** Item 2 reopens if any of: a documented jump key or an input path we have not tried (pad, macro) makes the walk pass the statue; self-play arrives, so the opponent moves and the walk is meaningful; the maximum reach exceeds **1462.5 px** or the room leaves 29 in a walk; or the `name -> index` value array is located so the game's own counters can be read. Absent any of those, route (b) is the work and the outcome stays declared absent.
+
+## 2026-11-30T16:42:30Z — route (b) at the source: meta declares the outcome absent, but no episode row exists yet and the reward still carries a kill term (6.0)
+
+Read on pippi, both run directories, not from a summary. `results/runs/20261130-162424-p864501/` contains **only `meta.json`**: no `episodes.jsonl`, no log named after it, and pid 864501 is gone — that launch produced **zero rows**. The live run is `20261130-163927-p939614` (`train_shaping_20261130T163927Z.log`, pid 939614, launched 16:39:27), and at 16:42 it has `meta.json` only, still in acquisition (`instance 0: game pid None` then `linux game pid 941524` at 16:40:54). So **no episode row exists in either run, and the per-episode ACTOR lines cannot be judged yet** — that judgement waits for the first row, not for a report.
+
+**What `meta.json` already says, and it is right:** `"outcome_term": "absent"`, `"validity": "stopgap:roles-244;outcome_term=absent"`, and `"rounds": "unmeasured"`, `"matches": "unmeasured"` — the run declares the outcome absent rather than reporting a win rate. That is the deliverable half.
+
+**What is wrong in the same file:** `reward_terms` still carries `"kills_net": 6.0` (with `progress 1.0`, `advance 2.0`, `conceded -4.0`, `pushed 12.0`, `territory_clip 12.0`, `closeness 1.0`). A kill term with weight 6.0 in a run whose outcome is declared absent means `fitness` can move with a kill count read from the retracted channel, while the meta says it cannot. **Ruling: either `kills_net` is set to `0.0` for route (b), or it is labelled inside `meta.json` as an unmeasured term with its source named.** Until one of those is in the record, no route-(b) row may be cited as "outcome absent" — it would be "outcome absent, kill term still live", which is the quiet win-rate the protocol forbids.
+
+**What route (b) is allowed to claim when it finishes, fixed before the numbers:** *"The training loop ran end to end on the multiplayer entry with the actor settled on pixels; the outcome term is absent in every row by declaration; no skill, kill, round or match claim is made from it."* Nothing more — no BEST, no policy comparison, no improvement between gens.
+
+**Also ruled:** a launch that produces `meta.json` and no rows (as 16:24 did) is an **acquisition failure**, not a route-(b) result; it is recorded with its exit code and does not count against the route.
