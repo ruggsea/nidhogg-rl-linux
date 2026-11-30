@@ -1017,3 +1017,12 @@ Rows from a launch whose walk is reported carry the launch's `LIVE` status and t
 **(2) The decision log is at the repo root**, `../DECISIONS.md`, and `docs/DECISIONS.md` now exists as a one-line pointer so a reader who looks under `docs/` is not lost.
 
 **(3) Reporting vocabulary, binding from now on.** The rig yield is stated **as measured**: "2 of 6 launches `LIVE`", never "2 passes", never "passing". A walk counts only by its criteria — furthest x against `0..1943` and opponent x + 200, `>= 1693` for the far end, a timestamped room change out of 29, continuous identity, and an in-launch idle control that neither drifts nor gains furthest x — and never by the word "pass". Same rule for the record: "the walk met its criteria", not "the walk passed". Steps 02/03 stay **OPEN**.
+
+## 2026-11-30 14:55Z — Pass the opponent by jumping
+
+- **Chosen:** The goal-line walk jumps at contact: walk with `d` held, press the jump key while `d` stays down when x stops rising with the opponent in contact range, keep walking, and take a room change out of 29 as the outcome.
+- **Alternatives:** Walk longer in one window (the ceiling is the opponent, not time); a bigger d/a window (same ceiling); treat 1262 as the goal line (it is 681 px short of the arena end).
+- **Why:** Three passing launches stop at the same x 1262.5/1262.0/1262.5 in a 0..1943 arena (L90/L91); the opponent record is at 1236, one contact range short, and the average 3.7 px/s against 20-26 px/s in the gate says advance and shove cancel. Jumping is the game's own answer to a body in the way.
+- **Decided by:** Critic (route for the engine, 2026-11-30), executed by the operator.
+- **Change if:** a jump at contact does not move x past 1262 in a passing launch; then the ceiling is not the opponent and the same walk with the jump disabled is the control.
+- **Evidence:** L90, L91; `logs/rig_gate_walk_20261130T141820Z.log` (3 of 6 passes, spans 230/232/234 px, ceiling 1262 in three processes).
