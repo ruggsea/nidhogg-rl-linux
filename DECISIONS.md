@@ -1026,3 +1026,12 @@ Rows from a launch whose walk is reported carry the launch's `LIVE` status and t
 - **Decided by:** Critic (route for the engine, 2026-11-30), executed by the operator.
 - **Change if:** a jump at contact does not move x past 1262 in a passing launch; then the ceiling is not the opponent and the same walk with the jump disabled is the control.
 - **Evidence:** L90, L91; `logs/rig_gate_walk_20261130T141820Z.log` (3 of 6 passes, spans 230/232/234 px, ceiling 1262 in three processes).
+
+## 2026-11-30 15:50Z — Read the input path before guessing more jump keys
+
+- **Chosen:** Next step is to read how this build takes input — the binary's own keymap/config in `/home/ruggsea/nf-p/game/Nidhogg.exe` (strings/config scan), the proton prefix settings, and the game's real pause/controls screen — instead of trying more keys blind.
+- **Alternatives:** Another 11-key sweep on a different guess set (k/l/z/c/v/b/n/m/q/e/r/t/y/1-9/numpad); assume y is not the jump field and look for a vy/airborne field in the record first.
+- **Why:** In a passing launch with keys demonstrably received (`d` +17 px immediately after the sweep), none of w, space, s, Up, Down, k, j, shift, ctrl, x, Return changed y (192.0 flat) or x (L92). The sweep is not inconclusive about input; it is inconclusive about *which* key, and Return turned out to leave the match for `rLevelSelect`/`rCastleCenter` rather than open a controls screen.
+- **Decided by:** Critic (2026-11-30), executed by the operator.
+- **Change if:** a key read from the binary/config lifts y in a passing launch, or the record's airborne field (not y) turns out to be what a jump changes.
+- **Evidence:** L92; `logs/rig_enum2_20261130T154335Z.log`, `logs/rig_enum_20261130T153818Z.log`; `/tmp/menu_controls.png`.
