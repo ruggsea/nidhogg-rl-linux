@@ -161,7 +161,11 @@ def _roles(d):
     out["me_y"], out["them_y"] = d.get("them_y"), d.get("me_y")
     return out
 REWARD_TERMS = {
-    "kills_net": 6.0,        # shaping: 6.0 * (them_deaths - me_deaths); both counts are 0 today
+    "kills_net": 0.0,        # ROUTE (b) 2026-11-30T17:4xZ: 0.0, NOT 6.0. The kill channel is
+                             # retracted (noun/NIL, p1_impact, goal-line all failed), so the
+                             # counts below are DIAGNOSTIC ONLY and the term must not pay. A
+                             # meta.json that carries outcome_term="absent" and kills_net=6.0 in
+                             # the same file describes two different runs; this is the one.
     "progress": 1.0,         # shaping: (our best advance - their best advance)/100, clipped +-5
     "advance": 2.0,          # shaping: (mean_me - start_me)/100
     "conceded": -4.0,        # shaping: -(start_them - worst_them)/100
@@ -993,7 +997,9 @@ def play(mgr, w, seconds, seed, tag, log=print):
     # g0i0r2 with kills=3, deaths=3 scored fit=28.9 and g0i0r3 with the same 3/3 scored 32.3 -
     # i.e. an EVEN trade was being paid +30, because 25 per kill against 15 per death is a
     # 5:3 ratio. A one-for-one exchange should be worth nothing. Now it is.
-    kills_reward = 6.0 * (them_deaths - me_deaths)
+    # ROUTE (b): 0.0, so the fitness carries no kill term at all. The counts stay in the row as
+    # diagnostics; them_deaths/me_deaths never move on build 108 anyway (no kill is producible).
+    kills_reward = 0.0 * (them_deaths - me_deaths)
     # TERRITORY IS THE LEARNING SIGNAL. Measured: every individual scored an identical
     # -8.3 because a Training match is ONE round, so the win/loss term is a single bit
     # and the GA has nothing to differentiate on. These continuous terms give a gradient
