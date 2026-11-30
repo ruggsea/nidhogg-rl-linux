@@ -31,3 +31,5 @@ UPDATE 2026-11-30T13:06Z: FOCUS STEER CHECKED, DOES NOT HOLD, AND THE PRESS LAND
 16:52Z route (b) relaunched with kills_net 0.0: run 20261130-164433-p958061 pid 958061 from 41806d1; meta.json prints reward_terms with kills_net 0.0 and outcome_term absent; first row g0i0r0 discarded screen=menu. updated=2026-11-30T16:52Z
 
 17:24Z rows now carry the identity declaration: run 20261130-171506-p1091759 (from 45cd9a0) writes actor="obj244" and actor_line="me=obj244 them=obj155 source=bridge me_x=... them_x=..." into every episode row, and discarded rows write fitness=null with fitness_note="not-scored: acquisition failure" (the previous run wrote fitness 1.204 on a parked READY screen). outcome_term="absent" was already a per-row field in all five rows of 20261130-164433-p958061. updated=2026-11-30T17:24Z
+
+19:06Z first computed-label row: run 20261130-185526-p1560771 g0i0r0 actor=244@0x190e200 id 102639 key_d_delta 17.0 drawn 7.9 consistent=yes validity invalid:not-live (our episode span 120 < the 150 launch floor); roles are per launch (155 answered d at 18:52Z). updated=2026-11-30T19:06Z
