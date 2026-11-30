@@ -67,7 +67,17 @@ def main():
         return 1
     p1, p2, moved = bind(pid, "bound")
     if not p1 or not p2:
-        print(f"GATE FAIL no 155 answered the keys at entry (best {moved:.1f} px) on pid {pid}")
+        # Say WHERE the 155 candidates are sitting, not just that they ignored us: a fighter
+        # parked by enter_ready sits at y = 160.0 (wall -/+ 0.333 W) and ignores keys, the one
+        # on the ground sits at y = 192.0 and answers (measured 2026-11-30T12:11Z, room 29).
+        cands = dd.find_player_candidates(pid)
+        where = []
+        for addr, rid, spr in cands.get(P1, [])[:4]:
+            f = fields(pid, addr)
+            where.append(f"155@{addr:#x} id={rid} "
+                         f"x={f['x']:.1f} y={f['y']:.1f}" if f else f"155@{addr:#x} unreadable")
+        print(f"GATE FAIL no 155 answered the keys at entry (best {moved:.1f} px) on pid {pid} "
+              f"room={rsp.room_index(0)} candidates={' | '.join(where) or 'none'}")
         return 2
     a1, a2 = p1[0], p2[0]
     print(f"bound pid={pid} how={how} display={(n._pids().get('0') or {}).get('display')} "

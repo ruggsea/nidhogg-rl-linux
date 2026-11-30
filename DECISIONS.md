@@ -911,3 +911,12 @@ L82 at the source (`17e047b`, game pid 3909588): `t=0.00` `d` 1072 -> 1069 (move
 5. **Refuse rather than guess:** more than 20 re-binds in one episode, or two consecutive `binding_unconfirmed` ticks, ends the episode as `invalid:binding-churn`. A row written on a stale or unconfirmed binding is worse than a missing row, because it looks like a frozen fighter — which is the exact misreading that cost us the last four rulings.
 
 **Abandon condition, one line:** if continuous re-binding holds the 30 s gate but the fighter still stops moving under our keys, the binding was not the cause either, and the overlay/game-state route comes back.
+
+## 2026-11-30T13:35Z — re-binding is in and correct, the loop still gave 0/6, and the cause is the entry leaving P1 parked (y=160) in the arena
+
+- **Chosen:** keep the continuous re-binding (press-test every 2 s, immediate re-bind on a zero or lost read) as the rig's binding, and escalate the launch failures to Ruggero as a match-setup problem instead of patching the entry again: the state is measurable (P1 parked at y=160.0, opponent on the floor at y=192.0, room 29, both drawn) and it is the entry, not the binding, that leaves it there.
+- **Alternatives:** a seventh launch loop (the bound is 6); patching `enter_match_v2` to unpark (that is the entry's job and Ruggero's call under his own rule); dropping the y discriminator and continuing to report bare `drivable=False`.
+- **Why:** continuous re-binding cannot rescue a match where no candidate answers at entry — 6 of 6 launches failed at `best 0.0 px`, all in the same state, and the y values say why: the fighter never left the park position that `enter_ready` sets (wall -/+ 0.333 W), which ignores keys by construction.
+- **Decided by:** Ruggero 12:39Z (rerun the same bounded loop, escalate if under 3 passes); the measurement and the discriminator are mine.
+- **Change if:** a run reaches P1 at y ~ 192 and that run still fails the span gate; then the input path is at fault after all and the y rule is wrong.
+- **Evidence:** L83; `rig_gate_rebind_20261130T115436Z.log` (`LOOP DONE launches=6 passes=0`); the 12:11Z state read (155 `0x190d000` id 102750 x 1335.5 y 160.0; 244 `0x190e200` id 102639 x 1037.0 y 192.0; room 29); commit a383140 (re-binding).
