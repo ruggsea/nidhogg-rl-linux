@@ -818,3 +818,14 @@ Measured (engineer, L77, commit `940a927`, run `train_stopgap_roles2_20261130T09
 - **Evidence:** L78; `~/nf-p/pau86/logs/p1_impact2_20261130T103013Z.log`; `results/runs/p1_impact_20261130T103310Z/events.json` (empty rows, verdict FAIL); critic's pre-committed table in DECISIONS 10:14Z; room-index proof `state/round_outcome_proof_20261128T114017Z.json`.
 
 **What the next route has to show, so it can fail:** with the game's own forfeit ending a match, the room path before 20 must distinguish the leader (yellow win 29,30,31,32,20 / orange win 29,28,27,26,20) in >= 2 matches, and a control with our fighter idle must produce a path that a scorer cannot mistake for ours. Only then is `who_won` a term in the record.
+
+## 2026-11-30T11:50Z — with the distance closed, 2 of 3 id-change events meet every pre-committed kill condition (verdict line still FAIL by the literal "any bad event" clause)
+
+- **Chosen:** report the measurement as it printed and hand the reading to the critic: `events=3 pass=2 fail=1 verdict=FAIL of=3 episodes`, where the 2 passes are the opponent object re-creating with a 258/272 px x jump at 33/32 px distance with our attack 2/4 ms before, and the 1 failure is our OWN object re-creating (id change, 277 px jump) rather than a round restart.
+- **Alternatives:** declare PASS by counting only the two opponent events (overrules the critic's "any event ... 155 jumping too" clause); rerun to try for three clean events (Ruggero: one run, no relaunch loop, no fourth probe).
+- **Why:** the clause that makes this a FAIL is about an event where both objects re-create (a round restart). Here the three events are two opponent re-creations and one of ours, each with the other object unchanged, so the literal clause and its intent may point differently — that is a ruling for the critic, and the numbers do not depend on it.
+- **Decided by:** Ruggero 11:39Z (close the distance, run once, paste the SUMMARY, no fourth probe); the run and the numbers are mine.
+- **Change if:** the critic rules the "155 jumping too" clause to cover only both-objects events, in which case this run PASSES on the two opponent events and the kill channel is measured for the first time.
+- **Evidence:** L79; `~/nf-p/pau86/logs/p1_impact3_20261130T103923Z.log`; `results/runs/p1_impact_20261130T104210Z/events.json`; the pre-committed table at DECISIONS 10:14Z §2, unchanged.
+
+**Also settled here:** the two 0-event runs (10:24Z, 10:30Z) were a defect in the scripted episode — the gate now proves it per episode (episode 0 moved 41 px; episodes 1 and 2 moved **0.0 px** and x155 stayed pinned at 658.0), so the entry degrades after the first episode and every 0-event result from that state measures nothing. The actor problem is the thing to fix before any further kill work.

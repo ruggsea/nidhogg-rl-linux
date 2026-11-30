@@ -28,6 +28,8 @@ from tools import room_sequence_proof as rsp  # noqa: E402
 P1, P2 = 155, 244
 EPISODES, EPISODE_S, DEADLINE_S = 3, 60.0, 600.0
 CONTACT_PX, WALK_PX, ATTACK_MS = 60.0, 55.0, 200.0
+WALK_HOLD = 0.30        # a 0.10 s tap can be swallowed; 0.30 s survives a frame
+GATE_PX = 15.0          # an episode counts as drivable only if a walk moves us this far
 REC = 0x200
 
 
@@ -96,6 +98,17 @@ def main():
         prev, last_atk, t_ep, n_tick = None, 0.0, time.time(), 0
         last1 = last2 = None
         n_atk, n_close, dmin = 0, 0, 1e9
+        # DRIVABILITY GATE. Twice now the entry accepted a pair the keys do not move
+        # (L52/L78: 155+0xEC frozen through d, a and f while 244 moved), and an episode in
+        # that state measures nothing. Hold each way once and say what happened.
+        g0 = fields(pid, a1)
+        n.key(0, "d", hold=WALK_HOLD)
+        g1 = fields(pid, a1)
+        n.key(0, "a", hold=WALK_HOLD)
+        g2 = fields(pid, a1)
+        moved = max(abs(g1["x"] - g0["x"]), abs(g2["x"] - g1["x"])) if (g0 and g1 and g2) else 0.0
+        print(f"episode {ep}: gate x155 {g0['x']:.1f} -> {g1['x']:.1f} -> {g2['x']:.1f} "
+              f"(moved {moved:.1f} px, drivable={moved >= GATE_PX})", flush=True)
         while time.time() - t_ep < EPISODE_S and time.time() - t_begin <= DEADLINE_S:
             f1, f2 = fields(pid, a1), fields(pid, a2)
             if f1 is None or f2 is None:
@@ -106,10 +119,14 @@ def main():
             now, n_tick = time.time(), n_tick + 1
             last1, last2 = f1["id"], f2["id"]
             dx = f2["x"] - f1["x"]
-            if abs(dx) > WALK_PX:                       # walk at them
-                n.key(0, "d" if dx > 0 else "a", hold=0.10)
-            else:                                       # in contact range: swing
-                n.key(0, "f", hold=0.10)
+            if abs(dx) > WALK_PX:                       # close the distance
+                n.key(0, "d" if dx > 0 else "a",
+                      hold=0.50 if abs(dx) > 400 else WALK_HOLD)
+                if abs(dx) <= 3 * WALK_PX:              # swing on the way in, so a change
+                    n.key(0, "f", hold=0.12)            # inside 200 ms is never orphaned
+                    last_atk = time.time()
+            else:                                       # inside the criteria's range: swing
+                n.key(0, "f", hold=0.12)
                 last_atk, n_atk, n_close = time.time(), n_atk + 1, n_close + 1
             dmin = min(dmin, abs(dx))
 
