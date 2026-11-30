@@ -1,17 +1,20 @@
-"""What changes on 244 / 155 when OUR attack lands? (critic 2026-11-30T01:52Z)
+"""Does OUR swing cause the 244 id change? One row per id-change event, critic's table.
 
-No death detector, no instance-id inference. One scripted chase: P1 walks at P2, attacks when
-close, and we diff a raw 256-byte window of both player objects around every attack, so a hit
-is a field we can point at instead of a drop in an id column.
+Rules are the critic's, written at 2026-11-30T10:14Z (DECISIONS) before this run:
+one row per id-change event with, at t and t-1, the distance from direct +0xEC reads, our
+attack key state / swing frame, x244 and x155 before and after, both ids, both drawn
+centroids. PASS = >= 2 events with distance <= 60 px, our attack active within the preceding
+200 ms, 244 x jump >= 100 px, 155 id and x unchanged. FAIL = any event without an attack,
+distance > 60 px, 155 jumping too, or no x jump. No interpretation beyond those numbers.
 
-Reads memory directly (`nidlinux.memory`), so it does not depend on `/tmp/nid_state_0.txt`
-or on `/tmp/nid_watch_*`. Offsets proven so far: +0xB4 id, +0xB8 object type, +0xBC sprite,
-+0xEC x (f32), +0xF0 y (f32).
+Budget (fixed so it cannot overrun): 3 episodes x 60 s, 600 s hard deadline, one bounded
+entry attempt, no relaunch loop, no instrumentation beyond the fields named above.
 
-Prints every 4-byte field in 0x80..0x180 whose value differs between the snapshot taken just
-before an attack press and 0.6 s later, with u32 and f32 readings, and marks fields that
-changed in the same direction on every attack.
+Roles (L76): P1 = object 155, the fighter our a/d keys move, drawn yellow; P2 = object 244,
+the opponent, drawn orange. Offsets: +0xB4 id, +0xB8 type, +0xBC sprite, +0xEC x, +0xF0 y.
 """
+import json
+import os
 import struct
 import sys
 import time
@@ -19,41 +22,54 @@ import time
 sys.path.insert(0, "/home/ruggsea/nf-p/code_pau")
 import nidlinux as n                          # noqa: E402
 from tools import death_detector as dd        # noqa: E402
+from tools import pair_frame_table as pft     # noqa: E402
 from tools import room_sequence_proof as rsp  # noqa: E402
 
-LO, HI = 0x80, 0x180
-STEP = 4
-CLOSE_PX = 55.0
-CHASE_S = 90.0
-SAMPLE_PATH = "/tmp/nid_impact_%d.bin"
+P1, P2 = 155, 244
+EPISODES, EPISODE_S, DEADLINE_S = 3, 60.0, 600.0
+CONTACT_PX, WALK_PX, ATTACK_MS = 60.0, 55.0, 200.0
+REC = 0x200
 
 
-def read_win(pid, addr):
-    """Raw LO..HI bytes of one object, or None."""
-    raw = n.memory(pid, addr + LO, HI - LO, SAMPLE_PATH % addr)
-    if not raw or len(raw) < HI - LO:
+def fields(pid, addr):
+    """id, type, sprite, x, y from a direct 0x200 read of one object, or None."""
+    raw = n.memory(pid, addr, REC, "/tmp/p1i_%x.bin" % (addr & 0xFFFF))
+    if not raw or len(raw) < REC:
         return None
-    return raw
+    u = struct.unpack("<128I", raw)
+    return {"id": u[0xB4 // 4], "type": u[0xB8 // 4], "spr": u[0xBC // 4],
+            "x": struct.unpack("<f", raw[0xEC:0xF0])[0],
+            "y": struct.unpack("<f", raw[0xF0:0xF4])[0], "addr": addr}
 
 
-def u32s(raw):
-    return list(struct.unpack("<%dI" % (len(raw) // 4), raw[: len(raw) // 4 * 4]))
+def norm(pair):
+    """{155:(addr,id,spr),244:(...)} either from find_player_objects or find_player_pair_near."""
+    if not pair:
+        return None
+    out = {}
+    for k in (P1, P2):
+        v = pair.get(k)
+        if not v:
+            return None
+        out[k] = v[0] if isinstance(v, (tuple, list)) else v
+    return out
 
 
-def f32(u):
-    return struct.unpack("<f", struct.pack("<I", u & 0xFFFFFFFF))[0]
+def resolve(pid, near):
+    got = norm(dd.find_player_pair_near(pid, near) if near else None)
+    if got:
+        return got
+    return norm(dd.find_player_objects(pid))
 
 
-def x_of(raw):
-    return f32(u32s(raw)[(0xEC - LO) // 4])
-
-
-def y_of(raw):
-    return f32(u32s(raw)[(0xF0 - LO) // 4])
-
-
-def key_down(key):
-    n.key(0, key, hold=0.12)
+def drawn(disp):
+    """Centroid of each drawn fighter in the floor band, or (None, None)."""
+    px = pft.grab(disp)
+    if not px:
+        return None, None
+    y = pft.fighter(px, "yellow")
+    o = pft.fighter(px, "orange")
+    return (None if not y else round(y["xc"], 1)), (None if not o else round(o["xc"], 1))
 
 
 def main():
@@ -61,56 +77,97 @@ def main():
     if not pid:
         print(f"FAIL no bound pair (how={how} trace={trace})")
         return 1
-    objs = dd.find_player_objects(pid)
-    if not objs:
+    pair = resolve(pid, None)
+    if not pair:
         print(f"FAIL no 155/244 pair on pid {pid}")
         return 1
-    a1, a2 = objs[244][0], objs[155][0]     # 244 = yellow = P1 = us; 155 = orange = P2
-    print(f"pid={pid} how={how} p1(244)@{a1:#x}id={objs[244][1]} "
-          f"p2(155)@{a2:#x}id={objs[155][1]}")
+    disp = (n._pids().get("0") or {}).get("display") or ":88"
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    outdir = f"/home/ruggsea/nf-p/pau86/results/runs/p1_impact_{stamp}"
+    os.makedirs(outdir, exist_ok=True)
+    print(f"start pid={pid} how={how} display={disp} pair={pair} out={outdir}", flush=True)
 
-    attacks, t0, last_move = 0, time.time(), 0
-    while time.time() - t0 < CHASE_S and attacks < 6:
-        r1, r2 = read_win(pid, a1), read_win(pid, a2)
-        if r1 is None or r2 is None:
-            time.sleep(0.05)
-            continue
-        dx = x_of(r2) - x_of(r1)
-        if abs(dx) > CLOSE_PX:
-            key_down("d" if dx > 0 else "a")     # walk at them
-            last_move = time.time()
-            time.sleep(0.05)
-            continue
-        # IN RANGE: snapshot, attack, then snapshot again
-        before1, before2 = r1, r2
-        key_down("f")
-        attacks += 1
-        time.sleep(0.6)
-        after1, after2 = read_win(pid, a1), read_win(pid, a2)
-        print(f"\n== attack {attacks}: dx={dx:+.1f} px at "
-              f"p1=({x_of(before1):.0f},{y_of(before1):.0f}) "
-              f"p2=({x_of(before2):.0f},{y_of(before2):.0f})")
-        for name, b, a in (("244 ours", before1, after1), ("155 theirs", before2, after2)):
-            if a is None:
-                print(f"  {name}: lost the window after the attack")
+    rows, t_begin = [], time.time()
+    for ep in range(EPISODES):
+        if time.time() - t_begin > DEADLINE_S:
+            print("deadline reached, stopping", flush=True)
+            break
+        a1, a2 = pair[P1], pair[P2]
+        prev, last_atk, t_ep, n_tick = None, 0.0, time.time(), 0
+        last1 = last2 = None
+        n_atk, n_close, dmin = 0, 0, 1e9
+        while time.time() - t_ep < EPISODE_S and time.time() - t_begin <= DEADLINE_S:
+            f1, f2 = fields(pid, a1), fields(pid, a2)
+            if f1 is None or f2 is None:
+                pair = resolve(pid, a1) or pair
+                a1, a2 = pair[P1], pair[P2]
+                time.sleep(0.05)
                 continue
-            bu, au = u32s(b), u32s(a)
-            changed = []
-            for i, (x, y) in enumerate(zip(bu, au)):
-                if x != y:
-                    off = LO + i * STEP
-                    changed.append(f"0x{off:03X} {x}->{y} (f32 {f32(x):.4g}->{f32(y):.4g})")
-            print(f"  {name}: {len(changed)} of {len(bu)} fields changed")
-            for c in changed:
-                print(f"    {c}")
-        time.sleep(0.4)
+            now, n_tick = time.time(), n_tick + 1
+            last1, last2 = f1["id"], f2["id"]
+            dx = f2["x"] - f1["x"]
+            if abs(dx) > WALK_PX:                       # walk at them
+                n.key(0, "d" if dx > 0 else "a", hold=0.10)
+            else:                                       # in contact range: swing
+                n.key(0, "f", hold=0.10)
+                last_atk, n_atk, n_close = time.time(), n_atk + 1, n_close + 1
+            dmin = min(dmin, abs(dx))
 
-    if attacks == 0:
-        print(f"FAIL never got within {CLOSE_PX} px in {CHASE_S:.0f} s "
-              f"(last x gap dx={dx:+.1f})")
-        return 2
-    print(f"\n{attacks} attacks made; offsets above are the impact candidates")
-    return 0
+            if prev and (f1["id"] != prev[0]["id"] or f2["id"] != prev[1]["id"]):
+                ms_atk = (now - last_atk) * 1000.0
+                time.sleep(0.15)                        # let the respawn instance settle
+                pair = resolve(pid, a1) or pair
+                a1, a2 = pair[P1], pair[P2]
+                p1a, p2a = fields(pid, a1), fields(pid, a2)
+                dy, do = drawn(disp)
+                b1, b2 = prev[0], prev[1]
+                row = {"ep": ep, "t": round(time.time() - t_begin, 2),
+                       "tick": prev[2],
+                       "d_t": round(abs(b2["x"] - b1["x"]), 1),
+                       "d_prev": prev[3],
+                       "ms_since_attack": round(ms_atk, 0),
+                       "x155_before": round(b1["x"], 1), "x155_after": None if not p1a else round(p1a["x"], 1),
+                       "x244_before": round(b2["x"], 1), "x244_after": None if not p2a else round(p2a["x"], 1),
+                       "id155_before": b1["id"], "id155_after": None if not p1a else p1a["id"],
+                       "id244_before": b2["id"], "id244_after": None if not p2a else p2a["id"],
+                       "jump244": None if not p2a else round(abs(p2a["x"] - b2["x"]), 1),
+                       "jump155": None if not p1a else round(abs(p1a["x"] - b1["x"]), 1),
+                       "drawn_yellow": dy, "drawn_orange": do,
+                       "addr244": None if not p2a else hex(p2a["addr"]),
+                       "addr155": None if not p1a else hex(p1a["addr"])}
+                rows.append(row)
+                print("EVENT " + json.dumps(row, sort_keys=True), flush=True)
+                prev = None
+                continue
+            prev = (f1, f2, n_tick, round(abs(dx), 1))
+        print(f"episode {ep}: {n_tick} ticks, {n_atk} attacks pressed in range, "
+              f"min |dx155-244|={dmin:.0f} px, ids 155={last1} 244={last2}, "
+              f"events so far {len(rows)}", flush=True)
+
+    ok = [r for r in rows
+          if r["d_t"] <= CONTACT_PX and r["ms_since_attack"] <= ATTACK_MS
+          and (r["jump244"] or 0) >= 100.0
+          and r["id155_before"] == r["id155_after"] and (r["jump155"] or 0) < 100.0]
+    bad = [r for r in rows if r not in ok]
+    verdict = "PASS" if (len(ok) >= 2 and not bad) else "FAIL"
+    print(f"\nSUMMARY events={len(rows)} pass={len(ok)} fail={len(bad)} "
+          f"verdict={verdict} of={EPISODES} episodes", flush=True)
+    for r in rows:
+        why = "pass" if r in ok else "fail:" + ",".join(
+            ([f"d_t={r['d_t']}>{CONTACT_PX:.0f}"] if r["d_t"] > CONTACT_PX else [])
+            + ([f"attack={r['ms_since_attack']:.0f}ms"] if r["ms_since_attack"] > ATTACK_MS else [])
+            + ([f"jump244={r['jump244']}"] if (r["jump244"] or 0) < 100.0 else [])
+            + (["155 too"] if r["id155_before"] != r["id155_after"] or (r["jump155"] or 0) >= 100.0 else []))
+        print(f"  t={r['t']:6.1f}s d_t={r['d_t']:6.1f} d_prev={r['d_prev']} "
+              f"atk={r['ms_since_attack']:5.0f}ms x244 {r['x244_before']}->{r['x244_after']} "
+              f"jump={r['jump244']} x155 {r['x155_before']}->{r['x155_after']} "
+              f"ids {r['id155_before']}/{r['id244_before']}->{r['id155_after']}/{r['id244_after']} "
+              f"drawn y/o {r['drawn_yellow']}/{r['drawn_orange']} {why}", flush=True)
+    with open(os.path.join(outdir, "events.json"), "w") as fh:
+        json.dump({"pid": pid, "display": disp, "verdict": verdict, "criteria": {
+            "contact_px": CONTACT_PX, "attack_ms": ATTACK_MS, "jump_px": 100,
+            "episodes": EPISODES, "episode_s": EPISODE_S}, "rows": rows}, fh, indent=1)
+    return 0 if verdict == "PASS" else 2
 
 
 if __name__ == "__main__":
