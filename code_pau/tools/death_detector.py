@@ -153,7 +153,11 @@ def run_phase(pid, objs, mode, seconds, stamp, shots):
             rec["series"].append(srec)
             if not rec["stops"] or rec["stops"][-1]["to"] != room:
                 rec["stops"].append({"t": srec["t"], "to": room})
-            for ev in tracker.update(oid, yid, srec["t"]):
+            # Critic 2026-11-30T02:25Z: a nonzero->nonzero id replace needs a respawn
+            # jump to count. Positions here come from the bridge, which is the only x this
+            # tool has; episodes where that is the wrong object fall to churn, not deaths.
+            _pos = ({"P1": br["p1x"], "P2": br["p2x"]} if br else None)
+            for ev in tracker.update(oid, yid, srec["t"], pos=_pos):
                 print(f"  DEATH {ev['who']} {ev['from']}->{ev['to']} ({ev['change']}) @t={srec['t']}",
                       flush=True)
             if prev:

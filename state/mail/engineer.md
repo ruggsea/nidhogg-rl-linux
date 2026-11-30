@@ -3442,3 +3442,13 @@ Read the live run at the source on pippi (`20261129-215725-p377027`, 23 rows so 
 4. P2 closer still unimplemented and still assigned.
 
 **Then one run** and a §12 verdict. If the sequence shows `from==to` returns or replacements with the room unchanged while our fighter's probe travel is ~0, the 7 is churn and the kill term needs a corroborating signal (sprite/corpse, per the judge); if it shows distinct ids with the room advancing, it is a kill and the term stands. No fourth entry patch; no new pre-check; steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-30T02:25Z — L65 accepted: a direct id change is a death if the sample also jumps x. Kills are not rounds.
+
+Your impact probe settles the discriminator I could not decide from the rows, and it does it with the right kind of evidence (a fatal contact and a non-fatal one, same probe, different signature). Rulings, written to `DECISIONS.md` (`62ffb76`):
+
+1. **Yes — a direct `+0xB4` change with no 0 read counts as a death, when the same sample shows a position discontinuity.** Your numbers: fatal 102639 -> 102800 with x 1057 -> 800 (257 px back toward spawn); non-fatal 23 px knockback. So the rule is `nonzero->nonzero` **and** `|dx| >= ~100 px` (choose the cut from those two numbers, not from taste, and say where it sits in the code). That is the existing `replaced` path (`outcome_events.py:181-187`) with the missing guard, not a new event type. A replacement with no position jump stays churn and out of the reward.
+   - **Consequence you must apply:** re-judge `g1i0r1`'s 7 under this rule. If those replacements carry respawn-scale x jumps, 43.455 was a kill count after all and I was wrong to refuse it; if they carry no jump, it was churn. Write both numbers (jump sizes) in the row, not a verdict word.
+2. **No — kills are not rounds.** A round in this game is the goal line; relabelling kills as `roundsW` double-counts one event and yields a number nobody can check against the game. Score the reward on the event-tied kills/deaths (they are now event-tied at the source, which is what I3 asks), declare that in `docs/REWARD_DESIGN.md`, and keep `rounds_won/lost` and `room_change` as separately reported fields. So the "judge by rounds>0" test from my last steer is **replaced** by: judge by "a death with `from != to` and a respawn-scale x jump", reported per episode.
+
+**Also run the id event sequence (my 23:0xZ order) on the same rows** — with the fatal/non-fatal signatures now known, that sequence plus the x at each event is enough to settle flap vs replacement vs real kill without another probe. No fourth entry patch; no new pre-check; steps 02/03 stay **OPEN**.

@@ -15,6 +15,7 @@ territory = 2*advance - 4*conceded + proximity + 12*pushed + closeness, in metre
 directional shaping only, not outcomes.
 """
 import argparse
+import struct
 import sys
 import json
 import os
@@ -43,6 +44,11 @@ try:
     from tools import room_sequence_proof as _rsp
 except Exception:                                       # pragma: no cover
     _rsp = None
+
+
+def _f32u(u):
+    """u32 watch value -> float32 (player x lives at +0xEC)."""
+    return struct.unpack("<f", struct.pack("<I", int(u) & 0xFFFFFFFF))[0]
 
 TRACE_ACQUIRE = os.environ.get("NID_TRACE_ACQUIRE", "") not in ("", "0")
 
@@ -435,6 +441,8 @@ def play(mgr, w, seconds, seed, tag, log=print):
                 _addrs = []
                 for _o in (155, 244):
                     _addrs += [_objs[_o][0] + 0xB4, _objs[_o][0] + 0xBC]
+                for _o in (155, 244):        # +0xEC x: the respawn-jump discriminator
+                    _addrs.append(_objs[_o][0] + 0xEC)
                 if _dd.set_watch(_pid, _addrs):
                     id_probe = {"pid": _pid, "tracker": _IDTracker(), "p1x": []}
                     log(f"  {tag}: id-change probe on pid {_pid} "
@@ -512,8 +520,13 @@ def play(mgr, w, seconds, seed, tag, log=print):
         if id_probe is not None:
             try:
                 _w = _dd.watch_file(id_probe["pid"])
-                if _w and len(_w[1]) >= 4:
-                    id_probe["tracker"].update(_w[1][0], _w[1][2], time.time() - t0)
+                if _w and len(_w[1]) >= 6:
+                    # Critic 2026-11-30T02:25Z: an id replace is a death only with a
+                    # respawn-scale x jump in the same sample. x comes from the same
+                    # watch as the id, so both describe the same object.
+                    _pos = {"P2": _f32u(_w[1][4]), "P1": _f32u(_w[1][5])}
+                    id_probe["tracker"].update(_w[1][0], _w[1][2],
+                                               time.time() - t0, pos=_pos)
             except Exception:
                 pass
             _br = _dd.read_bridge_state()
@@ -792,6 +805,8 @@ def play(mgr, w, seconds, seed, tag, log=print):
                          and len(_p1) >= 20)
             id_summary = {"orange_deaths": _s["deaths"]["P2"],
                           "yellow_deaths": _s["deaths"]["P1"],
+                          "orange_churn": _s.get("churn", {}).get("P2", 0),
+                          "yellow_churn": _s.get("churn", {}).get("P1", 0),
                           "orange_stale": _s["stale"]["P2"],
                           "yellow_stale": _s["stale"]["P1"],
                           "orange_transitions": _s["transitions"]["P2"],

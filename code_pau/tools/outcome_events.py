@@ -133,29 +133,44 @@ class InstanceDeathTracker:
       * ``stale``       drop with no recreate within N ticks (not a death)
       * ``transitions`` raw id changes, kept only for comparison with earlier runs
 
-    A nonzero->nonzero replacement is a death observed without the 0 sample in between.
+    Critic 2026-11-30T02:25Z: a nonzero->nonzero replacement counts as a death **only when
+    the same sample shows a respawn-scale position jump** (measured on the impact probe:
+    fatal contact id 102639 -> 102800 with x 1057 -> 800 = 257 px; a non-fatal hit moves
+    about 23 px of knockback). A replacement without such a jump is churn and stays out of
+    the reward; with no position sample at all we cannot verify it, so it is churn too.
     """
 
     WHO = {155: "P2", 244: "P1"}
+    RESPAWN_JUMP_PX = 120.0     # 5x the measured knockback, half the measured respawn jump
 
     def __init__(self, recreate_within=20):
         self.recreate_within = max(1, int(recreate_within))
         self.ids = {"P1": None, "P2": None}
         self.transitions = {"P1": 0, "P2": 0}   # raw id changes (diagnostic)
-        self.deaths = {"P1": 0, "P2": 0}         # drop + recreate within N ticks
+        self.deaths = {"P1": 0, "P2": 0}         # drop + recreate within N ticks, or replace + jump
         self.stale = {"P1": 0, "P2": 0}          # drop with no recreate within N ticks
+        self.churn = {"P1": 0, "P2": 0}          # id replace with no respawn jump
         self.dropped = {"P1": 0, "P2": 0}
         self.recreated = {"P1": 0, "P2": 0}
         self.zero_reads = {"P1": 0, "P2": 0}
         self._pending = {"P1": None, "P2": None}  # (from_id, tick)
+        self._last_x = {"P1": None, "P2": None}
         self._tick = 0
         self.events = []
 
-    def update(self, orange_id, yellow_id, ts=None):
+    def update(self, orange_id, yellow_id, ts=None, pos=None):
+        """``pos`` = {"P1": x, "P2": x} (or (x, y) pairs) for this same sample, optional."""
         self._tick += 1
         out = []
         for who, raw in (("P2", orange_id), ("P1", yellow_id)):
             cur = int(raw) if raw is not None else None
+            x = None
+            if pos:
+                v = pos.get(who)
+                x = (v[0] if isinstance(v, (tuple, list)) else v)
+            prev_x = self._last_x[who]
+            if x is not None:
+                self._last_x[who] = x
             if cur == 0:
                 self.zero_reads[who] += 1
             prev = self.ids[who]
@@ -180,10 +195,18 @@ class InstanceDeathTracker:
                 self._pending[who] = None
             else:
                 # nonzero -> nonzero: a replacement; the 0 sample fell between ticks.
-                self.recreated[who] += 1
-                self.deaths[who] += 1
-                ev = {"kind": "death", "t": ts, "who": who,
-                      "from": prev, "to": cur, "change": "replaced"}
+                # Critic 2026-11-30T02:25Z: only a respawn-scale jump makes it a death.
+                jump = abs(x - prev_x) if (x is not None and prev_x is not None) else None
+                if jump is not None and jump >= self.RESPAWN_JUMP_PX:
+                    self.recreated[who] += 1
+                    self.deaths[who] += 1
+                    ev = {"kind": "death", "t": ts, "who": who, "from": prev, "to": cur,
+                          "change": "replaced+jump", "x_from": prev_x, "x_to": x,
+                          "x_jump": round(jump, 1)}
+                else:
+                    self.churn[who] += 1
+                    ev = {"kind": "churn", "t": ts, "who": who,
+                          "from": prev, "to": cur, "x_jump": None if jump is None else round(jump, 1)}
                 self._pending[who] = None
             self.events.append(ev)
             out.append(ev)
@@ -197,7 +220,7 @@ class InstanceDeathTracker:
         return out
 
     def summary(self):
-        return {"deaths": self.deaths, "stale": self.stale,
+        return {"deaths": self.deaths, "stale": self.stale, "churn": self.churn,
                 "transitions": self.transitions, "dropped": self.dropped,
                 "recreated": self.recreated, "zero_reads": self.zero_reads,
                 "ids_last": dict(self.ids),
@@ -216,8 +239,10 @@ def summarize_fixture(samples, debounce=3):
 
 
 def summarize_instance_fixture(samples, recreate_within=20):
-    """Instance-id fixture helper: feed (orange_id, yellow_id) pairs to the tracker."""
+    """Instance-id fixture helper: (orange_id, yellow_id) or (orange_id, yellow_id, p1x, p2x)."""
     tr = InstanceDeathTracker(recreate_within=recreate_within)
-    for i, (o, y) in enumerate(samples):
-        tr.update(o, y, ts=i)
+    for i, s in enumerate(samples):
+        o, y = s[0], s[1]
+        pos = {"P1": s[2], "P2": s[3]} if len(s) >= 4 else None
+        tr.update(o, y, ts=i, pos=pos)
     return tr.summary(), tr.events

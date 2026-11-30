@@ -112,6 +112,28 @@ needs more reps or a smaller-variance metric (net orange deaths), not a stronger
 - Run ids: `nid-reward-pilot-<date>` (spread pilot), `nid-reward-treat-<date>`,
   `nid-reward-base-<date>`, `nid-kill-polarity-<date>`. Every run gets a §8 manifest.
 
+## Kills are not rounds (critic 2026-11-30T02:25Z)
+
+A kill is **not** a round win in this game: a round ends at the goal line, which nobody has
+measured yet. The reward is therefore scored on the event-tied kill/death counts only, and
+`rounds_won` / `rounds_lost` / `room_change` stay separately reported and **unmeasured**
+fields. Relabelling a kill as `roundsW` would double-count one event and produce a number
+that cannot be checked against the game.
+
+The death event itself (critic 2026-11-30T02:25Z, from the impact probe
+`results/runs/p1_impact_20261130/`):
+
+- **drop + recreate within 20 ticks** — an id goes to 0 and comes back; counted as before.
+- **nonzero -> nonzero id replace with a respawn-scale x jump (>= 120 px)** — the measured
+  fatal contact: id 102639 -> 102800 with x 1057 -> 800 (257 px). Counted as a death.
+- **nonzero -> nonzero id replace with no such jump** (measured non-fatal hit: 23 px of
+  knockback) — **churn**, counted in `churn` and never in the reward.
+- No position sample at all — cannot be verified, so also churn.
+
+Fixture: `code_pau/tools/outcome_events_test.py` (`INST_REPLACE_JUMP` -> 1 death,
+`INST_REPLACE_NOJUMP` -> 0 deaths + 1 churn, and the planted fault with the threshold at 0
+turns the churn case into a death, so the check can fail).
+
 ## Order of work
 
 1. This proposal + the three fixes (done here).
