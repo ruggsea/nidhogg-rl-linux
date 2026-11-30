@@ -18,6 +18,7 @@ a small-integer look-alike at x = 0, y = 0 — while the record our keys move wa
   ~/nf-p/venv/bin/python tools/rig_gate.py
 """
 import os
+import struct
 import sys
 import time
 
@@ -117,7 +118,78 @@ def enumerate_keys(pid, a1):
             found.append((k, round(y0 - min(ys), 1)))
         time.sleep(1.5)
     print(f"KEYS_RESULT lifts={found}", flush=True)
+    f0 = fields(pid, a1)                                  # positive control: were keys received AT ALL?
+    if f0:
+        n.key(0, "d", hold=0.30)
+        time.sleep(SETTLE)
+        f1 = fields(pid, a1)
+        print(f"KEY d_control x_before={round(f0['x'], 1)} "
+              f"x_after={None if not f1 else round(f1['x'], 1)} "
+              f"dx={None if not f1 else round(f1['x'] - f0['x'], 1)} "
+              f"keys_received={bool(f1 and abs(f1['x'] - f0['x']) >= 2)}", flush=True)
     return found[0][0] if found else None
+
+
+def raw_window(pid, addr, size):
+    b = n.memory(pid, addr, size, "/tmp/wj_%x.bin" % (addr & 0xFFFF))
+    return b if b and len(b) >= size else None
+
+
+def jump_diagnose(pid, a1, key="w"):
+    """Is the jump (a) visible but in another field, or (b) not reachable from our injection?
+
+    (1) Four frames around one press: before, +150 ms, +400 ms, +800 ms. If the sprite leaves the
+        ground in any of them while the record's y stays 192.0, y is the floor position and the
+        height lives elsewhere.
+    (2) The raw record window (+0x00..+0x140) during repeated presses: every 4-byte offset whose
+        value changes during a press and returns to its pre-press value afterwards, with int and
+        float ranges. A jump needs a height or a vertical velocity to oscillate; that offset is it.
+    """
+    n.keyup(0, "d")
+    time.sleep(0.5)
+    n.grab(0, "/tmp/wjump_0_before.png")
+    n.key(0, key, hold=0.12)
+    t0 = time.time()
+    for name, tgt in (("1_150ms", 0.15), ("2_400ms", 0.40), ("3_800ms", 0.80)):
+        while time.time() - t0 < tgt:
+            time.sleep(0.01)
+        n.grab(0, "/tmp/wjump_%s.png" % name)
+    print(f"VISUAL key={key} frames=/tmp/wjump_0_before.png /tmp/wjump_1_150ms.png "
+          f"/tmp/wjump_2_400ms.png /tmp/wjump_3_800ms.png", flush=True)
+
+    SZ = 0x140
+    time.sleep(1.0)
+    a = raw_window(pid, a1, SZ)
+    time.sleep(0.6)
+    base = raw_window(pid, a1, SZ)
+    noisy = {o for o in range(0, SZ, 4) if a and base and a[o:o + 4] != base[o:o + 4]}
+    series = {}
+    for _ in range(4):
+        n.key(0, key, hold=0.12)
+        for _ in range(6):
+            time.sleep(0.1)
+            w = raw_window(pid, a1, SZ)
+            if not w:
+                continue
+            for o in range(0, SZ, 4):
+                series.setdefault(o, []).append(w[o:o + 4])
+    time.sleep(1.5)
+    final = raw_window(pid, a1, SZ)
+    rows = []
+    for o in range(0, SZ, 4):
+        vals = series.get(o)
+        if o in noisy or not vals or not base or not final:
+            continue
+        if len(set(vals)) > 1 and final[o:o + 4] == base[o:o + 4]:
+            ints = [struct.unpack("<I", v)[0] for v in vals]
+            flts = [struct.unpack("<f", v)[0] for v in vals]
+            rows.append((o, struct.unpack("<I", base[o:o + 4])[0], min(ints), max(ints),
+                         round(min(flts), 3), round(max(flts), 3)))
+    print(f"WINDOW size=0x{SZ:x} noisy_offsets={len(noisy)} oscillating_and_returned={len(rows)}",
+          flush=True)
+    for o, b, lo, hi, flo, fhi in rows[:24]:
+        print(f"  off=0x{o:03x} base_int={b} int_range={lo}..{hi} "
+              f"float_range={flo}..{fhi} returned=True", flush=True)
 
 
 def goal_walk(pid, a1, jump_key="w", other_x=None):
@@ -130,9 +202,11 @@ def goal_walk(pid, a1, jump_key="w", other_x=None):
     that leaves the ground is shown by numbers, not by the mapping. Same for the idle control (a
     no-key window, so the travel can be attributed to the key) and the direction-flip count.
     """
-    found = enumerate_keys(pid, a1)
+    jump_diagnose(pid, a1)
+    found = enumerate_keys(pid, a1) if os.environ.get("ENUM") == "1" else None
     if n.in_menu(0):
-        print("WALK skipped: Return left a menu up; no d/a presses outside an arena", flush=True)
+        n.grab(0, "/tmp/menu_controls.png")   # the pause menu is where the controls are shown
+        print("WALK skipped: Return left a menu up; frame -> /tmp/menu_controls.png", flush=True)
         return
     jump_key, moved = found, bool(found)
 
