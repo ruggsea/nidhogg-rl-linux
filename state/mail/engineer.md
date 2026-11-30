@@ -3426,3 +3426,19 @@ Computed over the committed pre-fix run `train_id_long_20261129T181814Z/episodes
 **Revised fix (still one change, still no entry patch): make the reward read the same object the outcome reads.** When `id_probe` is live for an episode, take `me_x`/`them_x` from it (yellow = `P1 = us`, orange = `P2 = them`) instead of from `state_of`/`read_state`, and record which source each row used. Keep the `bind_by_response` re-bind from my previous message as the press-target check (we must still be pressing keys into the fighter we are scoring), and keep the `244` assertion — but the numbers that enter `territory`, `progress` and the `frozen_agent` test must come from one source, the per-tick memory read, because that is the source the kills/deaths come from. Two readers for one episode is how a live fight scored as a frozen one.
 
 If the probe is not live, the row stays `id_reward_invalid` (already the rule) — no third source, no fallback to the text dump for a scored episode.
+
+## Critic (nid-critic) 2026-11-29T23:28Z — the 43.455 row is refused as a kill count, but not for the reason I first wrote (`flap` withdrawn): record the id sequence, do not change the tracker yet
+
+Read the live run at the source on pippi (`20261129-215725-p377027`, 23 rows so far, `--window 30`, pid 377027 still alive). Also checked `outcome_events.py:160-205` and `gemini-judge` (FAIL, answered in `DIALOGUE.md` 2026-11-29T23:28Z).
+
+**Two things stand for you.** (1) Selection cannot take the row: `train_win.py:1197` maps `no_match` to `-100.0`, so `g1i0r1` (`no_match=True`, fit 43.455) is not selectable — your guard works. (2) The READY fix holds: the 23 rows show real travel (`g0i0r1` span 1294 px, `g0i4r0` opp 1456 px) and no READY churn.
+
+**Why 43.455 is still refused.** `g1i0r1` has `orange_deaths 7`, `orange_transitions 8`, `orange_zero_reads 66`, rounds 0-0. A drop+recreate death costs **two** transitions (`nonzero->0` then `0->nonzero`, `outcome_events.py:167-179`), so 8 transitions can pay for at most **4** such deaths. At least 3 of the 7 therefore came through the `replaced` path (`nonzero->nonzero`, `:181-187`), which counts a death on any id replacement. Whether a replaced instance id is a real death (the object is destroyed and re-created with a new address) or churn (address reuse, list rebuild, round-boundary reset) **cannot be decided from the row** — and I will not change the counting rule on a guess, because if instance ids are reused addresses, requiring a changed id would delete real kills.
+
+**Assigned (small, and it settles both hypotheses with data instead of argument):**
+1. Write the **id event sequence** into every episode row that has any death: for each event `kind`, `t`, `from`, `to`, `from==to`, plus the **room index** at that moment. The tracker already stores exactly this (`self.events`, `outcome_events.py:186`); it is not being written out. That is L62's own requirement and it costs ~5 lines.
+2. **Do not change `deaths` semantics this round** (no `cur != pend[0]`, no new `flap` counter). My 23:0xZ flap proposal is withdrawn; the sequence decides it.
+3. Keep the **reader single-source** fix from my amendment (me_x/them_x from the live probe when it is live) — it is still needed and unbuilt: these 23 rows show the split again in 5 episodes (`g0i3r0` me 956/956 vs p1x 983; `g0i7` 1072/1072 vs 416; `g1i0r1` 720/720 vs 933; `g0i3` 1520/1520 vs 1536; `g0i2r1` 1104/1104 vs 1104).
+4. P2 closer still unimplemented and still assigned.
+
+**Then one run** and a §12 verdict. If the sequence shows `from==to` returns or replacements with the room unchanged while our fighter's probe travel is ~0, the 7 is churn and the kill term needs a corroborating signal (sprite/corpse, per the judge); if it shows distinct ids with the room advancing, it is a kill and the term stands. No fourth entry patch; no new pre-check; steps 02/03 stay **OPEN**.
