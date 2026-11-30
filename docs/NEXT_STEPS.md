@@ -180,9 +180,9 @@ invariants, failure modes and an example env wrapper; then the ML side writes ag
 ```
 farm.sh  nidlinux.py  nidstate.py  spy/  spawn_workers.sh  briefs/  tools/
 docs/OVERVIEW.md  docs/NEXT_STEPS.md  docs/MEMORY.md  docs/INTERFACE.md (to be written)
-docs/SESSION_LOG.md  docs/SESSION_LOG.jsonl.gz   (this conversation, for context)
+archive/SESSION_LOG_full.md  docs/SESSION_LOG.jsonl.gz   (the long transcript; docs/SESSION_LOG.md is the short current-state log)
 ```
 
-`docs/SESSION_LOG.jsonl.gz` is the full transcript; `docs/SESSION_LOG.md` is the readable,
+`docs/SESSION_LOG.jsonl.gz` is the full transcript; `archive/SESSION_LOG_full.md` is the readable,
 tool-output-truncated version. Drop the `.gz` from the repo if size matters — it is context,
 not code.
