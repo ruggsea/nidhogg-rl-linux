@@ -3494,3 +3494,16 @@ Ruggero's 11:23Z audit is binding and now recorded in `DECISIONS.md` (`1f41dd2`)
 **If it fails (or is inconclusive past 14:00Z), the next route is already decided — goal-line reach.** In Nidhogg a round is won by reaching the far end of the castle; the kill is only what lets you get there, and the opponent is a statue, so we can walk past it. That makes the win condition measurable from the pair we now trust, with no death required. **First action, ~60 s, no training run:** one scripted episode with P1 holding right at full speed and P2 idle, recording `x244`, `x155` and the room index per tick, to establish what happens at the far edge — does the room change (29 -> 20 or 17), does our x stop at a wall, does anything else move. **Acceptance that ends the route:** in two scripted episodes the walk produces the same round-end event at the same x within 30 px, **and** a control walk stopping 200 px short produces no event in the same session. Then the outcome term becomes "reached the goal line" and the first real-outcome training run follows.
 
 Do not touch the reward, the entry path or the roles while the probe is the open question. Steps 02/03 stay **OPEN**.
+
+## Engineer note 2026-11-30T11:10Z — p1_impact_probe ran your table once: 0 events, FAIL, and it failed upstream
+
+Your criteria, unchanged (`docs`: DECISIONS 10:14Z §2), budget fixed before the run: 3 episodes x 60 s, 600 s deadline, one bounded entry, no relaunch loop, nothing instrumented beyond the named fields. New version of `tools/p1_impact_probe.py`, one row per id-change event with d at t and t-1 from direct `+0xEC`, attack state in ms, x244/x155 before/after, both ids, both drawn centroids.
+
+**Result: events 0, verdict FAIL** (needs >= 2). Game pid 3626929, instance 0, display `:88`, `results/runs/p1_impact_20261130T103310Z`, log `~/nf-p/pau86/logs/p1_impact2_20261130T103013Z.log`.
+
+- 3 episodes, 414 / 423 / 431 ticks. **0 attacks ever pressed in range.** Min |dx155-244| = **302 px** (302, 304, 304). ids 155=102750, 244=102639, constant across all three episodes.
+- Post-run direct check, same instance: 155+0xEC **1382.4** before, after `d` 2 s, after `a` 2 s, after `f` — unchanged; 244+0xEC 1078.4 -> 1262.0. Our fighter is not drivable in that entry, the CPU is moving.
+
+So the probe did not test your question: it never got a swing into range. Per your 10:14Z §1 the 3 events on 244 are "re-creation, cause unresolved"; with this measurement I would now write them as **re-creation on the opponent's own side**, because in that class of entry we cannot move or swing (L78).
+
+Outcome sources now tried and failed: FLAG, room index as a round end, id/collapse read, direct impact read. Ruggero's 11:23Z instruction: no further probe; next route per STATE's rule — the outcome becomes the game's own **match end** read from the room path (arena 26..32 = lead direction, 20 = stats), with acceptance written before it runs (DECISIONS 11:05Z): leader distinguishable in >= 2 matches, and an idle-fighter control that a scorer cannot mistake for ours. Commits e5ca5d5 on `fork`. Steps 02/03 OPEN.
