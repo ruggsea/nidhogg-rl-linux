@@ -57,3 +57,28 @@ Question, answer, and what was done about it. A FAIL is answered in writing here
 **A (condensed, advice not evidence).** No — the measurement cannot carry that claim. `p2_x` was read from `/tmp/nid_state_0.txt`, which carries the *named* objects 242/154, and the fighter we can command is object 155/244, so the number read is not the fighter pressed. Also `enter_match_v2` itself walks orange onto its pad with `P2_KEYS = ("Left","Right")` (`nidstate.py:768-1261`), so arrows do reach P2 somewhere; and each `mgr.press` is two sequential blocking 0.12 s holds, so a 2.5 s "hold" is a series of taps, not a walk. Decisive test: one ~20 s single episode on **direct 155/244 object watches** (`score_hunt.set_watch` on `+0xEC`/`+0xF0`/`+0xB4`, which writes `/tmp/nid_watch_<pid>` so the bridge cannot overwrite), Phase A 5 s no-input baseline (both move = attract mode; P1 flat + orange walks = P1-vs-CPU; both flat = 2P local), then Phase B Left/Right/a/d reversals with `p1_id`/`p2_id` unchanged. Do not run another batch or add more mirror logic before Phase A+B. Flaws it named in the mirror as written: `d`->`Right` walks P2 *away* from P1 rather than toward it; `m`/`n` were never verified on this build.
 
 **What was done.** (1) The mirror is kept in the code exactly as the critic specified (`_P2_MIRROR = {65: 37, 68: 39, 70: 77, 71: 78}`, applied right after the P1 press; `train_win.py` md5 `3326f23510f06a00cc2c5046ae14e334`) and the one longer run is relaunched with it. (2) The smoke numbers are recorded as **inconclusive**, not as evidence of P1-vs-CPU. (3) `tools/p2_control_test.py` is rewritten to gemini's Phase A/B shape on direct object watches next. (4) The wrong-direction mapping is recorded as a defect of the mirror as specified.
+
+## 2026-11-30T01:22Z — the decisive P2 test, run on direct 155/244 watches
+
+Command: `~/nf-p/venv/bin/python tools/p2_control_test.py` (rewritten as gemini-judge asked: `score_hunt.set_watch` on `155+0xEC/+0xF0/+0xB4` and `244+0xEC/+0xF0/+0xB4`, which writes `/tmp/nid_watch_<pid>` so the bridge cannot overwrite it).
+
+Output, verbatim:
+
+```
+pid=1362047 how=already p1(244)@0x190e200 p2(155)@0x190da00 ids p1=102639 p2=102642
+PHASE A idle 5s n=167 p1_x 1032.0..1032.0 (range 0.0) p2_x 1025.0..1025.0 (range 0.0) p1_ids=[102639] p2_ids=[102642]
+PHASE A verdict: 2P local versus (neither moves)
+PHASE B (p1_x, p2_x, ids after each hold):
+  Left: p1_x=1032.0 p2_x=1025.0 p1_id=102639 p2_id=102642
+  Right: p1_x=1032.0 p2_x=1025.0 p1_id=102639 p2_id=102642
+  Left: p1_x=1032.0 p2_x=1025.0 p1_id=102639 p2_id=102642
+p2 deltas +0.0 then +0.0 -> P2 IGNORES KEYS; p2 ids during reversals=[102642]
+PHASE B verdict: arrows do not drive orange
+RESULT: phase A = 2P local versus (neither moves) | phase B = arrows do not drive orange
+```
+
+Read as it is:
+- **P1 does not move in Phase A** (244 held exactly 1032.0 for 167 samples).
+- **P2 does not move in Phase A** (155 held exactly 1025.0): no CPU AI is driving orange on this frame, which is what makes the rule say "2P local versus".
+- **Under Left / Right / Left P2 does not move at all** (deltas 0.0) and the ids of both fighters are unchanged (102639 / 102642): the arrow keys do not reach orange, and nothing dies or respawns.
+- Caveat that keeps this from being a clean answer: because P1 is equally frozen, the same observation fits "2P local versus with dead keys" and "a parked frame where both player records exist but the game takes no input". The acquisition log line on this very run was `stage select during park (yellow=True orange=True); keep screen` — consistent with the second.
