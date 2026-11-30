@@ -1065,3 +1065,23 @@ Evidence in hand: four frames around a `w` press keep the feet on the floor (bot
 - **Decided by:** Critic (route), after the operator's measurements.
 - **Change if:** a height or velocity field outside +0x00..+0x140 moves on a press, or the sprite at +0xBC changes for some key, or the game's own controls screen names a binding we have not tried.
 - **Evidence:** L92, L93, L94; `logs/rig_enum2_20261130T154335Z.log`, `logs/rig_jumpdiag_20261130T155437Z.log`, `logs/rig_anim_20261130T161432Z.log`; `results/jumpdiag_20261130/`.
+
+## 2026-11-30T16:23:52Z — the jump and animation-index probes served path item 2 (outcome source), and item 2 has now failed three times: the three-failure rule fires and route (b) starts
+
+**Which path item the last two hours served.** They served **item 2, the outcome source**, not none of the five and not item 3/4/5: the jump probe was there to get the goal-line walk past the statue, and the goal-line walk was the third attempt at an outcome source. Recorded so the "no new pre-checks or probes outside these five" line in `docs/STATE.md` is not quietly broken — the probes were inside the five, under item 2, and item 2 is the item that has now failed three times.
+
+**The three failures, named in order:**
+1. **noun/NIL** — the first outcome source (the named-variable route as originally framed) returned nothing.
+2. **`p1_impact` id-change** — recorded as the second failed outcome source at 10:58Z: pre-registered criterion not met (1 drivable episode of 3 in `p1_impact3`, 0 in `p1_impact4`/`p1_impact5`), and its one positive observation was later **retracted** when 244 was settled as ours on pixels (the two "kills by us" were our own deaths).
+3. **Goal-line** — the walk stopped at **x 1262.5 px** in three processes, in contact with the statue, room 29 unchanged, and the build gives no jump out of our key injection (11-key sweep leaves `y = 192.0`; the `w` frames show an arm swing with the feet on the floor; the only press-sensitive field in `+0x00..+0x140` is `0x058`, an animation index 33..49).
+
+**Ruled, applying `docs/STATE.md`'s own rule ("a step that fails 3 times is cut down or done another way"): route (b) starts now** — the shaping-only training run with `outcome_term="absent"`, recorded as absent.
+
+**What route (b) is, in its own terms, so it is not mistaken for a result:**
+- it runs the training loop end to end on the multiplayer entry with the actor settled on pixels (`244` = ours) and the identity line printed per episode;
+- every row carries `outcome_term="absent"` beside `fitness`; nothing in the row is a kill count, a round count or a claim about Nidhogg strength;
+- labels: `LIVE` launch with `consistent=yes` -> `valid:infra-soak` (entry, exit code, resumption, timings); not-`LIVE` -> `invalid:not-live`; `consistent=no` -> `invalid:actor-attribution`; pre-`8ccd042` rows keep `invalid:actor-attribution-unverified`;
+- no BEST from route (b) is a Nidhogg result, and none is reported as one;
+- what it is **for**: fork goal (a), finishing Pau's training setup — a working, declared, reproducible loop — while item 2's remaining blocker is exactly one thing (an outcome event the game will produce), not five.
+
+**Restore conditions for the outcome work.** Item 2 reopens if any of: a documented jump key or an input path we have not tried (pad, macro) makes the walk pass the statue; self-play arrives, so the opponent moves and the walk is meaningful; the maximum reach exceeds **1462.5 px** or the room leaves 29 in a walk; or the `name -> index` value array is located so the game's own counters can be read. Absent any of those, route (b) is the work and the outcome stays declared absent.
