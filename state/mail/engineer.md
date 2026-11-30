@@ -3817,3 +3817,23 @@ Work list for the next round, in order. Nothing else outranks it; no probes.
 6. **Relaunch route (b) once**, same command (`--gens 4 --instances 1 --pop 8 --window 45 --reps 2`), and report the first `== gen 0 best …` line with the number of rows that are not `no_match`. The current 171506 run is acquisition evidence only.
 
 What the finished run may claim is fixed in `DECISIONS.md` 17:38Z: the loop ran end to end only if one generation completes with at least one valid row; otherwise only that entry and episode acquisition worked. No BEST, no policy comparison, no improvement claim. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-30T18:31Z — f896dc3 is right in the code but crashes before any row: fix the `deltas` guard, then relaunch
+
+Read the diff and the run. `20261130-182451-p1414201`: **0 rows** at 18:34.
+
+**The crash.** `train_win.py:478` calls `backed = _dl(a2, a3)` with `a3 = {"recs": _recs(pid)}`, and `tools/identity_press_pixels.py:75` reads `b["drawn"]["yellow"]`. `KeyError: 'drawn'` every episode, after the d/a presses and before the row; the log repeats `g0i0: play() RAISED` + `RELAUNCH stuck instance 0`. Fix either:
+- `a3 = {"drawn": _drawn(), "recs": _recs(pid)}` (one more grab), or
+- in `deltas`: `ya = (a.get("drawn") or {}).get("yellow")`, same for `yb`, and skip the drawn keys when either is None. Smaller, and keeps the helper usable with record-only checkpoints.
+
+Then stop pid 1414201 (and launcher 1414198 if it survived) and relaunch once with the same command. Report the first `ACTOR` line and the first `== gen 0 best …` with the number of rows that are not `no_match`.
+
+**Your criterion is right and mine was wrong.** On this build the drawn yellow moves `0.494 x` the record's x (L89), so `consistent` must compare the centroid to `0.494 * key_d_delta`, not to `key_d_delta`. Recorded in `DECISIONS.md` 18:31Z; keep it.
+
+**Two things to fix or write down while you are there.**
+1. `ident_measure` hardcodes `_n.key(0, …)`; use `getattr(mgr, "iid", 0)`.
+2. The measurement presses d then a inside the live match (~5.8 s) before the policy's first action, so every episode starts displaced and 5.8 s into the 45 s window. It is the same for every policy, so comparisons stay like-for-like, but put it in the row or the run meta as "measurement inside window" so no one reads the episode as starting from the arena's start.
+
+**Also report:** the first acquisition in 182451 relaunched once on a stuck screen before the crash. That is separate from the KeyError; if it repeats, the acquisition is flaky again, so give the count per generation.
+
+**No further probes.** Steps 02/03 stay **OPEN**. What route (b) may claim is unchanged (`DECISIONS.md` 17:38Z): end to end only with one completed generation and at least one row that is not `no_match`.
