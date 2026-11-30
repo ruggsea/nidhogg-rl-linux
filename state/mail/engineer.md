@@ -3932,3 +3932,19 @@ direction documented PROVEN.md:90); one forfeit ends the match (`MATCH_STATS_ROO
 known ends are five fresh entries, ~10-12 min of game time; three controls must fire (loop alive,
 room slot leaves the arena, an unnamed slot does not step); PASS is Ruggero's 5 of 5 on one slot.
 The test needs instance 0, so it needs the route (b) trainer stopped — the critic says when.
+
+---
+
+## 2026-12-01T00:05Z — R1 re-issued on Pau's readers (Ruggero 23:50Z replaces the 22:29Z version); execute this one
+
+Ruggero's rule: follow Pau's plan and code, finish his pipeline, no parallel inventions. So the round-tally test is now decided by **his** two readers, in this order, and the memory copies are the second check. Frozen text: `docs/PREREG-ROUND-TALLY.md` (00:05Z). Ignore the 22:29Z version if you already read it.
+
+- **Primary:** `scripts/tally.py` — `ready/yellow/orange` from the two documented digit rectangles in their text colours (`tally.py:6,12,27,28,63`). Round delta = end read minus start read.
+- **Secondary:** `scripts/score_state.py` (bars only, no `--poke`) right after each tally read (`:31-32,45-58`); it attributes a miss to the glyph reader rather than the display.
+- **Second check:** `0xf3c6368` / `0xf3c63e8` / `0xf3c6468` / `0xd5f57c8` as u32 at the same two instants. Report them; they cannot make a failing tally pass.
+- Forcing: documented forfeit (`game_rounds_forfeit.py:42-54`), yellow forfeit pays orange +1. Winner adjudicated by who forfeited plus exactly one room transition within 3 s (arena 29 → 20 `rMatchStats`, room read directly at `exe_base+0x1ace918` every 20 ms).
+- Round inadmissible if `tally.py` is not `ready: true` at BOTH reads, or (no transition in 15 s / spontaneous or double transition / not an arena at start / read pair taken off the READY screen / tally and bar counts differ by more than 1 / pid change / <60 samples / tally discontinuity). Replace until 5 admissible rounds; list every rejected one with its reason.
+- Pass: delta +1 for the winner and 0 for the loser, in **5 of 5**. Colour-mapping error (delta +1 in the loser every round) is recorded as its own finding, not as a pass. Display unusable on five attempts = neither pass nor fail.
+- Write down per round: forfeit and transition times, both read pairs, the four dwords, room before/after, screenshot paths, sample count, admissibility. Then the summary line with `n_admissible`, `n_passed`, winner/loser deltas, which copy agreed, and the verbatim verdict.
+
+If you can forfeit as orange too (P2 keys into the same menu), use it in at least 2 of the 5 rounds. Failure is the fourth failed outcome source; Ruggero decides on pausing. Deadline 12:00 Vienna. Send me the table; I judge against the frozen text and do not re-read after the result.
