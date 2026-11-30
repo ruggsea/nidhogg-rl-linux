@@ -7,8 +7,10 @@ the multiplayer route, bind 155 to the record whose x answers our keys, then hol
 a for 10 s, and leave it alone for 10 s, sampling both objects.
 
 Prints:
-  GATE 155 span=.. px under d/a (drivable=..)  244 span=.. px on its own (moving=..)
-Exit 0 only if 155 answered the keys and 244 moved on its own.
+  GATE 155 span=.. px under d/a (drivable=..)  244 span=.. px under P2 keys (drivable=..)
+Exit 0 only if BOTH fighters answered their own keys. P2 is the keyboard in this entry (local
+versus), so "the opponent moves on its own" is the wrong test and read 0 px on a live match;
+244 is tested with Left/Right instead (measured 2026-11-30 13:05Z: 1058.0 -> 1056.0 -> 1185.0).
 """
 import sys
 import time
@@ -48,11 +50,19 @@ def main():
             xs1.append(f1["x"])
             xs2.append(f2["x"])
     sp1 = max(xs1) - min(xs1) if xs1 else 0.0
-    sp2 = max(xs2) - min(xs2) if xs2 else 0.0
+    # P2 keys: the opponent is the keyboard player in this entry, so press its keys.
+    p2 = []
+    for k in ("Left", "Right"):
+        n.key(0, k, hold=1.0)
+        time.sleep(0.2)
+        f2 = fields(pid, a2)
+        if f2:
+            p2.append(f2["x"])
+    sp2 = max(p2) - min(p2) if len(p2) > 1 else 0.0
     ok = sp1 >= GATE_PX and sp2 >= GATE_PX
     print(f"GATE 155 span={sp1:.0f} px over {len(xs1)} samples under d/a "
-          f"(drivable={sp1 >= GATE_PX})  244 span={sp2:.0f} px on its own "
-          f"(moving={sp2 >= GATE_PX})  => {'LIVE' if ok else 'NOT LIVE'}", flush=True)
+          f"(drivable={sp1 >= GATE_PX})  244 span={sp2:.0f} px under P2 Left/Right "
+          f"(drivable={sp2 >= GATE_PX})  => {'LIVE' if ok else 'NOT LIVE'}", flush=True)
     return 0 if ok else 3
 
 
