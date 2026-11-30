@@ -100,15 +100,22 @@ def goal_walk(pid, a1):
             stall = stall + 1 if last is not None and abs(f["x"] - last) < 1.0 else 0
             last = f["x"]
         rooms.append(r)
+        print(f"WALK tick t={time.time() - t0:5.1f}s x={None if not f else round(f['x'], 1)} "
+              f"room={r}", flush=True)
         if r is not None and r != 29:
             left_to, t_left = r, round(time.time() - t0, 1)
             break
         if stall >= STALL_N:
             break
+    d = [round(b - a, 1) for a, b in zip(xs, xs[1:]) if abs(b - a) >= 1.0]
+    flips = sum(1 for a, b in zip(d, d[1:]) if a * b < 0)
+    tail = xs[-30:]
     print(f"WALK actor={a1:#x} x_start={xs[0] if xs else None} "
           f"x_max={max(xs) if xs else None} x_end={xs[-1] if xs else None} "
           f"samples={len(xs)} room_29_in={sum(1 for r in rooms if r == 29)}/{len(rooms)} "
-          f"room_left={'none' if left_to is None else f'29->{left_to} at t={t_left}s'}", flush=True)
+          f"room_left={'none' if left_to is None else f'29->{left_to} at t={t_left}s'} "
+          f"dir_flips={flips}/{len(d)} tail_range={round(max(tail) - min(tail), 1) if tail else None}",
+          flush=True)
 
 
 def main():
