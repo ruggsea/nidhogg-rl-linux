@@ -1183,3 +1183,30 @@ Read on pippi, both run directories, not from a summary. `results/runs/20261130-
 - **Change if:** a launch is found where room reads 29 on the title screen, which would break the room-outranks-coordinates rule; or the 1943 px arena width is remeasured.
 - **Decided by:** Critic (24e2cc0 item 1, 7dfb933 criterion); executed by the operator.
 - **Evidence:** `results/runs/20261130-185526-p1560771/episodes.jsonl` and `results/runs/train_shaping_20261130T185526Z.log` (`DISCARDED - coordinates say MAIN SCREEN` lines); `tools/screen_span_check.py` output at 19:47Z; `code_pau/train_win.py` `main_screen()`.
+
+## 2026-11-30T20:14Z — death counters and their labels follow the measured actor, not a fixed type
+
+- **Chosen:** `them_deaths`/`me_deaths` and `kill_obj`/`death_obj` are derived from the actor measured for that episode. When 244 is ours: `kill_obj 155`, `death_obj 244`. When 155 is ours: `kill_obj 244`, `death_obj 155`. Code `code_pau/train_win.py:1330-1331`, commit `81afce3`.
+- **Alternatives:** keep the fixed 155=P1 / 244=P2 mapping (rejected: it inverts the sign in half the launches, which is the 13:14Z error repeated); drop the counts and keep churn only (rejected: they are the diagnostics the outcome work will need when it reopens); store both mappings and let a reader swap them (rejected: a reader cannot, and the row is what is scored).
+- **Why:** 17:38Z found `them_deaths = deaths["P2"]` naming 244, which was ours, and the row hardcoding `kill_obj: 244`; all counts were 0 so no number moved, but the first nonzero death would have paid the wrong fighter. `81afce3` made the roles per launch, so a fixed label can no longer be right.
+- **Decided by:** Critic (17:38Z item 4, the defect), executed by the operator.
+- **Change if:** a row with a nonzero death count names the wrong object, or the game stops handing 155/244 to the two fighters.
+- **Evidence:** `DECISIONS.md` 17:38Z second defect; commit `81afce3`; `results/runs/20261130-184535-p1515834/episodes.jsonl` `g0i0r0` still carries the pre-fix `kill_obj: 155` / `death_obj: 244` with a measured actor 155, so the 155 case is unverified by output.
+
+## 2026-11-30T20:14Z — the 1200 px screen check gets one fix (first occurrence of a different check), not a fourth attempt of the failing one
+
+- **Chosen:** allow one fix of `train_state.screen_kind` / `train_win.main_screen`: replace the `max|x| > 1200` cut with room-outranks-coordinates plus positive menu evidence (span within 10% of the 1943 px screen width, or both fighters in the 1288-1365 logo band). The fix is judged on rows already on disk, not on a new launch.
+- **Alternatives:** a fourth probe of the liveness/screen check (refused: the three-failure rule fired at 16:23Z on the outcome-source probes, and this is the same class of "measure it again" answer); delete the menu check (rejected: a real title screen would then be scored as an arena and route (b) would count menu episodes); move the constant from 1200 to 1943 (rejected: a fixed cut on one coordinate is exactly what failed, since 1335-1382 is legal arena x).
+- **Why:** the 16:23Z failures were the outcome-source probes; `screen_kind` is the trainer's own classifier and this is its first observed failure, so it is not a fourth attempt at the check that failed. The fix needs no game time: `tools/screen_span_check.py` re-judges `20261130-185526-p1560771` and moves the four discarded rows from menu to arena with the reason "room 29 = arena, x legal to 1943", leaving 184535's valid row unchanged.
+- **Decided by:** Critic (24e2cc0 item 1), executed by the operator at `d3ea20b`.
+- **Change if:** a launch reads room 29 on the title screen, which would break room-outranks-coordinates; or the 1943 px arena width is remeasured; or the fix is followed by a second failure of the same classifier.
+- **Evidence:** `DECISIONS.md` 19:52Z; commits `4be1ec8`, `d3ea20b`; `code_pau/tools/screen_span_check.py` output at 19:47Z; `code_pau/train_win.py` `main_screen()`.
+
+## 2026-11-30T20:14Z — a discarded row carries no fitness
+
+- **Chosen:** a row that is `no_match` writes `fitness: null` with `fitness_note: "not-scored: acquisition failure"`; only a row that is not `no_match` may carry a fitness (commit `45cd9a0`).
+- **Alternatives:** keep the computed number and add a note (the state until `45cd9a0`: 5.036, 1.161, -3.543, -4.772, 1.204 over a parked READY screen); compute it and exclude it later at selection (rejected: a later selection change would start ranking on it); write 0.0 (rejected: 0 is a score, and it would rank).
+- **Why:** the shaping terms still pay on a parked READY screen, so a fitness beside `no_match` is a number a reader can select on — the quiet result the 16:42Z ruling forbids. The row keeps every count that explains why it was discarded.
+- **Decided by:** Operator, under the 16:42Z ruling; the critic's 17:38Z read confirms the rows now carry it.
+- **Change if:** a scored row needs a fitness for a purpose other than selection; that purpose must be named in the row beside the number.
+- **Evidence:** commit `45cd9a0`; `DECISIONS.md` 16:42Z, 17:38Z; `results/runs/20261130-171506-p1091759/episodes.jsonl` (null + note) vs `20261130-164433-p958061` (the pre-fix numbers).
