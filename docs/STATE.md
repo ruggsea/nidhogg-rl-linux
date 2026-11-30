@@ -16,14 +16,48 @@
 
 > **2026-11-28T18:30Z (Ruggero 19:10) — different way; no 4th outcome patch.** The outcome check failed 3 ways (FLAG, room-index-as-round-end, kill signature). A Fable agent derived the match machine from the game binary + data (`~/.pi/agent/handoff/nid-rounds/ROUND_STATE_MACHINE.md`): there are **no rounds inside a match** — a kill only gives the lead; the match ends only when the leader is eaten on the last screen. `dead`/`myroundswon`/`hisroundswon` do not exist in the binary (L51; the macOS `FindOrAllocValue` hook invented them). Signal tonight = **room index only** with a per-stage table: castle 26..29..32, 20 = stats; yellow win = 29,30,31,32,20; orange win = 29,28,27,26,20; anything else = no outcome. Cheapest proof (assigned to nid-engineer): P2 holds `Left`, P1 holds `d` → expect 29,28,27,26,20; control P2 holds `Right` → stays 29. Then the section-4 discovery plan (each step with a control shown failing), then one short real training run through `enter_match_v2` on the room-index outcome. Also: `nidmem` object labels are wrong — 74 is `FleshCollisionMask`, 155/244 are `OrangePlayer`/`YellowPlayer`, not a held sword or a body (L51).
 
-## Path to training (Ruggero 2026-11-27g — keep this list true)
-1. **DONE** (2026-11-28): critic ruled the PR-B diff (6bb5bcd) and the engineer committed the staged work (c36795e).
-2. **PARTLY DONE; SOURCE PIVOTED (2026-11-29T00:57Z)** — the verified room-index reader (`outcome_events.round_boundary`, claim rc=0 / falsifier rc=1 `state/_claim_room_rounds.sh`) stays as the **match-end branch only** (arena→20; menu control silent). The primary outcome source is now the **player-instance death detector** (object 244/155, id `+0xB4`, collapse sprite `+0xBC`), because the room index stays 29 under both step-4 recipes with a bound pair (L53) and no kill has ever been produced (L46/L48). `smoke20` still records room-index boundaries; `who_won` stays None; forfeit ends stay `via: forfeit`. Next: step-0 `parse_names` control, then the death detector with an all-idle control, then one variant-2 run with the detector. Steps 02/03 stay open.
-3. **PARTLY DONE** (2026-11-28T15:55Z): winner honesty fixed — `smoke20` leaves `who_won`/`who_won_source` None and never infers a winner (commit 60db70a; L38-39 closed). 20-episode rerun through `enter_match_v2` (`--p1 goal --p2 idle --seconds 40`, no forfeit, `results/runs/smoke20_20261128T142245Z.jsonl`): 20/20 entered, P1 crossed 0..1943 px, **0 room-index round boundaries** (0 in-play advances). The pipeline records real outcomes when a boundary occurs; the open problem is a real match end in play, and the kill reads are retired (L51, banner).
-3b. **Kill hypothesis CUT** (2026-11-28T17:14Z): 20 x 40 s `--p1 kill` (`results/runs/smoke20_20261128T164557Z.jsonl`) gave **0 `vanish` kill events** and 250 one-sample >300 px jumps that are a read artifact (the same counter fires for P1, `teleport_p1` 5-21/episode, P2 idle). T1: 41 settled swings, 36 in the measured band [15,25), 0 kills in every cell (`results/figures/kill_t1_20261128T164557Z.png`). Sword height x distance is cut (L48). Superseded by the banner: use the room-index outcome table; no more kill detectors.
-4. Open PR B to Pau (new branch from Pau `origin/main`; helper + test + short docs only).
-5. Reward designs.
-No new pre-checks or probes outside these five. A step that fails 3 times is cut down or done another way. "Nidhogg is working" means (a) a multiplayer-route training run is writing real outcomes, or (b) there is exactly one named blocker on this path, with an owner and a next action, less than 60 minutes old.
+## Path to training (Ruggero 2026-11-30T23:50Z — Pau's plan, his order, his code first)
+
+Rewritten: this list no longer carries our ordering. Each step names the file and line in Pau's
+repository (`origin/main`) that decides it, and the only thing we build is the wiring. Before
+building anything, grep `origin/main` for it: our `code_pau/scripts/*` are his files byte for byte
+(md5 identical for `tally.py`, `score_state.py`, `score_oracle.py`, `identity_live.py`,
+`anchor_scan.py`, `phase_b2.py`, `watch_slots.py`), and our tree contains every file of his main.
+
+1. **Outcome per round, read with HIS readers first.** Ground truth is the screen: `scripts/tally.py`
+   — two HUD digit rectangles with the documented text colours (`RECTS`/`COLOURS`/`TOL`/`BAR_ROWS`
+   at `:31-36`), returns `{"ready", "yellow", "orange"}`, calibrated at 3–1, 4–3, 5–3, 5–4
+   (`docs/PLAN_memory_remaining.md:18`, commit `54b1b8d`). Corroboration is the same tool's bar count:
+   `scripts/score_state.py` (`CANDIDATES` at `:27-30`, `--poke` exit codes documented in its header).
+   The memory copies `0xf3c6368`/`0xf3c63e8`/`0xf3c6468` are the **second** check, not the first
+   (`docs/TMP_CURRENT_STATE.md:52`, disproven as a score table at `:157`). The round end is forced
+   with Pau's own forfeit (`game_rounds_forfeit.py:37-46`), and one forfeit ends the match (room 20 =
+   `rMatchStats`, `outcome_events.py:23`). The critic freezes this as a pre-registration; the engineer
+   executes it. No new reader code: he already wrote the readers.
+2. **Item A — identity from the instance list, before any phase work.** His implementation:
+   `nidstate.type_of_record` (`origin/main:nidstate.py:1262`), `nidstate.instances_of_type` (`:1327`),
+   with `instance_chain`/`_u64` beside them; discovery `scripts/anchor_scan.py`, acceptance
+   `scripts/identity_live.py:45,48,81` against criteria A2 (`docs/PLAN_memory_remaining.md:91-100`).
+   **Our copy of `nidstate.py` lost exactly those four functions** (it kept `find_fighters` and added
+   `room_index`/`live_match`), so his acceptance script cannot run here yet: step 1 of this item is
+   restoring them, not writing them. Satisfies `PLAN_memory_remaining.md:237-239`.
+3. **Item B — round phase, only after A.** B1 boundary diff with both directions (`:136-150`), B2
+   intersect with the instance list (`:152-156`), B3 60 Hz watch (`:158-162`) — the spy already has
+   the watch path compiled in (`spy/nidspy.zig:514` dispatch, `Watch` 96 bytes at `:84-95`) and only
+   the Python wrapper is missing from our `nidlinux.py` (upstream `nidlinux.py:577-620`), so B3 is a
+   copy, not a build. B4's behavioural write test (`:164-173`) writes game memory and therefore
+   **needs Ruggero's word**, because this project's standing rule is memory reads only. B5 is the
+   interim screenshot phase oracle (`:175-179`, `:243`); his `scripts/phase_b2.py` and
+   `scripts/phase_filter.py` are already in our tree if B overruns.
+4. **Then route (a) with real wins**, wired through his APIs — `nidstate.enter_match_v2` for entry and
+   his readers for the outcome — not through a new entry or outcome path.
+5. **Every item recorded his way**: `state/claims.jsonl` with a stable `cmd` and a falsifier that
+   exits 2 for "could not run" and 1 only for "claim false" (`docs/PLAN_memory_remaining.md:231-233`,
+   checklist `:242`); `tools/claim.py verify` must exit OK.
+
+Nothing on this path is a new probe. "Nidhogg is working" means a multiplayer-route training run is
+writing real outcomes read by his own code, or there is exactly one named blocker with an owner and a
+next action less than 60 minutes old.
 
 Every line here was measured on the real game. The second half lists the checks that are
 **not** done, because knowing which claims are load-bearing matters more than the claims.
