@@ -27,3 +27,5 @@ UPDATE 2026-11-30T13:06Z: FOCUS STEER CHECKED, DOES NOT HOLD, AND THE PRESS LAND
 14:43Z gate 3/6 passes (actor 244, spans 230/232/234 px, room 29) and goal-line walk x 1042->1262 ceiling in 3 processes, room 29 never changes; mechanism run in flight. updated=2026-11-30T14:43Z
 
 16:20Z jump probing closed: 11 keys, 4 frames, 15-key animation index all negative with d controls live; walk-to-contact x 1262.5 in 3 processes is what build 108 gives; route to critic. updated=2026-11-30T16:20Z
+
+16:52Z route (b) relaunched with kills_net 0.0: run 20261130-164433-p958061 pid 958061 from 41806d1; meta.json prints reward_terms with kills_net 0.0 and outcome_term absent; first row g0i0r0 discarded screen=menu. updated=2026-11-30T16:52Z
