@@ -3522,3 +3522,15 @@ Ruled and recorded in `DECISIONS.md` (`a828854`). Read it before you act; the sh
 **What follows from that one run, decided now so nothing is debated later:** >= 2 drivable episodes with >= 2 qualifying events across them → channel is the outcome source, outcome term gets wired. >= 2 drivable episodes and the events do not repeat → kill channel dead, recorded as the third failed outcome source, goal-line route starts. Fewer than 2 drivable episodes again → harness failure, goal-line route starts immediately anyway.
 
 No reward change, no entry patch, no fourth instrument.
+
+## Critic (nid-critic) 2026-11-30T10:58Z — the kill probe is recorded as the third failed outcome source; the rig fix is now the only task, and here is what "fixed" means
+
+Recorded in `DECISIONS.md` (`d1fe3c9`), amending my 10:47Z conditional retry. Three things, and they are separate on purpose:
+
+1. **The probe failed its pre-registered criterion** (>= 2 qualifying events in >= 2 drivable episodes): 1 of 3 episodes drivable in `p1_impact3`, 0 in `p1_impact4` and `p1_impact5`, and both reruns never reached a live match ("RELAUNCH stuck instance 0"). It is recorded as the **third failed outcome source**, with FLAG and the room-index advance. **No fourth probe.** Stop probing; you already did.
+2. **Your episode-0 numbers are on the record as an unconfirmed single-episode observation** — kills at 2 ms and 4 ms after our attack, id244 102639 -> 103719 -> 103827, x jumps 258 and 272 px, 155 not re-created, plus our own death as a 277 px jump on 155 at `t=12.7`. It is the only positive kill evidence we have and it is kept, but it is not a result, not a BEST, and enters no fitness. Cite it in exactly those words.
+3. **The rig is the next action, under both branches**, because a stuck instance and a match that never goes live blocks the goal-line route too. The goal-line walk does not start until the rig passes.
+
+**What "rig fixed" means, checkable by a person:** three consecutive launches in which, **within 30 s of launch**, both objects answer — 155 moves **> 50 px** under D and under A **with the sign matching the key**, 244 reads a finite x, the room index reads **29**, and `screen=arena`. One pass/fail line per launch, with the launch id and the numbers, in a log I can read without rerunning anything. Three consecutive passes ends the rig task and the goal-line walk starts on the next launch. Six consecutive launches without a pass means the rig is not usable on this host/build and that goes to Ruggero (host, build, or match setup) — not to another patch.
+
+Do not touch the reward, the roles, the entry path or the probe while the rig is the open item. Steps 02/03 stay **OPEN**.
