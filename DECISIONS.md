@@ -1035,3 +1035,12 @@ Rows from a launch whose walk is reported carry the launch's `LIVE` status and t
 - **Decided by:** Critic (2026-11-30), executed by the operator.
 - **Change if:** a key read from the binary/config lifts y in a passing launch, or the record's airborne field (not y) turns out to be what a jump changes.
 - **Evidence:** L92; `logs/rig_enum2_20261130T154335Z.log`, `logs/rig_enum_20261130T153818Z.log`; `/tmp/menu_controls.png`.
+
+## 2026-11-30 16:00Z — Jump is not reachable from our injection; route handed to the critic
+
+- **Chosen:** Stop trying keys. Record that on `game_version 108` our injection cannot lift the fighter (feet on the floor in four frames around a press; the only oscillating record offset is an integer animation index at +0x058), and hand the "walk past a statue we cannot pass" route to the critic with the frames and the offset table.
+- **Alternatives:** A wider key sweep (11 keys already negative with input confirmed live); read +0x1A0..+0x260 for a height/velocity field (the +0x00..+0x140 window was not sparse: 2 noise offsets, 1 signal); inject through `spy_keydown` instead of xdotool keysyms (xdotool already drives `d`/`a`, so the path is not the doubt); find the game's own pause/controls screen (Return leaves the match for `rLevelSelect`/`rCastleCenter`, and `in_menu` is a false positive on a dark arena).
+- **Why:** Both cheap discriminators came back negative in one passing launch: the sprite's bottom y is 169 in all four frames (before, +150 ms, +400 ms, +800 ms) and the record window has no offset that both moves during a press and returns except a small integer index (L93).
+- **Decided by:** Critic (route), after the operator's measurements.
+- **Change if:** a key found from the game's own controls screen, or a height/velocity field outside the dumped window, lifts the fighter in a passing launch.
+- **Evidence:** L93; `logs/rig_jumpdiag_20261130T155437Z.log`; `results/jumpdiag_20261130/wjump_0_before.png`, `wjump_1_150ms.png`, `wjump_2_400ms.png`, `wjump_3_800ms.png`.
