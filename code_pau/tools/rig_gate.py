@@ -31,6 +31,8 @@ SECONDS, KEY_S = 30.0, 10.0
 CHECK_S, STALE_X, MIN_PX = 5.0, 1.0, 2.0
 SETTLE = 1.6            # a press lands 0.5-1.1 s later (L87); never read before this
 MAX_REBIND = 4
+GOAL_S = 60.0           # goal-line walk window inside a passing launch
+STALL_N = 12            # ~4 s without 1 px of forward progress = pinned at a wall
 FLOOR = 150.0           # d/a span that counts as driven. Not invented: it is the liveness gate the
                         # project already uses (`docs/OUTCOME_MANIFEST.md`, p1x_range >= 150 px), and
                         # it sits in the gap between the eight d/a spans measured so far --
@@ -80,6 +82,33 @@ def identity(pid):
           f"drawn_yellow={'None' if dy is None else f'{dy:+.1f}'} consistent={consistent}",
           flush=True)
     return c, rows
+
+
+def goal_walk(pid, a1):
+    """Hold d toward the far goal line in THIS process and say what the room does.
+
+    Goal-line reach needs no kill: walk past whatever stands in the way and see whether the room
+    index leaves 29. Logged per tick: actor x, room. Ends on a room change, a 60 s window, or
+    ~4 s pinned. The opponent is not consulted.
+    """
+    t0, xs, rooms, left_to, t_left, stall, last = time.time(), [], [], None, None, 0, None
+    while time.time() - t0 < GOAL_S:
+        n.key(0, "d", hold=WALK_HOLD)
+        f, r = fields(pid, a1), rsp.room_index(0)
+        if f:
+            xs.append(round(f["x"], 1))
+            stall = stall + 1 if last is not None and abs(f["x"] - last) < 1.0 else 0
+            last = f["x"]
+        rooms.append(r)
+        if r is not None and r != 29:
+            left_to, t_left = r, round(time.time() - t0, 1)
+            break
+        if stall >= STALL_N:
+            break
+    print(f"WALK actor={a1:#x} x_start={xs[0] if xs else None} "
+          f"x_max={max(xs) if xs else None} x_end={xs[-1] if xs else None} "
+          f"samples={len(xs)} room_29_in={sum(1 for r in rooms if r == 29)}/{len(rooms)} "
+          f"room_left={'none' if left_to is None else f'29->{left_to} at t={t_left}s'}", flush=True)
 
 
 def main():
@@ -140,6 +169,8 @@ def main():
           f"room=29 in {len(read_rooms) - bad_room}/{len(read_rooms)}  "
           f"other={a2 and hex(a2)} span={sp2:.0f} px under P2 keys (drivable={sp2 >= FLOOR}, "
           f"information only)  rebinds={rebinds}  => {'LIVE' if ok else 'NOT LIVE'}", flush=True)
+    if ok:                                  # passing launch: walk to the goal line in this process
+        goal_walk(pid, a1)
     return 0 if ok else 3
 
 
