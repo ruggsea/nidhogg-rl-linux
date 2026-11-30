@@ -543,3 +543,30 @@ orange_zero_reads 119  yellow_zero_reads 0   p1x_range 1624.3  n_pos 136
 ```
 
 The discriminator is live and its counters exist per episode; no replacement carried a jump here because orange had **one** raw id change in the whole window and it was a drop with no recreate (`stale 1`), while the orange id read 0 on 119 of 136 samples. A window where the opponent's record is absent 87% of the time cannot carry a kill count either way, so this episode is a `stale`-dominated window, not a negation of the rule.
+
+## 2026-11-30T03:55Z — the id probe watches a different object than the policy: the kill count is not attributable yet
+
+One episode, `code_pau/tools/x_object_compare.py`, 45 s, both series from the same ticks (`results/runs/x_compare_20261130T034500Z.log`).
+
+**State file (what the policy, the reward and the liveness gate use) vs the id probe (what counts kills/kills):**
+
+```
+n=1066 samples   cols: t br_p1x br_p2x w244x(id) w155x(id)
+t=  0.00 br_p1x= 1072.0 br_p2x= 1088.0 w244x=1030.0(id 102639) w155x=1332.5(id 102750)
+t= 13.32 br_p1x= 1088.0 br_p2x= 1168.0 w244x=1079.0(id 102639) w155x=1332.5(id 102750)
+t= 44.95 br_p1x= 1127.9 br_p2x=  326.1 w244x=1030.0(id 102639) w155x=1332.5(id 102750)
+range bridge p1x  -1.0 .. 1360.0   span 1361.0
+range bridge p2x  -165.1 .. 1344.0 span 1509.1
+range watch 244 x 1030.0 .. 1079.0 span 49.0     (it did answer 'd', so 244 is a live record)
+range watch 155 x 1332.46875 .. 1332.46875 span 0.0
+agree br_p1x == watch244x: 0/1066 within 1 px
+agree br_p1x == watch155x: 0/1066
+agree br_p2x == watch155x: 0/1066
+agree br_p2x == watch244x: 0/1066
+```
+
+The two series watch **different objects**: the state file's records move 1361 px and 1509 px, the watched 244 moves 49 px and the watched 155 does not move at all, and no sample of either agrees with the bridge within 1 px. So `g0i2r0`'s `kills=1` / `orange_deaths=1` is a change on object **155**, not on the fighter the policy controls. **The kill count in that episode is not attributable.**
+
+**The type scan does not recover the bridge's records either.** `find_player_objects(pid, types=(154,242))` (the types written into `/tmp/nid_insts_0.txt`: `1 242 <x> <y>` / `2 154 <x> <y>`) found records with ids 102 and 102644 whose x is constant 0 and 1017 and agrees with the bridge on 32/1065 and 44/1065 samples — i.e. only the coincidental samples where the bridge itself sat at 0 or 1017. So "record of type 242/154" is not the same thing as "the record nidstate follows"; nidstate reaches its records through its own pointer path, not by scanning for a type number.
+
+**Rule that follows (written into the run rule):** a kill/death count produced by the 155/244 watch is **not attributable to the policy-controlled fighter** and cannot enter a reward or a result until the probe watches the same objects the state file reads. `docs/REWARD_DESIGN.md` gets this as an explicit limit; nothing in the reward code changes until there is a measurement that agrees with the bridge.

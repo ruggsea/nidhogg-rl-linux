@@ -78,10 +78,14 @@ def liveness_gate(series):
             "p1x_range_min": P1_X_RANGE_MIN, "live": live}
 
 
-def find_player_objects(pid):
-    """{155: (addr, id, sprite), 244: (...)}: the nearest co-located pair of player records."""
+def find_player_objects(pid, types=(155, 244)):
+    """{type: (addr, id, sprite)} for the nearest co-located pair of records of `types`.
+
+    Default 155/244 = the player *sprite* records (measured 2026-11-30: they barely move).
+    types=(154, 242) = the records the state bridge and the policy actually use.
+    """
     heaps = s._cached_heaps(pid) or [r for r in s.regions(pid) if r[1] - r[0] >= 1 << 20]
-    cands = {155: [], 244: []}
+    cands = {t: [] for t in types}
     for a, b in heaps:
         raw = n.memory(pid, a, b - a, "/tmp/dd_%x.bin" % a)
         if not raw:
@@ -91,15 +95,18 @@ def find_player_objects(pid):
             continue
         idx = np.arange(0, len(u) - 0xB8 // 4 - 1, 0x200 // 4)
         objs, ids, sprs = u[idx + 0xB8 // 4], u[idx + 0xB4 // 4], u[idx + 0xBC // 4]
-        for j in np.nonzero((objs == 155) | (objs == 244))[0]:
+        mask = np.zeros(len(objs), dtype=bool)
+        for _t in types:
+            mask |= (objs == _t)
+        for j in np.nonzero(mask)[0]:
             rid, spr = int(ids[j]), int(sprs[j])
             if rid == 0 or rid > 0x20000000 or spr > 0x10000:
                 continue
             cands[int(objs[j])].append((a + int(idx[j]) * 4, rid, spr))
-    if not cands[155] or not cands[244]:
+    if not all(cands[t] for t in types):
         return None
-    best = min(((abs(c1[0] - c2[0]), c1, c2) for c1 in cands[155] for c2 in cands[244]))
-    return {155: best[1], 244: best[2]}
+    best = min(((abs(c1[0] - c2[0]), c1, c2) for c1 in cands[types[0]] for c2 in cands[types[1]]))
+    return {types[0]: best[1], types[1]: best[2]}
 
 
 def run_phase(pid, objs, mode, seconds, stamp, shots):
