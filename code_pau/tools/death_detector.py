@@ -2,8 +2,11 @@
 """Player-instance death detector: object id (+0xB4) + sprite index (+0xBC) per tick.
 
 Critic plan 2026-11-29T00:57Z steps 2-3. The spy is pointed at the **player objects**
-(155 `OrangePlayer`, 244 `YellowPlayer`), not the hit mask (74). A death is an instance-id
-change or a collapse-sprite onset the game itself produces; no room advance is needed.
+(155 `OrangePlayer`, 244 `YellowPlayer`), not the hit mask (74). ROLES corrected 2026-11-30
+(L76, six annotated frames): **155 = P1**, the fighter our keys move (drawn yellow);
+**244 = P2**, the opponent (drawn orange) -- the object names say the reverse. A death is an
+instance-id change or a collapse-sprite onset the game itself produces; no room advance is
+needed.
 Collapse sprites: 242-253 `sManCollapse*` (+ 266/267, 351/352, 381/382 fall variants).
 
   --mode idle      both fighters idle (control B): must show 0 collapse onsets, constant ids
@@ -39,7 +42,7 @@ from tools.outcome_events import InstanceDeathTracker  # noqa: E402
 IID = int(os.environ.get("NID_IID", "0"))
 RUN = Path(os.environ.get("NIDRUN", os.path.expanduser("~/nf-p/pau86/results/runs")))
 COLLAPSE = set(range(242, 254)) | {266, 267, 351, 352, 381, 382}
-NAMES = {155: "orange", 244: "yellow"}
+NAMES = {155: "p1", 244: "p2"}   # object 155 = ours (L76), 244 = opponent
 
 # Critic 2026-11-29T07:43Z liveness gate: a match is a row only when both fighters are
 # drivable and P1's x-range over the phase is non-trivial. Positions come from the bridge
@@ -81,8 +84,9 @@ def liveness_gate(series):
 def find_player_objects(pid, types=(155, 244)):
     """{type: (addr, id, sprite)} for the nearest co-located pair of records of `types`.
 
-    Default 155/244 = the player *sprite* records (measured 2026-11-30: they barely move).
-    types=(154, 242) = the records the state bridge and the policy actually use.
+    Default 155/244 = the drawn fighters (annotated frames, 2026-11-30): 155 is the one our
+    keys move, 244 is the opponent. types=(154, 242) = the records the old state bridge used;
+    they are NOT the fighters (L67, L75/L76).
     """
     heaps = s._cached_heaps(pid) or [r for r in s.regions(pid) if r[1] - r[0] >= 1 << 20]
     cands = {t: [] for t in types}
@@ -107,6 +111,43 @@ def find_player_objects(pid, types=(155, 244)):
         return None
     best = min(((abs(c1[0] - c2[0]), c1, c2) for c1 in cands[types[0]] for c2 in cands[types[1]]))
     return {types[0]: best[1], types[1]: best[2]}
+
+
+def find_player_pair_near(pid, near_addr, span=0x20000):
+    """155/244 pair inside a window around `near_addr` -- one small read, ~10 ms.
+
+    A respawn can take a NEW 0x200 slot: measured 2026-11-30 (idle control), object 155
+    moved 0x190da00 -> 0x1902400 with a new instance id while the old slot read 0. A watch on
+    fixed addresses therefore goes stale at exactly the moment a death happens, which is the
+    event this probe exists to count. Re-resolving inside the window keeps the pair alive.
+    Returns None when the pair is not (or no longer) in the window; the caller may then do a
+    full `find_player_objects` scan.
+    """
+    lo = max(0, near_addr - span)
+    raw = n.memory(pid, lo, 2 * span, "/tmp/dd_near.bin")
+    if not raw:
+        return None
+    u = np.frombuffer(raw[: len(raw) // 4 * 4], "<u4")
+    k = 0xB8 // 4 + 2
+    if len(u) < k:
+        return None
+    idx = np.arange(0, len(u) - k, 0x200 // 4)
+    objs, ids, sprs = u[idx + 0xB8 // 4], u[idx + 0xB4 // 4], u[idx + 0xBC // 4]
+    xs = u[idx + 0xEC // 4].view("<f4")
+    ys = u[idx + 0xF0 // 4].view("<f4")
+    out = {155: [], 244: []}
+    for j in np.nonzero((objs == 155) | (objs == 244))[0]:
+        rid, spr = int(ids[j]), int(sprs[j])
+        x, y = float(xs[j]), float(ys[j])
+        if rid == 0 or rid > 0x20000000 or spr > 0x10000:
+            continue
+        if not (0.0 <= x <= 2200.0 and 60.0 <= y <= 340.0):   # fighter-shaped, in the arena
+            continue
+        out[int(objs[j])].append((lo + int(idx[j]) * 4, rid, spr))
+    if not out[155] or not out[244]:
+        return None
+    best = min(((abs(a[0] - b[0]), a, b) for a in out[155] for b in out[244]))
+    return {155: best[1], 244: best[2]}
 
 
 def run_phase(pid, objs, mode, seconds, stamp, shots):
@@ -150,11 +191,11 @@ def run_phase(pid, objs, mode, seconds, stamp, shots):
                 time.sleep(0.005)
                 continue
             last_tick = tick
-            oid, oan, yid, yan = vals[0], vals[1], vals[2], vals[3]
+            p1_id, p1_anim, p2_id, p2_anim = vals[0], vals[1], vals[2], vals[3]
             room = s.room_index(IID)
             br = read_bridge_state()
             srec = {"t": round(time.time() - t0, 2), "tick": tick, "room": room,
-                    "orange_id": oid, "orange_anim": oan, "yellow_id": yid, "yellow_anim": yan,
+                    "p1_id": p1_id, "p1_anim": p1_anim, "p2_id": p2_id, "p2_anim": p2_anim,
                     "p1x_bridge": br["p1x"] if br else None,
                     "p2x_bridge": br["p2x"] if br else None}
             rec["series"].append(srec)
@@ -164,15 +205,16 @@ def run_phase(pid, objs, mode, seconds, stamp, shots):
             # jump to count. Positions here come from the bridge, which is the only x this
             # tool has; episodes where that is the wrong object fall to churn, not deaths.
             _pos = ({"P1": br["p1x"], "P2": br["p2x"]} if br else None)
-            for ev in tracker.update(oid, yid, srec["t"], pos=_pos):
-                print(f"  DEATH {ev['who']} {ev['from']}->{ev['to']} ({ev['change']}) @t={srec['t']}",
+            for ev in tracker.update(p1_id, p2_id, srec["t"], pos=_pos):
+                print(f"  DEATH {ev['who']} {ev.get('from')}->{ev.get('to')} "
+                      f"({ev.get('change', ev['kind'])}) @t={srec['t']}",
                       flush=True)
             if prev:
-                for who, pan, can in (("orange", prev[1], oan), ("yellow", prev[3], yan)):
+                for who, pan, can in (("p1", prev[1], p1_anim), ("p2", prev[3], p2_anim)):
                     if pan not in COLLAPSE and can in COLLAPSE:
                         rec["collapse_onsets"].append({"t": srec["t"], "who": who, "anim": can})
                         print(f"  COLLAPSE {who} anim {pan}->{can} @t={srec['t']}", flush=True)
-            prev = (oid, oan, yid, yan)
+            prev = (p1_id, p1_anim, p2_id, p2_anim)
             time.sleep(0.008)
     finally:
         for k in ("d", "a", "w", "s", "f", "g", "Left", "Right", "Up", "Down"):
@@ -182,10 +224,10 @@ def run_phase(pid, objs, mode, seconds, stamp, shots):
                 pass
     rec["seconds"] = round(time.time() - t0, 1)
     rec["n_samples"] = len(rec["series"])
-    rec["ids_seen"] = {"orange": sorted({x["orange_id"] for x in rec["series"]}),
-                       "yellow": sorted({x["yellow_id"] for x in rec["series"]})}
-    rec["anims_seen"] = {"orange": sorted({x["orange_anim"] for x in rec["series"]}),
-                         "yellow": sorted({x["yellow_anim"] for x in rec["series"]})}
+    rec["ids_seen"] = {"p1_155": sorted({x["p1_id"] for x in rec["series"]}),
+                       "p2_244": sorted({x["p2_id"] for x in rec["series"]})}
+    rec["anims_seen"] = {"p1_155": sorted({x["p1_anim"] for x in rec["series"]}),
+                         "p2_244": sorted({x["p2_anim"] for x in rec["series"]})}
     rec["instance"] = tracker.summary()
     rec["id_changes"] = tracker.events          # counted through the 0 read (L55)
     rec["liveness"] = liveness_gate(rec["series"])

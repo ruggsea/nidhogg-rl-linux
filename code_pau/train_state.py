@@ -3,7 +3,9 @@ MIN_GATE_PX_MINOR = 30.0
 """Episode-managed GA on Nidhogg's real published game state (no vision).
 
 One owned game instance publishes:
-    /tmp/nid_state_0.txt -> p154x p154y p242x p242y have154 have242
+    /tmp/nid_state_0.txt -> p2x p2y p1x p1y have_p2 have_p1
+                            (P1 = object 155, the fighter our keys move; P2 = object 244;
+                             roles corrected 2026-11-30, L76 -- the names say the reverse)
 Object 242 is our YellowPlayer; object 154 is the OrangePlayer CPU.
 
 Before and during every individual the episode manager keeps the game in a live
@@ -419,10 +421,13 @@ class InstanceManager:
         return None
 
     def read_pair(self):
-        """(me, them) from the instance dump, using the BOUND instance for us.
+        """(me, them) by OBJECT IDENTITY, not by the binder's pick.
 
-        "them" is the nearest instance whose object index is a known player body (154 observed for
-        the orange fighter); if none is present the read fails rather than substituting a guess.
+        ROLES CORRECTED 2026-11-30 (L76, annotated frames): me = object 155, them = object
+        244. The object names in data.win say the reverse (`OrangePlayer` = 155), which is
+        exactly what made the old reader, which trusted the names, score the wrong fighter.
+        `bound_inst` is now only the drivability proof: it must be the 155 row, otherwise the
+        read fails and the caller falls back to the bridge file instead of guessing.
         """
         if self.bound_inst is None:
             return None
@@ -435,13 +440,10 @@ class InstanceManager:
                         rows.append((int(p[0]), int(p[1]), float(p[2]), float(p[3])))
         except (OSError, ValueError):
             return None
-        me = next((r for r in rows if r[0] == self.bound_inst), None)
-        if me is None:
+        me = next((r for r in rows if r[1] == 155), None)      # obj 155 = P1, measured
+        them = next((r for r in rows if r[1] == 244), None)    # obj 244 = P2
+        if me is None or them is None or me[0] != self.bound_inst:
             return None
-        cands = [r for r in rows if r[0] != self.bound_inst and r[1] in (154, 244, 242)]
-        if not cands:
-            return None
-        them = min(cands, key=lambda r: abs(r[2] - me[2]))
         return {"me_x": me[2], "me_y": me[3], "them_x": them[2], "them_y": them[3],
                 "have154": 1, "have242": 1}
 
@@ -991,7 +993,10 @@ class InstanceManager:
         # the object the hook labels "them" (154) is the fighter WE control, and what it calls "me"
         # (244/242) is the opponent. Restricting candidates to the player set stops the binder
         # latching onto parallax objects that drift with the camera.
-        PLAYER_OBJS = (154, 242, 244, 245)
+        # 155 added 2026-11-30 (L76): it is the object the annotated frames identify as our
+        # fighter, and the bridge now writes the pair as rows "1 155" / "2 244", so the binder
+        # must be willing to bind it.
+        PLAYER_OBJS = (154, 155, 242, 244, 245)
 
         def fighter_shaped(t):
             obj, x, y = t

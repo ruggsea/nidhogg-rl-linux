@@ -68,7 +68,8 @@ def round_boundary(prev, cur):
 class OutcomeTracker:
     """Fold ``(room, p1_alive, p2_alive)`` samples into event-tied counters.
 
-    P1 = yellow (us), P2 = orange (them), matching ``nid_state_bridge``.
+    P1 = the fighter our keys move (object 155), P2 = the opponent (object 244), matching
+    ``nid_state_bridge`` after the role correction of 2026-11-30 (L76).
     """
 
     def __init__(self, debounce=3):
@@ -122,8 +123,13 @@ class InstanceDeathTracker:
     """Fold per-tick player-instance ids (+0xB4) into event-tied life/death counters.
 
     Critic 2026-11-29T06:09Z: the id-change event is the death source, counted through
-    the 0 read the game leaves at the destroyed instant (L55). P1 = yellow (244),
-    P2 = orange (155), matching ``OutcomeTracker``.
+    the 0 read the game leaves at the destroyed instant (L55).
+
+    ROLES CORRECTED 2026-11-30 (L76, annotated frames): **P1 = object 155** (`OrangePlayer`
+    in data.win) is the fighter our keys move -- the drawn yellow; **P2 = object 244**
+    (`YellowPlayer`) is the opponent -- the drawn orange. The names in the object table are
+    the wrong way round relative to the roles, so this module now talks about P1/P2 and
+    never about colours.
 
     Critic 2026-11-29T09:40Z defect 3: a **death is a drop followed by a recreate within
     ``recreate_within`` ticks** — not any nonzero->0. An id that goes 0 and stays 0 is an
@@ -140,7 +146,7 @@ class InstanceDeathTracker:
     the reward; with no position sample at all we cannot verify it, so it is churn too.
     """
 
-    WHO = {155: "P2", 244: "P1"}
+    WHO = {155: "P1", 244: "P2"}
     RESPAWN_JUMP_PX = 120.0     # 5x the measured knockback, half the measured respawn jump
 
     def __init__(self, recreate_within=20):
@@ -158,11 +164,11 @@ class InstanceDeathTracker:
         self._tick = 0
         self.events = []
 
-    def update(self, orange_id, yellow_id, ts=None, pos=None):
+    def update(self, p1_id, p2_id, ts=None, pos=None):
         """``pos`` = {"P1": x, "P2": x} (or (x, y) pairs) for this same sample, optional."""
         self._tick += 1
         out = []
-        for who, raw in (("P2", orange_id), ("P1", yellow_id)):
+        for who, raw in (("P1", p1_id), ("P2", p2_id)):
             cur = int(raw) if raw is not None else None
             x = None
             if pos:

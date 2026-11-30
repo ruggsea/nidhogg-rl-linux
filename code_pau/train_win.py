@@ -134,12 +134,13 @@ ROUND_WIN_W, ROUND_LOSS_W = 60.0, 30.0
 # pays for a measurable behaviour, not for the game's own result. A shaping-only fitness cannot be
 # read as "better at Nidhogg" (L74).
 OUTCOME_TERM = "absent"
-# VALIDITY (critic 2026-11-30T07:21Z, route (i)). The x that obs_vector, the territory term and
-# the fitness read belongs to the driven 244/155 pair, which is not the fighter pair drawn on
-# screen (L75, STATE 08:20Z acceptance FAILED). This reward is therefore infra soak: entry, exit
-# code and resumption only. Every record carries this label; no fitness here is a game result and
-# no BEST may be reported from it.
-VALIDITY = "invalid:wrong-object-pair"
+# VALIDITY (Route (b) stopgap, relaunched 2026-11-30T09:40Z with the ROLES CORRECTED). L75 was
+# withdrawn: the driven pair IS the drawn pair, and what was wrong is that the code called 244
+# "us" while the fighter our keys move is object 155 (L76, six annotated frames). After this
+# label the x that obs_vector, the territory terms and the fitness read is P1 = 155, the drawn
+# yellow. The run is still a STOPGAP, not Nidhogg working: no game outcome is readable
+# (outcome_term = "absent"), so the fitness is all shaping and no BEST may be reported from it.
+VALIDITY = "stopgap:roles-corrected;outcome_term=absent"
 REWARD_TERMS = {
     "kills_net": 6.0,        # shaping: 6.0 * (them_deaths - me_deaths); both counts are 0 today
     "progress": 1.0,         # shaping: (our best advance - their best advance)/100, clipped +-5
@@ -229,8 +230,9 @@ def fitness_delta_on_room_change(prev, cur, rounds_won=0, rounds_lost=0, me_yell
 def state_of(mgr):
     """Episode state: the BOUND instance for us when one has been identified by response.
 
-    The named-state reader returns object 242/154, but the fighter we actually command has been
-    measured at object 244. When binding has succeeded, that instance is authoritative.
+    ROLES CORRECTED 2026-11-30 (L76): the fighter we command is object **155**, the opponent
+    **244**. `mgr.read_pair()` returns them by object identity (and only when the bound slot is
+    the 155 row); the fallback reads the bridge file, whose p1_x/p2_x are those same two objects.
     """
     b = getattr(mgr, "bound_inst", None)
     if b is not None:
@@ -245,7 +247,9 @@ def read_state(iid):
         v = open(TS.STATE.format(iid)).read().split()
         if len(v) < 6:
             return None
-        o154x, o154y, y242x, y242y, h1, h2 = (float(x) for x in v[:6])
+        # File order: p2_x p2_y p1_x p1_y p2_alive p1_alive, and since 2026-11-30 (L76)
+        # p1 = object 155 (ours, the drawn yellow) and p2 = object 244 (the opponent).
+        p2x, p2y, p1x, p1y, h1, h2 = (float(x) for x in v[:6])
         # DO NOT discard the sample when a flag reads 0. MEASURED (raw trace, t=0.25 s):
         # the CPU's existence flag flickers to 0 for a frame or two while the fighter is
         # plainly alive at (262, 560) - a reader flicker, the same artefact that once
@@ -255,9 +259,9 @@ def read_state(iid):
         # GATE: a (0,0) pair is a not-yet-initialised / frozen instance, not a
         # fighter standing at the goal. Without this the goal-crossing detector
         # counted every blank sample as a round loss (157/episode once).
-        if y242x <= 1.0 and o154x <= 1.0:
+        if p1x <= 1.0 and p2x <= 1.0:
             return None
-        if not (0.0 <= y242x <= 3000.0 and 0.0 <= o154x <= 3000.0):
+        if not (0.0 <= p1x <= 3000.0 and 0.0 <= p2x <= 3000.0):
             return None
         # The flags MUST be included. This function and InstanceManager.read_state()
         # returned different shapes: this one omitted have154/have242, so any caller that
@@ -265,7 +269,9 @@ def read_state(iid):
         # that had run its whole window (samples=1200) was marked inert by the exception
         # and discarded - the gate error was the only trace, and it hid behind
         # "no match" reporting for hours.
-        return {"them_x": o154x, "them_y": o154y, "me_x": y242x, "me_y": y242y,
+        # keys are historic: have154 = P2(244)'s flag, have242 = P1(155)'s flag. Positions are
+        # the liveness signal (see has_players); these are kept so raw[4]/raw[5] stay indexed.
+        return {"them_x": p2x, "them_y": p2y, "me_x": p1x, "me_y": p1y,
                 "have154": int(h1), "have242": int(h2)}
     except (OSError, ValueError):
         return None
@@ -470,9 +476,13 @@ def play(mgr, w, seconds, seed, tag, log=print):
                 for _o in (155, 244):        # +0xEC x: the respawn-jump discriminator
                     _addrs.append(_objs[_o][0] + 0xEC)
                 if _dd.set_watch(_pid, _addrs):
-                    id_probe = {"pid": _pid, "tracker": _IDTracker(), "p1x": []}
+                    id_probe = {"pid": _pid, "tracker": _IDTracker(), "p1x": [],
+                                "prev_anim": None,
+                                "pair": (_objs[155][0], _objs[244][0]),
+                                "resolve_t": time.time(),
+                                "collapse": {"P1": [], "P2": []}}
                     log(f"  {tag}: id-change probe on pid {_pid} "
-                        f"(orange id {_objs[155][1]}, yellow id {_objs[244][1]})")
+                        f"(P1 obj155 id {_objs[155][1]}, P2 obj244 id {_objs[244][1]})")
         except Exception as _e:
             log(f"  {tag}: id-change probe setup skipped: {_e}")
             id_probe = None
@@ -544,20 +554,58 @@ def play(mgr, w, seconds, seed, tag, log=print):
         # otherwise the death is never observed (measured: 0 deaths in 10 episodes).
         # id-change death source: read the spy watch + the bridge position every tick.
         if id_probe is not None:
+            # THE PAIR CAN MOVE SLOT. A respawn takes a new 0x200 slot (measured on the
+            # 2026-11-30 idle control: 155 went 0x190da00 -> 0x1902400 with a new id while
+            # the old slot read 0), so a fixed-address watch goes stale exactly when a death
+            # happens. Re-resolve inside a 128 KB window around the pair, 3 Hz, one small read.
+            if time.time() - id_probe["resolve_t"] > 0.33:
+                id_probe["resolve_t"] = time.time()
+                try:
+                    _p = _dd.find_player_pair_near(id_probe["pid"], id_probe["pair"][0])
+                    if _p and (_p[155][0], _p[244][0]) != id_probe["pair"]:
+                        _na = []
+                        for _o in (155, 244):
+                            _na += [_p[_o][0] + 0xB4, _p[_o][0] + 0xBC]
+                        for _o in (155, 244):
+                            _na.append(_p[_o][0] + 0xEC)
+                        if _dd.set_watch(id_probe["pid"], _na):
+                            log(f"  {tag}: pair moved 155 {id_probe['pair'][0]:#x}->"
+                                f"{_p[155][0]:#x} id {_p[155][1]}, 244 "
+                                f"{id_probe['pair'][1]:#x}->{_p[244][0]:#x} id {_p[244][1]}")
+                            id_probe["pair"] = (_p[155][0], _p[244][0])
+                            id_probe["prev_anim"] = None
+                except Exception:
+                    pass
             try:
                 _w = _dd.watch_file(id_probe["pid"])
                 if _w and len(_w[1]) >= 6:
                     # Critic 2026-11-30T02:25Z: an id replace is a death only with a
                     # respawn-scale x jump in the same sample. x comes from the same
                     # watch as the id, so both describe the same object.
-                    _pos = {"P2": _f32u(_w[1][4]), "P1": _f32u(_w[1][5])}
+                    # watch order: [155 id, 155 anim, 244 id, 244 anim, 155 x, 244 x]
+                    # (L76: 155 = P1 ours, 244 = P2 opponent)
+                    _pos = {"P1": _f32u(_w[1][4]), "P2": _f32u(_w[1][5])}
                     id_probe["tracker"].update(_w[1][0], _w[1][2],
                                                time.time() - t0, pos=_pos)
+                    # ours (155) x from the SAME watch sample as the ids, not the bridge file
+                    _x1 = _f32u(_w[1][4])
+                    if _x1 is not None:
+                        id_probe["p1x"].append(_x1)
+                    # COLLAPSE ONSETS beside the ids, same all-idle-controlled signal as
+                    # death_detector (sManCollapse 242-253 etc.): the game's own death sprite.
+                    _an = (_w[1][1], _w[1][3])
+                    _pa = id_probe["prev_anim"]
+                    if _pa is not None:
+                        for _who, _a0, _a1 in (("P1", _pa[0], _an[0]),
+                                               ("P2", _pa[1], _an[1])):
+                            if _a0 not in _dd.COLLAPSE and _a1 in _dd.COLLAPSE:
+                                id_probe["collapse"][_who].append(
+                                    {"t": round(time.time() - t0, 2),
+                                     "obj": 155 if _who == "P1" else 244,
+                                     "anim": _a1})
+                    id_probe["prev_anim"] = _an
             except Exception:
                 pass
-            _br = _dd.read_bridge_state()
-            if _br:
-                id_probe["p1x"].append(_br["p1x"])
         raw = read_raw(mgr.iid)
         # TRACE THE FIRST SECONDS. Episodes are dying ~1 s after a passing gate with
         # "accept-failed", and a round cannot end in one second - so the loop is almost
@@ -603,8 +651,9 @@ def play(mgr, w, seconds, seed, tag, log=print):
         # "gone" now means OUR fighter is absent AND the state is unreadable. A flicker in
         # the OPPONENT's flag is not an absence: measured at t=0.25 s the CPU flag dropped
         # while its position read (262, 560). Treating that as gone aborted the episode.
-        # OUR fighter absent, judged by POSITION: the have242 flag read 0 for a sustained
-        # 76 s during live play (independent observer), so it cannot be the liveness test.
+        # OUR fighter absent, judged by POSITION: the P1 flag (file field 6, key "have242")
+        # read 0 for a sustained 76 s during live play (independent observer), so it cannot be
+        # the liveness test.
         gone = st is None or not (0.5 < abs(st.get("me_x") or 0.0) < 3000.0)
         if gone:
             # once we have seen a live fighter, a sustained absence means the match
@@ -815,8 +864,9 @@ def play(mgr, w, seconds, seed, tag, log=print):
             _mirror_p2(mgr, held_code)
         time.sleep(0.02)
 
-    # ID-CHANGE OUTCOME (critic 00:57Z step 4; fixes critic 09:40Z defects 1-3). Orange =
-    # P2 = them, yellow = P1 = us. A **death** is a drop + recreate (InstanceDeathTracker,
+    # ID-CHANGE OUTCOME (critic 00:57Z step 4; fixes critic 09:40Z defects 1-3). P1 = object
+    # 155 = us (drawn yellow), P2 = object 244 = them (drawn orange), roles corrected
+    # 2026-11-30 by L76. A **death** is a drop + recreate (InstanceDeathTracker,
     # critic 09:40Z defect 3), NOT a bare nonzero->0. The reward is taken from this source
     # only: if the probe is absent or the episode is below the liveness gate, the episode
     # is INVALID (no_match) and the retired teleport source is never scored (defects 1-2).
@@ -829,17 +879,23 @@ def play(mgr, w, seconds, seed, tag, log=print):
             _rng = (max(_p1) - min(_p1)) if _p1 else None
             _live = bool(_rng is not None and _rng >= _dd.P1_X_RANGE_MIN
                          and len(_p1) >= 20)
-            id_summary = {"orange_deaths": _s["deaths"]["P2"],
-                          "yellow_deaths": _s["deaths"]["P1"],
-                          "orange_churn": _s.get("churn", {}).get("P2", 0),
-                          "yellow_churn": _s.get("churn", {}).get("P1", 0),
-                          "orange_stale": _s["stale"]["P2"],
-                          "yellow_stale": _s["stale"]["P1"],
-                          "orange_transitions": _s["transitions"]["P2"],
-                          "yellow_transitions": _s["transitions"]["P1"],
-                          "orange_zero_reads": _s["zero_reads"]["P2"],
-                          "yellow_zero_reads": _s["zero_reads"]["P1"],
+            # Keys name the OBJECT, not a colour (L76: 155 = P1 ours, 244 = P2 opponent).
+            id_summary = {"p1_155_deaths": _s["deaths"]["P1"],
+                          "p2_244_deaths": _s["deaths"]["P2"],
+                          "p1_155_churn": _s.get("churn", {}).get("P1", 0),
+                          "p2_244_churn": _s.get("churn", {}).get("P2", 0),
+                          "p1_155_stale": _s["stale"]["P1"],
+                          "p2_244_stale": _s["stale"]["P2"],
+                          "p1_155_transitions": _s["transitions"]["P1"],
+                          "p2_244_transitions": _s["transitions"]["P2"],
+                          "p1_155_zero_reads": _s["zero_reads"]["P1"],
+                          "p2_244_zero_reads": _s["zero_reads"]["P2"],
+                          "p1_155_collapse": id_probe["collapse"]["P1"],
+                          "p2_244_collapse": id_probe["collapse"]["P2"],
+                          "ids_last": _s.get("ids_last"),
                           "p1x_range": round(_rng, 1) if _rng is not None else None,
+                          "p1x_first_last": ([round(_p1[0], 1), round(_p1[-1], 1)]
+                                             if _p1 else None),
                           "n_pos": len(_p1), "live": _live}
             if _live:
                 them_deaths, me_deaths = _s["deaths"]["P2"], _s["deaths"]["P1"]
@@ -1017,6 +1073,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
                     "inert_opponent": bool(inert_opponent),
                     "opp_span": _th_span, "me_span_range": [start_me, best_me],
                     "kills": them_deaths, "deaths": me_deaths,
+                    "kill_obj": 244, "death_obj": 155,
                     "frozen_agent": bool(frozen_agent),
                     "platform_episode": bool(platform_episode),
                     "max_y": (round(max_y_me, 1) if max_y_me is not None else None),
