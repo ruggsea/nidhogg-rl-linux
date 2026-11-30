@@ -15,8 +15,8 @@ while [ "$launch" -lt 6 ] && [ "$pass" -lt 3 ]; do
   echo "--- launch $launch start $(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$LOG"
   out=$(timeout 420 "$PY" "$HERE/rig_gate.py" 2>&1)
   rc=$?
-  echo "$out" | grep -E '^(bound|GATE )' >>"$LOG"
-  line=$(echo "$out" | grep -E '^GATE 155' | tail -1)
+  echo "$out" | grep -E '^(IDENT|bound|GATE )' >>"$LOG"
+  line=$(echo "$out" | grep -E '^GATE actor' | tail -1)
   printf 'launch %d rc=%d %s\n' "$launch" "$rc" "$line" >>"$LOG"
   case "$line" in
     *"=> LIVE"*) pass=$((pass + 1)) ;;
