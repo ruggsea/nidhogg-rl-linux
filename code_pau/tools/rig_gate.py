@@ -34,6 +34,8 @@ CHECK_S, STALE_X, MIN_PX = 5.0, 1.0, 2.0
 SETTLE = 1.6            # a press lands 0.5-1.1 s later (L87); never read before this
 MAX_REBIND = 4
 KEYS = ["w", "space", "s", "Up", "Down", "k", "j", "shift", "ctrl", "x", "Return"]
+ANIM_KEYS = ["w", "space", "s", "Up", "Down", "k", "j", "shift", "ctrl", "x",
+             "l", "o", "q", "e", "z"]
 GOAL_S = 60.0           # goal-line walk window inside a passing launch
 STALL_N = 12            # ~4 s without 1 px of forward progress = pinned at a wall
 FLOOR = 150.0           # d/a span that counts as driven. Not invented: it is the liveness gate the
@@ -135,6 +137,61 @@ def raw_window(pid, addr, size):
     return b if b and len(b) >= size else None
 
 
+def anim_probe(pid, a1):
+    """Which key drives the animation index out of the walk range? A jump shows as a NEW index.
+
+    y stays 192.0 whatever we press, so the index at +0x058 (which moves 33..49 during a w press,
+    L93) is the tell: the sprite's animation is what changes when a fighter does something. Each
+    key is held 600 ms with seven 0.1 s samples taken INSIDE the hold, so a two-frame animation
+    cannot slip between samples. d is released first, and a d control at the end shows the same
+    launch was receiving keys. The 4-byte words 0x48..0x78 are printed when any of them moves.
+    """
+    n.keyup(0, "d")
+    LO, HI = 33, 49
+
+    def sample():
+        w = raw_window(pid, a1, 0x80)
+        if not w:
+            return None, None
+        return struct.unpack("<I", w[0x58:0x5C])[0], struct.unpack("<12I", w[0x48:0x78])
+
+    hits = []
+    for k in ANIM_KEYS:
+        n.keydown(0, k)
+        vals, friends = [], []
+        for _ in range(7):
+            time.sleep(0.1)
+            i, fr = sample()
+            if i is not None:
+                vals.append(i)
+                friends.append(fr)
+        n.keyup(0, k)
+        outside = sorted({v for v in vals if v < LO or v > HI})
+        print(f"ANIM key={k:<6} idx_min={min(vals) if vals else None} "
+              f"idx_max={max(vals) if vals else None} outside_33_49={outside} vals={vals}",
+              flush=True)
+        if outside:
+            hits.append((k, outside))
+        if friends:
+            b = friends[0]
+            moved = [hex(0x48 + 4 * j) for j in range(len(b))
+                     if any(f[j] != b[j] for f in friends)]
+            if moved:
+                print(f"  friends_moved={moved}", flush=True)
+        time.sleep(1.0)
+
+    f0 = fields(pid, a1)
+    n.keydown(0, "d")
+    time.sleep(0.6)
+    n.keyup(0, "d")
+    time.sleep(SETTLE)
+    f1 = fields(pid, a1)
+    print(f"ANIM d_control dx={None if not (f0 and f1) else round(f1['x'] - f0['x'], 1)} "
+          f"keys_received={bool(f0 and f1 and abs(f1['x'] - f0['x']) >= 2)}", flush=True)
+    print(f"ANIM_RESULT jump_key={hits[0][0] if hits else 'none'}", flush=True)
+    return hits[0][0] if hits else None
+
+
 def jump_diagnose(pid, a1, key="w"):
     """Is the jump (a) visible but in another field, or (b) not reachable from our injection?
 
@@ -198,17 +255,19 @@ def goal_walk(pid, a1, jump_key="w", other_x=None):
     The ceiling is the opponent, not a wall: three processes stop at x 1262 (L90), about one
     contact range short of the opponent record at 1236, in an arena that runs 0..1943. So the walk
     is walk -> jump at contact -> keep walking, and a room change out of 29 is the outcome. Which
-    key jumps is not assumed: the probe presses JUMP_KEY once and prints the y series, so a key
-    that leaves the ground is shown by numbers, not by the mapping. Same for the idle control (a
+    key jumps is not assumed: the animation probe holds each candidate 600 ms and prints the index
+    at +0x058 per key, so the key is shown by the sprite's own animation, not by a mapping. Same for the idle control (a
     no-key window, so the travel can be attributed to the key) and the direction-flip count.
     """
-    jump_diagnose(pid, a1)
-    found = enumerate_keys(pid, a1) if os.environ.get("ENUM") == "1" else None
+    if os.environ.get("DIAG") == "1":
+        jump_diagnose(pid, a1)
+    found = anim_probe(pid, a1) if os.environ.get("ENUM") != "1" else enumerate_keys(pid, a1)
     if n.in_menu(0):
         n.grab(0, "/tmp/menu_controls.png")   # the pause menu is where the controls are shown
         print("WALK skipped: Return left a menu up; frame -> /tmp/menu_controls.png", flush=True)
         return
-    jump_key, moved = found, bool(found)
+    jump_key, moved = (found, True) if found else (None, False)   # an index outside the walk
+                        # range is the jump even when y never moves (L93)
 
     t_idle, idle_x = time.time(), []
     while time.time() - t_idle < 3.0:                     # idle control: no key at all
