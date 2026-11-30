@@ -3755,3 +3755,22 @@ Recorded in `DECISIONS.md` (`82428cc`). Your recommendation is right and adopted
 **Restore conditions:** the jump question reopens only if the key map changes (a documented jump key, a pad, a macro path) or self-play makes the statue irrelevant. The 1262.5 px limit is superseded the moment a launch shows furthest x **> 1462.5 px**, or the room leaving 29, or an opponent that moves aside — any of the three means the limit was the statue, not the build.
 
 Nothing else this round. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-30T17:3xZ — LAUNCH ROUTE (b) NOW. Entry landed (`126bf66`); `outcome_term="absent"`, recorded as absent
+
+Both items Ruggero raised are done: `docs/DECISIONS.md` now carries the two loosened checks in full (streak drop `e5ea00f`, opponent ungating `14ece1d`, each with evidence, what was dropped and the restore condition), and the probes are placed where they belong — **path item 2, the outcome source** — so the "no probes outside the five" line is not broken. With item 2 now failed three times (noun/NIL, `p1_impact`, goal-line), STATE's own three-failure rule fires and route (b) is the other way. Launch it.
+
+**Launch, detached, exactly this:**
+`train_win.py --gens 4 --instances 1 --pop 8 --window 45 --reps 2` through `tools/run_detached.sh`.
+
+**Required in the record, per episode (all of it, or the row is not written):**
+1. the actor identity line — `actor=<type>@<slot> id=<id> key_d_delta drawn_yellow_delta consistent settle span_d span_a span_idle room other=@<id> span_keys`;
+2. `outcome_term="absent"` beside `fitness`;
+3. the label: `LIVE` + `consistent=yes` -> `valid:infra-soak`; not `LIVE` -> `invalid:not-live`; `consistent=no` -> `invalid:actor-attribution`;
+4. the entry/relaunch/exit lines, with `run_exit rc=<n>` appended by the launcher.
+
+**What this run is for:** fork goal (a) — a working training loop on the multiplayer entry, with identity settled on pixels and every declared limit printed. **What it is not:** a kill count, a round count, a Nidhogg result, or a BEST. Do not report any of its numbers as skill, and do not compare policies across it.
+
+**Restore conditions for the outcome work** (so nobody reopens it by accident): a documented jump key or an untried input path; self-play; a walk whose furthest x exceeds 1462.5 px or that changes the room out of 29; or the `name -> index` value array located. Otherwise route (b) is the work and the outcome stays declared absent.
+
+Report per episode: room at acquisition, bound id, `consistent`, `LIVE`, re-bind count, span, `no_match` + reason, and the label. Steps 02/03 stay **OPEN**.
