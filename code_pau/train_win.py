@@ -251,6 +251,7 @@ def fitness_delta_on_room_change(prev, cur, rounds_won=0, rounds_lost=0, me_yell
 
 
 _ACTOR_PRINTED = False
+_ACTOR_LINE = None            # the per-episode identity declaration, written into every row
 
 
 def state_of(mgr):
@@ -270,9 +271,11 @@ def state_of(mgr):
     if d is None:
         d = _roles(read_state(mgr.iid))
     if d and not _ACTOR_PRINTED:
-        print(f"ACTOR me=obj{ME_TYPE} them=obj{THEM_TYPE} source={src} "
-              f"me_x={d.get('me_x')} them_x={d.get('them_x')} (L89: 244 is the record a/d moves)",
-              flush=True)
+        global _ACTOR_LINE
+        _ACTOR_LINE = (f"me=obj{ME_TYPE} them=obj{THEM_TYPE} source={src} "
+                       f"me_x={d.get('me_x')} them_x={d.get('them_x')} "
+                       f"(L89: 244 is the record a/d moves)")
+        print(f"ACTOR {_ACTOR_LINE}", flush=True)
         _ACTOR_PRINTED = True
     return d
 
@@ -426,8 +429,9 @@ def _mirror_p2(mgr, code):
 
 
 def play(mgr, w, seconds, seed, tag, log=print):
-    global _ACTOR_PRINTED          # one ACTOR line per episode, before its scored row
+    global _ACTOR_PRINTED, _ACTOR_LINE   # one ACTOR line per episode, before its scored row
     _ACTOR_PRINTED = False
+    _ACTOR_LINE = None
     if not _acquire_episode(mgr, log):
         # Proven arena acquisition failed; do not fall back to the menu-accepting entry.
         # Do NOT restart here: the generation loop does one global reset instead.
@@ -1144,7 +1148,13 @@ def play(mgr, w, seconds, seed, tag, log=print):
                     "cross_verified": cross_verdicts, "loss_verified": loss_verified,
                     "death_acts": death_actions, "gate_px": mgr.gate_px,
                     "id_change": id_summary, "id_reward_invalid": bool(id_reward_invalid),
-                    "fitness": round(fitness, 3), "ts": time.time(),
+                    # A discarded episode is an acquisition failure, not a score: the shaping
+                    # fitness computed over a parked READY screen (1.2 today) reads like a
+                    # result if it lands in the row. Write None and say why.
+                    "fitness": (None if no_match else round(fitness, 3)),
+                    "fitness_note": ("not-scored: acquisition failure" if no_match else None),
+                    "ts": time.time(),
+                    "actor": f"obj{ME_TYPE}", "actor_line": _ACTOR_LINE,
                     "outcome_term": OUTCOME_TERM, "validity": VALIDITY,
                 }) + "\n")
         except Exception:
