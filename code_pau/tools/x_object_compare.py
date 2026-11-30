@@ -16,6 +16,7 @@ import time
 
 sys.path.insert(0, "/home/ruggsea/nf-p/code_pau")
 import nidlinux as n                          # noqa: E402
+import nidstate as st                         # noqa: E402
 from tools import death_detector as dd        # noqa: E402
 from tools import room_sequence_proof as rsp  # noqa: E402
 
@@ -32,11 +33,22 @@ def main():
     if not pid:
         print(f"FAIL no bound pair (how={how} trace={trace})")
         return 1
-    types = tuple(int(x) for x in (sys.argv[1] if len(sys.argv) > 1 else "155,244").split(","))
-    objs = dd.find_player_objects(pid, types=types)
-    if not objs:
-        print(f"FAIL no {types} pair on pid {pid}")
-        return 1
+    by_input = len(sys.argv) > 1 and sys.argv[1] == "input"
+    if by_input:
+        # The state file's own resolver: a type-free heap scan, then "which record stops
+        # when the key is released". These are the records the policy and bridge use.
+        fp = st.find_players_by_input(0, hold=0.45)
+        if not fp or not fp.get("P1") or not fp.get("P2"):
+            print(f"FAIL find_players_by_input gave {fp}")
+            return 1
+        objs = {154: (fp["P2"], None, None), 242: (fp["P1"], None, None)}
+        types = (154, 242)
+    else:
+        types = tuple(int(x) for x in (sys.argv[1] if len(sys.argv) > 1 else "155,244").split(","))
+        objs = dd.find_player_objects(pid, types=types)
+        if not objs:
+            print(f"FAIL no {types} pair on pid {pid}")
+            return 1
     a155, a244 = objs[types[0]][0], objs[types[1]][0]
     if not dd.set_watch(pid, [a155 + 0xB4, a244 + 0xB4, a155 + 0xEC, a244 + 0xEC]):
         print("FAIL watch not accepted")

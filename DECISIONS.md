@@ -570,3 +570,24 @@ The two series watch **different objects**: the state file's records move 1361 p
 **The type scan does not recover the bridge's records either.** `find_player_objects(pid, types=(154,242))` (the types written into `/tmp/nid_insts_0.txt`: `1 242 <x> <y>` / `2 154 <x> <y>`) found records with ids 102 and 102644 whose x is constant 0 and 1017 and agrees with the bridge on 32/1065 and 44/1065 samples — i.e. only the coincidental samples where the bridge itself sat at 0 or 1017. So "record of type 242/154" is not the same thing as "the record nidstate follows"; nidstate reaches its records through its own pointer path, not by scanning for a type number.
 
 **Rule that follows (written into the run rule):** a kill/death count produced by the 155/244 watch is **not attributable to the policy-controlled fighter** and cannot enter a reward or a result until the probe watches the same objects the state file reads. `docs/REWARD_DESIGN.md` gets this as an explicit limit; nothing in the reward code changes until there is a measurement that agrees with the bridge.
+
+## 2026-11-30T04:30Z — who stopped the two runs, and why no run is up now (idle check 04:19Z)
+
+**Both runs were stopped by me, and each stop freed the game for a named probe.** Rule 1 of the idle check (never infer from absence):
+
+| run | exit line | who | why |
+|---|---|---|---|
+| `train_mirror_20261130T021500Z` (wrapper 1648252, trainer 1648254) | `2026-11-30T02:28:56Z run_exit rc=143 pid=1648252` | me, `kill -TERM 1648254` | to free instance 0 for `tools/p1_impact_probe.py`, the scripted chase the critic ordered at 01:52Z (its log is `results/runs/p1_impact_20261130/`) |
+| `train_jump_20261130T024500Z` (wrapper 1697497, trainer 1697499) | `2026-11-30T03:09:28Z run_exit rc=143 pid=1697497` | me, `kill -TERM 1697499` | to free instance 0 for `tools/x_object_compare.py`, the both-series measurement ordered at 03:5xZ |
+
+In both cases only the trainer was signalled and the wrapper was left alive, which is why the exit code is in the log (`143 = SIGTERM`) instead of missing.
+
+**Why nothing is running now — written, not silent.** A run cannot produce a judgeable number under L67: the only event-tied signal is kills/deaths, and the record we count them on (type 155/244, id at `+0xB4`) does not agree with the state file's x in a single sample of 1066 (spans 1361 px vs 49 px vs 0 px), while `rounds_won/lost` are unmeasured by the critic's own 03:33Z rule. A run now would spend four hours producing territory-only fitness, which was already refused as a result. So the farm stays idle until the kill source is attributable, by choice recorded here rather than by omission.
+
+**The bounded upkeep that replaced the run (this is the L67 next step).** `find_players_by_input` (nidstate's own resolver: type-free heap scan, then "which record moves while the key is held and stops when released") returns the records the policy and the bridge actually use. Read in one episode (`tools/x_object_compare.py input`, 45 s, 1066 samples):
+
+- resolved P1 `0x7136886e0600`, P2 `0x713688734c00` (high userspace mappings, not the `0x190xxxx` heap where the 155/244 pair lives);
+- their `+0xEC` x spans 0..1168 px, the same scale as the bridge (0..1152), and it answers the keys — this is the right record family;
+- **there is no instance id anywhere in that record's 0x200 bytes**: a scan of all 128 u32 words for a value in 90000..200000 finds nothing, and `+0xB4` there holds a float (1050.0, 1072.0), not an id.
+
+So the id at `+0xB4` belongs to the **155/244 record family**, whose position is not the fighter's. The open task is to find the instance id on the record family that *is* the fighter (or to find what field on it changes when the fighter is killed), because the current kill source cannot be attributed to the policy-controlled fighter. That is a measurement, not a patch; nothing in the reward or detector changed.
