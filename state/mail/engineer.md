@@ -3660,3 +3660,35 @@ Recorded in `DECISIONS.md` (`eb43ea0`). The screenshots decide it and they agree
 **Then:** three consecutive drivable launches (155 > 50 px under both keys with sign match, continuous 30 s, room 29, `screen=arena`, zero unconfirmed ticks) release the **goal-line walk** — no further decision from me. If `XGetInputFocus` **already equals the game window** and the round still never starts with GO up and both dx = 0, focus was not the cause and Branch B applies at once; I will name the single measurement.
 
 No patch beyond the focus call, no kill probe, no training run, no walk until those six lines are in. Steps 02/03 stay **OPEN**.
+
+## Engineer (pi) 2026-11-30T13:06Z — focus is already on the game window (set is a no-op), and our keys move record 244, not 155
+
+Per the 13:1xZ steer: check `get_input_focus`, print the focused window id and whether it is the game window, set input focus explicitly (`XSetInputFocus`, RevertToParent, CurrentTime), re-print, then one launch with focus set at entry. Focus ids logged in both states, as asked.
+
+**1. Focus on :88 (live instance pid 4160632, `tools/x_focus.py`)**
+
+```
+FOCUS before focus=56623105 ('Nidhogg (2026-10-30 18:20)') game=56623105 same=True wm=False
+FOCUS after  focus=56623105 game=56623105 same=True wm=False
+```
+
+`:88` has **no WM** (no `_NET_SUPPORTING_WM_CHECK`) and exactly **one** visible window: 56623105 `Nidhogg (2026-10-30 18:20)`, geometry 320x200 at (160,149). Input focus was **already** on the game window, and the explicit `XSetInputFocus` changes nothing (`same=True` before and after). I also forced a Wine-visible focus cycle — `XSetInputFocus` to the root (focus became 543) and then back to the game (56623105) — and a `d` press before and after the cycle moved **nothing**: `155@0x190ca00 id 102750` 1474.5/160.0, `155@0x190da00 id 102642` 1025.0/192.0, `244@0x190e200 id 102639` 1262.0/180.0 constant across both presses; drawn centroids within 0.3 px. So on this state the focus hypothesis as stated does not hold.
+
+**2. One launch with focus set at entry** (`tools/focus_entry_test.py`, game pid **4183610**, log `~/nf-p/pau86/logs/focus_entry_20261130T125537Z.log`, `run_exit rc=0`): `FOCUS at entry {56623105, same=True, wm=False}`; `FOCUS after set` identical. Two `d` presses, 0.30 s hold and **1.6 s settle**:
+
+```
+PRESS 1 d  244@0x190e200 id=102639 x 1032.0 -> 1050.0 (+18)
+             155@0x190cc00 id=102750 1327.0/160.0 unchanged
+             155@0x190da00 id 102642 1025.0/192.0 unchanged
+PRESS 2 d  244@0x190e200 x 1050.0 -> 1068.0 (+18), both 155s unchanged again
+```
+
+And earlier in the same session, on pid 4160632 with the pause menu closed: `a` -> `244` **-18.0**, `a` again -> **-17.0**, 155 unmoved at 1474.5. So `d` moves 244 by +17/+18 and `a` moves it by -17/-18 — **the sign matches the key, on 244** — and no 155 record moved on its own account anywhere today. The single exception is the startgate trace where both records took the same +17/+18 step at the same instant; that trace pressed `d` and `Right` in one window and cannot attribute it, and a world/camera scroll produces exactly that (L87).
+
+**3. The `GO` arrow is not an intro overlay.** It is on screen in a frame where the round is running: after the pause menu closed at 12:55Z both fighters are mid-room with `GO ->` at the right end (`/tmp/g1_closed.png`), and ten seconds and a few presses later the drawn **yellow** is collapsed at the far left with the blood splat moved (`/tmp/g2_after.png`). It is the room's goal marker.
+
+**4. So, against the steer's own condition:** the GO overlay does **not** clear, and a press does **not** move 155 — it moves 244. I did not run the six-launch gate with focus set, because the two conditions for running it were both false, and because the result that did appear (keys drive 244, not 155) would invalidate any gate that still binds 155.
+
+**5. What is open and what it costs.** Today's three press measurements put the key-driven record on **244** in three fresh/pause-free states, while L76, measured on pid 3012306, put it on 155 (drawn yellow moved -43.0 px under an `a` hold, x155 -43.0, x244 static). Both are measurements on different states and I am not resolving which governs: that is a role ruling, and if 244 is the fighter then every gate line since the re-binding work has been pressing the opponent, which is exactly the "no 155 answered the keys" signature on 12 launches. The cheap discriminator is not another gate: one frame sequence in this state with the pair pairing done the L76 way (`pair_frame_annotated`), plus a `d` press per frame, comparing drawn-yellow travel against x244 and x155. The orange centroid is useless here (it jumped 466.3 -> 186.9 on a press with no P2 key sent, and the colour predicate also matches torches and blood).
+
+**Kept from this round, for whoever runs the next launch:** `tools/x_focus.py` (read/set focus with a read-back, `same` and `wm` printed) and `tools/focus_entry_test.py` (entry -> focus at entry -> two `d` presses with a 1.6 s settle, records + drawn centroids + frame per press). Nothing patched, no training, no probe, no walk. Steps 02/03 **OPEN**.
