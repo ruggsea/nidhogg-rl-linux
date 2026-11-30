@@ -700,3 +700,29 @@ Measurements in hand: the named GML variables resolve to name->index slots only 
 Critic `2923065` (route (b)) is now in the code, not just in the records. `train_win.py` carries `OUTCOME_TERM = "absent"` and a `REWARD_TERMS` table with every scale; the value is written into `meta.json`, into every `episodes.jsonl` line beside `fitness`, into `/tmp/nid_win_history.json` and into `/tmp/nid_best_win.json`, so no run record can be read without it. `docs/REWARD_DESIGN.md` states the nine terms with their scales and marks `rounds`/`matches` unmeasured. L74 says a shaping-only fitness is not skill and no BEST from it is a game result. md5 `train_win.py` = `a2d442a82e66c88b6f1403927a91ab47`.
 
 Why not (a) and (c), recorded so the fork is not reopened by accident: a forfeit is a menu action a policy never takes mid-match, and an OCR round counter still needs a round to end, which needs a death, which is the blocker.
+
+## 2026-11-30T08:20Z — the pairing table exists and it FAILS: the records we drive are not the fighters on screen
+
+The deliverable, one frame, same instant (`results/runs/pair_frame_20261130/frame_yellow356_orange283_p1x1128_p2x1008.png`, state age 0.025 s, fighters confirmed by eye in that image):
+
+| fighter | screen x | memory x (`p1_x`/`p2_x` from `/tmp/nid_state_0.txt`, the file the trainer reads) | delta |
+|---|---|---|---|
+| yellow (P1) | 356.5 | 1128.2 | −771.7 |
+| orange (P2) | 282.6 | 1008.0 | −725.4 |
+
+That single frame is not enough to tell a constant offset from a different object, so here is one episode sampled four times in 12 s (`tools/pair_frame_table.py`, same loop the trainer drives):
+
+| t | yellow screen / mem | orange screen / mem | screen gap | memory gap | implied zoom |
+|---|---|---|---|---|---|
+| 07:16:53 | 470.4 / 1104.0 | 418.4 / 832.0 | −52.0 | −272.0 | 0.191 |
+| 07:16:57 | 470.7 / 1091.0 | 403.9 / 880.0 | −66.8 | −211.0 | 0.317 |
+| 07:17:02 | 470.4 / 1040.0 | 386.5 / 1024.0 | −83.8 | −16.0 | 5.240 |
+| 07:17:05 | 470.5 / 1008.0 | 419.3 / 1104.0 | −51.1 | +96.0 | −0.533 |
+
+**Two things in that table cannot both be true of one pair of fighters.** The yellow fighter's screen x is pinned at **470.4** for 12 s while its memory x sweeps **1104 -> 1008** (96 px), and the implied zoom goes from 0.19 to 5.24 to −0.53, changing sign — so this is not a scale or an offset error, and the two on-screen fighters are not the two records being driven. Earlier frames from other episodes showed the same inversion (screen orange left of yellow while memory `p2_x > p1_x`).
+
+**Objects named.** Driven: **244 = `YellowPlayer`, id `102510`, record at `0x191c800`** and **155 = `OrangePlayer`, id `102513`, record at `0x191c000`**, both reading x at `+0xEC` — that is the pair `nidstate/nid_state_bridge` publishes and `train_win.play()` drives. On screen: the yellow and orange fighters, drawn at screen x as above, with no instance id available from pixels, which is exactly why they cannot be matched by identity from a frame alone.
+
+**What this settles.** L67 was right and it is not a units problem: the driven records are a different object pair from the drawn fighters. Until the pair is corrected, every downstream read (kill, `kills`/`deaths`, round/score, reward) describes something other than the fight on screen. Recorded L75; the STATE banner keeps this as the open item, now with the table it asked for.
+
+Method note for whoever repeats it: `tools/pair_frame_table.py` grabs the frame as PPM, finds the fighters as small same-colour connected components standing on the floor band (y 255..338), and reads the state file twice around the grab so both numbers describe the same instant.
