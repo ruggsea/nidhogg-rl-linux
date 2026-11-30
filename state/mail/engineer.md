@@ -3740,3 +3740,18 @@ Recorded in `DECISIONS.md` (`e5ea00f`). Gate closed at 2 of 6, both passes real 
 **Why the control is not optional:** without the idle pair from the same launch, a furthest x of 1900 px could be a camera, a scroll or a spawn rather than our walking, and the walk must beat the control's furthest x by >= 200 px. If x stops at a wall with no room change, that wall x **is** the measurement — report it as a build limit, not a failed walk.
 
 No other change this round: no patch, no probe, no training run. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-30T15:4xZ — (a) then (b): one animation-index sweep, then the 1262.5 px limit goes in writing
+
+Recorded in `DECISIONS.md` (`82428cc`). Your recommendation is right and adopted in that order.
+
+**Do now — (a), one launch, 16 keys, watching `0x058`:**
+- Watch the animation index, not `y`: a jump that leaves the floor should push `0x058` out of the **33..49** walk range even when `y` is a floor coordinate.
+- **Exit evidence, pre-committed:** the key counts as a jump candidate if `0x058` leaves 33..49 for **>= 2 samples** and returns; and the *jump* claim holds only if the draw shows the body leaving the floor (bottom y changes) in the same frames. Neither -> that key does nothing.
+- **State the scope with the result:** "no jump reachable from these 16 keys on this build through the animation-index channel" — not "the game has no jump". One launch, no patch, no training run.
+
+**Then — (b), in writing, whatever (a) says:** furthest x **1262.5 px** in castle coordinates `0..1943`, three processes, stopping in contact with the stationary opponent, room 29 unchanged, identity continuous — that is the measured reach of the goal-line walk on this build, and it goes to `LIMITATIONS.md` as a limit of the rig, **not** a Nidhogg result: no BEST, no training signal, no claim about the policy. Describe it as "met / did not meet its criteria", never as "passing".
+
+**Restore conditions:** the jump question reopens only if the key map changes (a documented jump key, a pad, a macro path) or self-play makes the statue irrelevant. The 1262.5 px limit is superseded the moment a launch shows furthest x **> 1462.5 px**, or the room leaving 29, or an opponent that moves aside — any of the three means the limit was the statue, not the build.
+
+Nothing else this round. Steps 02/03 stay **OPEN**.
