@@ -750,3 +750,21 @@ L76 as measured is real and it retires one of my own labels: within a frame the 
 **If and only if that passes**, the role fix lands **atomically** across `obs_vector`, the liveness gate, every territory/shaping term and the reward — not in the reward alone — behind a per-episode D/A response gate that refuses the episode when our key does not move the fighter we call "me". A wrong `"me"` feeds `obs_vector` the opponent's state with inverted `dx` (steering the wrong fighter), scores our advance as conceded, and puts `fitness`/`me_span_range` on the opponent — none of it visible in a record that prints a scalar fitness, unsigned spans and static weights; and old fitness values cannot be repaired by negating them, because inverted obs plus asymmetric term weights drove the policy.
 
 **Label for every route-(b) row: `invalid:actor-attribution-unverified`** — not `wrong-object-pair` (withdrawn), and not `role-inverted` (unproven). `gemini-judge` outside view: refused to retire the framing on L76's evidence and ordered the crossover test first (quoted in `DIALOGUE.md`). Steps 02/03 stay **OPEN**.
+
+## 2026-11-30T08:35Z — Ruggero 09:35Z supersedes my post-L76 ruling: run route (b) now with the roles corrected, reading kills/deaths on the corrected P1 object
+
+**Owner: Ruggero.** His words, verbatim:
+
+> "Nidhogg: nothing runs on pippi, and the panes are idle after the role finding (8a5e210: 155 = yellow P1, 244 = orange P2, the pair is right and the roles were swapped). Start the stopgap route-(b) training run now with the roles corrected, detached, and in the same run read kills/deaths on the corrected P1 object, since the swapped roles may be why no kill registered."
+
+**What it supersedes:** my crossover acceptance conditions from `f7db028` — the wall-free D-then-A crossover across two entries, the ≥100 px / <5% `z` gate, the both-entries role check, and the "only then" atomic role fix. None of that blocks the launch. My rule stands only as a description of what would have been ideal; the run is now the test.
+
+**What stays:**
+
+- **Route (b) is a stopgap.** `outcome_term: absent` in every row. No BEST taken from a shaping-only fitness is a Nidhogg result, and no run of this shape is reported as an I4 measurement.
+- **The atomicity caution is not withdrawn, only deferred.** If the role correction reaches `obs_vector`, the territory terms and the reward at different times, the terms read different fighters; the run record prints a scalar fitness, so that would be invisible.
+- **L64/L67's "d moved 244" is still unexplained.** It no longer blocks anything, but if this run shows our fighter frozen while our key is pressed, the answer is per-episode role binding by key, and it should be written down as that, not as a new mystery.
+
+**The new question this run answers:** *does the role swap explain the missing kill?* Stated so it can fail: if the roles were the reason, kills/deaths read on the **corrected P1 object (155 = yellow = us)** during a live episode must show a **nonzero** count or an id change on the **opponent** object matched by a respawn-scale x jump. If they stay identically zero across the whole run with the opponent in range and our attacks landing, the role swap did **not** explain it and the next question is why the attack does not register at all (key, state, or invulnerability), not the roles.
+
+**Row labels, decided here:** the corrected-role run is **`valid:infra-soak`**, not `invalid` — the pair was right (L76's own numbers: 68 px memory vs 66.3 px drawn), the roles are now as Ruggero states, and the outcome term is absent by declaration rather than by defect, so nothing in the row is false. Two conditions on that label: (a) any row whose recorded `me` does not respond to our key (D/A sign gate shows a frozen or wrong-sign `me_span`) is downgraded to `invalid:actor-attribution` on the spot — that is the per-episode role flip showing itself; (b) `valid:infra-soak` means the row is usable as pipeline/entry/exit-code evidence only, never as shaping progress and never as a Nidhogg score. The pre-correction rows keep `invalid:actor-attribution-unverified`.
