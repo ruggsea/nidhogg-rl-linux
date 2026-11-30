@@ -67,6 +67,28 @@ def span(xs):
     return (max(xs) - min(xs)) if xs else None
 
 
+def try_frame(pid, p1_addr):
+    """Press d until 244+0xEC actually answers. A frame where P1 ignores d is not a test frame."""
+    for attempt in (1, 2, 3):
+        x0 = sample(pid)
+        if x0 is None:
+            print(f"  try {attempt}: no sample")
+            continue
+        hold("d", 0.8)
+        time.sleep(0.2)
+        x1 = sample(pid)
+        d = None if x1 is None else x1[0] - x0[0]
+        print(f"  try {attempt}: p1_x {x0[0]:.1f} -> "
+              f"{x1[0] if x1 else float('nan'):.1f} delta={d:+.1f}" if x1 else
+              f"  try {attempt}: no sample after d")
+        if d is not None and abs(d) >= MIN_MOVE:
+            return True
+        # Not answering: some frames need the round to start. One cheap nudge, then retry.
+        n.key(0, "Return", hold=0.12)
+        time.sleep(1.0)
+    return False
+
+
 def main():
     pid, how, trace = rsp.enter_bound(iid=0, relaunch=True, verbose=True)
     if not pid:
@@ -84,55 +106,49 @@ def main():
     print(f"pid={pid} how={how} p1(244)@{p1:#x} p2(155)@{p2:#x} "
           f"ids p1={objs[244][1]} p2={objs[155][1]}")
 
+    print("GATE: does P1 answer d? (up to 3 tries)")
+    if not try_frame(pid, p1):
+        print("FAIL P1 DID NOT ANSWER d IN 3 TRIES - no test frame, stopping")
+        return 2
+    for k in ("a", "d", "Left", "Right", "f", "g", "m", "n"):
+        n.key(0, k, hold=0.05)          # release everything we touched
+    time.sleep(0.6)
+
     a = collect(pid, IDLE_S)
     if len(a) < 20:
         print(f"FAIL only {len(a)} samples in phase A")
         return 1
     p1a, p2a = [s[0] for s in a], [s[3] for s in a]
-    p1_ids, p2_ids = {s[2] for s in a}, {s[5] for s in a}
-    print(f"PHASE A idle {IDLE_S:.0f}s n={len(a)} "
-          f"p1_x {min(p1a):.1f}..{max(p1a):.1f} (range {span(p1a):.1f}) "
-          f"p2_x {min(p2a):.1f}..{max(p2a):.1f} (range {span(p2a):.1f}) "
-          f"p1_ids={sorted(p1_ids)} p2_ids={sorted(p2_ids)}")
-
-    p1moves, p2moves = span(p1a) > MIN_MOVE, span(p2a) > MIN_MOVE
-    if p1moves and p2moves:
-        a_verdict = "ATTRACT-DEMO (both move with no input)"
-    elif p2moves and not p1moves:
-        a_verdict = "P1-vs-CPU (P1 flat, P2 walks itself)"
-    elif not p1moves and not p2moves:
-        a_verdict = "2P local versus (neither moves)"
-    else:
-        a_verdict = "P1 MOVED WITHOUT INPUT (neither pattern)"
-    print(f"PHASE A verdict: {a_verdict}")
+    d1_phaseA, d2_phaseA = span(p1a), span(p2a)
+    print(f"PHASE A idle {IDLE_S:.0f}s n={len(a)} p1_x range {d1_phaseA:.1f} "
+          f"p2_x range {d2_phaseA:.1f} ids p1={sorted({s[2] for s in a})} "
+          f"p2={sorted({s[5] for s in a})}")
 
     marks = []
     for key in ("Left", "Right", "Left"):
         hold(key, HOLD_S)
-        s_hold = collect(pid, 0.0)
         time.sleep(SETTLE_S)
         seg = collect(pid, 0.15)
-        s = seg[-1] if seg else s_hold
-        marks.append((key, s))
-    print("PHASE B (p1_x, p2_x, ids after each hold):")
-    for key, s in marks:
-        if s is None:
-            print(f"  {key}: no sample")
-            continue
-        print(f"  {key}: p1_x={s[0]:.1f} p2_x={s[3]:.1f} p1_id={s[2]} p2_id={s[5]}")
+        marks.append((key, seg[-1] if seg else None))
     xs = [m[1][3] for m in marks if m[1] is not None]
-    ids = {m[1][5] for m in marks if m[1] is not None}
+    print("PHASE B:")
+    for key, s in marks:
+        print(f"  {key}: p1_x={s[0]:.1f} p2_x={s[3]:.1f} p2_id={s[5]}" if s else f"  {key}: no sample")
     if len(xs) == 3:
-        d1, d2 = xs[1] - xs[0], xs[2] - xs[1]
-        follows = abs(d1) >= MIN_MOVE and abs(d2) >= MIN_MOVE and d1 * d2 < 0
-        print(f"p2 deltas {d1:+.1f} then {d2:+.1f} -> "
-              f"{'P2 FOLLOWS KEYS' if follows else 'P2 IGNORES KEYS'}; "
-              f"p2 ids during reversals={sorted(ids)}")
-        b_verdict = "2P local versus" if follows else "arrows do not drive orange"
+        da, db = xs[1] - xs[0], xs[2] - xs[1]
+        follows = abs(da) >= MIN_MOVE and abs(db) >= MIN_MOVE and da * db < 0
+        print(f"  p2 deltas {da:+.1f} then {db:+.1f} -> "
+              f"{'P2 FOLLOWS ARROWS' if follows else 'P2 IGNORES ARROWS'}")
     else:
-        b_verdict = "no verdict"
-    print(f"PHASE B verdict: {b_verdict}")
-    print(f"RESULT: phase A = {a_verdict} | phase B = {b_verdict}")
+        follows = None
+        print("  p2 deltas: no verdict")
+    # (no p1_delta_under_d field: the gate in try_frame only prints that delta, it is
+    # not carried out of the function, so a hardcoded None here would read as a number.)
+    print(f"REPORT: p1_range_phaseA={d1_phaseA:.1f} "
+          f"| p2_delta_under_arrows={xs[1]-xs[0]:+.1f}" if len(xs) == 3 else
+          f"REPORT: p1_range_phaseA={d1_phaseA:.1f}")
+    print(f"RESULT: phaseA_p1_range={d1_phaseA:.1f} phaseA_p2_range={d2_phaseA:.1f} "
+          f"arrows={'drive' if follows else 'do not drive'} orange")
     return 0
 
 
