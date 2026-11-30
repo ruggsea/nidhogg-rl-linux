@@ -81,12 +81,12 @@ def liveness_gate(series):
             "p1x_range_min": P1_X_RANGE_MIN, "live": live}
 
 
-def find_player_objects(pid, types=(155, 244)):
-    """{type: (addr, id, sprite)} for the nearest co-located pair of records of `types`.
+def find_player_candidates(pid, types=(155, 244)):
+    """{type: [(addr, id, sprite), ...]} -- every record of each type, unpaired.
 
-    Default 155/244 = the drawn fighters (annotated frames, 2026-11-30): 155 is the one our
-    keys move, 244 is the opponent. types=(154, 242) = the records the old state bridge used;
-    they are NOT the fighters (L67, L75/L76).
+    Needed when the pairing itself is the question: the probe has to bind 155 to the instance
+    whose x answers our keys, and find_player_objects only ever returns the nearest pair, which
+    is what put it on a record our keys do not move (L79: episodes 1-2 stuck at x155 = 658.0).
     """
     heaps = s._cached_heaps(pid) or [r for r in s.regions(pid) if r[1] - r[0] >= 1 << 20]
     cands = {t: [] for t in types}
@@ -107,6 +107,17 @@ def find_player_objects(pid, types=(155, 244)):
             if rid == 0 or rid > 0x20000000 or spr > 0x10000:
                 continue
             cands[int(objs[j])].append((a + int(idx[j]) * 4, rid, spr))
+    return cands
+
+
+def find_player_objects(pid, types=(155, 244)):
+    """{type: (addr, id, sprite)} for the nearest co-located pair of records of `types`.
+
+    Default 155/244 = the drawn fighters (annotated frames, 2026-11-30): 155 is the one our
+    keys move, 244 is the opponent. types=(154, 242) = the records the old state bridge used;
+    they are NOT the fighters (L67, L75/L76).
+    """
+    cands = find_player_candidates(pid, types)
     if not all(cands[t] for t in types):
         return None
     best = min(((abs(c1[0] - c2[0]), c1, c2) for c1 in cands[types[0]] for c2 in cands[types[1]]))

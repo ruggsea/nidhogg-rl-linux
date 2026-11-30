@@ -57,6 +57,38 @@ def norm(pair):
     return out
 
 
+def bind_pair(pid):
+    """Bind 155 to the record whose x ANSWERS OUR KEYS, then take the nearest 244 to it.
+
+    A full scan can offer several 155 records; find_player_objects picks the nearest pair, and
+    on 2026-11-30 that landed on one whose x stayed at 658.0 through d, a and f for two whole
+    episodes (L79), so the probe measured nothing. Nothing else is read here: hold each way once
+    and keep the instance that moves.
+    """
+    cands = dd.find_player_candidates(pid)
+    if not cands.get(P1):
+        return None, 0.0
+    for addr, rid, spr in cands[P1]:
+        f0 = fields(pid, addr)
+        if f0 is None:
+            continue
+        n.key(0, "d", hold=WALK_HOLD)
+        f1 = fields(pid, addr)
+        n.key(0, "a", hold=WALK_HOLD)
+        f2 = fields(pid, addr)
+        if f1 is None or f2 is None:
+            continue
+        moved = max(abs(f1["x"] - f0["x"]), abs(f2["x"] - f1["x"]))
+        print(f"  candidate 155@{addr:#x} id={rid} x {f0['x']:.1f} -> {f1['x']:.1f} -> "
+              f"{f2['x']:.1f} (moved {moved:.1f} px)", flush=True)
+        if moved >= GATE_PX:
+            if not cands.get(P2):
+                return None, moved
+            near = min(cands[P2], key=lambda c: abs(c[0] - addr))
+            return {P1: (addr, rid, spr), P2: near}, moved
+    return None, 0.0
+
+
 def resolve(pid, near):
     got = norm(dd.find_player_pair_near(pid, near) if near else None)
     if got:
@@ -101,14 +133,12 @@ def main():
         # DRIVABILITY GATE. Twice now the entry accepted a pair the keys do not move
         # (L52/L78: 155+0xEC frozen through d, a and f while 244 moved), and an episode in
         # that state measures nothing. Hold each way once and say what happened.
-        g0 = fields(pid, a1)
-        n.key(0, "d", hold=WALK_HOLD)
-        g1 = fields(pid, a1)
-        n.key(0, "a", hold=WALK_HOLD)
-        g2 = fields(pid, a1)
-        moved = max(abs(g1["x"] - g0["x"]), abs(g2["x"] - g1["x"])) if (g0 and g1 and g2) else 0.0
-        print(f"episode {ep}: gate x155 {g0['x']:.1f} -> {g1['x']:.1f} -> {g2['x']:.1f} "
-              f"(moved {moved:.1f} px, drivable={moved >= GATE_PX})", flush=True)
+        bound, moved = bind_pair(pid)
+        if bound:
+            pair = bound
+            a1, a2 = pair[P1][0], pair[P2][0]
+        print(f"episode {ep}: 155@{a1:#x} 244@{a2:#x} moved {moved:.1f} px, "
+              f"drivable={moved >= GATE_PX}", flush=True)
         while time.time() - t_ep < EPISODE_S and time.time() - t_begin <= DEADLINE_S:
             f1, f2 = fields(pid, a1), fields(pid, a2)
             if f1 is None or f2 is None:
