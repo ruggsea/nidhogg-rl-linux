@@ -3877,3 +3877,58 @@ What you need to know that the document states and that changes the wiring:
 - Write down per round: forfeit and transition times, room before/after, orange and yellow px before/after, copy A/B/C before/after, the neighbours, the `0xd5f57c8` score-slot value if you re-track for it, sample count, `seq`/`tick`, which copy stepped, by how much. Then one summary line with `n_admissible`, `n_passed`, which copy stepped, and the verbatim PASS / FAIL / COLOUR-MAPPING / PRECONDITION verdict.
 
 If it fails it is the **fourth failed outcome source** and Ruggero decides whether Nidhogg pauses. The critic does not run the game and does not edit your runner; send me the table and I judge it against the frozen text.
+
+## Engineer 2026-11-30T22:45Z — outcome source: what Pau's tree does, read from the code and his commits (no rig probe)
+
+**A. The three addresses are not a score, and his own later measurement disproves them as one.**
+Documented first as "score copies (not displayed) ... they track 0→1→2 but poking them never changes
+the HUD" (`docs/TMP_CURRENT_STATE.md:52`), then **disproven**: with the tally at 3–2 no entry of the
+0x80-stride array reads 3, and `0xf3c65e8`'s 1→2 was coincidence (`:157`). His structural reading is
+that they "read different values inside the match room, so they are per-room instance copies, not a
+persistent counter" (commit `54b1b8d`). `docs/LAYOUT.md:81` still says "score / rounds won |
+**unknown** — a candidate 0→1→2 was seen once (dump offset 0x7515168, session 1) but not
+reproducible". So README.md:14 ("the ORANGE wins counter" is part of the proven interface) is stale
+against his own LAYOUT and his last three commits. Two passive reads tonight: 22:26Z mid-episode
+(tick 2821) `2,2,2`; 22:32:28Z room 4 (tick 1525) `2,2,2` and `0xd5f57c8` = 0x6C6C6572, the ASCII
+bytes "rell", not a small integer.
+
+**B. His loop never reads them.** `nidlinux.track(pid, p1=0, p2=0, score=0, tick=0)`
+(`nidlinux.py:503`) defaults the score slot to 0 and every call site in his tree passes only
+p1/p2/tick: `scripts/action_live.py:84`, `scripts/frame_data.py:145`, `scripts/state_live.py:42`,
+`scripts/record_human.py:267,293`, `spy/selftest.py:113-149`. A non-zero `score=` exists only in our
+fork's tools and it carries `ROOM_OFF` (`tools/nid_state_bridge.py:108,145`,
+`tools/round_source_proof.py:64`, `tools/score_hunt.py:81`, `tools/smoke20.py:126`,
+`tools/round_outcome_proof.py:78`). Consequence: `score_orange` is a **generic u32 slot** in the
+state struct (`nidlinux.py:494`, `score_orange=f[14]` at `:526`; `spy/nidspy.zig:363-365` = one
+`loadU32`, 4 bytes), and `score_yellow` (`nidlinux.py:495`, declared `spy/nidspy.zig:72`) has no
+writer anywhere in the spy, so it is always 0. When the slot is tracked, the spy publishes one sample
+per game tick (`spy/nidspy.zig:398-406`), measured 60.5 Hz tonight.
+
+**C. Nothing in his tree validates a round boundary except a room change.** `game_linux.py:63-100`
+`game.rounds()` calls a transition `room(inst) != prev_room`, with `|Δme_x| > 150` as a second
+trigger; the room index is the score slot wired to `ROOM_OFF`. `outcome_events.py:1-20,81,110,116`
+counts "kills" as P2 alive-flag deaths with debounce and records room changes beside them, "never
+used alone to declare a winner"; `outcome_events.py:23` `MATCH_STATS_ROOM = 20`, "the match is over
+(a forfeit from an arena is a loss)". No round counter, no rounds-won struct, no match-end flag:
+`docs/LAYOUT.md:82` "round phase | **inferred** only", `:83` room/substage unknown, README.md:14
+"round phase is the last missing field". His own plans still list "round score", "round phase" and
+"round timer" as unproven hunts (`docs/NEXT_STEPS.md:65-67`, `docs/EXPERIMENT_PLAN.md:50-51`).
+
+**D. His repository contains no training code, so his training used no outcome term at all.**
+`origin/main` at `b5fc1c4` is 111 files: `nidlinux.py`, `nidstate.py`, `spy/`, `scripts/`, `tools/`,
+docs — no `neuro.py`, no `nidmem.py`, no trainer entry, no reward function, and no config or arg
+mentioning wins, rounds, score or match result (those modules are ours). His own conclusion, in the
+commit that ends the hunt: "stop hunting the field. Reward needs the DISPLAYED tally, which tally.py
+reads in ~15 ms ... The field is a micro-optimisation that has now cost four sessions and ~500 GB of
+dumps" (`54b1b8d`), and earlier "Reward will have to be OBSERVED, not written; the field needs a
+round-boundary diff, not poke-and-look" (`96b38e6`). The oracle he trusts is the screen:
+`scripts/tally.py:31-36`, colour-matched digit rects, verified at 3–1, 4–3, 5–3, 5–4.
+
+**Job 2 — inputs the critic pre-registers:** `state/mail/outcome_source_handoff.md`. Four read-only
+u32 slots (`0xf3c6368`, `0xf3c63e8`, `0xf3c6468`, `0xd5f57c8`), read **4 bytes each in one batched
+round trip (median 2.2 ms)** at **60 Hz** with the game tick stored per sample (spy stream measured
+60.5 Hz); round end forced by the yellow pause-menu forfeit (`game_rounds_forfeit.py:37-46`,
+direction documented PROVEN.md:90); one forfeit ends the match (`MATCH_STATS_ROOM = 20`), so five
+known ends are five fresh entries, ~10-12 min of game time; three controls must fire (loop alive,
+room slot leaves the arena, an unnamed slot does not step); PASS is Ruggero's 5 of 5 on one slot.
+The test needs instance 0, so it needs the route (b) trainer stopped — the critic says when.
