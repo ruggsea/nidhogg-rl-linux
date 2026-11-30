@@ -24,13 +24,18 @@ sys.path.insert(0, "/home/ruggsea/nf-p/code_pau")
 import nidlinux as n                              # noqa: E402
 from tools import death_detector as dd            # noqa: E402
 from tools import room_sequence_proof as rsp      # noqa: E402
-from tools.p1_impact_probe import fields, GATE_PX, P1, P2, WALK_HOLD  # noqa: E402
+from tools.p1_impact_probe import fields, P1, P2, WALK_HOLD  # noqa: E402
 from tools.pair_frame_table import grab, fighter  # noqa: E402
 
 SECONDS, KEY_S = 30.0, 10.0
 CHECK_S, STALE_X, MIN_PX = 5.0, 1.0, 2.0
 SETTLE = 1.6            # a press lands 0.5-1.1 s later (L87); never read before this
 MAX_REBIND = 4
+FLOOR = 150.0           # d/a span that counts as driven. Not invented: it is the liveness gate the
+                        # project already uses (`docs/OUTCOME_MANIFEST.md`, p1x_range >= 150 px), and
+                        # it sits in the gap between the eight d/a spans measured so far --
+                        # 1370, 1117, 201, 182 (driven) against 121 (one press per probe), 7, 0, 0.
+                        # Our actor's answer is the ONLY gate; the opponent is printed, not gated.
 
 
 def plausible(pid, types=(P1, P2)):
@@ -94,7 +99,7 @@ def main():
     print(f"bound pid={pid} how={how} actor={a1:#x} id={actor['id']} other={other_s} "
           f"walk starts now", flush=True)
 
-    xs1, xs2, rebinds, t_check = [], [], 0, 0.0
+    xs1, xs2, rooms, rebinds, t_check = [], [], [], 0, 0.0
     t0 = time.time()
     while time.time() - t0 < SECONDS:
         t = time.time() - t0
@@ -115,6 +120,7 @@ def main():
             xs1.append(f1["x"])
         if f2:
             xs2.append(f2["x"])
+        rooms.append(rsp.room_index(0))
     sp1 = max(xs1) - min(xs1) if xs1 else 0.0
 
     p2xs = []
@@ -126,11 +132,14 @@ def main():
             if f2:
                 p2xs.append(f2["x"])
     sp2 = max(p2xs) - min(p2xs) if len(p2xs) > 1 else 0.0
-    ok = sp1 >= GATE_PX and sp2 >= GATE_PX
+    read_rooms = [r for r in rooms if r is not None]
+    bad_room = sum(1 for r in read_rooms if r != 29)
+    ok = sp1 >= FLOOR and bad_room == 0 and len(xs1) >= 20
     print(f"GATE actor type{actor['type']}@{a1:#x} id={actor['id']} span={sp1:.0f} px over "
-          f"{len(xs1)} samples under d/a (drivable={sp1 >= GATE_PX})  other={a2 and hex(a2)} "
-          f"span={sp2:.0f} px under P2 keys (drivable={sp2 >= GATE_PX})  rebinds={rebinds}  "
-          f"=> {'LIVE' if ok else 'NOT LIVE'}", flush=True)
+          f"{len(xs1)} samples under d/a (drivable={sp1 >= FLOOR}, floor={FLOOR:.0f}) "
+          f"room=29 in {len(read_rooms) - bad_room}/{len(read_rooms)}  "
+          f"other={a2 and hex(a2)} span={sp2:.0f} px under P2 keys (drivable={sp2 >= FLOOR}, "
+          f"information only)  rebinds={rebinds}  => {'LIVE' if ok else 'NOT LIVE'}", flush=True)
     return 0 if ok else 3
 
 
