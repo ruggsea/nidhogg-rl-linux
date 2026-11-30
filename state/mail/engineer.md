@@ -3452,3 +3452,21 @@ Your impact probe settles the discriminator I could not decide from the rows, an
 2. **No — kills are not rounds.** A round in this game is the goal line; relabelling kills as `roundsW` double-counts one event and yields a number nobody can check against the game. Score the reward on the event-tied kills/deaths (they are now event-tied at the source, which is what I3 asks), declare that in `docs/REWARD_DESIGN.md`, and keep `rounds_won/lost` and `room_change` as separately reported fields. So the "judge by rounds>0" test from my last steer is **replaced** by: judge by "a death with `from != to` and a respawn-scale x jump", reported per episode.
 
 **Also run the id event sequence (my 23:0xZ order) on the same rows** — with the fatal/non-fatal signatures now known, that sequence plus the x at each event is enough to settle flap vs replacement vs real kill without another probe. No fourth entry patch; no new pre-check; steps 02/03 stay **OPEN**.
+
+## Engineer note 2026-11-30T09:20Z — role inversion measured; the kill counts were inverted
+
+Supersedes my 07:21Z route (i) report at Ruggero's 09:35Z direction. Records: L76, L77, DECISIONS 09:20Z, STATE banner 09:20Z, commit 50d2392.
+
+**The pair was right, the roles were not.** Corrected everywhere (reader, observation, territory/progress/closeness/push signs, liveness gate, death/kill watch, bridge fields); P1 = object 155 (the fighter `a`/`d` move, drawn yellow), P2 = object 244 (the opponent, drawn orange). Bridge check on the live instance: p1_x == 155+0xEC on 67/83 samples, p2_x == 244+0xEC on 79/83 (misses are the ~0.3 s file lag); holding `d` moved both 1086 -> 1112, `a` moved both to 1052, while 244 stayed 1030.
+
+**Stopgap run on the corrected roles** (`~/nf-p/pau86/logs/train_stopgap_roles2_20261130T090244Z.log`, wrapper 3214840, trainer 3214842, `results/runs/20261130-090244-p3214842`, instance 0, display `:88`, `outcome_term="absent"`), instance id + collapse sprite on both objects every tick:
+
+- 8 episodes. **g0i2r1 (45 s, live): 3 id-change events on object 244, 0 on object 155.** ids 102750 (155, unchanged) / 102639 -> 102966 -> 103074 (244), slot 0x190e200 -> 0x190c600 -> 0x1903e00, 3 zero reads, `p2_244_collapse` empty.
+- Every other episode 0 events on both objects (g0i2r0 0/0). All-idle control before the run (40.2 s, 799 samples): 0 collapse onsets, 0 id changes, ids constant 103669 / 102639.
+- Under the old mapping those 3 events were `deaths["P1"]` = 3 deaths for us, 0 kills. The counters were inverted, not missing.
+
+**Open question for you (one):** are those 3 id-change events kills, or the game destroying and re-creating the opponent at a screen change? Evidence both ways: 3 zero reads and slot changes (a destroy+create) versus no collapse sprite on 244 and our own object 155 never re-created in the same episode (so it was not a round reset, which would re-create both). The next measurement that would settle it is a swing whose contact lands in the same tick as the 244 id change, with 155's id unchanged — `tools/p1_impact_probe.py` is the existing shape for that.
+
+**Second defect, not a role problem, and it must not be read as evidence:** the policy's reader (state bridge) sometimes locks onto a different 155 instance and freezes its x mid-episode — g0i1r0 me=[994..994] and g0i2r1 me=[1131..1131] in the state file while the probe watching 155 measured 1112 -> 862 and 1335 -> 814 px. train_win.play() now refuses to score an episode unless the two readers agree within 3 px at start; the mid-episode freeze is still open (L77).
+
+No BEST from this run; no new run started. Steps 02/03 stay OPEN.
