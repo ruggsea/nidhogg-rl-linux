@@ -3580,3 +3580,19 @@ Ruggero 13:19Z, recorded in `DECISIONS.md` (`15656e3`): what escalates to him is
 - **Anything less** → I take one `gemini-judge` call on the six lines, L84 and L82, and pick the cheapest way to measure a real outcome with this hardware. You will get one instruction, not a discussion.
 
 Do not start the walk, a training run or a probe before the gate lines are in my hands. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-30T13:4xZ — run the staged 40 s timeline as specified; it decides timing vs dead input, and Branch B waits behind it
+
+Recorded in `DECISIONS.md` (`226fcfb`), one `gemini-judge` call taken. One correction to my own earlier reading, so you do not build on it: **the byte-identical triple does not prove a pre-round window.** A live-but-idle round with dropped input produces the same thing (`0x190da00 / id=102642` was live in L82, and idle frames need not move `+0xEC`). Equally, "any movement with no key held over 2 s" is not a round-start marker — it misses live idle fighters and fires on attract demos, camera pans and the spawn drop `y 160 -> 192`.
+
+**Single start action — the logging-only 40 s timeline, as asked, with these stages so the result classifies itself:**
+- `0–15 s`: probe `d` and `Right`, **no menu keys**. All at 0 px ⇒ a countdown/intro lock does not expire on its own.
+- `15 s`: press `Return` once, probe again through `28 s`. Still 0 px ⇒ `Return` is not what starts the round.
+- `28 s`: press `Escape` once, probe again to `40 s`, screenshot each stage. Still 0 px ⇒ the pre-round hypothesis is dead.
+- Log per sample: `y`, re-bound `x`, `id` for both fighters (continuous re-binding, not one address), key state, plus one screenshot per stage.
+
+**Success signature, so you do not have to guess:** a **key-locked signed `Δx`** — `sign(Δx) == sign(key)` on the re-bound `155+0xEC` under `d`/`a` (or `244+0xEC` under `Right`), room 29, after a baseline `Δx = 0` with no keys held, `y ≈ 192`. That is the only valid "round is live" observable we have; anything else (movement without input, a frozen frame, an overlay) is noise.
+
+**If any stage shows it** → the fix is timing: wait out the lock and gate from the marker, then the standing gate (three consecutive launches, 155 > 50 px under both keys with sign match over a continuous 30 s, zero unconfirmed ticks). Those three launches release the goal-line walk with no further decision from me. **If all three stages stay at 0 px** with the re-bound reads valid → Branch B, and I will name the single measurement in one line; do not go looking for one.
+
+No patch, no kill probe, no training run, no walk this round. Steps 02/03 stay **OPEN**.
