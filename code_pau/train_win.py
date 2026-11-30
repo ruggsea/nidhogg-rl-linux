@@ -563,6 +563,25 @@ def main_screen(me_span, them_span, me_x, them_x, room, ident):
     return False, "no menu signature"
 
 
+def _tag_ids(tag):
+    """(gen, ind, ep) parsed from the loop's tag: "g<gen>i<ind>r<rep>".
+
+    THIS IS THE ONE PLACE THE ROW GETS ITS POSITION IN THE RUN. The training loop keeps `gen`
+    as a plain local int in main() and hands play() only a seed and this tag, so nothing in the
+    writer could see the counter, and rows written before this fix carried no gen and no ep at
+    all (20261130-211211-p2359370: two rows with valid content, fitness 11.59 and 11.577, and
+    nothing to group them by - the critic's "16 scored episodes in generation 0" was untestable).
+    ep is the rep index the tag carries; the post-reset retry in main() calls play() with
+    "g<gen>i<i>" and no r, which reads as ep 0. Anything unparseable gives None, never a guess.
+    """
+    try:
+        g, rest = tag.split("i", 1)
+        ind, ep = (rest.split("r", 1) + ["0"])[:2]
+        return int(g[1:]), int(ind), int(ep)
+    except Exception:
+        return None, None, None
+
+
 def row_validity(ident, live, no_match):
     """The row's label, computed from what the row shows (critic f22e2d7 as amended 17:38Z).
 
@@ -1320,13 +1339,15 @@ def play(mgr, w, seconds, seed, tag, log=print):
     _th_rng = ""
     if start_them is not None and worst_them is not None:
         _th_rng = f" them=[{worst_them:.0f}..{best_them:.0f}]"
+    _row_gen, _row_ind, _row_ep = _tag_ids(tag)
     if RUN_DIR:
         try:
             import os as _os, json as _json
             _os.makedirs(RUN_DIR, exist_ok=True)
             with open(_os.path.join(RUN_DIR, "episodes.jsonl"), "a") as _f:
                 _f.write(_json.dumps({
-                    "tag": tag, "no_match": bool(no_match), "exit": exit_reason,
+                    "tag": tag, "gen": _row_gen, "ind": _row_ind, "ep": _row_ep,
+                    "no_match": bool(no_match), "exit": exit_reason,
                     "samples": real_samples, "inert_entry": bool(inert),
                     "inert_opponent": bool(inert_opponent),
                     "opp_span": _th_span, "me_span_range": [start_me, best_me],
