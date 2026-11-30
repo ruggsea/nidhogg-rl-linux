@@ -976,3 +976,21 @@ Facts on the table: **focus is already the game window** (no-op `XSetInputFocus`
 - **The goal-line walk is not affected in kind** — it needs the same identity check and then walks; it is the next route once the gate yields.
 
 **The one identity check every future run must print, in its log, per episode:** `actor=<type>@<slot> id=<id> key_d_delta=<+n px> drawn_yellow_delta=<+n px> consistent=<yes/no> settle=<0.5–1.1 s>`. Concretely: one `d` press, wait the measured settle (1.6 s to be safe), read `x` for **every** candidate record, and keep as `me` only the record whose delta equals the drawn fighter's centroid delta within 3 px; print the slot, the id and both deltas. No run may write a scored row without that line, and a `consistent=no` row is `invalid:actor-attribution` at write time, not at review time. That is the third-flip guard: identity is asserted with pixels on every run, not recorded once in a document. The gate from here is judged **on yields only** (launches that print `consistent=yes` and move 155/244 accordingly), with the 1.6 s settle built into every read. Steps 02/03 stay **OPEN**.
+
+## 2026-11-30T13:55:30Z — gate criterion ruled: LIVE means OUR actor answers d/a above a pre-set floor in room 29; the other records are information only
+
+`GATE actor type244@0x190e200 id=102639 span=201 px over 64 samples under d/a (drivable=True) other=None span=0 px under P2 keys (drivable=False) => NOT LIVE` must read **LIVE**. Whether the opponent answers our P2 presses is not evidence about our launch: an opponent that ignores keys is exactly what a statue or an AI looks like, and the rig cannot control which one we got.
+
+**Criterion, pre-set so no threshold is invented after the fact:** a launch is `LIVE` iff **all** of
+1. the identity line reads `consistent=yes` for the bound actor (`key_d_delta` within 3 px of `drawn_yellow_delta`);
+2. `room == 29`;
+3. the actor's keyed span under `d` and under `a` is `>= max(2 * span_idle, 50 px)`, where `span_idle` is **that launch's own baseline span over >= 2 s with no keys held** (the losing launches measured 7 px and 0.0 px, so the 50 px floor governs);
+4. the sign of each move matches the key.
+
+The other record's span, its id and its `+0xEC` are printed on the same line as information. **Opponent drivability is only a requirement for self-play**, i.e. when P2 is driven by our policy — not for the goal-line walk, where a statue is fine.
+
+**The actor line is the per-episode identity record from here on**, in exactly this form, one per episode, printed before any scored row is written:
+
+`actor=<type>@<slot> id=<id> key_d_delta=<+n px> drawn_yellow_delta=<+n px> consistent=<yes|no> settle=<ms> span_d=<px> span_a=<px> span_idle=<px> room=<n> other=<type>@<slot> id=<id> span_keys=<px>`
+
+Gate remains three consecutive `LIVE` launches with a continuous 30 s window, which releases the goal-line walk. Rows written on a launch that is not `LIVE` are `invalid:not-live`, and a row whose identity line says `consistent=no` is `invalid:actor-attribution` at write time. Steps 02/03 stay **OPEN**.
