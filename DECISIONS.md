@@ -1229,3 +1229,23 @@ Two facts, kept apart because they point at different things: one is mine and fi
 - **The pre-fix rows are kept, and labelled by their run id.** `20261130-211211-p2359370/episodes.jsonl` holds the two rows that predate this fix (`g0i0r0` fitness 11.59, `g0i0r1` fitness 11.577, `gen` and `ep` absent, `consistent=true`, `room=29`, `id_me_span=167.18/167.03`). They stay in that directory as episode evidence; they are not merged into any generation count. That run was stopped cleanly at 21:29Z (`kill -TERM 2359370 2359367`, both pids confirmed gone) before the relaunch, so no two trainers ever shared instance 0.
 - **What the fix is, in one line:** `_tag_ids(tag)` in `train_win.py` parses `g<gen>i<ind>r<rep>` once, and the row dict gains `gen`, `ind`, `ep` (`c47aa8e`); no fitness term, no reward term and no gate changed.
 - **Change if:** a caller starts emitting tags that `_tag_ids` cannot parse — then that row gets `None`, never a guessed number.
+
+## 2026-11-30T22:20Z — episode rate measured from the runs' own timestamps (3 runs, 13 attempts)
+
+Every number below is from `ts` in the `episodes.jsonl` rows and the `[HH:MM:SS]` bracketed episode starts in the logs of the three runs that reached episodes tonight. No estimate.
+
+| run | started | `ACTOR` lines (null) | rows (valid) | first → last row | row gaps |
+|---|---|---|---|---|---|
+| `211211` | 21:12:11Z | 3 (1) | 2 (2) | 21:22:26 → 21:26:23 | 237 s |
+| `212906` | 21:29:05Z | 6 (2) | 3 (2) | 21:36:23 → 21:53:36 | 423 s, 610 s |
+| `215527` | 21:55:27Z | 4 (3) | 2 (1) | 22:06:12 → 22:10:06 | 233 s |
+
+- **13 attempted episodes in 3,202 s → 246 s per attempted episode (4.1 min).** An attempt is one launched match that reaches the identity measurement; it is the unit a generation's schedule is made of (8 individuals × `--reps 2` = 16).
+- **7 rows in 3,202 s → 457 s per row (7.6 min)**, counting discarded rows as rows.
+- **5 valid rows in 3,202 s → 640 s per valid row (10.7 min)**; row yield 7/13 = 54%, valid yield 5/13 = 38%. Two of the three null `ACTOR` lines in `215527` came back to back at the start, which is the documented 1-in-3 acquisition yield, and one episode was discarded on `invalid:actor-attribution` because of it.
+- Steady state, both rows valid in the same run: 237 s (`211211`) and 233 s (`215527`), i.e. **3.9 min per row** once a drivable match is up. The longer gaps in `212906` are failed acquisitions between rows.
+- Attempt start → row, from the brackets: `21:21:36 → 21:22:26` (50 s), `21:25:34 → 21:26:23` (49 s), `21:55:…`: `22:05:23 → 22:06:12` (49 s), `22:09:16 → 22:10:06` (50 s). So the 45 s window plus the 6 s probe is ~50 s; the other ~185 s of a cycle is relaunch, entry and the actor measurement.
+- **16 attempted episodes (one generation's schedule): 16 × 4.1 min = 66 min**, plus the retries the frozen-agent check triggers (1 seen in `215527`) → **~70-75 min per generation**.
+- **16 valid rows: 16 × 10.7 min = 171 min (2.9 h)**; at the all-rows rate 16 × 7.6 = 122 min (2.0 h). The two readings differ because 62% of attempts are discarded.
+- **`--gens 4`:** 64 attempts → 4.4 h of scheduled episodes, 4.6-5.5 h with retries and failed acquisitions. From the 21:55:27Z start that ends between 02:30Z and 03:30Z (03:30-04:30 Vienna), inside the night. If a generation is instead read as 16 *valid* rows, `--gens 4` is 11.6 h and does not fit; `--gens 2` (5.8 h) or `--gens 3` (8.7 h) would.
+- **Change if:** a run sustains a row yield far below 54% over many attempts, in which case per-generation time grows as 16 × 4.1 min / yield.
