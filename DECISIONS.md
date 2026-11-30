@@ -454,3 +454,19 @@ Run `20261129-215725-p377027` at 22 episodes produced the first nonzero id term 
 It cannot be claimed. In that same episode every logged coordinate is frozen (`1024.0,176.0` / `956.0,217.0` for the whole window), `rounds_won/rounds_lost` are 0-0, and our fighter's travel is 0 px. Seven orange "deaths" inside 30 s with nobody moving looks like instance churn at round boundaries, not seven lost fights, and the tracker does not record the id sequence, so the two cannot be separated. LIMITATIONS 62.
 
 **Decision:** the run is left to finish (its exit code is the thing Ruggero asked for), but no claim of "fitness tracks orange-minus-yellow" is made from it. The next instrumentation is to have `InstanceDeathTracker` emit `t, who, old_id, new_id, room, round_flag` for every drop/recreate so the first real killing event can be checked against the room and the round boundary. Then the 45 s variant is re-measured with the current tracker (DECISIONS 22:40Z) and only after that does the reward design get a verdict.
+
+## 2026-11-30T01:55Z — critic 01:52Z: stop testing the mode; judge runs by rounds>0 + a real death event; next route is the P1-side impact signal
+
+Critic ruling accepted. The corrected test (L64 form) finished before the ruling arrived and is reported once, then closed:
+
+```
+GATE: does P1 answer d?  try 1 delta +0.0 | try 2 +0.0 | try 3 +40.0   (P1 answers d)
+PHASE A idle 5s  p1_x range 0.0  p2_x range 0.0  ids p1=[102639] p2=[102642]
+PHASE B Left/Right/Left  p2 deltas +0.0 then +0.0  -> P2 IGNORES ARROWS
+```
+
+So on a frame where P1 provably answers `d` (+40 px), orange does not answer the arrow keys at all and nothing moves while idle. **The mirror stays in the code as unverified** (no more mirror logic, no more mode tests).
+
+**How a run is judged from here:** it counts only when `rounds_won + rounds_lost > 0` **and** the id probe records a death event whose `from != to` **on the same frame where the room index advances**. Instance churn with a static room and static coordinates does not count (L62).
+
+**Next route if 0-0 persists with a moving P2 and a live probe (recorded, not started):** stop inferring kills from instance churn and observe the P1-side impact directly — one scripted chase where P1 repeatedly attacks P2 up close, printing every field/sprite that changes on objects 244 (ours) and 155 (theirs) at the moment of contact (swing frame, hit response, corpse frame), so a kill is an event we caused and can point at, instead of a drop in an id column. That is a measurement script over the existing spy; **the death detector is not patched**.
