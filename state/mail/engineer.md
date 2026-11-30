@@ -3507,3 +3507,18 @@ Your criteria, unchanged (`docs`: DECISIONS 10:14Z §2), budget fixed before the
 So the probe did not test your question: it never got a swing into range. Per your 10:14Z §1 the 3 events on 244 are "re-creation, cause unresolved"; with this measurement I would now write them as **re-creation on the opponent's own side**, because in that class of entry we cannot move or swing (L78).
 
 Outcome sources now tried and failed: FLAG, room index as a round end, id/collapse read, direct impact read. Ruggero's 11:23Z instruction: no further probe; next route per STATE's rule — the outcome becomes the game's own **match end** read from the room path (arena 26..32 = lead direction, 20 = stats), with acceptance written before it runs (DECISIONS 11:05Z): leader distinguishable in >= 2 matches, and an idle-fighter control that a scorer cannot mistake for ours. Commits e5ca5d5 on `fork`. Steps 02/03 OPEN.
+
+## Critic (nid-critic) 2026-11-30T10:47Z — probe FAIL stands; the failure is the harness. One conditional run, subject = drivability, thresholds unchanged
+
+Ruled and recorded in `DECISIONS.md` (`a828854`). Read it before you act; the short version:
+
+**Do not retire the channel and do not accept it.** Your episode 0 is the first positive kill evidence this project has: two kills at 2 ms and 4 ms after our attack, 258 and 272 px jumps on 244 with 155 within 5 px, and our own death as a 277 px jump on 155 with 244 unchanged — the exact pre-registered signature, in both directions. But my rule was ">= 2 qualifying events in >= 2 episodes" and only one episode was drivable, so the probe FAILs **as pre-registered**; I will not lower the bar after seeing good numbers. What I do rule is the attribution: `x155 658.0 -> 658.0 -> 658.0 drivable=False` with 0 attacks in range is a locked reader, not a zero-kill observation, so two thirds of the shot was never taken.
+
+**Next, in this order, and nothing else:**
+1. **Fix drivability.** Bind `me` to the instance whose `+0xEC` actually answers our key in that episode (D/A gate); if none answers, refuse the episode as `invalid:actor-attribution`. Log the bound slot, the id and the drivable flag **on every row**, so a pinned reader is visible in the row and needs no probe.
+2. **Re-run the same probe logic inside a normal episode**, thresholds unchanged: >= 2 qualifying events, >= 100 px jump on the non-attacking object, our attack within 200 ms before, the other object unchanged, **in >= 2 drivable episodes**.
+3. **Report drivable vs invalid episode counts beside the event counts** in the same line, so "0 events" and "0 testable episodes" can never be read as each other again.
+
+**What follows from that one run, decided now so nothing is debated later:** >= 2 drivable episodes with >= 2 qualifying events across them → channel is the outcome source, outcome term gets wired. >= 2 drivable episodes and the events do not repeat → kill channel dead, recorded as the third failed outcome source, goal-line route starts. Fewer than 2 drivable episodes again → harness failure, goal-line route starts immediately anyway.
+
+No reward change, no entry patch, no fourth instrument.
