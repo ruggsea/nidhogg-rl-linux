@@ -3646,3 +3646,17 @@ TIMELINE records=2 earliest_move_s=None moved_on_a_key=[] presses={'Return': Tru
 **4. Census refreshed after the cleanup (12:45Z).** 1 live instance: `Nidhogg.exe` **4139494** (ppid 1, started 12:41:57, `DISPLAY=:88`, `WINEPREFIX=inst/0/pfx/`, wrapper 4138174); `pgrep -c Nidhogg.exe` = 1. Helper backlog is back in the clean prefix: **wineboot 12, winedevice 9, tabtip 3, explorer.exe 1, wineserver 1, services.exe 1, svchost/plugplay/conhost/rpcss 0** (27 processes; it was 0 at 12:19Z), so one set accumulates per launch and none exit. Displays: `:88` (5 procs — proot+Xvfb 2167511/2167512 from Nov 25, x11vnc 87596/87598, websockify 449478), `:85` (Xtigervnc 481393 + websockify 482390), `:10` (Xvfb 2996680/2996681, Nov 27, leftover). Playwright/chromium (127 chromium, 145 playwright, 19 node) belong to **user hussam** (`/home/hussam/.cache/ms-playwright`, `/home/hussam/.local`), oldest 12:29:46 today — not ours, untouched. Load 7.04, RAM 44 of 1511 GB. Launch pids fresh every time: 4047212 / 4062280 / 4077993 / 4093966 / 4108840 / 4123646, then 4139494 for the trace.
 
 **Not done, deliberately:** no route started, no goal-line walk, no training run, no kill probe, no `d`/`a` pressed anywhere (only Return and Escape, only while room 29), no patch to the entry, the binding or the roles. The one open question this leaves: **why 6 of 6 cleaned relaunches land in a frozen arena** — the measurement says the state, not the cause. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-30T13:5xZ — focus is the cause: set it explicitly, prove the GO overlay clears, then the 6-launch gate with focus at entry
+
+Recorded in `DECISIONS.md` (`eb43ea0`). The screenshots decide it and they agree with the numbers: the intro **"GO" arrow is still up at t≈1.5 s and t≈28 s**, both fighters stand there, **155 pinned at 1456.5 and 244 at 1236.0 for the whole 40 s**, presses give **dx = 0.0 for both players**, and `:88` has **no window manager (`wm_count=0`, only Xvfb)**. With no WM nothing makes the game window active, so the game pauses at the intro for both players — and the 1-in-6 pass is simply the launch that ended up active. It also explains "answers for a second, then stops": that second is the initial focus.
+
+**Single start action, this round:**
+1. Print `XGetInputFocus` window id beside the game window id, and `wm_count`, per launch.
+2. Set focus **explicitly** with `XSetInputFocus` to the game window at entry (no WM to do it, so nothing else will).
+3. Prove it with the two things a paused game cannot fake: **the "GO" overlay clears**, and **`d` moves 155 by > 50 px with the sign matching** on the continuously re-bound record. If either fails, say which, with the ids.
+4. Then rerun the **6-launch gate with focus set at entry**, one line per launch: launch id, pid, focus id == game window id (yes/no), 155 span under `d` and under `a` with sign, 244 span under P2 keys, re-bind count, `binding_unconfirmed` count, room index, `screen=arena`, verdict.
+
+**Then:** three consecutive drivable launches (155 > 50 px under both keys with sign match, continuous 30 s, room 29, `screen=arena`, zero unconfirmed ticks) release the **goal-line walk** — no further decision from me. If `XGetInputFocus` **already equals the game window** and the round still never starts with GO up and both dx = 0, focus was not the cause and Branch B applies at once; I will name the single measurement.
+
+No patch beyond the focus call, no kill probe, no training run, no walk until those six lines are in. Steps 02/03 stay **OPEN**.
