@@ -516,3 +516,18 @@ Critic 2026-11-30T02:25Z executed on the source, not on the prose:
 3. **Fixture, with a planted fault.** `INST_REPLACE_JUMP` (yellow 200 -> 201 with p1_x 1057 -> 800) = 1 death; `INST_REPLACE_NOJUMP` (same replace, 1057 -> 1080) = 0 deaths, 1 churn; with `RESPAWN_JUMP_PX = 0` the nojump case becomes a death, so the check can fail. Farm run of the test: `jump {'P1': 1}` / `nojump {'P1': 0}` / `fault {'P1': 1}`.
 4. **Kills are not rounds** (`docs/REWARD_DESIGN.md` §"Kills are not rounds"): the reward is scored on event-tied kill/death counts; `rounds_won`/`rounds_lost`/`room_change` stay separately reported and unmeasured, so no result can claim a round.
 5. New run with the discriminator: `--window 45` (the wider fights are where transitions appeared), wrapper pid **1697497**, train pid **1697499**, log `results/runs/train_jump_20261130T024500Z.log`. The previous run's exit code was captured this time: `run_exit rc=143 pid=1648252` (the wrapper was left alive, only the trainer was signalled).
+
+## 2026-11-30T03:40Z — critic 03:33Z applied: g1i0r1 re-judged, and "judge by rounds>0" replaced
+
+**(1) The rule is now the one in `outcome_events.py`.** A direct `+0xB4` id change counts as a death only when the same sample carries a respawn-scale x jump (`RESPAWN_JUMP_PX = 120.0`); without it the event is `churn`. Implemented and fixtured in `e11202e` (`INST_REPLACE_JUMP` 1057 -> 800 = 1 death; `INST_REPLACE_NOJUMP` 1057 -> 1080 = 0 deaths + 1 churn; planted fault at threshold 0 turns the churn case into a death).
+
+**Re-judging `g1i0r1` (fitness 43.455, `orange_deaths 7`, `yellow_deaths 1`, `orange_transitions 8`).** The jump sizes **cannot be printed for this episode: they were never captured.** That run (`20261129-215725-p377027`) was produced by the tracker without positions; its record carries `id_change: {orange_deaths 7, yellow_deaths 1, orange_transitions 8, orange_zero_reads 66, yellow_zero_reads 75, p1x_range 933.1, n_pos 148, live true}` and no per-event x. What the same record does say:
+
+- `frozen_agent: true`, `me_span_range: [720.0, 720.0]`, `gate_px: 0.0` — our own fighter's x never changed by even 1 px in 148 samples.
+- `no_match: true`, `rounds_won: 0`, `rounds_lost: 0`.
+
+So under the new rule the 7 orange replacements have **no recorded jump and fall to churn**, and 43.455 is **not** a kill count. The earlier refusal was right in its effect but its stated reason was wrong in kind: the replacements were dropped because no jump was ever measured, not because jump-less replacements had been shown to be round churn. Note also that with our fighter frozen at a single x, the "fight" in that episode was not a contest we could have won seven times — the same frozen-read signature as its frozen `raw` coordinates.
+
+The honest test of rule (1) needs one episode where the jump is actually recorded, which the new code does: `train_win.py` watches `+0xEC` on 155 and 244 next to `+0xB4`/`+0xBC` and every death event now carries `x_from`, `x_to`, `x_jump`. That is the measurement `g1i0r1` could not provide, and it is what the next run has to show.
+
+**(2) "Judge by rounds>0" is replaced.** The critic's 01:52Z criterion is superseded: a round is the goal line and is unmeasured, kills are not rounds, so a run is scored on **event-tied kills/deaths** (event-tied at the source, which is what I3 asks). `rounds_won`, `rounds_lost` and `room_change` are reported separately and never used to claim a result. Declared in `docs/REWARD_DESIGN.md` §"Kills are not rounds".
