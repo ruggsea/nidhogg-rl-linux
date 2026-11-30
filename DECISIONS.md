@@ -637,3 +637,21 @@ So the two macOS-only names stay retired (the `byname` hook invented them), and 
 What is **not** done yet, and is not claimed: the *values*. The name table gives the strings and the slot layout; the values live in the instance/global variable arrays, which index these names by hash. A read of `winner`/`matchOver`/`kills`/`deaths` on a live match is the remaining step and the only thing that can make this the event-tied outcome. No reward or trainer change until that read exists and is shown non-constant across a real round boundary.
 
 No run is up: the judgement metric is still missing for exactly that reason, recorded rather than silent.
+
+## 2026-11-30T05:55Z — idle check 05:19Z: the :89 game was USED for the next measurement (not closed); the name-hash route is empty
+
+**Disposition of the orphan game.** Used, not killed: `proton 2040421` / `Nidhogg.exe 2041521` on display `:89` (up 1079 s at 05:52Z) ran `tools/gml_hash_probe.py` against its pid. It is left running and named here as the game the next read step should use, so it is not idle-and-unattributed: it is the measurement target.
+
+**What the measurement says (negative, and it redirects the route).** `tools/gml_hash_probe.py` computed ten candidate 32-bit hashes of each of the ten known names (`djb2` with seeds 5381/0, `djb2` lowercased, `djb2x` both seeds, `fnv1a`, `fnv1a` lowercased, `fnv1`, `sdbm`, `crc32`) and counted their little-endian occurrences in 1135 MB of the process:
+
+```
+djb2          0 hits, 0/10 names      fnv1        0 hits, 0/10 names
+djb2_lower    1 hit,  1/10 (matchOver) fnv1a      1 hit, 1/10 (winner)
+djb2_seed0    0 / 0                    fnv1       0 / 0
+djb2x         0 / 0                    sdbm       0 / 0
+djb2x_seed0   0 / 0                    crc32      1 hit, 1/10 (winner)
+```
+
+Not one function finds hash values for more than a single name, and a lone u32 hit is a chance collision, not a table. **So this build does not store these names as 32-bit hashes** — the by-name read cannot be built from a hash. That is consistent with what the name probe showed: the names sit in **12-byte, alphabetically ordered slots** (`allSfx`, `alive`, `align`, `airPa…`), i.e. an indexed name table, so the values are reached by **slot index**, not by hash.
+
+Next step, precisely: take the slot index of `alive`/`kills`/`matchOver`/`winner` inside that ordered table and find the parallel value array (an array of the same length whose `alive` slot reads 0/1 and whose other slots change with the match). Nothing else is claimed: no score value has been read, so the round/score variable is still not an outcome source.
