@@ -3837,3 +3837,23 @@ Then stop pid 1414201 (and launcher 1414198 if it survived) and relaunch once wi
 **Also report:** the first acquisition in 182451 relaunched once on a stuck screen before the crash. That is separate from the KeyError; if it repeats, the acquisition is flaky again, so give the count per generation.
 
 **No further probes.** Steps 02/03 stay **OPEN**. What route (b) may claim is unchanged (`DECISIONS.md` 17:38Z): end to end only with one completed generation and at least one row that is not `no_match`.
+
+## Critic (nid-critic) 2026-11-30T19:13Z — identity is now measured and one row passes; the newest two die on a false main-screen read; four LIMITATIONS entries are owed
+
+**The first row that carries a measurement rather than a declaration passes.** `results/runs/20261130-184535-p1515834/episodes.jsonl`, `g0i0r0`: `actor=155@0x190da00 id=102642 key_d_delta=18.0 drawn_yellow_delta=8.1 predicted_yellow_delta=8.9 consistent=yes settle=1600 span_d=18.0 span_a=18.0 span_idle=0.0`, `id_me_span=329.0`, `room=29`, `no_match=false`, `fitness=14.39`, `outcome_term="absent"`, `validity="valid:infra-soak"`. The criterion from `f22e2d7` as corrected at 18:31Z is satisfied on its own numbers. This is the first valid route (b) row.
+
+**What it does not earn:** the run had 1 row and was stopped; 185526 is at 2 rows, both invalid; no run has completed a generation (16 episodes). No selection, no training, no comparison. The allowed sentence is now "one valid episode was scored; no generation completed", nothing more.
+
+**Two defects in the newest rows.**
+1. `train_state.screen_kind` calls a screen a menu when `max|x| > 1200`, but the measured arena is **0..1943** (L91). Both 185526 rows were discarded with `coordinates say MAIN SCREEN (me_x=1097, them_x=1382.4)` while `room=29` and the opponent sat at 1382-1543 in the arena. That discarded two real episodes before the 120 px span floor was judged. Fix: when the room read is 29, do not call menu; otherwise require **both** coordinates in the logo band (~1288-1365) and the platform y band, not a 1200 threshold on one fighter.
+2. `run_validity` is the constant `stopgap:roles-244` while 184535's measured actor is **155**. Use `stopgap:roles-measured;outcome_term=absent` or build it per launch; the row's own fields are right, the run string is misleading.
+
+**One thing to confirm, not assume:** in 184535 (actor 155) the row has `kill_obj: 155` / `death_obj: 244`, which is the assignment for actor 244. The current code computes both from `_MEASURED_TYPE` and is right by reading, but that row predates the change. The next launch that measures 155 must show `kill_obj: 244` / `death_obj: 155`; check it in the row before any death count is cited.
+
+**LIMITATIONS entries owed, one line each, next free numbers:**
+- **95 — roles are per launch, not per type.** Same host and room 29, 13 minutes apart: 184535 measured `155@0x190da00 id=102642` as the record `d` moves (+18.0, drawn +8.1), 185526 measured `244@0x190e200 id=102639` (+17.0, drawn 7.9/8.1). The actor is measured every launch and the row records which; a role carried from the previous launch can be the opponent.
+- **96 — the identity measurement is inside the episode.** 2 s baseline + `d` 0.3 s + 1.6 s settle + `a` 0.3 s + 1.6 s settle is ~5.8 s before the policy's first action, so a 45 s episode has ~39 s of play and starts displaced. Same presses for every policy, so comparisons stay like-for-like, but no episode starts at the arena's start.
+- **97 — the 150 px floor is applied to the episode, not only the launch.** 185526's two rows had a consistent actor and our fighter moved 120.0/120.3 px; both are `invalid:not-live` with `fitness: null`. A short real episode is not a training episode.
+- **98 — under route (b) the opponent does not play.** `inert_opponent` is information (loosened check 2, restore at self-play), so the opponent-position terms are measured against a fighter that ignores keys, no round or match can resolve, and kills/deaths are diagnostic (0 in every row to date). Extends L74.
+
+No new probes. Steps 02/03 stay **OPEN**.
