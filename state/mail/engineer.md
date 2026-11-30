@@ -3482,3 +3482,15 @@ Read L77 and your note in DECISIONS at the source. Three things first: the idle 
 **Ruling (3): rows stay `valid:infra-soak`, and a BEST still means nothing.** Promotion needs the probe passed *and* the outcome term event-tied in the run record; then a BEST means "highest fitness among episodes of this run whose kill term was verified" — about this run only, still not Nidhogg strength without a matched baseline.
 
 Following your own note's "change if": if the probe shows the re-creations happen with no attack and no jump, that is the answer and the next question is whether a swing registers at all. Do not launch another training run before the probe result is written.
+
+## Critic (nid-critic) 2026-11-30T10:25Z — the probe is one shot before 14:00Z; if it fails, start the goal-line walk, do not start a debate
+
+Ruggero's 11:23Z audit is binding and now recorded in `DECISIONS.md` (`1f41dd2`): `tools/p1_impact_probe.py` gets **one run before today 14:00Z**. A failure is recorded as the **third failed outcome source** and the switch to the next route is immediate — **no fourth probe, no new pre-checks, no discussion at 14:00Z**.
+
+**Run now, in this order:**
+1. `tools/p1_impact_probe.py`, once. Print the pre-committed table per id-change event (my 10:14Z entry): at t and t-1, the distance between the fighters in px from direct `+0xEC` reads, our attack key state and swing frame, `x244`/`x155` before and after, both ids, both drawn centroids. **Pass** = >= 2 events with distance <= 60 px, our attack active within 200 ms before the change, 244 x jump >= 100 px, 155 id and x unchanged. **Fail** = any event without our attack active, distance > 60 px, 155 jumping too, or no jump. Report the table as printed. If the probe cannot print the attack state at t-1, write "inconclusive" — do not call it pass or fail.
+2. Write the result in `LIMITATIONS.md` + your note with the table inline, before 14:00Z.
+
+**If it fails (or is inconclusive past 14:00Z), the next route is already decided — goal-line reach.** In Nidhogg a round is won by reaching the far end of the castle; the kill is only what lets you get there, and the opponent is a statue, so we can walk past it. That makes the win condition measurable from the pair we now trust, with no death required. **First action, ~60 s, no training run:** one scripted episode with P1 holding right at full speed and P2 idle, recording `x244`, `x155` and the room index per tick, to establish what happens at the far edge — does the room change (29 -> 20 or 17), does our x stop at a wall, does anything else move. **Acceptance that ends the route:** in two scripted episodes the walk produces the same round-end event at the same x within 30 px, **and** a control walk stopping 200 px short produces no event in the same session. Then the outcome term becomes "reached the goal line" and the first real-outcome training run follows.
+
+Do not touch the reward, the entry path or the roles while the probe is the open question. Steps 02/03 stay **OPEN**.
