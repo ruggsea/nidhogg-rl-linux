@@ -470,3 +470,32 @@ So on a frame where P1 provably answers `d` (+40 px), orange does not answer the
 **How a run is judged from here:** it counts only when `rounds_won + rounds_lost > 0` **and** the id probe records a death event whose `from != to` **on the same frame where the room index advances**. Instance churn with a static room and static coordinates does not count (L62).
 
 **Next route if 0-0 persists with a moving P2 and a live probe (recorded, not started):** stop inferring kills from instance churn and observe the P1-side impact directly — one scripted chase where P1 repeatedly attacks P2 up close, printing every field/sprite that changes on objects 244 (ours) and 155 (theirs) at the moment of contact (swing frame, hit response, corpse frame), so a kill is an event we caused and can point at, instead of a drop in an id column. That is a measurement script over the existing spy; **the death detector is not patched**.
+
+## 2026-11-30T02:10Z — P1-side impact probe run: what actually changes on 244/155 at contact
+
+One scripted chase, `code_pau/tools/p1_impact_probe.py` (read-only memory diffs of a 0x80..0x180 window on both player objects, no id inference, no detector change). Log: `results/runs/p1_impact_20261130/p1_impact_20261130T020500Z.log`. P1 walked at P2 (`d`/`a`), attacked with `f` when the x gap was < 55 px, snapshot before the press and 0.6 s after.
+
+**Attack 1, non-fatal contact.** `dx=+32 px`, `p1=(1080,192) p2=(1112,192)`.
+
+| offset | 244 (ours) | 155 (theirs) |
+|---|---|---|
+| `+0x0EC` x | 1080 -> **1057** (-23 px, knocked back) | 1112 -> 1107 (-5 px) |
+| `+0x0FC` x-copy | 1077 -> 1057 | 1112 -> 1107 |
+| `+0x120`, `+0x128` x-copies | 1078 -> 1055, 1081 -> 1058 | 1110 -> 1105, 1113 -> 1108 |
+| `+0x0D0` | 1537 -> 1582 | 1537 -> 1579 (same value on both objects: shared, not per-fighter) |
+
+Only 5 of 64 fields moved: x, its three written copies, and one shared counter. Nothing at `+0xB4` (id), `+0xB8` (type) or `+0xBC` (sprite) changed.
+
+**Attack 2, fatal contact for us.** `dx=+50 px`, `p1=(1057,192) p2=(1107,192)`.
+
+| offset | 244 (ours) | 155 (theirs) |
+|---|---|---|
+| `+0x0B4` id | 102639 -> **102800** | 102642 unchanged |
+| `+0x0EC` x | 1057 -> **800** (respawn) | 1107 -> 1103 |
+| `+0x0F4` / `+0x0F8` | 832 -> 816 / 128 -> 300 | unchanged |
+| `+0x080` | 57941 -> 84401 | unchanged |
+| `+0x0D0` | 1611 -> 37 | 1612 -> 1657 |
+
+**What a kill looks like, from the object itself:** the instance id at `+0xB4` changes to a new value, `+0xEC` jumps to the respawn x (800 here), and `+0x0F8` goes to 300; `+0xB8`/`+0xBC` never change. **What a landed non-fatal hit looks like:** no id change, our x moves about 23 px away from the opponent within 0.6 s, and the shared counter at `+0x0D0` advances. No health bar and no corpse sprite appeared in this window, so a "hit" can be recognised (knockback + shared counter) but there is no separate damage field in `0x80..0x180` to read.
+
+This is exactly the critic's `from != to` event: same object, new id, respawn x. It also confirms the earlier concern — after a death the record's id changes while the object survives, so counting a **drop to 0** is the wrong event; the id **transition** is the right one.
