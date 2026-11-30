@@ -140,3 +140,27 @@ turns the churn case into a death, so the check can fail).
 2. Re-run the control with input actually blocked; verify the idle death count is 0.
 3. Controlled kill to resolve polarity (or keep the term labelled sign-unverified).
 4. §12-verdict pilot: spread of the gated reward, then the treated/baseline comparison.
+## 2026-11-30T07:50Z — every term is shaping; the outcome term is absent (critic route (b), `2923065`)
+
+No game outcome is readable in this build: no kill can be produced (four chases, 90 in-range
+presses, zero kills), the round/score globals are named in the process but their values are not
+reachable (L70-L73), and `rounds_won`/`rounds_lost` are unmeasured. So the trainer declares
+`outcome_term: "absent"` in **every** run record (`meta.json`, each `episodes.jsonl` line, the
+generation history and the best-policy file) beside the fitness, and every reward term is declared
+**shaping** with its scale, exactly as it is computed in `train_win.py`:
+
+| term | scale | what it pays for | status |
+|---|---|---|---|
+| `kills_net` | 6.0 × (them_deaths − me_deaths) | taking a stock | shaping; both counts are 0 today, so it pays 0 |
+| `progress` | 1.0 × (our advance − their advance)/100, clipped ±5 | ground made relative to ground lost | shaping |
+| `advance` | 2.0 × (mean_me − start_me)/100 | sustained ground gained | shaping |
+| `conceded` | −4.0 × (start_them − worst_them)/100 | ground given up | shaping |
+| `proximity` | 0.0 | — | disabled: paid a flat reward for existing |
+| `pushed` | 12.0 × (best_them − start_them)/100 | driving the opponent back | shaping |
+| `closeness` | 1.0 × (1 − min\|dx\|/200) | getting to striking distance | shaping |
+| territory group | clipped to ±12 | the five terms above, together | shaping |
+| `rounds` | 60/win, 30/loss | the game's own round result | **unmeasured, contributes nothing** |
+| `matches` | 150/80 | the game's own match result | **unmeasured, contributes nothing** |
+
+A fitness built from the shading rows cannot be read as "better at Nidhogg": it says the policy
+moved differently, not that it won anything. No BEST from this fitness is a game result.

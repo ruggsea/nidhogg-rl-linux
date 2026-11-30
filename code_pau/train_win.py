@@ -127,6 +127,26 @@ CROSS_MAX_STEP = 60.0
 # Was range(26, 78), which wrongly counted room 69 (L45); do not redefine it here.
 ROUND_WIN_W, ROUND_LOSS_W = 60.0, 30.0
 
+# OUTCOME TERM ABSENT (critic 2026-11-30T06:09Z, route (b)). No game outcome is readable in this
+# build: no kill can be produced, so `kills`/`deaths` never move, the round/score variables are
+# named but unread (L70-L73), and rounds_won/rounds_lost are unmeasured. Every run record therefore
+# says `outcome_term: "absent"` beside the fitness, and the reward below is ALL SHAPING: a term that
+# pays for a measurable behaviour, not for the game's own result. A shaping-only fitness cannot be
+# read as "better at Nidhogg" (L74).
+OUTCOME_TERM = "absent"
+REWARD_TERMS = {
+    "kills_net": 6.0,        # shaping: 6.0 * (them_deaths - me_deaths); both counts are 0 today
+    "progress": 1.0,         # shaping: (our best advance - their best advance)/100, clipped +-5
+    "advance": 2.0,          # shaping: (mean_me - start_me)/100
+    "conceded": -4.0,        # shaping: -(start_them - worst_them)/100
+    "proximity": 0.0,        # disabled: paid a flat reward for existing, no gradient
+    "pushed": 12.0,          # shaping: (best_them - start_them)/100
+    "closeness": 1.0,        # shaping: 1 - min|dx|/200
+    "territory_clip": 12.0,  # shaping terms above are clipped to +-12 together
+    "rounds": "unmeasured",  # ROUND_WIN_W/ROUND_LOSS_W exist but rounds are never observed
+    "matches": "unmeasured",
+}
+
 
 def read_room_now(iid=0):
     """Current room index: Mac hook publish, else Linux nidmem.ROOM_OFF. None if unread."""
@@ -999,6 +1019,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
                     "death_acts": death_actions, "gate_px": mgr.gate_px,
                     "id_change": id_summary, "id_reward_invalid": bool(id_reward_invalid),
                     "fitness": round(fitness, 3), "ts": time.time(),
+                    "outcome_term": OUTCOME_TERM,
                 }) + "\n")
         except Exception:
             pass
@@ -1057,7 +1078,9 @@ def main():
     with open(os.path.join(RUN_DIR, "meta.json"), "w") as _m:
         import json as _json
         _json.dump({"argv": sys.argv, "started": time.time(),
-                    "cwd": os.getcwd()}, _m, indent=1)
+                    "cwd": os.getcwd(),
+                    "outcome_term": OUTCOME_TERM,
+                    "reward_terms": REWARD_TERMS}, _m, indent=1)
     print(f"run records -> {RUN_DIR}", flush=True)
 
     # HARD GATE: refuse to train on an unhealthy environment. Measured reasons this matters: the
@@ -1245,13 +1268,15 @@ def main():
         if best_overall is None or best["fitness"] > best_overall["fitness"]:
             best_overall = best
         with open("/tmp/nid_win_history.json", "w") as f:
-            json.dump({"gen": gen, "best": best["fitness"], "mean": mean}, f)
+            json.dump({"gen": gen, "best": best["fitness"], "mean": mean,
+                       "outcome_term": OUTCOME_TERM}, f)
         for r in results:
             with open(LOG, "a") as f:
                 f.write(json.dumps(r) + "\n")
         if best_overall:
             with open("/tmp/nid_best_win.json", "w") as f:
                 json.dump({"fitness": best_overall["fitness"],
+                           "outcome_term": OUTCOME_TERM,
                            "weights": best_overall["weights"],
                            "rounds_won": best_overall["rounds_won"],
                            "rounds_lost": best_overall["rounds_lost"]}, f)
