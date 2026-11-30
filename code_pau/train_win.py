@@ -140,7 +140,26 @@ OUTCOME_TERM = "absent"
 # label the x that obs_vector, the territory terms and the fitness read is P1 = 155, the drawn
 # yellow. The run is still a STOPGAP, not Nidhogg working: no game outcome is readable
 # (outcome_term = "absent"), so the fitness is all shaping and no BEST may be reported from it.
-VALIDITY = "stopgap:roles-corrected;outcome_term=absent"
+VALIDITY = "stopgap:roles-244;outcome_term=absent"
+
+# ROLES, settled on pixels 2026-11-30 (L89): the record OUR keys move is object **244** (a `d`
+# press moves it +17/+18 px while the drawn yellow travels +8.9 px in the same frames), and object
+# **155** is the opponent (it answers the P2 keys Left/Right, and between rounds it sits parked at
+# y = 160.0 as `sOrangePlayerMatchEntry`). L76 had this backwards, so both readers below (the
+# manager's read_pair and the bridge file, whose p1 field is 155) are swapped through _roles():
+# me becomes the 244 record, them the 155 one. VALIDITY says roles-244 so a run that still used
+# the old assignment cannot be mistaken for this one.
+ME_TYPE, THEM_TYPE = 244, 155
+
+
+def _roles(d):
+    """Put the fighter we command in me_*, whichever order the reader used (see ME_TYPE)."""
+    if not d:
+        return d
+    out = dict(d)
+    out["me_x"], out["them_x"] = d.get("them_x"), d.get("me_x")
+    out["me_y"], out["them_y"] = d.get("them_y"), d.get("me_y")
+    return out
 REWARD_TERMS = {
     "kills_net": 6.0,        # shaping: 6.0 * (them_deaths - me_deaths); both counts are 0 today
     "progress": 1.0,         # shaping: (our best advance - their best advance)/100, clipped +-5
@@ -227,6 +246,9 @@ def fitness_delta_on_room_change(prev, cur, rounds_won=0, rounds_lost=0, me_yell
     }
 
 
+_ACTOR_PRINTED = False
+
+
 def state_of(mgr):
     """Episode state: the BOUND instance for us when one has been identified by response.
 
@@ -234,12 +256,20 @@ def state_of(mgr):
     **244**. `mgr.read_pair()` returns them by object identity (and only when the bound slot is
     the 155 row); the fallback reads the bridge file, whose p1_x/p2_x are those same two objects.
     """
+    global _ACTOR_PRINTED
     b = getattr(mgr, "bound_inst", None)
+    d, src = None, "bridge"
     if b is not None:
         rp = mgr.read_pair()
         if rp:
-            return rp
-    return read_state(mgr.iid)
+            d, src = _roles(rp), "read_pair"
+    if d is None:
+        d = _roles(read_state(mgr.iid))
+    if d and not _ACTOR_PRINTED:
+        log(f"ACTOR me=obj{ME_TYPE} them=obj{THEM_TYPE} source={src} "
+            f"me_x={d.get('me_x')} them_x={d.get('them_x')} (L89: 244 is the record a/d moves)")
+        _ACTOR_PRINTED = True
+    return d
 
 
 def read_state(iid):
@@ -500,7 +530,8 @@ def play(mgr, w, seconds, seed, tag, log=print):
             _w = _dd.watch_file(id_probe["pid"])
             _st = state_of(mgr)
             _x1 = _f32u(_w[1][4]) if (_w and len(_w[1]) >= 6) else None
-            if _x1 is not None and _st is not None and abs(_x1 - _st["me_x"]) <= 3.0:
+            # _x1 is the 155 record's x, and after the swap 155 is them, not me.
+            if _x1 is not None and _st is not None and abs(_x1 - _st["them_x"]) <= 3.0:
                 _ok = True
                 break
             time.sleep(0.25)
