@@ -471,7 +471,7 @@ def ident_measure(pid, log=print, tag="?"):
     except Exception:
         pass
     time.sleep(IDENT_SETTLE)
-    a3 = {"recs": _recs(pid)}
+    a3 = {"drawn": a2["drawn"], "recs": _recs(pid)}   # deltas() reads both sides
 
     idle = _dl(a0, a1)
     pressed = _dl(a1, a2)
@@ -534,7 +534,11 @@ def play(mgr, w, seconds, seed, tag, log=print):
 
     # MEASURED IDENTITY, once the arena is proven: a d press on a menu changes settings, so it
     # must not run before this point.
-    _IDENT = ident_measure(getattr(getattr(mgr, "proc", None), "pid", None), log, tag)
+    try:
+        _IDENT = ident_measure(getattr(getattr(mgr, "proc", None), "pid", None), log, tag)
+    except Exception as _e:      # a measurement failure must not cost the episode
+        log(f"  {tag}: identity measure failed: {_e}")
+        _IDENT = None
     rng = np.random.default_rng(seed)
     _episode_start = time.time()   # window the adversary judges this episode over
     # A match is ONE round. After it ends the fighters stay on screen but inert, so
