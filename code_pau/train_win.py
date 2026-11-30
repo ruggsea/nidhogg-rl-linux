@@ -487,6 +487,29 @@ def play(mgr, w, seconds, seed, tag, log=print):
             log(f"  {tag}: id-change probe setup skipped: {_e}")
             id_probe = None
 
+    # THE TWO READERS MUST AGREE BEFORE THE WINDOW IS MEASURED. A relaunched game leaves
+    # /tmp/nid_state_0.txt (and the instance dump) pointing at the OLD instance for a few
+    # seconds. Measured 2026-11-30 on the corrected roles: episode g0i1r0 read me_x = 906
+    # constant for all 116 samples while the probe watching 155 saw it travel 1112 -> 862,
+    # so the policy's whole observation was a frozen value from the previous process and the
+    # episode was discarded as "our fighter moved 0.0 px". Wait for agreement (state me_x
+    # within 3 px of 155+0xEC), and if it never comes, fail the episode instead of scoring it.
+    if id_probe is not None:
+        _ok = False
+        for _ in range(40):
+            _w = _dd.watch_file(id_probe["pid"])
+            _st = state_of(mgr)
+            _x1 = _f32u(_w[1][4]) if (_w and len(_w[1]) >= 6) else None
+            if _x1 is not None and _st is not None and abs(_x1 - _st["me_x"]) <= 3.0:
+                _ok = True
+                break
+            time.sleep(0.25)
+        if not _ok:
+            log(f"  {tag}: DISCARDED - the state file and the probe disagreed for 10 s "
+                f"(state me_x={(_st or {}).get('me_x')}, 155 x={_x1}); not scoring a stale read")
+            return {"fitness": -100.0, "rounds_won": 0, "rounds_lost": 0, "match_won": 0,
+                    "trace": [], "tag": tag, "no_match": True, "readers_disagree": True}
+
     t0 = time.time()
     trace = []
     prev = None
