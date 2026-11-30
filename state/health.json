@@ -1,31 +1,51 @@
 {
- "ts": 1794271065.8269274,
- "overall": "PASS",
+ "ts": 1796023404.688349,
+ "overall": "FAIL",
  "checks": [
   {
-   "check": "game process",
-   "status": "PASS",
-   "detail": "Nidhogg.exe pid 3474049"
+   "check": "game processes",
+   "status": "FAIL",
+   "detail": "0 running"
   },
   {
-   "check": "display",
-   "status": "PASS",
-   "detail": "Xvfb :99 socket present"
+   "check": "frame rate",
+   "status": "WARN",
+   "detail": "no frame counter in the hook log"
   },
   {
-   "check": "frame",
+   "check": "room",
    "status": "PASS",
-   "detail": "mean brightness 20.5"
+   "detail": "74 (?)"
   },
   {
-   "check": "spy",
+   "check": "state file",
+   "status": "FAIL",
+   "detail": "age 327590.1s"
+  },
+  {
+   "check": "instance dump",
+   "status": "WARN",
+   "detail": "age 327590.1s"
+  },
+  {
+   "check": "hook log",
+   "status": "FAIL",
+   "detail": "age 327590.1s (a stale log means the probe thread is not running)"
+  },
+  {
+   "check": "legacy room command",
    "status": "PASS",
-   "detail": "pong 3474049"
+   "detail": "absent or empty (hook now uses nid_roomgoto)"
   },
   {
    "check": "mute",
    "status": "PASS",
-   "detail": "no audio server and no sound card - game is muted by construction"
+   "detail": "game muted via prefs (unmuted=0, musicVol=0)"
+  },
+  {
+   "check": "keys file",
+   "status": "PASS",
+   "detail": "age 327590.1s"
   }
  ]
 }

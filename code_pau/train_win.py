@@ -134,6 +134,12 @@ ROUND_WIN_W, ROUND_LOSS_W = 60.0, 30.0
 # pays for a measurable behaviour, not for the game's own result. A shaping-only fitness cannot be
 # read as "better at Nidhogg" (L74).
 OUTCOME_TERM = "absent"
+# VALIDITY (critic 2026-11-30T07:21Z, route (i)). The x that obs_vector, the territory term and
+# the fitness read belongs to the driven 244/155 pair, which is not the fighter pair drawn on
+# screen (L75, STATE 08:20Z acceptance FAILED). This reward is therefore infra soak: entry, exit
+# code and resumption only. Every record carries this label; no fitness here is a game result and
+# no BEST may be reported from it.
+VALIDITY = "invalid:wrong-object-pair"
 REWARD_TERMS = {
     "kills_net": 6.0,        # shaping: 6.0 * (them_deaths - me_deaths); both counts are 0 today
     "progress": 1.0,         # shaping: (our best advance - their best advance)/100, clipped +-5
@@ -1019,7 +1025,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
                     "death_acts": death_actions, "gate_px": mgr.gate_px,
                     "id_change": id_summary, "id_reward_invalid": bool(id_reward_invalid),
                     "fitness": round(fitness, 3), "ts": time.time(),
-                    "outcome_term": OUTCOME_TERM,
+                    "outcome_term": OUTCOME_TERM, "validity": VALIDITY,
                 }) + "\n")
         except Exception:
             pass
@@ -1080,6 +1086,7 @@ def main():
         _json.dump({"argv": sys.argv, "started": time.time(),
                     "cwd": os.getcwd(),
                     "outcome_term": OUTCOME_TERM,
+                    "validity": VALIDITY,
                     "reward_terms": REWARD_TERMS}, _m, indent=1)
     print(f"run records -> {RUN_DIR}", flush=True)
 
@@ -1269,7 +1276,7 @@ def main():
             best_overall = best
         with open("/tmp/nid_win_history.json", "w") as f:
             json.dump({"gen": gen, "best": best["fitness"], "mean": mean,
-                       "outcome_term": OUTCOME_TERM}, f)
+                       "outcome_term": OUTCOME_TERM, "validity": VALIDITY}, f)
         for r in results:
             with open(LOG, "a") as f:
                 f.write(json.dumps(r) + "\n")
@@ -1277,11 +1284,13 @@ def main():
             with open("/tmp/nid_best_win.json", "w") as f:
                 json.dump({"fitness": best_overall["fitness"],
                            "outcome_term": OUTCOME_TERM,
+                           "validity": VALIDITY,
                            "weights": best_overall["weights"],
                            "rounds_won": best_overall["rounds_won"],
                            "rounds_lost": best_overall["rounds_lost"]}, f)
 
-    print("best:", best_overall["fitness"] if best_overall else None, flush=True)
+    print(f"best ({VALIDITY}; infra soak, not a game result):",
+          best_overall["fitness"] if best_overall else None, flush=True)
     for m in mgrs:
         m.close()
     # launch() leaves PREFS chmod 444; unlock before pristine restore on exit
