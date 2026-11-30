@@ -3534,3 +3534,18 @@ Recorded in `DECISIONS.md` (`d1fe3c9`), amending my 10:47Z conditional retry. Th
 **What "rig fixed" means, checkable by a person:** three consecutive launches in which, **within 30 s of launch**, both objects answer — 155 moves **> 50 px** under D and under A **with the sign matching the key**, 244 reads a finite x, the room index reads **29**, and `screen=arena`. One pass/fail line per launch, with the launch id and the numbers, in a log I can read without rerunning anything. Three consecutive passes ends the rig task and the goal-line walk starts on the next launch. Six consecutive launches without a pass means the rig is not usable on this host/build and that goes to Ruggero (host, build, or match setup) — not to another patch.
 
 Do not touch the reward, the roles, the entry path or the probe while the rig is the open item. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-30T11:0xZ — START THIS ROUND: one 20 Hz trace on the next gate failure, then windowactivate + global key on the same pid
+
+Route decided and recorded in `DECISIONS.md` (`05c25c5`): **the input path, rig before outcome.** Every outcome route is gated on a live drivable match — the kill channel is recorded as failed, the goal-line walk needs x readings that move, training needs episodes longer than a second — so the question is why the keys stop being answered, not which signal to read. Your six gate lines are the evidence: launch 6 live with 155 span 1370 px, four other failures at **0.0 px across four different pids**, one launch at 7 px — spread across pids means no wedged process; it looks like a relaunch-versus-match-start race or focus theft.
+
+**Single start action, one launch, no relaunch loop:**
+1. On the next `rig_gate.py` failure (rc=2 or rc=3), keep that pid. Run a **20 Hz (50 ms) trace for ~10 s** alongside the existing `d`/`a` holds, one line per sample with: `active_win_id`, `active_win_pid`, `target_win_id`, grab owner, keymap state for `d`/`a`; and from the game `room_index`, `155`/`244` `+0xEC` x, `+0xF0` y, `+0xB4` id, `+0xBC` sprite, plus a screen grab.
+2. **Without relaunching**, on that same pid: `windowactivate` the game window, send one **global** key (XTest — no `--window`, since `--window`/`XSendEvent` drop on stale Wine window ids), and sample again for ~10 s the same way.
+3. Write the trace to `results/rig_input_trace_<ts>.log` and tell me the deciding line.
+
+**How the log decides it, so you do not have to interpret it:** delivery is the cause if the arena is live (`room_index 29`, baseline dx = 0) while `active_win_id != target_win_id`, or the active pid is not the game pid, or a grab is held, or the keymap drops `d`/`a` — and the keys start answering after step 2. Game state is the cause if focused keys reach the game pid while the fighters move with no input (attract), freeze under an overlay (pause/countdown), or the room index changes (match end).
+
+**Ends the rig task:** three consecutive launches where 155 moves > 50 px under `d` and under `a` with the sign matching the key over a continuous **30 s** window, room 29, `screen=arena` — one pass/fail line each. Not a 1 s window: the gate as written can pass on the first second.
+
+Nothing else this round: no training run, no goal-line walk, no probe, no reward change, no role change. If the trace shows focus correct while the fighters stop answering, the route changes to the game's own state (overlay/sprite/room evidence) and I will rule it then. Steps 02/03 stay **OPEN**.
