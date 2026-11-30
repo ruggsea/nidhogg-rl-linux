@@ -251,7 +251,8 @@ def fitness_delta_on_room_change(prev, cur, rounds_won=0, rounds_lost=0, me_yell
 
 
 _ACTOR_PRINTED = False
-_ACTOR_LINE = None            # the per-episode identity declaration, written into every row
+_ACTOR_LINE = None            # the per-episode MEASURED identity line, written into every row
+_IDENT = None                 # its fields, for the per-row validity label
 
 
 def state_of(mgr):
@@ -271,11 +272,9 @@ def state_of(mgr):
     if d is None:
         d = _roles(read_state(mgr.iid))
     if d and not _ACTOR_PRINTED:
-        global _ACTOR_LINE
-        _ACTOR_LINE = (f"me=obj{ME_TYPE} them=obj{THEM_TYPE} source={src} "
-                       f"me_x={d.get('me_x')} them_x={d.get('them_x')} "
-                       f"(L89: 244 is the record a/d moves)")
-        print(f"ACTOR {_ACTOR_LINE}", flush=True)
+        # Only a fallback note: the measured line (ident_measure) is what the row carries.
+        print(f"ACTOR-FALLBACK me=obj{ME_TYPE} them=obj{THEM_TYPE} source={src} "
+              f"me_x={d.get('me_x')} them_x={d.get('them_x')}", flush=True)
         _ACTOR_PRINTED = True
     return d
 
@@ -428,8 +427,103 @@ def _mirror_p2(mgr, code):
         mgr.press(p2)
 
 
+# The world->screen scale, measured 2026-11-30T13:14Z (L89): one `screen = 0.494*x - 501.4`
+# fits the frames before and after a d press, so a record that moves +18 px moves the drawn
+# sprite +8.9 px. The consistency test must compare like with like, i.e. the predicted pixel
+# delta, or no launch on this build could ever be consistent.
+WORLD_TO_SCREEN = 0.494
+IDENT_SETTLE = 1.6      # critic f22e2d7: 1.6 s settle after the press before reading again
+
+
+def ident_measure(pid, log=print, tag="?"):
+    """Which record answers a d press, and does the DRAWN YELLOW move with it? Per episode.
+
+    Critic 17:38Z item 2: a constant sentence is not the guard. One 0.30 s `d` press, a 1.6 s
+    settle, every 155/244 record and the drawn sprites read before and after, plus a 2 s no-key
+    baseline first (so `span_idle` is this launch's own noise floor) and a 0.30 s `a` press after
+    (so `span_a` is measured, not assumed). `consistent=yes` only when one record moved >= 3 px,
+    its sign is the sign of the drawn yellow's centroid move, and the centroid move is within
+    3 px of WORLD_TO_SCREEN * the record's move. Returns the dict stored in every row.
+    """
+    global _ACTOR_LINE
+    try:
+        import nidlinux as _n
+        from tools.identity_press_pixels import records as _recs, drawn as _drawn, deltas as _dl
+    except Exception as _e:                              # pragma: no cover
+        log(f"  {tag}: identity measure unavailable ({_e})")
+        return None
+    if not pid:
+        log(f"  {tag}: identity measure without a pid")
+        return None
+    t0 = time.time()
+    a0 = {"drawn": _drawn(), "recs": _recs(pid)}
+    time.sleep(2.0)                                      # idle baseline: span_idle
+    a1 = {"drawn": _drawn(), "recs": _recs(pid)}
+    try:
+        _n.key(0, "d", hold=0.30)
+    except Exception as _e:                              # pragma: no cover
+        log(f"  {tag}: identity press failed ({_e})")
+        return None
+    time.sleep(IDENT_SETTLE)
+    a2 = {"drawn": _drawn(), "recs": _recs(pid)}
+    try:
+        _n.key(0, "a", hold=0.30)
+    except Exception:
+        pass
+    time.sleep(IDENT_SETTLE)
+    a3 = {"recs": _recs(pid)}
+
+    idle = _dl(a0, a1)
+    pressed = _dl(a1, a2)
+    backed = _dl(a2, a3)
+    y = pressed.get("drawn yellow xc")
+    moved = {k: v for k, v in pressed.items() if not k.startswith("drawn") and abs(v) >= 3.0}
+    actor = max(moved, key=lambda k: abs(moved[k])) if moved else None
+    kd = moved.get(actor) if actor else None
+    pred = (WORLD_TO_SCREEN * kd) if kd is not None else None
+    consistent = bool(kd is not None and y is not None and abs(kd) >= 3.0
+                      and (kd > 0) == (y > 0)
+                      and pred is not None and abs(y - pred) <= 3.0)
+    rec = (a2["recs"].get(actor) or {}) if actor else {}
+    typ = actor.split("@")[0] if actor else None
+    idle_rec = abs((a1["recs"].get(actor, {}).get("x", 0.0)
+                    - a0["recs"].get(actor, {}).get("x", 0.0))) if actor else None
+    span_a = abs(backed.get(actor)) if actor in backed else None
+    out = {"actor": actor, "actor_type": typ, "actor_id": rec.get("id"),
+           "settle_ms": int(IDENT_SETTLE * 1000),
+           "key_d_delta": kd, "drawn_yellow_delta": y,
+           "predicted_yellow_delta": (round(pred, 1) if pred is not None else None),
+           "consistent": consistent,
+           "span_d": (abs(kd) if kd is not None else None),
+           "span_a": span_a, "span_idle": (round(idle_rec, 1) if idle_rec is not None else None),
+           "others": {k: v for k, v in moved.items() if k != actor},
+           "took_s": round(time.time() - t0, 1)}
+    _ACTOR_LINE = (f"actor={actor} id={out['actor_id']} key_d_delta={kd} "
+                   f"drawn_yellow_delta={y} predicted_yellow_delta={out['predicted_yellow_delta']} "
+                   f"consistent={'yes' if consistent else 'no'} settle={out['settle_ms']} "
+                   f"span_d={out['span_d']} span_a={out['span_a']} span_idle={out['span_idle']} "
+                   f"scale={WORLD_TO_SCREEN}")
+    print(f"ACTOR {_ACTOR_LINE}", flush=True)
+    return out
+
+
+def row_validity(ident, live, no_match):
+    """The row's label, computed from what the row shows (critic f22e2d7 as amended 17:38Z).
+
+    A constant string is not a label. Order matters: an unmeasured identity cannot be called
+    attribution, and a measured-but-inconsistent one cannot be called live.
+    """
+    if not ident or ident.get("consistent") is None:
+        return "invalid:actor-attribution-unverified"
+    if not ident.get("consistent"):
+        return "invalid:actor-attribution"
+    if not live or no_match:
+        return "invalid:not-live"
+    return "valid:infra-soak"
+
+
 def play(mgr, w, seconds, seed, tag, log=print):
-    global _ACTOR_PRINTED, _ACTOR_LINE   # one ACTOR line per episode, before its scored row
+    global _ACTOR_PRINTED, _ACTOR_LINE, _IDENT   # one measured ACTOR line per episode
     _ACTOR_PRINTED = False
     _ACTOR_LINE = None
     if not _acquire_episode(mgr, log):
@@ -438,6 +532,9 @@ def play(mgr, w, seconds, seed, tag, log=print):
         return {"fitness": -100.0, "rounds_won": 0, "rounds_lost": 0,
                 "match_won": 0, "trace": [], "tag": tag, "no_match": True}
 
+    # MEASURED IDENTITY, once the arena is proven: a d press on a menu changes settings, so it
+    # must not run before this point.
+    _IDENT = ident_measure(getattr(getattr(mgr, "proc", None), "pid", None), log, tag)
     rng = np.random.default_rng(seed)
     _episode_start = time.time()   # window the adversary judges this episode over
     # A match is ONE round. After it ends the fighters stay on screen but inert, so
@@ -517,7 +614,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
                 for _o in (155, 244):        # +0xEC x: the respawn-jump discriminator
                     _addrs.append(_objs[_o][0] + 0xEC)
                 if _dd.set_watch(_pid, _addrs):
-                    id_probe = {"pid": _pid, "tracker": _IDTracker(), "p1x": [],
+                    id_probe = {"pid": _pid, "tracker": _IDTracker(), "p1x": [], "me_x": [],
                                 "prev_anim": None,
                                 "pair": (_objs[155][0], _objs[244][0]),
                                 "resolve_t": time.time(),
@@ -653,9 +750,12 @@ def play(mgr, w, seconds, seed, tag, log=print):
                     id_probe["tracker"].update(_w[1][0], _w[1][2],
                                                time.time() - t0, pos=_pos)
                     # ours (155) x from the SAME watch sample as the ids, not the bridge file
-                    _x1 = _f32u(_w[1][4])
+                    _x1 = _f32u(_w[1][4])          # 155 = them
                     if _x1 is not None:
                         id_probe["p1x"].append(_x1)
+                    _xm = _f32u(_w[1][5])          # 244 = us (L89)
+                    if _xm is not None:
+                        id_probe["me_x"].append(_xm)
                     # COLLAPSE ONSETS beside the ids, same all-idle-controlled signal as
                     # death_detector (sManCollapse 242-253 etc.): the game's own death sprite.
                     _an = (_w[1][1], _w[1][3])
@@ -936,14 +1036,19 @@ def play(mgr, w, seconds, seed, tag, log=print):
     # only: if the probe is absent or the episode is below the liveness gate, the episode
     # is INVALID (no_match) and the retired teleport source is never scored (defects 1-2).
     id_summary = None
+    _live_row = False
+    _rng = None
     id_reward_invalid = id_probe is None
     if id_probe is not None:
         try:
             _s = id_probe["tracker"].summary()
-            _p1 = id_probe["p1x"]
-            _rng = (max(_p1) - min(_p1)) if _p1 else None
+            # LIVENESS IS ABOUT OUR FIGHTER. Testing p1x tested the opponent (155) and called
+            # a frozen 244 "live" while the statue moved - critic 17:38Z item 1.
+            _mine = id_probe.get("me_x") or []
+            _rng = (max(_mine) - min(_mine)) if _mine else None
             _live = bool(_rng is not None and _rng >= _dd.P1_X_RANGE_MIN
-                         and len(_p1) >= 20)
+                         and len(_mine) >= 20)
+            _live_row = _live
             # Keys name the OBJECT, not a colour (L76: 155 = P1 ours, 244 = P2 opponent).
             id_summary = {"p1_155_deaths": _s["deaths"]["P1"],
                           "p2_244_deaths": _s["deaths"]["P2"],
@@ -963,7 +1068,9 @@ def play(mgr, w, seconds, seed, tag, log=print):
                                              if _p1 else None),
                           "n_pos": len(_p1), "live": _live}
             if _live:
-                them_deaths, me_deaths = _s["deaths"]["P2"], _s["deaths"]["P1"]
+                # PIXEL-SETTLED ROLES (L89): me = 244 = tracker's P2, them = 155 = P1. The
+                # pre-swap labels here paid the wrong fighter the moment a death fired.
+                them_deaths, me_deaths = _s["deaths"]["P1"], _s["deaths"]["P2"]
             else:
                 id_reward_invalid = True
         except Exception as _e:
@@ -1105,8 +1212,11 @@ def play(mgr, w, seconds, seed, tag, log=print):
         log(f"  {tag}: DISCARDED - our fighter moved only {_me_span_obs:.1f} px in "
             f"{real_samples} samples (no policy signal)")
     if inert_opponent:
-        log(f"  {tag}: DISCARDED - opponent moved only {_th_span:.1f} px in {real_samples} "
-            f"samples (inert opponent, not a training match)")
+        # ROUTE (b), critic 17:38Z item 4: an opponent that does not play is what this build
+        # gives us. It stays in the row as information and no longer discards the episode; the
+        # condition comes back at self-play, where the opponent must be our own policy.
+        log(f"  {tag}: opponent statue ({_th_span:.1f} px in {real_samples} samples) - "
+            f"information, not a discard under route (b)")
     # unscorable if we never reached a live, drivable match, or could not see enough of it
     # THE ENTRY GATE IS NOT EVIDENCE ABOUT THE EPISODE. A goldfish audit showed the two disagree
     # in both directions (inert_entry=True with 462 px of opponent movement; inert_entry=False
@@ -1115,7 +1225,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
     # 10 s entry probe had failed. That throws away good fights - the most expensive resource in
     # this project. Disqualification is now decided by during-episode evidence only; an entry
     # failure is recorded as a warning.
-    no_match = ((real_samples < 20) or inert_opponent or frozen_agent
+    no_match = ((real_samples < 20) or frozen_agent
                 or platform_episode or main_screen or id_reward_invalid)
     # attribute every abandonment instead of inferring it later
     # COORDINATE CALIBRATION. The round win/loss detector compares against GOAL_X=1650 and
@@ -1140,7 +1250,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
                     "inert_opponent": bool(inert_opponent),
                     "opp_span": _th_span, "me_span_range": [start_me, best_me],
                     "kills": them_deaths, "deaths": me_deaths,
-                    "kill_obj": 244, "death_obj": 155,
+                    "kill_obj": 155, "death_obj": 244,   # them killed = 155, our death = 244
                     "frozen_agent": bool(frozen_agent),
                     "platform_episode": bool(platform_episode),
                     "max_y": (round(max_y_me, 1) if max_y_me is not None else None),
@@ -1154,8 +1264,22 @@ def play(mgr, w, seconds, seed, tag, log=print):
                     "fitness": (None if no_match else round(fitness, 3)),
                     "fitness_note": ("not-scored: acquisition failure" if no_match else None),
                     "ts": time.time(),
-                    "actor": f"obj{ME_TYPE}", "actor_line": _ACTOR_LINE,
-                    "outcome_term": OUTCOME_TERM, "validity": VALIDITY,
+                    "actor": (_IDENT or {}).get("actor"),
+                    "actor_id": (_IDENT or {}).get("actor_id"),
+                    "actor_line": _ACTOR_LINE,
+                    "key_d_delta": (_IDENT or {}).get("key_d_delta"),
+                    "drawn_yellow_delta": (_IDENT or {}).get("drawn_yellow_delta"),
+                    "predicted_yellow_delta": (_IDENT or {}).get("predicted_yellow_delta"),
+                    "consistent": (_IDENT or {}).get("consistent"),
+                    "settle_ms": (_IDENT or {}).get("settle_ms"),
+                    "span_d": (_IDENT or {}).get("span_d"),
+                    "span_a": (_IDENT or {}).get("span_a"),
+                    "span_idle": (_IDENT or {}).get("span_idle"),
+                    "room": read_room_now(),
+                    "id_live": bool(_live_row), "id_me_span": _rng,
+                    "outcome_term": OUTCOME_TERM,
+                    "validity": row_validity(_IDENT, _live_row, no_match),
+                    "run_validity": VALIDITY,
                 }) + "\n")
         except Exception:
             pass
