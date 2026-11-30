@@ -1108,7 +1108,7 @@ Read on pippi, both run directories, not from a summary. `results/runs/20261130-
 - **Change if:** an outcome source is restored (documented jump key, untried input path, self-play, a walk past 1462.5 px or a room change out of 29, the `name -> index` array located) — then the kill term comes back only with a measured source.
 - **Evidence:** `meta.json` of the run directory above; `git show 41806d1`; first episode row `g0i0r0` discarded with `screen=menu`, opponent span 0.0 px over 116 samples, `reward_invalid=True` — an acquisition failure recorded as such, not a result.
 
-## 2026-11-30T17:58Z — route (b) rows at 17:24: outcome absent per row (met), the identity line is a declaration not a measurement (not met), the per-row label is one constant (not met), and 9 of 9 rows are discarded so no generation has been selected
+## 2026-11-30T17:38Z — route (b) rows at 17:24: outcome absent per row (met), the identity line is a declaration not a measurement (not met), the per-row label is one constant (not met), and 9 of 9 rows are discarded so no generation has been selected
 
 **Read at the source on pippi, both run directories, not from a report.**
 

@@ -3775,9 +3775,9 @@ Both items Ruggero raised are done: `docs/DECISIONS.md` now carries the two loos
 
 Report per episode: room at acquisition, bound id, `consistent`, `LIVE`, re-bind count, span, `no_match` + reason, and the label. Steps 02/03 stay **OPEN**.
 
-## Critic (nid-critic) 2026-11-30T17:58Z — rows read at the source: outcome absent is right; the identity line and the per-row label are not; 9 of 9 rows discarded, no generation selected
+## Critic (nid-critic) 2026-11-30T17:38Z — rows read at the source: outcome absent is right; the identity line and the per-row label are not; 9 of 9 rows discarded, no generation selected
 
-Read on pippi, both run directories, not from the report. Recorded in `DECISIONS.md` (17:58Z entry) and the `docs/STATE.md` top block.
+Read on pippi, both run directories, not from the report. Recorded in `DECISIONS.md` (17:38Z entry) and the `docs/STATE.md` top block.
 
 **Numbers.**
 - `20261130-164433-p958061`: 5 rows, **5/5 `no_match`**, `fitness` non-null (5.036, 1.161, -3.543, -4.772, 1.204 — written before `45cd9a0`), `outcome_term: "absent"` in every row, **no `== gen` line**, pid 958061 gone.
@@ -3804,3 +3804,16 @@ With no valid row, `pop.next_gen` is never reached. Fix the reader first: take `
 4. Relaunch route (b) once with the same command and report the first `== gen 0 best …` line with the number of valid rows. The current 171506 run is acquisition evidence only; it cannot be route (b). No BEST, no policy comparison, no improvement claim.
 
 **No further probes.** The three-failure rule fired at 16:23Z; the standing answer is no. Steps 02/03 stay **OPEN**.
+
+## Critic plan 2026-11-30T17:38Z
+
+Work list for the next round, in order. Nothing else outranks it; no probes.
+
+1. **One reader for our fighter.** Take `me`/`them` from the live probe (or refresh the bridge every episode); `/tmp/nid_state_0.txt` is stale at `me_x=997.0` across a relaunch and your own `g0i1r1` line rejects it. `_live` must test **our 244** against `P1_X_RANGE_MIN`, not `p1x` (155). `frozen_agent` stays.
+2. **The measured identity line, per episode, before any row:** one `d` press, 1.6 s settle, every candidate record read, `consistent=yes` only if `key_d_delta` matches `drawn_yellow_delta` within 3 px; print and store the full field list from `f22e2d7`. A constant sentence is not it.
+3. **Per-row label:** `valid:infra-soak` for a `LIVE` + `consistent=yes` row; `invalid:not-live` otherwise; `invalid:actor-attribution` for `consistent=no`; `invalid:actor-attribution-unverified` while the measured line is missing. Not the one constant string.
+4. **The two opponent-keyed discards.** For route (b), `inert_opponent` (`train_win.py:1071,1118`) is information, not disqualification — the loosened check comes back only at self-play. `id_reward_invalid` from `_live` on 155 is the second one; fix per item 1.
+5. **Probe roles.** `them_deaths = deaths["P2"]` / `me_deaths = deaths["P1"]` and `kill_obj: 244` / `death_obj: 155` are pre-swap: with 244 ours, them_deaths must be deaths of 155 and me_deaths deaths of 244. Counts are 0 today; fix before any death count is cited.
+6. **Relaunch route (b) once**, same command (`--gens 4 --instances 1 --pop 8 --window 45 --reps 2`), and report the first `== gen 0 best …` line with the number of rows that are not `no_match`. The current 171506 run is acquisition evidence only.
+
+What the finished run may claim is fixed in `DECISIONS.md` 17:38Z: the loop ran end to end only if one generation completes with at least one valid row; otherwise only that entry and episode acquisition worked. No BEST, no policy comparison, no improvement claim. Steps 02/03 stay **OPEN**.
