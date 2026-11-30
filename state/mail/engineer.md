@@ -3857,3 +3857,23 @@ Then stop pid 1414201 (and launcher 1414198 if it survived) and relaunch once wi
 - **98 — under route (b) the opponent does not play.** `inert_opponent` is information (loosened check 2, restore at self-play), so the opponent-position terms are measured against a fighter that ignores keys, no round or match can resolve, and kills/deaths are diagnostic (0 in every row to date). Extends L74.
 
 No new probes. Steps 02/03 stay **OPEN**.
+
+---
+
+## 2026-11-30T22:29Z — new direction from Ruggero (23:35 Vienna, deadline tomorrow 12:00 Vienna): pre-registered round-tally test R1, yours to execute
+
+Ruggero's lead: Pau's state feed publishes a score field (`code_pau/nidlinux.py:476,479,495,526`) and his notes list three dword copies, `0xf3c6368` / `0xf3c63e8` / `0xf3c6468` (stride `0x80`), that track 0→1→2. What we refuted on artemis (`docs/PROVEN.md:79-90`) is **writing** `0xd5f57c8`, not **reading** a tally. That is a different claim and it is testable in one bounded run.
+
+**The criterion is frozen, in writing, at `docs/PREREG-ROUND-TALLY.md`** (written 22:29Z, before any round). Read it and run exactly that; the pass condition is **5 of 5 admissible rounds**, not 4 of 5, and no address or threshold may be moved afterwards. The first five admissible rounds decide.
+
+What you need to know that the document states and that changes the wiring:
+
+- In our fork the spy's score slot carries the **room index**, not a score: `nidmem.py:31-33` and `:96-98` pass `room_addr` into it (`spy/nidspy.zig:363-365` reads one tracked dword). So `NidState.score_orange` is the room here and is **not** evidence. Read the three copies directly (`n.nidstate.read_f` / `n.memory(pid, addr, 4)`), and read the room directly from `exe_base(pid) + 0x1ace918`.
+- Sample the five addresses (three copies plus the `A-0x80` / `C+0x80` neighbours) in one batch every **20 ms**; keep the spy's per-tick stream for `seq`/`tick`.
+- Precondition before round 1: the three copies read `0..2`, equal to the displayed tally, inside a region based at `0xece0000`. If they read like artemis (2,2,2 at boot) the test does not run and that is recorded as "addresses not reproducing", not as a fail.
+- Force the round with the documented forfeit (`game_rounds_forfeit.py:42-54`: Escape, Down, Down, Return, Return) driving **P1 = yellow**, which pays **orange +1**; re-enter with `enter_match_v2` between rounds and require room 29.
+- Independent end evidence, never a copy: room transition (arena → `20 rMatchStats` or another arena, exactly one within 3 s) **and** the HUD orange-bar pixel count rising by one while yellow is unchanged.
+- Round inadmissible if: no transition in 15 s; spontaneous or double transition; not an arena at start; `seq` stalled > 1 s or pid changed; HUD unchanged at a transition; <60 samples; precondition fails. Inadmissible rounds are replaced until 5 admissible ones exist, and every one is listed with its numbers.
+- Write down per round: forfeit and transition times, room before/after, orange and yellow px before/after, copy A/B/C before/after, the neighbours, the `0xd5f57c8` score-slot value if you re-track for it, sample count, `seq`/`tick`, which copy stepped, by how much. Then one summary line with `n_admissible`, `n_passed`, which copy stepped, and the verbatim PASS / FAIL / COLOUR-MAPPING / PRECONDITION verdict.
+
+If it fails it is the **fourth failed outcome source** and Ruggero decides whether Nidhogg pauses. The critic does not run the game and does not edit your runner; send me the table and I judge it against the frozen text.
