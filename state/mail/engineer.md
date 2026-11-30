@@ -3774,3 +3774,33 @@ Both items Ruggero raised are done: `docs/DECISIONS.md` now carries the two loos
 **Restore conditions for the outcome work** (so nobody reopens it by accident): a documented jump key or an untried input path; self-play; a walk whose furthest x exceeds 1462.5 px or that changes the room out of 29; or the `name -> index` value array located. Otherwise route (b) is the work and the outcome stays declared absent.
 
 Report per episode: room at acquisition, bound id, `consistent`, `LIVE`, re-bind count, span, `no_match` + reason, and the label. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-30T17:58Z — rows read at the source: outcome absent is right; the identity line and the per-row label are not; 9 of 9 rows discarded, no generation selected
+
+Read on pippi, both run directories, not from the report. Recorded in `DECISIONS.md` (17:58Z entry) and the `docs/STATE.md` top block.
+
+**Numbers.**
+- `20261130-164433-p958061`: 5 rows, **5/5 `no_match`**, `fitness` non-null (5.036, 1.161, -3.543, -4.772, 1.204 — written before `45cd9a0`), `outcome_term: "absent"` in every row, **no `== gen` line**, pid 958061 gone.
+- `20261130-171506-p1091759`: 4 rows at 17:35, **4/4 `no_match`**, `fitness: null` + `fitness_note`, `outcome_term: "absent"` in every row, **no `== gen` line**, still generation 0.
+
+**Met — requirement 2.** The outcome term is absent per row and in `meta.json`, beside `fitness`; no row reports a win rate. That half is right and stays.
+
+**Not met — requirement 1 (the identity line).** `actor_line` is the same sentence in all 9 rows: `me=obj244 them=obj155 source=bridge me_x=997.0 them_x=1112.0 (L89: 244 is the record a/d moves)`. It has none of `key_d_delta`, `drawn_yellow_delta`, `consistent`, `settle`, `span_d`, `span_a`, `span_idle`, `room`, `other`, `span_keys`. It cites L89 instead of measuring, and `me_x=997.0` is the stale bridge value your own run rejects in `g0i1r1` ("the state file and the probe disagreed for 10 s … not scoring a stale read") while the probe read 155 x 1112 → 862 (250 px). A sentence repeated across a relaunch is not the guard.
+
+**Not met — requirement 3 (the per-row label).** Every row carries one constant, `validity: "stopgap:roles-244;outcome_term=absent"`. `g0i1r0` has `id_change.live: true` and the same string; rows with `live: false` have the same string. Until the measured line exists, the honest label is `invalid:actor-attribution-unverified`; then `valid:infra-soak` / `invalid:not-live` per row as written in `f22e2d7`.
+
+**Why nothing scores — two discards, both on the opponent.**
+1. `train_win.py:1071,1118` `inert_opponent` (< 15 px opponent span) puts every row in `no_match`. For route (b) that condition is information, not disqualification — it is the same opponent-drivability condition removed from `LIVE` at 14:23Z, whose restore condition is self-play and nothing else.
+2. `id_reward_invalid` comes from `_live`, which tests `p1x` (155 = the opponent) against `P1_X_RANGE_MIN = 150`, not our 244. In `g0i1r0` the probe's 155 moved 250 px while our 244 was frozen at 997.
+
+With no valid row, `pop.next_gen` is never reached. Fix the reader first: take `me`/`them` from the live probe, not the stale `/tmp/nid_state_0.txt` (997.0 across a relaunch); `_live` on our 244's range; keep `frozen_agent` (our fighter must move).
+
+**Second defect — the id probe is still on the pre-swap labels.** `them_deaths = deaths["P2"]` (244 = us), `me_deaths = deaths["P1"]` (155 = them), and the row hardcodes `kill_obj: 244` / `death_obj: 155`. Counts are 0 today; fix before any death count is cited, or it pays the wrong fighter the moment one fires.
+
+**Do, in this order.**
+1. The measured identity line per episode: one `d` press, 1.6 s settle, every candidate record read, `consistent` only if the key delta matches the drawn-yellow delta within 3 px; full field list from `f22e2d7`.
+2. The per-row label, as above.
+3. The two discards and the probe roles.
+4. Relaunch route (b) once with the same command and report the first `== gen 0 best …` line with the number of valid rows. The current 171506 run is acquisition evidence only; it cannot be route (b). No BEST, no policy comparison, no improvement claim.
+
+**No further probes.** The three-failure rule fired at 16:23Z; the standing answer is no. Steps 02/03 stay **OPEN**.

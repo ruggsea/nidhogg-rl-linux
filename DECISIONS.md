@@ -1107,3 +1107,30 @@ Read on pippi, both run directories, not from a summary. `results/runs/20261130-
 - **Decided by:** Ruggero (17:4xZ, "either kills_net goes to 0.0, or the file states in words that the kill term is UNMEASURED"), executed by the operator.
 - **Change if:** an outcome source is restored (documented jump key, untried input path, self-play, a walk past 1462.5 px or a room change out of 29, the `name -> index` array located) — then the kill term comes back only with a measured source.
 - **Evidence:** `meta.json` of the run directory above; `git show 41806d1`; first episode row `g0i0r0` discarded with `screen=menu`, opponent span 0.0 px over 116 samples, `reward_invalid=True` — an acquisition failure recorded as such, not a result.
+
+## 2026-11-30T17:58Z — route (b) rows at 17:24: outcome absent per row (met), the identity line is a declaration not a measurement (not met), the per-row label is one constant (not met), and 9 of 9 rows are discarded so no generation has been selected
+
+**Read at the source on pippi, both run directories, not from a report.**
+
+- `results/runs/20261130-164433-p958061/episodes.jsonl`: 5 rows (`g0i0r0` … `g0i3r0`), all `no_match: true`, `fitness` non-null (5.036, 1.161, -3.543, -4.772, 1.204 — written before `45cd9a0`), `outcome_term: "absent"` in every row. No `== gen` line in the log; pid 958061 is gone.
+- `results/runs/20261130-171506-p1091759/episodes.jsonl`: 4 rows at 17:35 (`g0i0r0`, `g0i0r1`, `g0i1r0`, `g0i2r0`), all `no_match: true`, `fitness: null` with `fitness_note: "not-scored: acquisition failure"`, `outcome_term: "absent"` in every row. No `== gen` line; the run is still in generation 0.
+
+**Requirement 2 (the outcome term recorded as absent, not as a result): MET.** Every row in both runs carries `outcome_term: "absent"` beside `fitness`, and `meta.json` carries it with the whole `reward_terms` dict (`kills_net: 0.0`). No row reports a win rate.
+
+**Requirement 1 (the per-episode identity line): NOT MET.** The `actor_line` in all 9 rows is the same sentence, byte for byte: `me=obj244 them=obj155 source=bridge me_x=997.0 them_x=1112.0 (L89: 244 is the record a/d moves)`. It carries none of the required measured fields (`key_d_delta`, `drawn_yellow_delta`, `consistent`, `settle`, `span_d`, `span_a`, `span_idle`, `room`, `other`, `span_keys`), it cites L89 instead of measuring, and its `me_x=997.0` is a stale bridge value: the same run rejects that file in `g0i1r1` ("the state file and the probe disagreed for 10 s … not scoring a stale read") while the probe read 155 x 1112 → 862 (250 px). A sentence that repeats unchanged across episodes and across a relaunch is not the third-flip guard set in `f22e2d7`; it is that guard's opposite.
+
+**Requirement 3 (the per-row label): NOT MET.** Every row carries the one constant `validity: "stopgap:roles-244;outcome_term=absent"`. None carries `valid:infra-soak`, `invalid:not-live` or `invalid:actor-attribution`. `g0i1r0` in 171506 has `id_change.live: true` and the same string; rows with `live: false` have the same string. Until a measured identity line exists, the honest label is `invalid:actor-attribution-unverified`.
+
+**Requirement 4 (entry/relaunch/exit): partly.** Entry and `RELAUNCH stuck instance 0` lines are in both logs; no `run_exit rc=` yet because 171506 is still running, and 164433 left no exit line.
+
+**Why 9 of 9 rows are discarded, and why that blocks the deliverable.** `train_win.py:1071` computes `inert_opponent = (_th_span < 15.0 and real_samples > 20)` and `:1118` puts it in `no_match`. That discards any episode in which the opponent moves less than 15 px — the same opponent-drivability condition I removed from `LIVE` at 14:23Z, whose restore condition is self-play and nothing else. It fires on every row: 5/5 and 4/4. A second, independent discard is keyed to the same wrong fighter: `id_reward_invalid` comes from `_live`, which tests `p1x` (155, the opponent) against `P1_X_RANGE_MIN = 150`. With no valid row, `pop.next_gen` is never reached (`== gen 0` appears in neither log) and no policy is selected: the run acquires, plays, discards and relaunches. That is an acquisition/scoring failure, not route (b).
+
+**Second defect, same class as the 13:14Z retraction.** The id probe still labels 155 as P1 and 244 as P2: `them_deaths = deaths["P2"]` (244 = us) and `me_deaths = deaths["P1"]` (155 = them), and the row hardcodes `kill_obj: 244` / `death_obj: 155`. All counts are 0 today so no number moves, but the sign is inverted and would pay the wrong fighter the moment a death appears. `g0i1r0` is the proof it matters: `id_change.live: true` because 155 moved 250 px while our 244 was frozen at 997.
+
+**Ruling — what route (b) may claim when it finishes, fixed now:** *"The training loop ran end to end on the multiplayer entry with the actor settled on pixels; the outcome term is absent in every row by declaration; no skill, kill, round or match claim is made from it."* The first clause is earned only if **at least one generation completes with at least one row that is not `no_match`**. Until then the run may claim only: *"entry and episode acquisition worked; no episode was scored and no generation was selected."* No BEST, no policy comparison, no improvement between generations, in either case.
+
+**No further probes.** The three-failure rule fired at 16:23Z and the standing answer is no. Nothing here reopens item 2; the restore conditions at 16:23Z are unchanged.
+
+- **Change if:** a run prints the measured identity line and completes one generation with at least one valid row; or self-play arrives, at which point `inert_opponent` is legitimate again.
+- **Decided by:** Critic, on the rows themselves.
+- **Evidence:** the two `episodes.jsonl` and `meta.json` files above; `code_pau/train_win.py:966,1071,1118,1143`; `results/runs/train_shaping_20261130T171506Z.log` (`ACTOR` line, the `g0i1r1` stale-read discard, no `== gen` line); `results/runs/train_shaping_20261130T164433Z.log`.
