@@ -32,6 +32,7 @@ SECONDS, KEY_S = 30.0, 10.0
 CHECK_S, STALE_X, MIN_PX = 5.0, 1.0, 2.0
 SETTLE = 1.6            # a press lands 0.5-1.1 s later (L87); never read before this
 MAX_REBIND = 4
+KEYS = ["w", "space", "s", "Up", "Down", "k", "j", "shift", "ctrl", "x", "Return"]
 GOAL_S = 60.0           # goal-line walk window inside a passing launch
 STALL_N = 12            # ~4 s without 1 px of forward progress = pinned at a wall
 FLOOR = 150.0           # d/a span that counts as driven. Not invented: it is the liveness gate the
@@ -85,6 +86,40 @@ def identity(pid):
     return c, rows
 
 
+def enumerate_keys(pid, a1):
+    """Which key lifts the fighter off its y? One launch, fixed 1.5 s gaps, d released.
+
+    y is smaller upward in this record, so a jump shows as y_min < y_before; both bounds and the x
+    the key moved are printed per key. `d` is released first so a walk cannot mask an arc. Return
+    goes last: it is the menu key and costs the launch.
+    """
+    n.keyup(0, "d")
+    found = []
+    for k in KEYS:
+        f0 = fields(pid, a1)
+        if not f0:
+            print(f"KEY {k:<7} actor read gone, stopping", flush=True)
+            break
+        y0, x0 = round(f0["y"], 1), round(f0["x"], 1)
+        n.key(0, k, hold=0.12)
+        ys = []
+        for _ in range(5):
+            time.sleep(0.2)
+            f = fields(pid, a1)
+            if f:
+                ys.append(round(f["y"], 1))
+        f1 = fields(pid, a1)
+        dx = round(f1["x"] - x0, 1) if f1 else None
+        lifted = bool(ys) and min(ys) < y0 - 4.0
+        print(f"KEY {k:<7} y_before={y0} y_min={min(ys) if ys else None} "
+              f"y_max={max(ys) if ys else None} x_moved={dx} lifted={lifted}", flush=True)
+        if lifted:
+            found.append((k, round(y0 - min(ys), 1)))
+        time.sleep(1.5)
+    print(f"KEYS_RESULT lifts={found}", flush=True)
+    return found[0][0] if found else None
+
+
 def goal_walk(pid, a1, jump_key="w", other_x=None):
     """Hold d to the goal line; at contact, jump with d still held.
 
@@ -95,17 +130,11 @@ def goal_walk(pid, a1, jump_key="w", other_x=None):
     that leaves the ground is shown by numbers, not by the mapping. Same for the idle control (a
     no-key window, so the travel can be attributed to the key) and the direction-flip count.
     """
-    f0 = fields(pid, a1)
-    y0 = round(f0["y"], 1) if f0 else None
-    n.key(0, jump_key, hold=0.12)
-    ys = []
-    for _ in range(6):
-        time.sleep(0.15)
-        f = fields(pid, a1)
-        if f:
-            ys.append(round(f["y"], 1))
-    moved = bool(ys and y0 is not None and min(ys) < y0 - 4.0)
-    print(f"JUMP probe key={jump_key} y0={y0} y_series={ys} moved={moved}", flush=True)
+    found = enumerate_keys(pid, a1)
+    if n.in_menu(0):
+        print("WALK skipped: Return left a menu up; no d/a presses outside an arena", flush=True)
+        return
+    jump_key, moved = found, bool(found)
 
     t_idle, idle_x = time.time(), []
     while time.time() - t_idle < 3.0:                     # idle control: no key at all
@@ -133,7 +162,7 @@ def goal_walk(pid, a1, jump_key="w", other_x=None):
             break
         if stall >= STALL_N:
             near = other_x is None or last is None or abs(other_x - last) <= 60.0
-            if near and jumps < 6 and moved:
+            if near and jumps < 6 and moved:      # only a key shown to lift y is used
                 jumps += 1
                 print(f"JUMP at t={time.time() - t0:5.1f}s x={last} contact_range={near} "
                       f"(other_x={other_x}) key={jump_key}", flush=True)
