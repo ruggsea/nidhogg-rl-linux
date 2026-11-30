@@ -217,3 +217,26 @@ Found while waiting, in the code we would actually run experiments on. Each line
     The **bottom stays at 169 in every frame** — the feet never leave the ground — while the top rises 4 px (141 -> 137) and comes back, so `w` produces a small in-place motion (arm or body), not a jump. Nothing in any frame shows airtime.
     - **Record window, +0x00..+0x140, 4 repeated `w` presses, 4-byte offsets compared against a no-key baseline and against the value 1.5 s after the last press:** `noisy_offsets=2` (excluded, they move with no key), `oscillating_and_returned=1`, and it is the only one: **`off=0x058 base_int=33 int_range=33..49 float_range=0.0..0.0 returned=True`**. As a float the same bytes are 0.0 across the press, so +0x058 is a small integer that animates during the press and returns to 33 — an animation or state index, not a height and not a vertical velocity. No other offset in the window both changed during a press and returned. (The second window +0x1A0..+0x260 was not dumped because this window is not sparse: 2 noisy of 80 offsets.)
     - **Consequence:** with `y` at 192.0 in the record, `d` moving `x` +17 in the same launch (L92) and no key of the 11-key sweep nor any record offset behaving like a jump, the reading is that our injection cannot jump on `game_version 108`. Passing the statue therefore cannot be done by jumping from where we stand; that route decision is the critic's.
+
+94. **FINAL for this channel: fifteen keys, each held 600 ms with samples inside the hold, never move the animation index at +0x058 out of 33..49 — so no key reaches a jump animation on `game_version 108`, and the walk to contact (x 1262.5 reproducible in three processes) is all this build gives through our injection.** One passing launch, log `~/nf-p/pau86/logs/rig_anim_20261130T161432Z.log` (gate: actor `type244@0x190e200` id 102639, span **239 px**, room 29 in **62/62**), `d` released, 7 samples of 0.1 s taken inside each 600 ms hold:
+    | key | idx_min | idx_max | outside 33..49 | samples |
+    |---|---|---|---|---|
+    | w | 33 | 49 | none | 33,49,33,49,49,49 |
+    | space | 33 | 49 | none | 33,49,33,33,33,33,33 |
+    | s | 33 | 33 | none | all 33 |
+    | Up | 33 | 33 | none | all 33 |
+    | Down | 33 | 49 | none | 33,33,49,49,49,49,49 |
+    | k | 33 | 33 | none | all 33 |
+    | j | 33 | 33 | none | all 33 |
+    | shift | 33 | 49 | none | 33,33,49,49,33,33 |
+    | ctrl | 33 | 49 | none | 33,33,33,33,49,33,33 |
+    | x | 33 | 49 | none | 33,33,33,33,33,49,49 |
+    | l | 33 | 33 | none | all 33 |
+    | o | 33 | 33 | none | all 33 |
+    | q | 33 | 33 | none | all 33 |
+    | e | 33 | 49 | none | 49,49,33,33,49,49,33 |
+    | z | 49 | 49 | none | all 49 |
+    `ANIM_RESULT jump_key=none`. Control in the same launch, right after the sweep: `ANIM d_control dx=68.0 keys_received=True` (a 600 ms `d` hold moves x by 68 px), so the injection was live throughout and it is the keys that do nothing beyond the walk index.
+    - **The 4-byte friends:** `0x64` moved for **every** key, including `s`, `k`, `j`, `l`, `o`, `q` which never touched the index — so 0x64 is a free-running counter, not input. `0x58` moved only for w, space, Down, shift, ctrl, x, e. Nothing else in 0x48..0x78 responded to input.
+    - **Reading, and its limit:** across all fifteen keys the index takes only two values, 33 and 49, which is the shape of a two-frame ambient animation rather than a per-action animation index. So the probe can exclude "a key starts a jump *animation* in this field" but it cannot exclude "a jump replaces the sprite" — that would show at +0xBC, and our actor's +0xBC stayed 659 (`sYellowPlayerMatchEntry`) in every state recorded today. Making that distinction is the critic's call; no further keys are worth sweeping blind.
+    - **Four-frame visual evidence, verbatim:** "bottom y=169 in all four frames, top rises 4 px and returns."
