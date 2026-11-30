@@ -591,3 +591,19 @@ In both cases only the trainer was signalled and the wrapper was left alive, whi
 - **there is no instance id anywhere in that record's 0x200 bytes**: a scan of all 128 u32 words for a value in 90000..200000 finds nothing, and `+0xB4` there holds a float (1050.0, 1072.0), not an id.
 
 So the id at `+0xB4` belongs to the **155/244 record family**, whose position is not the fighter's. The open task is to find the instance id on the record family that *is* the fighter (or to find what field on it changes when the fighter is killed), because the current kill source cannot be attributed to the policy-controlled fighter. That is a measurement, not a patch; nothing in the reward or detector changed.
+
+## 2026-11-30T05:25Z — death-field scan on the driven family: no kill instant to scan (90 swings, 0 kills)
+
+Three scripted chases with `tools/death_field_scan.py` (measurement only, no detector or reward change). The driven family is resolved as: P1 by `find_players_by_input` (it answers `d`), P2 **by position** against the state file's `p2_x`, because orange does not answer the arrow keys (measured 01:22Z). The kill witness is the 155/244 instance id, cross-checked against the driven P2's own x.
+
+| run | samples | in-range attack presses | witness id change | driven P2 x |
+|---|---|---|---|---|
+| `death_field_scan_20261130T045500Z` | 432 | 50 | none | range 0..1552 |
+| `death_field_scan_20261130T050500Z` | 467 | 26 | orange 155: 102642 -> 103245 then -> 103258, 0.37 s apart, **driven p2x unchanged (jump 0.0 px)** | constant 848 |
+| `death_field_scan_20261130T051500Z` | 493 | 14, all at \|dx\| 20-60 px with dy -16..0 | none | constant 1152 |
+
+**Result: no kill instant exists to scan, so there is no death field to report.** 90 in-range attack presses (every fourth one a jump-attack) at contact distances of 20-60 px and matched heights produced no id change with a position jump, and the only id changes seen carried **zero** position change — the 155 family churns through ids (102642 -> 103245 -> 103258 in 0.37 s) while nothing dies. That is a second, independent reason the 120 px rule is right and a stronger reason not to score that family: its ids change on their own.
+
+What this rules out for the critic's question: "a life/health/state byte that changes once at a kill" cannot be found this way, because on this build `f` at contact range does not kill. The earlier impact probe's only id+respawn event was on **our** side (244: 102639 -> 102800, x 1057 -> 800) at dx=+50 — the attacker-side record, on the family whose x is not the fighter's.
+
+Consequence, stated plainly: the kill is not yet producible on demand, so no event-tied kill count exists to reward, and no run can be judged (L67, L68). The next honest fork is either (a) find what actually ends a round in this build (the goal line, per the critic's own definition of a round) or (b) find the attack collision condition that makes contact lethal. Not decided here; recorded for the critic.

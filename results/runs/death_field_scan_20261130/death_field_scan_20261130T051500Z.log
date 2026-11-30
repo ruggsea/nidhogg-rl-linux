@@ -1,0 +1,28 @@
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 2040421
+instance 0: game pid None
+game_pid_after 2041521 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +8.7s
+driven P2 by position: 0x1914000 (0.0 px from br_p2x 1152.0)
+pid=2041521 how=already driven P1@0x72e02c5bd000 P2@0x1914000 | witness 155@0x190da00 244@0x190e200
+  ATTACK t=  1.87 dx=  +41.5 dy=   -0.2 p1=(1111,192) p2=(1152,192)
+  ATTACK t=  2.38 dx=  +41.5 dy=   -0.2 p1=(1111,192) p2=(1152,192)
+  ATTACK t=  3.04 dx=  +41.5 dy=   -0.2 p1=(1111,192) p2=(1152,192)
+  ATTACK t= 13.89 dx=  -48.0 dy=  -16.0 p1=(1200,208) p2=(1152,192)
+  ATTACK t= 14.63 dx=  -48.0 dy=  -16.0 p1=(1200,208) p2=(1152,192)
+  ATTACK t= 16.50 dx=  -38.1 dy=   -2.0 p1=(1190,194) p2=(1152,192)
+  ATTACK t= 17.01 dx=  -38.1 dy=   -2.0 p1=(1190,194) p2=(1152,192)
+  ATTACK t= 17.52 dx=  -38.1 dy=   -2.0 p1=(1190,194) p2=(1152,192)
+  ATTACK t= 32.48 dx=  -34.7 dy=   -1.0 p1=(1187,193) p2=(1152,192)
+  ATTACK t= 32.98 dx=  -34.7 dy=   -1.0 p1=(1187,193) p2=(1152,192)
+  ATTACK t= 33.49 dx=  -34.7 dy=   -1.0 p1=(1187,193) p2=(1152,192)
+  ATTACK t= 87.16 dx=  -48.0 dy=  -16.0 p1=(1200,208) p2=(1152,192)
+  ATTACK t= 87.90 dx=  -48.0 dy=  -16.0 p1=(1200,208) p2=(1152,192)
+  ATTACK t= 88.41 dx=  -48.0 dy=  -16.0 p1=(1200,208) p2=(1152,192)
+n=493 samples, 14 attack presses, over 100s
+attacks by |dx| bucket (n, dy range):
+   20-40 px: n=  6 dy -2..-1
+   40-60 px: n=  8 dy -16..-0
+NO WITNESS EVENT: the 155 id never changed, so there is no kill instant to scan
+driven p2x range 1152.0 .. 1152.0
