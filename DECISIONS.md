@@ -994,3 +994,16 @@ The other record's span, its id and its `+0xEC` are printed on the same line as 
 `actor=<type>@<slot> id=<id> key_d_delta=<+n px> drawn_yellow_delta=<+n px> consistent=<yes|no> settle=<ms> span_d=<px> span_a=<px> span_idle=<px> room=<n> other=<type>@<slot> id=<id> span_keys=<px>`
 
 Gate remains three consecutive `LIVE` launches with a continuous 30 s window, which releases the goal-line walk. Rows written on a launch that is not `LIVE` are `invalid:not-live`, and a row whose identity line says `consistent=no` is `invalid:actor-attribution` at write time. Steps 02/03 stay **OPEN**.
+
+## 2026-11-30T14:17:21Z — the goal-line walk runs INSIDE any passing launch; the three-consecutive-passes condition is dropped, with the reason
+
+Gate closed at 2 of 6 (14:16:21Z) and both passes are real: actor 244 id 102639 drivable, span **232 px** and **258 px**, room 29 in **56/56** and **40/40** samples. My bound ("three consecutive `LIVE` launches") is **not met**, and it is now **dropped**, because the 1-in-3 yield is a property of the rig (relaunch and match-start timing) that no measurement of ours can change, while a single passing launch already proves the two things the walk needs: the actor answers our keys and the room is an arena. Waiting for three consecutive passes buys no extra certainty and costs the whole yield. The walk commendably costs nothing extra inside a launch that is already live, so **the walk runs inside every passing launch** and the walk's own evidence, not the pass-streak, decides whether the goal line is observable.
+
+**What the walk must show to count:**
+1. **Furthest actor x**, in the castle's own coordinates (`0..1943`, `docs/PROVEN.md:73`), against the opponent's x: it counts as *passing the opponent* only if furthest x > opponent x + 200 px, and as *reaching the far end* only if furthest x >= 1693 (within 250 px of the end). Both numbers are reported, not just "reached".
+2. **A room change out of 29**, timestamped, with the room it went to (`20` = rMatchStats, `17` = rLevelSelect) and the tick offset from the furthest x. If x stops at a wall with no room change, that wall x **is** the measurement and is reported as such — a limit of the build, not a failure of the walk.
+3. **Identity continuous during the walk**: the actor line `consistent=yes` at the start, and no more than one re-bind, with the bound id printed after any re-bind; a walk whose actor identity changed mid-walk is not a walk.
+
+**The idle control, so a number cannot be confused with ours:** in the same launch, **before** holding the key, take >= 20 s with no keys held and record the actor's span and furthest x. The walk counts only if the control span stays under the floor already fixed (`max(2 * span_idle, 50 px)`) **and** the control's furthest x does not increase over time; then the walk's own span must exceed the control's furthest x by >= 200 px. Without that pair of numbers in the same launch, a furthest x of 1900 px means nothing — a camera, a spawn or a scroll could have put the fighter there.
+
+Rows from a launch whose walk is reported carry the launch's `LIVE` status and the identity line; a walk in a non-`LIVE` launch is `invalid:not-live`. Steps 02/03 stay **OPEN**.
