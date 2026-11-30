@@ -494,7 +494,12 @@ def ident_measure(pid, log=print, tag="?"):
     actor = max(moved, key=lambda k: abs(moved[k])) if moved else None
     kd = moved.get(actor) if actor else None
     pred = (WORLD_TO_SCREEN * kd) if kd is not None else None
-    consistent = bool(kd is not None and y is not None and abs(kd) >= 3.0
+    if kd is not None and abs(kd) > FIGHTER_PRESS_MAX:
+        # A press that moves the record hundreds of px moved the screen (menu/transition), not a
+        # fighter: every measured fighter step on this build is 15-18 px.
+        log(f"  {tag}: press moved {kd:+.0f} px > {FIGHTER_PRESS_MAX:.0f} - screen, not fighter")
+    consistent = bool(kd is not None and abs(kd) <= FIGHTER_PRESS_MAX
+                      and abs(kd) >= 3.0
                       and (kd > 0) == (y > 0)
                       and pred is not None and abs(y - pred) <= 3.0)
     rec = (a2["recs"].get(actor) or {}) if actor else {}
@@ -523,6 +528,39 @@ def ident_measure(pid, log=print, tag="?"):
                    f"scale={WORLD_TO_SCREEN}")
     print(f"ACTOR {_ACTOR_LINE}", flush=True)
     return out
+
+
+# THE SCREEN WIDTH IS RECORDED, SO "MAIN SCREEN" IS DECIDED BY SPAN, NOT BY A 1200 PX CUT.
+# docs/LAYOUT.md: "room widths seen: 320 (READY), 960, 1943 (castle)"; L91 took the arena as 0..1943
+# from the same measurement. The trainer used to discard an episode whenever one fighter read
+# |x| > 1200 (train_state.screen_kind, unchanged and not mine to edit), which discarded three real
+# arena rows at 185526 while the opponent stood at 1335-1382 inside a room that reads 29.
+SCREEN_WIDTH_PX = 1943.0
+MENU_LOGO_BAND = (1288.0, 1365.0)     # the two named characters on the title screen (PROVEN.md:73)
+MENU_SPAN_FRAC = 0.9                  # a span this close to the screen width IS the screen
+FIGHTER_PRESS_MAX = 60.0              # largest measured fighter step: 18.0 px (184535/185526)
+
+
+def main_screen(me_span, them_span, me_x, them_x, room, ident):
+    """Is this episode on the main screen? Returns (verdict, why), on measured quantities only.
+
+    Room 29 is the arena and outranks every coordinate: the arena runs 0..1943, so an opponent at
+    1382 is inside it. Away from room 29 the menu needs positive evidence, either a span close to
+    the whole recorded screen width (the title layout moving, not a fighter) or BOTH fighters in
+    the 1288..1365 logo band. One coordinate past 1200 is not evidence: g0i2r0 had them_x=1335.5
+    in the band with me_x=1050 and the round running.
+    """
+    if room == 29:
+        return False, "room 29 = arena, x legal to 1943"
+    if ident and ident.get("consistent"):
+        return False, "the actor answered the press with a fighter-sized step"
+    spans = [s for s in (me_span, them_span) if s is not None]
+    big = [s for s in spans if s >= MENU_SPAN_FRAC * SCREEN_WIDTH_PX]
+    if big:
+        return True, f"span {max(big):.0f} px is the whole {SCREEN_WIDTH_PX:.0f} px screen"
+    if all(x is not None and MENU_LOGO_BAND[0] <= x <= MENU_LOGO_BAND[1] for x in (me_x, them_x)):
+        return True, f"both fighters in the logo band {MENU_LOGO_BAND[0]:.0f}-{MENU_LOGO_BAND[1]:.0f}"
+    return False, "no menu signature"
 
 
 def row_validity(ident, live, no_match):
@@ -1222,11 +1260,14 @@ def play(mgr, w, seconds, seed, tag, log=print):
     # ARE WE ON THE MAIN SCREEN AGAIN? Title/menu characters read at x ~1288-1365; an arena is
     # 0..512. This is logged on every episode so the answer never has to be assumed, and such an
     # episode is discarded: it cannot contain a match.
-    _screen = mgr.screen_kind(st0)
-    if _screen == "menu":
-        log(f"  {tag}: DISCARDED - coordinates say MAIN SCREEN, not an arena "
-            f"(me_x={st0.get('me_x')}, them_x={st0.get('them_x')})")
-    main_screen = (_screen == "menu")
+    _main, _why = main_screen(_me_span_obs, _th_span, st0.get("me_x"), st0.get("them_x"),
+                              read_room_now(), _IDENT)
+    if _main:
+        log(f"  {tag}: DISCARDED - MAIN SCREEN ({_why}; me_x={st0.get('me_x')}, "
+            f"them_x={st0.get('them_x')})")
+    else:
+        log(f"  {tag}: screen=arena ({_why})")
+    main_screen = _main
     # A PLATFORM EPISODE IS NOT A FIGHT. Measured: live rounds put both fighters at y~560; READY
     # and menu-platform states sit at y~128-160. An episode that never leaves the platform band
     # cannot contain a round, but the fighter can still shuffle sideways enough to defeat the
@@ -1312,7 +1353,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
                     "span_d": (_IDENT or {}).get("span_d"),
                     "span_a": (_IDENT or {}).get("span_a"),
                     "span_idle": (_IDENT or {}).get("span_idle"),
-                    "room": read_room_now(),
+                    "room": read_room_now(), "screen_why": _why,
                     "id_live": bool(_live_row), "id_me_span": _rng,
                     "outcome_term": OUTCOME_TERM,
                     "validity": row_validity(_IDENT, _live_row, no_match),

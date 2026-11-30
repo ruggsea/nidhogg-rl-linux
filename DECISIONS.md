@@ -1169,3 +1169,17 @@ Read on pippi, both run directories, not from a summary. `results/runs/20261130-
 
 - **Change if:** a run completes one generation with at least one `valid:infra-soak` row under a corrected screen check; or the 0..1943 arena bound is itself wrong.
 - **Decided by:** Critic, on the rows and the log.
+
+## 2026-11-30T19:52Z — main screen decided by span against the recorded screen width, not by a 1200 px cut on one coordinate
+
+**The defect.** `train_state.screen_kind` (not mine to edit) calls any state with `max(|me_x|, |them_x|) > 1200` a menu. The arena runs **0..1943** (`docs/LAYOUT.md`: "room widths seen: 320 (READY), 960, 1943 (castle)"; L91), so an opponent at 1335-1382 inside room 29 was read as the title screen and the episode discarded. Four of the seven rows of `20261130-185526-p1560771` were discarded that way (`g0i0r0` me 1097/them 1382.4, `g0i0r1` 1080/1382.25, `g0i2r0` 1050/1335.5, `g0i3r0` 1050/1335.5).
+
+**The fix, one function, in `train_win.py` only.** `main_screen(me_span, them_span, me_x, them_x, room, ident)` returns a verdict and a reason: room 29 is the arena and outranks every coordinate; away from room 29 a menu needs positive evidence, either a span within 10% of the **1943 px recorded screen width** (the title layout moving, not a fighter) or **both** fighters inside the 1288-1365 logo band (`PROVEN.md:73`). A press that moves a record more than 60 px (3.3x the largest measured fighter step, 1/32 of the screen) is now refused inside `ident_measure` as a screen change, not a fighter.
+
+**Proved on the rows that failed, not on a new probe.** `code_pau/tools/screen_span_check.py` re-judges existing rows (no game, no key press): the four rows above move from `OLD=menu` to `NEW=arena` with the reason `room 29 = arena, x legal to 1943`; the other three keep `arena`; `184535`'s valid row is unchanged. Under the fix `185526` would have 3 valid rows of its 7 instead of 1 of 8 across both runs (`g0i2r0` `id_me_span` 1173.2 and `g0i3r0` 167.0 clear the 150 px floor with a consistent measured actor; `g0i0r0`/`g0i0r1`/`g0i2r1` stay below it).
+
+**Not proved:** no row on disk is a genuine main screen (0 rows in any run carry `main_screen`/menu), so the menu branch is exercised only on the recorded band values, labelled as such in the tool output.
+
+- **Change if:** a launch is found where room reads 29 on the title screen, which would break the room-outranks-coordinates rule; or the 1943 px arena width is remeasured.
+- **Decided by:** Critic (24e2cc0 item 1, 7dfb933 criterion); executed by the operator.
+- **Evidence:** `results/runs/20261130-185526-p1560771/episodes.jsonl` and `results/runs/train_shaping_20261130T185526Z.log` (`DISCARDED - coordinates say MAIN SCREEN` lines); `tools/screen_span_check.py` output at 19:47Z; `code_pau/train_win.py` `main_screen()`.
