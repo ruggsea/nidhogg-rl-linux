@@ -266,8 +266,9 @@ def state_of(mgr):
     if d is None:
         d = _roles(read_state(mgr.iid))
     if d and not _ACTOR_PRINTED:
-        log(f"ACTOR me=obj{ME_TYPE} them=obj{THEM_TYPE} source={src} "
-            f"me_x={d.get('me_x')} them_x={d.get('them_x')} (L89: 244 is the record a/d moves)")
+        print(f"ACTOR me=obj{ME_TYPE} them=obj{THEM_TYPE} source={src} "
+              f"me_x={d.get('me_x')} them_x={d.get('them_x')} (L89: 244 is the record a/d moves)",
+              flush=True)
         _ACTOR_PRINTED = True
     return d
 
@@ -421,6 +422,8 @@ def _mirror_p2(mgr, code):
 
 
 def play(mgr, w, seconds, seed, tag, log=print):
+    global _ACTOR_PRINTED          # one ACTOR line per episode, before its scored row
+    _ACTOR_PRINTED = False
     if not _acquire_episode(mgr, log):
         # Proven arena acquisition failed; do not fall back to the menu-accepting entry.
         # Do NOT restart here: the generation loop does one global reset instead.
