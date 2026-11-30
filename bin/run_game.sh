@@ -10,6 +10,6 @@ APP="/Users/ruggsea/Library/Application Support/Steam/steamapps/common/Nidhogg/N
 rm -f /tmp/nid_inject.log /tmp/nid_keys.txt
 : > /tmp/nid_out.log
 SteamAppId=94400 NID_QUIET=1 NID_FOCUS=1 NID_FIGHTERS=1 NID_MENU=1 NID_THREAD=1 NID_HOOK=1 \
-  DYLD_INSERT_LIBRARIES="$(dirname "$0")/hook/inject.dylib" \
+  DYLD_INSERT_LIBRARIES="$(dirname "$0")/../hook/inject.dylib" \
   "$APP" > /tmp/nid_out.log 2>&1 &
 echo "launched"

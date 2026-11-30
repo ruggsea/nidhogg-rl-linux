@@ -25,7 +25,7 @@ caffeinate -u -t 1 2>/dev/null
   echo "--- evaluating $(date +%H:%M:%S) ---" >> logs/train_forever.log
   python3 -u evaluate.py >> logs/train_forever.log 2>&1
   # keep the user's settings clean between cycles
-  cp prefs_locked.ini "$HOME/Library/Application Support/com.messhof.nidhogg/prefs.ini"
+  cp bin/prefs_locked.ini "$HOME/Library/Application Support/com.messhof.nidhogg/prefs.ini"
   sleep 5
 done
 echo "BEATS_CPU reached" >> logs/train_forever.log

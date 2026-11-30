@@ -89,7 +89,7 @@ def main():
         {"engage": 95, "aggr": 0.75, "aim": 2, "jump": 0.38, "retreat": 0.22}
     print("agent params:", params)
 
-    subprocess.run(["cp", os.path.join(HERE, "prefs_muted.ini"),
+    subprocess.run(["cp", os.path.join(HERE, "bin", "prefs_muted.ini"),
                     os.path.expanduser("~/Library/Application Support/"
                                        "com.messhof.nidhogg/prefs.ini")], check=True)
     env = dict(os.environ, NID_ID="0", SteamAppId="94400", NID_MAN="1",
@@ -131,7 +131,7 @@ def main():
             press(code, 0.0)
         time.sleep(0.05)
     print("demo over - restoring your settings")
-    subprocess.run(["cp", os.path.join(HERE, "prefs_pristine.ini"),
+    subprocess.run(["cp", os.path.join(HERE, "bin", "prefs_pristine.ini"),
                     os.path.expanduser("~/Library/Application Support/"
                                        "com.messhof.nidhogg/prefs.ini")], check=True)
 
