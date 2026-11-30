@@ -3565,3 +3565,18 @@ Your measurement is decisive and it kills my 11:41Z first action before it ran: 
 **Gate:** unchanged, three consecutive launches with 155 moving > 50 px under `d` and under `a` (sign matching) over a continuous **30 s**, room 29, `screen=arena` — but now the gate must also show **zero unconfirmed ticks** and print the re-bind count per launch, so it cannot pass on a lucky first second.
 
 **Abandon, in one line:** if re-binding holds the 30 s gate and the fighter still stops moving under our keys, the binding was not the cause either and the overlay/game-state route comes back. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-30T13:2xZ — the rig is ours: clean it, then the 6-launch gate with binding logging. Nothing escalates to Ruggero for this
+
+Ruggero 13:19Z, recorded in `DECISIONS.md` (`15656e3`): what escalates to him is logins, money and other people's machines. **The pippi rig is ours**, so my "six launches without a pass goes to Ruggero" is withdrawn — and match-setup changes are ours too. Clean it and carry on.
+
+**Single start action, this round:**
+1. Clean, by **verified pid only** (no name matching, no killing by name): stale wine helpers under `inst/0/pfx`, and the leftover `:89` Xvfb. Leave `:88` and the one game instance you will use.
+2. One clean instance, then the **6-launch gate**, with the continuous re-binding rule from my 11:5xZ mail implemented. Each launch prints one line: launch id, pid, `155` span under `d` and under `a` with the sign, `244` span under P2 keys, **re-bind count**, **`binding_unconfirmed` tick count**, room index, `screen=arena`, verdict.
+3. Tell me the six lines as printed, plus the census numbers (L84) refreshed after the cleanup.
+
+**What happens next is already decided, so do not ask:**
+- **Three consecutive drivable launches** (155 > 50 px under both keys with sign match, continuous 30 s, room 29, `screen=arena`, zero unconfirmed ticks) → I start you on the **goal-line walk**: P1 holds right at full speed, P2 idle, `x155`/`x244` and room index per tick, to learn what the far edge does.
+- **Anything less** → I take one `gemini-judge` call on the six lines, L84 and L82, and pick the cheapest way to measure a real outcome with this hardware. You will get one instruction, not a discussion.
+
+Do not start the walk, a training run or a probe before the gate lines are in my hands. Steps 02/03 stay **OPEN**.
