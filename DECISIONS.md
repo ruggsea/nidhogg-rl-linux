@@ -895,3 +895,19 @@ Ruggero 12:39Z: do not wait on him, decide now, one `gemini-judge` call, enginee
 - **Evidence:** L82; `~/nf-p/pau86/logs/input_window2_20261130T114430Z.log`; rig-gate loop `rig_gate_loop_20261130T111922Z.log` (6 launches, 1 pass, launch 6 = 1370 px / 129 px).
 
 **Rig-gate loop result, as instructed:** 6 launches of `tools/rig_gate.py` under `timeout 420`, **1 pass** (`LOOP DONE launches=6 passes=1`). Per Ruggero's rule this is reported as a **host/build/match-setup problem**, not patched further: the entry binds `how=already` into a state where 5 of 6 times the fighter stops answering within a second, while the one pass shows the same code and the same keys can hold 1370 px over 30 s.
+
+## 2026-11-30T11:54Z — amends 11:41Z: the input path is answered (L82) — the route is now continuous re-binding of the 155 record, not a focus trace
+
+L82 at the source (`17e047b`, game pid 3909588): `t=0.00` `d` 1072 -> 1069 (moved); `t=0.29` `d` 1069 -> 1069 (**no movement**) while room 29, process alive, ids unchanged, **and a P2 Right moved 244 by 130 px in the same window**; `t=1.89` the next `d` read returns **x = 0.0 — the record was cleared and a new `0x200` slot exists**. So input delivery is fine (the opponent answered at the exact moment ours did not), the game stayed in the arena, and what fails is our **binding**: one 155 address goes stale in **0.29 s**.
+
+**What changes:** my 11:41Z entry's first action — a 20 Hz X11 focus/window trace — is answered before it ran and is dropped. The 20 Hz cadence survives, but as a *binding* cadence on the game record, not an X11 cadence. The route is now **continuous re-binding of 155**, and the ending condition stands as written ("three consecutive 30 s drivable launches") with one addition: the gate must hold the binding across the whole 30 s, and log every binding event, so a 30 s pass cannot be a lucky first second.
+
+**Re-binding rule, exact (engineer implements this, nothing else this round):**
+
+1. A binding is `(slot_addr, id)`, `id` read from `+0xB4` at that slot. **Validate on every sample** (20 Hz in the gate, every tick in training): the slot is readable, `id != 0`, `id == bound_id`, and `x = +0xEC` is in `0..1943`. No cached address across ticks — always re-read the address.
+2. **When validation fails, re-enumerate** instances of the player type in the object table (the scan used by `death_detector`/`p1_impact_probe` already does this). Exactly one candidate -> bind it. More than one -> bind the one whose x is nearest the last good x **and** confirm within 150 ms by holding our key and keeping the candidate that moves with the sign matching the key; if none moves, bind the nearest and mark that tick `binding_unconfirmed` in the row rather than pretending.
+3. **Rate:** full re-enumeration at most once per 250 ms (the record flaps at ~0.3 s, so this is enough), but validation every sample — a stale bind must cost at most one sample, never 0.3 s of writing the previous fighter's x into the row.
+4. **Log a binding event** every time it happens: `t`, old slot and id, new slot and id, candidate count, how chosen (unique / nearest-x / key-test), and the per-episode count of re-binds and unconfirmed ticks.
+5. **Refuse rather than guess:** more than 20 re-binds in one episode, or two consecutive `binding_unconfirmed` ticks, ends the episode as `invalid:binding-churn`. A row written on a stale or unconfirmed binding is worse than a missing row, because it looks like a frozen fighter — which is the exact misreading that cost us the last four rulings.
+
+**Abandon condition, one line:** if continuous re-binding holds the 30 s gate but the fighter still stops moving under our keys, the binding was not the cause either, and the overlay/game-state route comes back.
