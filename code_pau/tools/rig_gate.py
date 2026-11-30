@@ -17,6 +17,7 @@ a small-integer look-alike at x = 0, y = 0 — while the record our keys move wa
 
   ~/nf-p/venv/bin/python tools/rig_gate.py
 """
+import os
 import sys
 import time
 
@@ -84,35 +85,90 @@ def identity(pid):
     return c, rows
 
 
-def goal_walk(pid, a1):
-    """Hold d toward the far goal line in THIS process and say what the room does.
+def goal_walk(pid, a1, jump_key="w", other_x=None):
+    """Hold d to the goal line; at contact, jump with d still held.
 
-    Goal-line reach needs no kill: walk past whatever stands in the way and see whether the room
-    index leaves 29. Logged per tick: actor x, room. Ends on a room change, a 60 s window, or
-    ~4 s pinned. The opponent is not consulted.
+    The ceiling is the opponent, not a wall: three processes stop at x 1262 (L90), about one
+    contact range short of the opponent record at 1236, in an arena that runs 0..1943. So the walk
+    is walk -> jump at contact -> keep walking, and a room change out of 29 is the outcome. Which
+    key jumps is not assumed: the probe presses JUMP_KEY once and prints the y series, so a key
+    that leaves the ground is shown by numbers, not by the mapping. Same for the idle control (a
+    no-key window, so the travel can be attributed to the key) and the direction-flip count.
     """
-    t0, xs, rooms, left_to, t_left, stall, last = time.time(), [], [], None, None, 0, None
+    f0 = fields(pid, a1)
+    y0 = round(f0["y"], 1) if f0 else None
+    n.key(0, jump_key, hold=0.12)
+    ys = []
+    for _ in range(6):
+        time.sleep(0.15)
+        f = fields(pid, a1)
+        if f:
+            ys.append(round(f["y"], 1))
+    moved = bool(ys and y0 is not None and min(ys) < y0 - 4.0)
+    print(f"JUMP probe key={jump_key} y0={y0} y_series={ys} moved={moved}", flush=True)
+
+    t_idle, idle_x = time.time(), []
+    while time.time() - t_idle < 3.0:                     # idle control: no key at all
+        time.sleep(0.3)
+        f = fields(pid, a1)
+        if f:
+            idle_x.append(f["x"])
+    print(f"WALK idle x_range={round(max(idle_x) - min(idle_x), 1) if len(idle_x) > 1 else None} "
+          f"over {len(idle_x)} samples in 3 s", flush=True)
+
+    t0, xs, ys, rooms, left_to, t_left, stall, last, jumps = time.time(), [], [], [], None, None, 0, None, 0
     while time.time() - t0 < GOAL_S:
         n.key(0, "d", hold=WALK_HOLD)
         f, r = fields(pid, a1), rsp.room_index(0)
         if f:
             xs.append(round(f["x"], 1))
+            ys.append(round(f["y"], 1))
             stall = stall + 1 if last is not None and abs(f["x"] - last) < 1.0 else 0
             last = f["x"]
         rooms.append(r)
         print(f"WALK tick t={time.time() - t0:5.1f}s x={None if not f else round(f['x'], 1)} "
-              f"room={r}", flush=True)
+              f"y={None if not f else round(f['y'], 1)} room={r}", flush=True)
         if r is not None and r != 29:
             left_to, t_left = r, round(time.time() - t0, 1)
             break
         if stall >= STALL_N:
+            near = other_x is None or last is None or abs(other_x - last) <= 60.0
+            if near and jumps < 6 and moved:
+                jumps += 1
+                print(f"JUMP at t={time.time() - t0:5.1f}s x={last} contact_range={near} "
+                      f"(other_x={other_x}) key={jump_key}", flush=True)
+                n.keydown(0, "d")                    # d stays held through the whole jump
+                try:
+                    time.sleep(0.08)
+                    n.key(0, jump_key, hold=0.10)
+                    for _ in range(10):
+                        time.sleep(0.14)
+                        f, r = fields(pid, a1), rsp.room_index(0)
+                        if f:
+                            xs.append(round(f["x"], 1))
+                            ys.append(round(f["y"], 1))
+                        rooms.append(r)
+                        print(f"WALK tick t={time.time() - t0:5.1f}s "
+                              f"x={None if not f else round(f['x'], 1)} "
+                              f"y={None if not f else round(f['y'], 1)} room={r} (d held)", flush=True)
+                        if r is not None and r != 29:
+                            left_to, t_left = r, round(time.time() - t0, 1)
+                            break
+                finally:
+                    n.keyup(0, "d")
+                stall, last = 0, xs[-1] if xs else last
+                if left_to is not None:
+                    break
+                continue
             break
+
     d = [round(b - a, 1) for a, b in zip(xs, xs[1:]) if abs(b - a) >= 1.0]
     flips = sum(1 for a, b in zip(d, d[1:]) if a * b < 0)
     tail = xs[-30:]
     print(f"WALK actor={a1:#x} x_start={xs[0] if xs else None} "
           f"x_max={max(xs) if xs else None} x_end={xs[-1] if xs else None} "
-          f"samples={len(xs)} room_29_in={sum(1 for r in rooms if r == 29)}/{len(rooms)} "
+          f"y_min={min(ys) if ys else None} jumps={jumps} samples={len(xs)} "
+          f"room_29_in={sum(1 for r in rooms if r == 29)}/{len(rooms)} "
           f"room_left={'none' if left_to is None else f'29->{left_to} at t={t_left}s'} "
           f"dir_flips={flips}/{len(d)} tail_range={round(max(tail) - min(tail), 1) if tail else None}",
           flush=True)
@@ -177,7 +233,8 @@ def main():
           f"other={a2 and hex(a2)} span={sp2:.0f} px under P2 keys (drivable={sp2 >= FLOOR}, "
           f"information only)  rebinds={rebinds}  => {'LIVE' if ok else 'NOT LIVE'}", flush=True)
     if ok:                                  # passing launch: walk to the goal line in this process
-        goal_walk(pid, a1)
+        ox = fields(pid, a2)["x"] if a2 else None
+        goal_walk(pid, a1, jump_key=os.environ.get("JUMP_KEY", "w"), other_x=ox)
     return 0 if ok else 3
 
 
