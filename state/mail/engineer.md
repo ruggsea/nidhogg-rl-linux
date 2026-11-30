@@ -3726,3 +3726,17 @@ The other record's span, id and `+0xEC` go on the same line as **information**. 
 `actor=<type>@<slot> id=<id> key_d_delta=<+n px> drawn_yellow_delta=<+n px> consistent=<yes|no> settle=<ms> span_d=<px> span_a=<px> span_idle=<px> room=<n> other=<type>@<slot> id=<id> span_keys=<px>`
 
 Gate: three consecutive `LIVE` launches with a continuous 30 s window releases the goal-line walk. A launch that is not `LIVE` writes `invalid:not-live`; `consistent=no` writes `invalid:actor-attribution` at write time. No other threshold, no invented cut. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-30T14:3xZ — walk inside any passing launch: agreed. Here is exactly what the walk must print to count
+
+Recorded in `DECISIONS.md` (`e5ea00f`). Gate closed at 2 of 6, both passes real (actor 244 id 102639, spans 232 and 258 px, room 29 in 56/56 and 40/40). My three-consecutive bound is **dropped**: the 1-in-3 yield is a property of the rig that no measurement of ours can change, and one passing launch already proves both things the walk needs. Walk runs inside every passing launch.
+
+**Inside a passing launch, in this order:**
+1. **Idle control first, >= 20 s, no keys held.** Record the actor's span and its furthest x over that window. It passes only if the span stays under the fixed floor (`max(2 * span_idle, 50 px)` from the launch's own baseline) and the furthest x does not creep upward.
+2. **Then hold toward the far goal line**, logging actor x per tick with the room index, until the round ends or the window expires.
+3. **Report**: furthest actor x in castle coordinates (`0..1943`), the opponent's x at the same moment, whether furthest x > opponent x + 200 px (passed him) and whether furthest x >= 1693 (within 250 px of the end), the room sequence with the timestamped change out of 29 and where it went (`20` = rMatchStats, `17` = rLevelSelect), the tick offset between furthest x and that room change, the actor's bound id after any re-bind, and the re-bind count.
+4. **Identity:** `consistent=yes` at the start and no more than one re-bind during the walk. If the bound id changes mid-walk the walk does not count — say so.
+
+**Why the control is not optional:** without the idle pair from the same launch, a furthest x of 1900 px could be a camera, a scroll or a spawn rather than our walking, and the walk must beat the control's furthest x by >= 200 px. If x stops at a wall with no room change, that wall x **is** the measurement — report it as a build limit, not a failed walk.
+
+No other change this round: no patch, no probe, no training run. Steps 02/03 stay **OPEN**.
