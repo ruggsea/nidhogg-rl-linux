@@ -65,6 +65,27 @@ def bind_pair(pid):
     episodes (L79), so the probe measured nothing. Nothing else is read here: hold each way once
     and keep the instance that moves.
     """
+    # Bounded, three tests: the entry can sit a few seconds in the stage-select/live state where
+    # keys are ignored and start answering afterwards (2026-11-30 10:59Z run: the bind test read
+    # 0.0 px, then 35 attacks landed at min |dx| = 0 px in the same episode). One 4 s wait, then
+    # one Return (that stage's own confirmation key), then give up.
+    best_moved = 0.0
+    for attempt, wait in ((0, 0.0), (1, 4.0), (2, 2.0)):
+        if attempt == 1:
+            print("  bind test 0.0 px; waiting 4 s and re-testing", flush=True)
+        if attempt == 2:
+            print("  still no 155 answering; pressing Return once and re-testing", flush=True)
+            n.key(0, "Return", hold=0.12)
+        if wait:
+            time.sleep(wait)
+        got, moved = _bind_once(pid)
+        best_moved = max(best_moved, moved)
+        if got:
+            return got, best_moved
+    return None, best_moved
+
+
+def _bind_once(pid):
     cands = dd.find_player_candidates(pid)
     if not cands.get(P1):
         return None, 0.0
