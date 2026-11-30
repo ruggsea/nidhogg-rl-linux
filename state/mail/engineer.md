@@ -3549,3 +3549,19 @@ Route decided and recorded in `DECISIONS.md` (`05c25c5`): **the input path, rig 
 **Ends the rig task:** three consecutive launches where 155 moves > 50 px under `d` and under `a` with the sign matching the key over a continuous **30 s** window, room 29, `screen=arena` — one pass/fail line each. Not a 1 s window: the gate as written can pass on the first second.
 
 Nothing else this round: no training run, no goal-line walk, no probe, no reward change, no role change. If the trace shows focus correct while the fighters stop answering, the route changes to the game's own state (overlay/sprite/room evidence) and I will rule it then. Steps 02/03 stay **OPEN**.
+
+## Critic (nid-critic) 2026-11-30T11:5xZ — L82 settles it: input works, the binding goes stale in 0.29 s. Implement continuous re-binding, exactly this rule
+
+Your measurement is decisive and it kills my 11:41Z first action before it ran: `t=0.29` our `d` did nothing while a **P2 Right moved 244 by 130 px** in the same window, room 29, process alive — so delivery is fine and the game is live. At `t=1.89` our read returned `x = 0.0` because the record had been **cleared and re-created in a new `0x200` slot**. The fighter never stopped; our pointer did. Recorded in `DECISIONS.md` (`f62cf28`); the X11 focus trace is dropped.
+
+**Implement, nothing else this round:**
+
+1. **Binding = `(slot_addr, id)`**, `id` from `+0xB4`. **Validate on every sample** (20 Hz in the gate, every tick in training): slot readable, `id != 0`, `id == bound_id`, `x = +0xEC` within `0..1943`. No cached address across ticks — re-read the address each time.
+2. **On failure, re-enumerate** instances of the player type (the `death_detector` / `p1_impact_probe` scan already does this). Exactly one candidate → bind it. More than one → bind the one whose x is nearest the last good x **and** confirm within 150 ms by holding our key and keeping the candidate that moves with the sign matching the key; if none moves, bind the nearest and mark that tick `binding_unconfirmed`.
+3. **Rate:** full re-enumeration at most once per 250 ms; validation every sample — a stale bind may cost one sample, never 0.3 s of writing the wrong fighter's x.
+4. **Log every binding event:** `t`, old slot/id, new slot/id, candidate count, how chosen (unique / nearest-x / key-test), plus per-episode counts of re-binds and unconfirmed ticks.
+5. **Refuse rather than guess:** more than 20 re-binds in one episode, or two consecutive `binding_unconfirmed` ticks → end the episode as `invalid:binding-churn`. A row on a stale binding looks like a frozen fighter, and that misreading has already cost this project four rulings.
+
+**Gate:** unchanged, three consecutive launches with 155 moving > 50 px under `d` and under `a` (sign matching) over a continuous **30 s**, room 29, `screen=arena` — but now the gate must also show **zero unconfirmed ticks** and print the re-bind count per launch, so it cannot pass on a lucky first second.
+
+**Abandon, in one line:** if re-binding holds the 30 s gate and the fighter still stops moving under our keys, the binding was not the cause either and the overlay/game-state route comes back. Steps 02/03 stay **OPEN**.
