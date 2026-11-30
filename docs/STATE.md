@@ -66,6 +66,49 @@ Every line here was measured on the real game. The second half lists the checks 
 
 > **Path blocker (2026-11-28T10:20Z, owner: nid-engineer): path step 2 CUT to the round counter.** `smoke20` is wired to `OutcomeTracker`; the 08:35Z rerun entered 19/20 but read 0 outcomes. Root cause: `FLAG_P1/P2` is `nidspy.zig:225` `inRange()`, a mapping-bounds check (`:353,355`), 1 for the whole match, so the debounced death (`outcome_events.py:60-70`) cannot fire. Confirmed live: `score_hunt_20261128T095632Z.json` watched 251 addresses for 150 s, `flags_seen [[1,1]]` every sample, no round ended. Cut (Orchestrator): step 2 = round counter only (room index); winner/kill dropped until a reproducible kill. Claim rc=0 / falsifier rc=1: `state/_claim_flags_constant.sh` / `state/_falsify_flags_constant.sh`. Path step 3 cannot pass until the round counter gives ≥1 event on a real round end.
 
+## Repository shape (Ruggero 2026-12-01T00:00Z — one canonical tree, root as a table of contents)
+
+**Canonical tree: `code_pau/`.** Evidence: `origin/main` has 14 top-level entries —
+`.gitignore README.md briefs contrib docker docs nidlinux.py nidstate.py results scripts
+spawn_workers.sh spy state tools` — and **all 14 exist inside `code_pau/` at the same relative
+paths**. The root-level tree is the Mac-era harness with a different shape (its own `train_win.py`
+of 977 lines against the canonical 1692, no `scripts/`, no `docker/`, its own `nidstate.py`), and
+the checkout that runs on pippi is `~/nf-p/code_pau`.
+
+Tracked-file count: **800 before, 787 after** (`git ls-tree -r --name-only` at `b15105d` and at
+`ceb05d2`+the bin/ move). Four commits did it:
+
+| commit | change | tracked |
+|---|---|---|
+| `4a35e34` | the nine tracked `.bak` files removed | 800 → 791 |
+| `8aea3c6` | duplicate `train_state.py` (root, legacy) and `nidstate.py` (root) removed, `code_pau/`'s kept and not edited | 791 → 788 |
+| `ceb05d2` | `docs/SESSION_LOG.jsonl.gz` removed (true duplicate); the two `.md` files were **not** copies and stay: root's is the 101-line short current-state log, legacy's a 6-line pointer | 788 → 787 |
+| `bin/` move | `prefs_*.ini` (4) and `run_*.sh` (3) into `bin/`, references fixed | 787 |
+
+**Waiting for the next boundary (do not touch while `20261130-215527-p2560482` runs):**
+
+1. `code_pau/train_win.py` — **1692 lines, in use by the live trainer**: split it here, at a
+   boundary, not now.
+2. `code_pau/train_state.py` — 1742 lines, in use, and the standing order is not to edit it; it
+   loads `code_pau/prefs_{locked,muted,pristine}.ini` from its own directory, which is why those
+   three now exist both in `code_pau/` and in `bin/` (identical bytes; one home to be decided with
+   item 2).
+3. `code_pau/nidstate.py` — 1330 lines; Pau's four identity functions go back in first (item A),
+   then its size is his file's business.
+4. The root tree: root `train_win.py` (977 lines) is a variant of `code_pau/train_win.py`, and 19
+   root scripts still import the `train_state`/`nidstate` modules removed in `8aea3c6` — they go
+   with the root tree's own consolidation, not before.
+5. `docs/ROOT_TOC_PLAN.md` (committed `0fcbc66` by another session) proposes `scripts/` for the same
+   files this cleanup put in `bin/`, and says root `train_state.py` stays "used by the live run".
+   The newer order wins; that plan's two rows need reconciling so the next session does not undo
+   this one.
+6. `archive/SESSION_LOG_full.md` and `code_pau/docs/SESSION_LOG.md` are byte-identical (md5
+   `7d63b91b…`, 12418 lines each): one long-log home to choose, with Pau's tree copy left alone
+   until then.
+7. Files over 1,000 lines that are code: the three above; everything else over 1,000 is result
+   evidence in `results/` (JSON) or a log. Over 500 and not yet touched: `code_pau/nidlinux.py`
+   (613), `code_pau/tools/i1_fighter_identity.py` (606), `state/nidenv_cm.py` (557).
+
 ## Multiplayer entry (Ruggero 2026-11-27d — write once)
 
 **Canonical train entry** = game **MULTIPLAYER** local versus (policy vs policy / self-play), not TRAINING-vs-CPU.
