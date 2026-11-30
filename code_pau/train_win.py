@@ -150,11 +150,24 @@ VALIDITY = "stopgap:roles-244;outcome_term=absent"
 # me becomes the 244 record, them the 155 one. VALIDITY says roles-244 so a run that still used
 # the old assignment cannot be mistaken for this one.
 ME_TYPE, THEM_TYPE = 244, 155
+# THE ROLES ARE PER LAUNCH, NOT PER TYPE. Measured 18:52Z: the record that answered the d press
+# was 155 id 102642 (key_d_delta +18 vs drawn yellow +8.1, consistent=yes), while on 13:14Z it
+# was 244 id 102639. The game hands out the two player objects in either order, so a constant is
+# exactly the kind of declaration the critic refused. _MEASURED_TYPE is set from the identity
+# measurement at the top of every episode and drives _roles() for that episode.
+_MEASURED_TYPE = None
 
 
 def _roles(d):
-    """Put the fighter we command in me_*, whichever order the reader used (see ME_TYPE)."""
+    """Put the fighter we command in me_*, whichever order the reader used.
+
+    Both readers put object 155 in the `me` field. So swap only when this launch's measured
+    actor is 244; when it is 155 the reader is already right. Unknown actor -> swap (the
+    historical default) and the row's consistent=no/consistent=null says so.
+    """
     if not d:
+        return d
+    if _MEASURED_TYPE == 155:
         return d
     out = dict(d)
     out["me_x"], out["them_x"] = d.get("them_x"), d.get("me_x")
@@ -445,7 +458,7 @@ def ident_measure(pid, log=print, tag="?"):
     its sign is the sign of the drawn yellow's centroid move, and the centroid move is within
     3 px of WORLD_TO_SCREEN * the record's move. Returns the dict stored in every row.
     """
-    global _ACTOR_LINE
+    global _ACTOR_LINE, _MEASURED_TYPE
     try:
         import nidlinux as _n
         from tools.identity_press_pixels import records as _recs, drawn as _drawn, deltas as _dl
@@ -489,6 +502,11 @@ def ident_measure(pid, log=print, tag="?"):
     idle_rec = abs((a1["recs"].get(actor, {}).get("x", 0.0)
                     - a0["recs"].get(actor, {}).get("x", 0.0))) if actor else None
     span_a = abs(backed.get(actor)) if actor in backed else None
+    global _MEASURED_TYPE
+    try:
+        _MEASURED_TYPE = int(typ) if typ in ("155", "244") else None
+    except Exception:
+        _MEASURED_TYPE = None
     out = {"actor": actor, "actor_type": typ, "actor_id": rec.get("id"),
            "settle_ms": int(IDENT_SETTLE * 1000),
            "key_d_delta": kd, "drawn_yellow_delta": y,
@@ -1267,7 +1285,9 @@ def play(mgr, w, seconds, seed, tag, log=print):
                     "inert_opponent": bool(inert_opponent),
                     "opp_span": _th_span, "me_span_range": [start_me, best_me],
                     "kills": them_deaths, "deaths": me_deaths,
-                    "kill_obj": 155, "death_obj": 244,   # them killed = 155, our death = 244
+                    # the objects killed and lost follow THIS launch's measured actor
+                    "kill_obj": (155 if (_MEASURED_TYPE or 244) == 244 else 244),
+                    "death_obj": (_MEASURED_TYPE or 244),
                     "frozen_agent": bool(frozen_agent),
                     "platform_episode": bool(platform_episode),
                     "max_y": (round(max_y_me, 1) if max_y_me is not None else None),
