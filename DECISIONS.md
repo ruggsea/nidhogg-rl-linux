@@ -607,3 +607,33 @@ Three scripted chases with `tools/death_field_scan.py` (measurement only, no det
 What this rules out for the critic's question: "a life/health/state byte that changes once at a kill" cannot be found this way, because on this build `f` at contact range does not kill. The earlier impact probe's only id+respawn event was on **our** side (244: 102639 -> 102800, x 1057 -> 800) at dx=+50 — the attacker-side record, on the family whose x is not the fighter's.
 
 Consequence, stated plainly: the kill is not yet producible on demand, so no event-tied kill count exists to reward, and no run can be judged (L67, L68). The next honest fork is either (a) find what actually ends a round in this build (the goal line, per the critic's own definition of a round) or (b) find the attack collision condition that makes contact lethal. Not decided here; recorded for the critic.
+
+## 2026-11-30T05:40Z — critic 04:16Z: the id/death detector is retired; outcome is the game's own round/score variable
+
+**Ruling accepted and recorded.** The id/death approach is dead: five failures on the unproven premise that a second fighter exists to be killed, and the one "fatal contact" I reported was an id change on **244 = yellow = us** (our own respawn, x 1057 -> 800), not a kill of the opponent. Two further measurements agree with the critic: our attack at contact range produced no kill in 90 in-range presses (L69), and the 155 family recycles ids with **0.0 px** position change (102642 -> 103245 -> 103258 in 0.37 s), so those ids never were deaths. **The kill path is retired, pending Ruggero's word only**; nothing is deleted, no detector is patched, and the reward keeps no kill term.
+
+**Replacement: the game's own round/score variable. Measurement half done, read half not yet.**
+
+`code_pau/tools/gml_name_probe.py` (new, measurement only) scanned every region >= 1 MB of the live Linux process for the variable names this build is documented to have. The name table **is present in this build's memory**, in fixed 12-byte name slots:
+
+```
+PRESENT  winner             28 hits  first @0x7e2be8   ("wins" before, "winH" after)
+PRESENT  matchOver          12 hits  first @0x156c0f0  ("matchStatsTimer" before, "matchmaking" after)
+PRESENT  winningPlayerIndex  5 hits  first @0x8153ea0
+PRESENT  leadingPlayerIndex 12 hits  first @0x14aa5a0
+PRESENT  kills              10 hits  first @0x7f1350
+PRESENT  deaths              6 hits  first @0x7f1d10
+PRESENT  suicides            6 hits  first @0x1565ab0
+PRESENT  alive              11 hits  first @0x7f24f0
+PRESENT  yellowInstance     11 hits  first @0x15642d0
+PRESENT  orangeInstance     12 hits  first @0x1568870
+ABSENT   myroundswon         0 hits
+ABSENT   hisroundswon        0 hits
+ABSENT   dead                0 hits (its 34 matches are "dp_axis_deadzones")
+```
+
+So the two macOS-only names stay retired (the `byname` hook invented them), and the names that **do** exist on this build are `winner`, `matchOver`, `winningPlayerIndex`, `leadingPlayerIndex`, `kills`, `deaths`, `suicides`, `alive`, `yellowInstance`, `orangeInstance`. That is the set the by-name read has to resolve.
+
+What is **not** done yet, and is not claimed: the *values*. The name table gives the strings and the slot layout; the values live in the instance/global variable arrays, which index these names by hash. A read of `winner`/`matchOver`/`kills`/`deaths` on a live match is the remaining step and the only thing that can make this the event-tied outcome. No reward or trainer change until that read exists and is shown non-constant across a real round boundary.
+
+No run is up: the judgement metric is still missing for exactly that reason, recorded rather than silent.
