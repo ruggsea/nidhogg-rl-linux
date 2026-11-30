@@ -333,6 +333,25 @@ def _acquire_episode(mgr, log=print):
     return pid
 
 
+# P2 MIRROR (critic 2026-11-29T19:49Z, narrowed scope). P2 was a statue: nothing in play()
+# ever pressed a P2 key, so a round could never end and every run finished 0 rounds / 0
+# matches (44 episodes on 181814Z, 44 on 215725Z). The policy's own action now drives P2
+# through the mirrored key, so both fighters are live and a round can resolve. Key map is
+# train_state.py:678-697 (Linux keysyms); nothing there changes.
+_P2_MIRROR = {65: 37, 68: 39, 70: 77, 71: 78}   # P1 a->P2 Left, d->Right, f->attack m, g->jump n
+
+
+def _mirror_p2(mgr, code):
+    """Press the P2 key that mirrors a P1 action. Neutral (0) presses nothing."""
+    try:
+        c = int(code[0]) if isinstance(code, (tuple, list)) else int(code)
+    except (TypeError, ValueError):
+        return
+    p2 = _P2_MIRROR.get(c)   # action belongs to P1 only; an unmapped code mirrors nothing
+    if p2 is not None:
+        mgr.press(p2)
+
+
 def play(mgr, w, seconds, seed, tag, log=print):
     if not _acquire_episode(mgr, log):
         # Proven arena acquisition failed; do not fall back to the menu-accepting entry.
@@ -754,6 +773,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
         hold_left -= 1
         if held_code:
             mgr.press(held_code)
+            _mirror_p2(mgr, held_code)
         time.sleep(0.02)
 
     # ID-CHANGE OUTCOME (critic 00:57Z step 4; fixes critic 09:40Z defects 1-3). Orange =
