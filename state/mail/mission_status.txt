@@ -29,3 +29,5 @@ UPDATE 2026-11-30T13:06Z: FOCUS STEER CHECKED, DOES NOT HOLD, AND THE PRESS LAND
 16:20Z jump probing closed: 11 keys, 4 frames, 15-key animation index all negative with d controls live; walk-to-contact x 1262.5 in 3 processes is what build 108 gives; route to critic. updated=2026-11-30T16:20Z
 
 16:52Z route (b) relaunched with kills_net 0.0: run 20261130-164433-p958061 pid 958061 from 41806d1; meta.json prints reward_terms with kills_net 0.0 and outcome_term absent; first row g0i0r0 discarded screen=menu. updated=2026-11-30T16:52Z
+
+17:24Z rows now carry the identity declaration: run 20261130-171506-p1091759 (from 45cd9a0) writes actor="obj244" and actor_line="me=obj244 them=obj155 source=bridge me_x=... them_x=..." into every episode row, and discarded rows write fitness=null with fitness_note="not-scored: acquisition failure" (the previous run wrote fitness 1.204 on a parked READY screen). outcome_term="absent" was already a per-row field in all five rows of 20261130-164433-p958061. updated=2026-11-30T17:24Z
