@@ -534,11 +534,23 @@ def play(mgr, w, seconds, seed, tag, log=print):
 
     # MEASURED IDENTITY, once the arena is proven: a d press on a menu changes settings, so it
     # must not run before this point.
-    try:
-        _IDENT = ident_measure(getattr(getattr(mgr, "proc", None), "pid", None), log, tag)
-    except Exception as _e:      # a measurement failure must not cost the episode
-        log(f"  {tag}: identity measure failed: {_e}")
-        _IDENT = None
+    # A MATCH OUR KEYS DO NOT MOVE IS NOT AN EPISODE. Measured 18:43Z: acquisition declared
+    # live_match, the d press moved no record and no drawn sprite (actor=None, yellow 0.0), and
+    # the 45 s window then scored a parked screen. The gate's own criterion is that the actor
+    # answers, so an inconsistent measurement re-enters, twice at most.
+    _IDENT = None
+    for _try in range(2):
+        try:
+            _IDENT = ident_measure(getattr(getattr(mgr, "proc", None), "pid", None), log, tag)
+        except Exception as _e:      # a measurement failure must not cost the episode
+            log(f"  {tag}: identity measure failed: {_e}")
+            _IDENT = None
+        if _IDENT and _IDENT.get("consistent"):
+            break
+        if _try == 0:
+            log(f"  {tag}: no record answered d - relaunching into a drivable match")
+            if not _acquire_episode(mgr, log):
+                break
     rng = np.random.default_rng(seed)
     _episode_start = time.time()   # window the adversary judges this episode over
     # A match is ONE round. After it ends the fighters stay on screen but inert, so
@@ -1048,6 +1060,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
             _s = id_probe["tracker"].summary()
             # LIVENESS IS ABOUT OUR FIGHTER. Testing p1x tested the opponent (155) and called
             # a frozen 244 "live" while the statue moved - critic 17:38Z item 1.
+            _p1 = id_probe["p1x"]          # 155 = them, kept for the staleness comparison
             _mine = id_probe.get("me_x") or []
             _rng = (max(_mine) - min(_mine)) if _mine else None
             _live = bool(_rng is not None and _rng >= _dd.P1_X_RANGE_MIN
