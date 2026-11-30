@@ -1260,14 +1260,19 @@ def play(mgr, w, seconds, seed, tag, log=print):
     # ARE WE ON THE MAIN SCREEN AGAIN? Title/menu characters read at x ~1288-1365; an arena is
     # 0..512. This is logged on every episode so the answer never has to be assumed, and such an
     # episode is discarded: it cannot contain a match.
-    _main, _why = main_screen(_me_span_obs, _th_span, st0.get("me_x"), st0.get("them_x"),
-                              read_room_now(), _IDENT)
-    if _main:
+    # THE VERDICT IS A DIFFERENT NAME FROM THE HELPER. d3ea20b wrote `main_screen = _main`
+    # here, which made `main_screen` a local of play() for the whole function, so the call to the
+    # module-level helper three lines above raised UnboundLocalError on every episode from
+    # 20:42Z to 21:57Z (train_win.py:1263, 75 min of route (b) lost). pyflakes reports it as
+    # "local variable 'main_screen' defined in enclosing scope on line 544 referenced before
+    # assignment" - run `~/nf-p/venv/bin/python -m pyflakes train_win.py` before every launch.
+    is_main_screen, _why = main_screen(_me_span_obs, _th_span, st0.get("me_x"),
+                                       st0.get("them_x"), read_room_now(), _IDENT)
+    if is_main_screen:
         log(f"  {tag}: DISCARDED - MAIN SCREEN ({_why}; me_x={st0.get('me_x')}, "
             f"them_x={st0.get('them_x')})")
     else:
         log(f"  {tag}: screen=arena ({_why})")
-    main_screen = _main
     # A PLATFORM EPISODE IS NOT A FIGHT. Measured: live rounds put both fighters at y~560; READY
     # and menu-platform states sit at y~128-160. An episode that never leaves the platform band
     # cannot contain a round, but the fighter can still shuffle sideways enough to defeat the
@@ -1302,7 +1307,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
     # this project. Disqualification is now decided by during-episode evidence only; an entry
     # failure is recorded as a warning.
     no_match = ((real_samples < 20) or frozen_agent
-                or platform_episode or main_screen or id_reward_invalid)
+                or platform_episode or is_main_screen or id_reward_invalid)
     # attribute every abandonment instead of inferring it later
     # COORDINATE CALIBRATION. The round win/loss detector compares against GOAL_X=1650 and
     # GOAL_X_OPP=250, and `me_armed` needs me_x > GOAL_X-700 = 950. Every position observed
@@ -1365,7 +1370,7 @@ def play(mgr, w, seconds, seed, tag, log=print):
         f"adv={_adv}{_me_rng}{_th_rng} kills={them_deaths} deaths={me_deaths} "
         f"opp_span={(_th_span if _th_span is not None else -1):.0f} "
         f"death_acts={death_actions} cross_verified={cross_verdicts} "
-        f"reset={_reset_ok} screen={_screen}")
+        f"reset={_reset_ok} screen={'menu' if is_main_screen else 'arena'}")
     log(f"  {tag}: id_change={id_summary} reward_invalid={id_reward_invalid}")
     rec = {"no_match": bool(no_match), "adversary": _adv, "id_change": id_summary,
            "id_reward_invalid": bool(id_reward_invalid),
