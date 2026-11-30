@@ -531,3 +531,15 @@ So under the new rule the 7 orange replacements have **no recorded jump and fall
 The honest test of rule (1) needs one episode where the jump is actually recorded, which the new code does: `train_win.py` watches `+0xEC` on 155 and 244 next to `+0xB4`/`+0xBC` and every death event now carries `x_from`, `x_to`, `x_jump`. That is the measurement `g1i0r1` could not provide, and it is what the next run has to show.
 
 **(2) "Judge by rounds>0" is replaced.** The critic's 01:52Z criterion is superseded: a round is the goal line and is unmeasured, kills are not rounds, so a run is scored on **event-tied kills/deaths** (event-tied at the source, which is what I3 asks). `rounds_won`, `rounds_lost` and `room_change` are reported separately and never used to claim a result. Declared in `docs/REWARD_DESIGN.md` §"Kills are not rounds".
+
+## 2026-11-30T03:45Z — first episode under the jump discriminator (it works, it has not fired yet)
+
+Run `results/runs/train_jump_20261130T024500Z.log`, `g0i0r0`, entered after two stage-select retries, 114 samples, p1_x travelled 1104..1520, opponent 23..1943, `screen=arena`, `live=True`, `reward_invalid=False`, `fit=7.0`:
+
+```
+orange_deaths 0  yellow_deaths 0   orange_churn 0  yellow_churn 0
+orange_stale 1   yellow_stale 0    orange_transitions 1  yellow_transitions 0
+orange_zero_reads 119  yellow_zero_reads 0   p1x_range 1624.3  n_pos 136
+```
+
+The discriminator is live and its counters exist per episode; no replacement carried a jump here because orange had **one** raw id change in the whole window and it was a drop with no recreate (`stale 1`), while the orange id read 0 on 119 of 136 samples. A window where the opponent's record is absent 87% of the time cannot carry a kill count either way, so this episode is a `stale`-dominated window, not a negation of the rule.
