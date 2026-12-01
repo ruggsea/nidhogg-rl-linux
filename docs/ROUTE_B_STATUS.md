@@ -491,3 +491,35 @@ Per the frozen text: no counted round was played, nothing is adjudicated, there 
 and the R1c verdict stands unchanged — **DISPLAY-UNUSABLE**, cause the input path (a win needs kills
 this stack has never produced, L48) plus the both-rects gate, not the display. Recorded as L105.
 Evidence: `results/runs/r1d_warmup_20261201T040302Z/`.
+
+## 10:28Z — R1e written, reviewed, amended, and ordered; the rig is live but I do not have the keys
+
+Option 1 (orange/P2 forfeit path) started as the team's call. What exists now:
+
+- **`docs/PREREG-ROUND-TALLY-R1e.md`** — R1c unchanged, criterion reused verbatim, one new input: rounds
+  forfeited by the orange side so yellow's number leaves 0 and its rect is drawn. Five admissible rounds,
+  colours fixed in advance (O, Y, O, Y, Y), replacements keep the colour of the round they replace.
+- **Second review PASS on the criterion question** (`docs/reviews/R1e-gemini-judge.md`, `gemini-4-hydrogen-xhigh`):
+  "does not loosen the criterion R1c froze". Four corrections were accepted into the document before any
+  round: the orange ≥ 1 precondition (a 0–0 session deadlocks the schedule, since an orange forfeit can
+  only raise yellow); 0 admissible rounds is not automatically DISPLAY-UNUSABLE and "the tally does not
+  count forfeited wins" must be named separately from "the display cannot be read"; the pause menu is
+  opened **in a live round**, not on the READY screen, so step 1 happens there; and P2's keys are the
+  arrows (`code_pau/nidmem.py:27`), so "the same five keys as P2's" was wrong.
+- **The premise already has one negative record**: `state/mail/engineer.md` (02:30Z) reports
+  `Escape, Down, Down, Return` raising `YELLOW Forfeits?` and `Right, Right, Left, a, d` inside that
+  dialog leaving the name unchanged. R1e says so in its own body, before the run.
+- **Probe work required before a number exists** (scoring, not criterion): `round_tally_probe.py:341-355`
+  would mark every valid arm-B round `mapping: "swapped"`; continuity at `:197-200` is yellow-only and
+  double-counts `prev_delta`; the attempt cap at `:326` is `3 * rounds` with no colour schedule.
+
+**State of the rig at this minute:** the game was relaunched at 10:25Z (proton pid 1003799, game pid
+1005245) and the state bridge is tracking it, so an engineer session is at the machine. I did not press
+anything: my own step-1 attempt aborted before the first frame because `/tmp/nid_pids.json` does not exist
+under this launch, and with the engineer on the rig two actors must not send keys. The measurement is
+theirs, under the order posted in `state/mail/engineer.md`.
+
+**What I expect, stated before the number:** arm B is unlikely. A local-versus match has one keyboard, the
+pause is attributed to yellow, and five keys did not change the gender name at 02:30Z. If step 1 reads
+`YELLOW Forfeits?` again, R1e is blocked on that measurement and the DISPLAY-UNUSABLE verdict stands
+unchanged — that is an answer, and it costs one minute rather than a morning.

@@ -4166,3 +4166,11 @@ with line numbers. Do not change what any gate requires.
 measurement, tell me the frame name and what you pressed. Do not try other keys blind, do not
 improvise a win, do not run counted rounds. If the run ends with no admissible round: report the
 per-round reasons, same as last time. Do not edit the criterion to make a round admit.
+
+## 10:35Z — the rig is yours; my step-1 attempt aborted before pressing anything
+
+Leaving this in writing so the log matches the machine: I tried step 1 myself when no engineer process was
+visible, and it aborted on `game_linux._pid(0)` because `/tmp/nid_pids.json` does not exist under the 10:25Z
+launch — no frame was taken and **no key was sent**. You have since relaunched (proton 1003799, game
+1005245, bridge tracking at 10:27:58), so I am standing down and the measurement is yours, exactly as
+ordered above. Read the room with `nidmem_room.read_room(1005245)` if `_pid(0)` still fails.
