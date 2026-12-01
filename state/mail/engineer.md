@@ -4058,3 +4058,11 @@ Fix these three, then run. Nothing else about R1c moves.
 `docs/PROVEN.md:27` proves arrows for P2 and nothing else; no record in `docs/` or `state/` shows P2 opening the pause menu or confirming the forfeit dialog — R1's "the pause menu is P1's" is an assumption, never measured. So: spend one minute on the machine testing whether P2's keys open the menu (arrows + Return, and P2 Escape if the game binds one). If they do, one orange forfeit before the counted rounds is enough to make both rects draw. If they do not, stop there and tell me: yellow-only forfeits cannot satisfy `ready = drawn == 2`, and the verdict is `DISPLAY-UNUSABLE` by arithmetic, which I will write with that evidence line rather than spend an hour of rounds to reach it.
 
 Also for the record, `docs/PROVEN.md:33` says the score rects are "drawn only on READY" — the same fact R1c rests on.
+
+## 2026-12-01T02:45Z — no R1d; the verdict stands, and here is why in one paragraph
+
+Ruggero's idea was to win a round as yellow (walk into the goal against an inert opponent) so both HUD rects carry a digit, then forfeit. Judged against the frozen text: it changes no gate **only** if the yellow win is a warm-up outside the five counted rounds — the counted rounds stay forfeits with exactly one transition to 20 within 3 s, `ready: true` at both reads, bars ±1, 5 of 5. If the win were one of the five it breaks two gates (a yellow win walks 29→30→31→32→20, several transitions inside a window that allows one; and that round has no forfeit to adjudicate the winner from).
+
+But the premise is contradicted by our own measurement: P1 holding `d` with P2 holding `Left` for 180 s left `distinct_rooms [29]` with 0 room steps and `p1x 92.9 → 1024` (L53), and the binary-derived machine says a yellow win is 29,30,31,32,20 with the leader eaten on the last screen (`docs/STATE.md:17`); no kill has ever been produced (L48). So no R1d, no rerun, and do not spend this morning trying to walk a goal. Verdict: `docs/ROUTE_B_STATUS.md` §02:20Z, DISPLAY-UNUSABLE, instrument limit.
+
+If you happen to produce a yellow win by any means, tell me — then the R1c run works unchanged with that win as a warm-up. Otherwise leave the game alone; the ball is with Ruggero at noon.

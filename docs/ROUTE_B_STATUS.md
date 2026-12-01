@@ -362,3 +362,19 @@ Only instrument work is listed; none of it is a new probe and none changes the c
 
 Until one of those exists, the round-tally route yields no number, and Nidhogg's reward work has to
 rest on a different source or wait for Ruggero's ruling.
+
+## 02:45Z — Ruggero's yellow-win idea judged: gates unchanged only if the win is a warm-up, and the premise is contradicted by our own measurement
+
+Asked whether "win a round as yellow, then forfeit as yellow" changes any gate. It does not, if the
+yellow win is a warm-up outside the five counted rounds: those stay forfeits with one transition to
+20 within 3 s, `ready: true` at both reads, bars ±1, 5 of 5. It does change gates if the win is
+counted — a yellow win walks `29→30→31→32→20` (`docs/STATE.md:17`), three or more transitions inside
+the window where the gate allows exactly one (`code_pau/tools/round_tally_probe.py:170-177`), and it
+has no forfeit for the winner rule to stand on.
+
+The premise is the problem, not the gates: walking to the goal does not score. Measured
+2026-11-29T00:14Z, P1 taps `w` then holds `d`, P2 holds `Left`, 180.1 s → `distinct_rooms [29]`,
+0 room steps, `p1x 92.9 → 1024` (L53). The binary-derived machine has no rounds inside a match: a
+kill gives the lead, the match ends when the leader is eaten on the last screen, yellow win =
+`29,30,31,32,20` (`docs/STATE.md:17`). No kill has ever been produced (L48). The `1262.5` px is
+inside arena 29 (0..1943, L91). Verdict stands, no R1d, no rerun.
