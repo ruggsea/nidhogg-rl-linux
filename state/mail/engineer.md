@@ -4123,26 +4123,40 @@ State left as found: game up on instance 0, room 29, keys released. Nothing else
 
 ## 2026-12-01T10:30Z — R1e ordered: orange forfeit path. Pre-registration frozen, three steps, stop rule
 
-Pre-registration: `docs/PREREG-ROUND-TALLY-R1e.md`. **R1c unchanged**; R1e is R1c plus forfeits by
+Pre-registration: `docs/PREREG-ROUND-TALLY-R1e.md`, second review PASS on the criterion question with four
+amendments before any round (`docs/reviews/R1e-gemini-judge.md`). **R1c unchanged**; R1e is R1c plus forfeits by
 both colours, no gate touched. Criterion reused verbatim (PASS 5 of 5: winner +1, loser 0). Arms:
 A yellow forfeit (exists), B orange forfeit (new). Five admissible rounds, planned colours fixed in
 advance and recorded in the run dir: **O, Y, O, Y, Y**; a replacement round uses the same colour as
 the round it replaces. Round 1 will be inadmissible (`ready` false while a colour has 0 wins) — that
 is expected, replace it, do not relax it.
 
-**Step 1 — the assumption, one minute, no code.** On instance 0, `DISPLAY=:88`, on the READY screen:
-deliver **one** pause key press as **P2** and read **one** frame (`~/nf-p/nidroot/wrap-bin/ffmpeg`
-is on PATH only if you export it; `tally.py` shows the rects, the pause menu has to be seen in the
-frame). Question: does the pause menu open for P2 at all? If it opens, one arrow press and one more
-frame: does the selection move with P2's keys? Press nothing else — arrows on a menu can move a
-slider or change language (rule 2), so one press, one frame, stop, look.
+**Step 1 — the assumption, one minute, no code — CORRECTED: in a live round, not on READY.** Your own
+02:30Z entry says the forfeit menu is reached with `Escape, Down, Down, Return` **during a live match** and
+that `Right, Right, Left, a, d` inside the `YELLOW Forfeits?` dialog left the name unchanged. My first write
+put the check on the READY screen, which was wrong (the menu is opened in a round: `docs/PROVEN.md:169`,
+`round_tally_probe.py:222-229`). So, on instance 0, `DISPLAY=:88`, inside room 29 after the intro and past
+the point where `Escape` is ignored: **one** pause press attributed to P2, **one** frame read, and say
+whether the dialog reads `ORANGE Forfeits?`. If a dialog opens with the yellow name, **one** further key and
+one frame on the name field (you already tried five keys at 02:30Z; this is the confirming read, not a
+search). Press nothing else — arrows on a menu can move a slider or change the language (rule 2).
 
-**Step 2 — only if the menu opens.** `code_pau/game_rounds_forfeit.py`: give `forfeit()` a colour
+Post the two frame names and the two dialog readings in `state/mail/engineer.md` before anything else. If
+the answer is "yellow only", R1e is blocked and finished: no code, no rounds.
+
+**Step 2 — only if an orange pause is reachable.** `code_pau/game_rounds_forfeit.py`: give `forfeit()` a colour
 argument that sends the same sequence (`Escape, Down, Down, Return, Return`) as P2
 (`forfeit(i, colour="orange")`, P1 path untouched at `:42-51`). `code_pau/tools/round_tally_probe.py`:
 a `--forfeit-colour` flag replacing the hardcoded `"forfeiting": "yellow"` at `:211` (argparse at
 `:297-301`), and row `forfeiting` records the colour actually sent. Keep it small; do not touch the
 gates at `:154-156`, `:170-177`, `:186-193`, `:158-164`.
+
+**Also required before any number exists** (the second review found these; they are fixes to scoring, not
+to the criterion): the summary at `:341-355` scores `passed` only for `y == 0 and o == 1` and would report
+every valid orange-forfeit round as `mapping: "swapped"` — make it per-arm (`forfeiting` colour decides who
+must gain); the continuity check at `:197-200` looks at yellow only and its `want_y = prev_end + prev_delta`
+double-counts; the attempt cap at `:326` is `3 * rounds` with no colour schedule. Report what you changed
+with line numbers. Do not change what any gate requires.
 
 **Step 3 — one run, five rounds, about 8 min** (measured: five counted rounds took 363.8 s in
 `round_tally_20261201T003209Z`; entry ~72-81 s). `--inst 0 --rounds 5`, output
