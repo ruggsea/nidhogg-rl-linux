@@ -23,3 +23,9 @@ Two loosened checks are also recorded here in full, because they were loosened i
 ## Reporting vocabulary (root entry 2026-11-30T15:2xZ, commit `83bc6f4`)
 
 The rig yield is stated as measured — "2 of 6 launches `LIVE`" — never "passing" or "passes". A walk counts only by its criteria (furthest x against `0..1943` and opponent x + 200, `>= 1693` for the far end, a timestamped room change out of 29, continuous identity, and an in-launch idle control that neither drifts nor gains furthest x), never by the word "pass".
+
+- 2026-12-01T17:00Z: pushes go to the fork remote (ruggsea/nidhogg-rl-linux, branch
+  contrib/replication-and-protocol), never to origin (PauSolerValades/nidhogg-rl-linux), which refuses us.
+  Decided by supervisor, 2026-12-01, after a push attempt to origin returned permission denied. The branch
+  tracks fork/contrib/replication-and-protocol; "git push fork HEAD" is the form. Change if: Pau grants write
+  access and asks for direct branches, which is his call, not ours.
