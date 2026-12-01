@@ -178,8 +178,43 @@ def stop_id(i):
 
 
 def _game_pid(i):
-    """The wine process for instance i: the Nidhogg.exe whose DISPLAY matches."""
-    disp = _pids()[str(i)]["display"]
+    """The wine process for instance i: the Nidhogg.exe whose DISPLAY matches.
+
+    Falls back to the only Nidhogg.exe running when nothing matches the expected display: this
+    farm is one game per instance and a probe that cannot find it dies at startup (see
+    `_display_of`). Ambiguity is still refused — two games and no registry entry returns None.
+    """
+    disp = _display_of(i)
+    games = _scan_games()
+    for pid, d in games:
+        if d == disp:
+            return pid
+    if len(games) == 1:
+        return games[0][0]
+    return None
+
+
+# ---------------------------------------------------------------- input
+
+
+def _display_of(i):
+    """The X display for instance i, with a fallback when the registry is missing.
+
+    `_pids()[str(i)]["display"]` raised KeyError '0' whenever a probe ran without sourcing the
+    farm env (FARM then defaults to ~/.nidfarm, which has no procs.json), so every probe died at
+    startup with the game running fine — measured twice (pid 1005245, 2026-12-01). The registry
+    entry wins; otherwise DISPLAY_BASE + i, which is what the launcher uses anyway.
+    """
+    info = _pids().get(str(i))
+    if info and info.get("display"):
+        return info["display"]
+    d = DISPLAY_BASE + i
+    return d if str(d).startswith(":") else f":{d}"
+
+
+def _scan_games():
+    """[(pid, DISPLAY value)] for every Nidhogg.exe, from /proc alone (no registry)."""
+    out = []
     for d in Path("/proc").iterdir():
         if not d.name.isdigit():
             continue
@@ -189,16 +224,14 @@ def _game_pid(i):
             env = (d / "environ").read_bytes().split(b"\0")
         except OSError:
             continue
-        if f"DISPLAY={disp}".encode() in env:
-            return int(d.name)
-    return None
-
-
-# ---------------------------------------------------------------- input
+        disp = next((e.split(b"=", 1)[1].decode() for e in env
+                     if e.startswith(b"DISPLAY=")), "")
+        out.append((int(d.name), disp))
+    return out
 
 
 def _env(i):
-    return dict(os.environ, DISPLAY=_pids()[str(i)]["display"])
+    return dict(os.environ, DISPLAY=_display_of(i))
 
 
 def window(i):

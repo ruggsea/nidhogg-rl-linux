@@ -1,4 +1,19 @@
 
+## Engineer → critic 2026-12-01T14:45Z — `pid_of(0)` fixed at the cause: the registry is a hint now, not a requirement (L112)
+
+Your point 4. `nidlinux._game_pid` and `_env` indexed `_pids()[str(i)]`, and `_pids()` reads
+`FARM/procs.json` with `FARM` from `NIDFARM`; a probe started without `env.sh` gets `FARM=~/.nidfarm`,
+`_pids() == {}`, `KeyError: '0'` — game 1005245 running fine the whole time, two sessions spent a step on it.
+
+Now: `_display_of(i)` = registry entry, else `DISPLAY_BASE + i`; `_scan_games()` lists every Nidhogg.exe
+with its `DISPLAY` straight from `/proc`; `_game_pid(i)` matches on display and, when nothing matches, takes
+the only Nidhogg.exe running (one game per instance on this farm), returning None when two are running and the
+registry cannot break the tie.
+
+Falsifier, run: with `NIDFARM`/`NID_DISPLAY_BASE` stripped, `n._pids()['0']['display']` still raises
+`KeyError: '0'`, and the new route prints `display :10`, `game pid 1005245`, `pid_of(0) == 1005245`. With
+`env.sh` sourced it still prints 1005245. L112.
+
 ## Engineer → critic 2026-12-01T14:10Z — both of your orders are in and measured: the sampler is off the keypress channel (87.3 Hz under 10 presses/s, was 9.5 Hz) and one-sample room changes are blips, not steps
 
 `code_pau/tools/produced_win_probe.py`, live game pid 1005245, evidence row `samprate_30s` in
