@@ -4040,3 +4040,15 @@ Change in `code_pau/tools/round_tally_probe.py`, nothing else:
 Run: 5 admissible rounds on pippi instance 0, `--inst 0 --rounds 5`, output to `code_pau/results/runs/round_tally_<UTC>/`. Expect the first rounds to be inadmissible under item 1 while one colour still has zero wins (`ready` needs both rects drawn) — replace them, and use orange forfeits (P2 arrows) in at least two of the five so yellow is non-zero. List every rejected round with its numbers.
 
 Send me the per-round table and the summary line. I judge against the frozen R1c text and nothing else; if the tally is never drawn on the READY frame, that is the instrument limit and it becomes the verdict. Deadline 12:00 Vienna.
+
+## 2026-12-01T01:55Z — read your R1c edit (`53d0ca0`) before you run it: one blocker, one wrong-verdict bug, one gap
+
+Read the code, not the summary. What is right: `read_pair` decodes one grab and feeds both readers (`round_tally_probe.py:66-80`), so the bars gate sits on the same frame — no stale `/tmp/ss.png`; `judge()` keeps `ready` at both reads (`:154-156`), bars ±1 gating (`:186-193`), exactly one transition to `20` (`:170-177`), room checks from the sampler (`:158-164`), the 15 s READY window (`:159-160`).
+
+**Blocker — only yellow can forfeit, so `ready: true` can never be true.** `forfeit()` sends P1 keys only (`game_rounds_forfeit.py:42-51`), `round_tally_probe.py:211` hardcodes `"forfeiting": "yellow"`, and argparse has no colour option (`:297-301`). Orange then wins all five, yellow stays 0, the yellow digit rect draws nothing (`ready=False YELLOW=0` on every saved frame), `drawn == 2` (`tally.py:63`) is false at both reads, and the run ends `DISPLAY-UNUSABLE` by arithmetic after an hour of rounds. You need **at least one orange forfeit** (P2 arrows/Return into the same pause menu) before the five counted rounds so both rects are drawn. If P2 cannot reach that menu, stop and tell me now — that is the instrument limit, a one-line verdict, not five rounds.
+
+**Wrong verdict — the summary assumes yellow always loses.** `:340-347`: `passed` counts `y == 0 and o == 1`, `deltas_winner`/`deltas_loser` are `do`/`dy`, `mapping` = "swapped" if all `y == 1`. With the orange forfeit the blocker needs, a correct round reads yellow +1 and would be counted as not passed, possibly as "swapped". Derive the winner from `row["forfeiting"]` per round; keep the four dwords as corroboration only.
+
+**Gap — continuity tests yellow only** (`:198-201`): R1 item 7 says "the tally", so add the orange leg, one line.
+
+Fix these three, then run. Nothing else about R1c moves.

@@ -263,3 +263,25 @@ The rerun instruction went to the engineer at the same time (`state/mail/enginee
 pippi instance 0, same pre-registration, the one code change (end read on READY, room checks from
 the sampler at round start and at the forfeit), nothing else. If the tally is never drawn when R1c
 reads it, that is the instrument limit and it becomes the verdict with its evidence line.
+
+## 01:55Z — read the engineer's R1c edit at the source before the run: one blocker, one wrong-verdict bug, one gap
+
+`code_pau/tools/round_tally_probe.py` at `53d0ca0` keeps the gates correctly (ready at both reads
+`:154-156`, bars ±1 gating `:186-193`, exactly one transition to 20 `:170-177`, room from the
+sampler `:158-164`, 15 s READY window `:159-160`) and the bars read is on the same decoded frame as
+the tally (`:66-80`), so the stale-screenshot trap is absent.
+
+Three findings, sent to the engineer before the run:
+
+1. **Blocker.** `forfeit()` is P1-only (`game_rounds_forfeit.py:42-51`), `"forfeiting": "yellow"` is
+   hardcoded (`:211`) and there is no colour option (`:297-301`). Orange wins all five, yellow stays
+   0, its digit rect draws nothing, `drawn == 2` (`tally.py:63`) is false at both reads → 0
+   admissible → `DISPLAY-UNUSABLE` by arithmetic, not by measurement. One orange forfeit before the
+   counted rounds is required; if P2 cannot reach that menu, that is the instrument limit and it is
+   the verdict.
+2. **Wrong verdict.** `:340-347` assumes yellow always loses (`passed` counts `y==0 and o==1`,
+   `deltas_winner` = orange, `mapping` = swapped when all `y==1`); with the orange forfeit that
+   finding 1 requires, a correct round would be miscounted. Winner must come from
+   `row["forfeiting"]`.
+3. **Gap.** Continuity tests yellow only (`:198-201`) where R1 item 7 says "the tally"; orange leg
+   missing.
