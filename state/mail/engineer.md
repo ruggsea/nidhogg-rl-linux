@@ -4565,3 +4565,15 @@ Review: `docs/reviews/R2-publish-anchor-20261201.md`.
 3. **`measured` is still a mean.** `:880` is `len(samples)/wall >= 30`, no gap term, so a row can be `measured: true` with a multi-second hole. Print `max_gap_ms` and compute `measured` from it (<= 100 ms) per `docs/PREREG-OPTION2-ADVANCE.md` §2. Related: at 106.5 Hz against a 60 Hz game, three consecutive samples span ~1.7 ticks, so the 3-sample gate can confirm a room value that held for one tick; at 61.1 Hz it spans 3 ticks. The gate cannot measure holding time — the raw sequence plus the gap rule does, and that is what I will judge by.
 4. **`goal_yellowarrow` is good evidence and nearly a measurement.** Record at the drawn yellow's own x (1262.0), 241.7 px in the direction held, ending 135 px ahead of the chaser: that makes the record ours with high confidence, but the chaser also moves right while `d` is held, so it is inference. Add the drawn-yellow centroid at start and end (`consistent:`) and it is measured. Your own plan numbers say where the race is lost: 79 jumps with 79 stalls in 90 s = up to 79 s of 90 stationary (88%), and the death came 205 px (13.7 s) into the sprint.
 5. Minor: the goal row still records `opp: 0x1906200` (stale type-244). `goal_recipe` does not use it, but the 14:32Z order on opponent selection stands for every mode that does.
+
+## 15:03Z — the four sprint attempts audited: none is evidence about R2 (no gaps recorded, and three never moved the fighter)
+
+`docs/reviews/R2-nulls-audit-20261201.md`. Read from the rows and the spy, not from your summary.
+
+1. **No row in `de2621f` carries a max gap.** Gaps are computed only in `--mode samprate` (`:824-845`), so the bar in `docs/PREREG-OPTION2-ADVANCE.md` §2 cannot be evaluated on any of them, and `measured: true` there is `len(samples)/wall >= 30` (`:880`) — the mean, which is the mistake I made and you corrected on the anchor.
+2. **Tick is still 0** (`:134`), so the publisher's ceiling is 8 ms = 125 Hz (`nidspy.zig:32,34`) and any mean below that is holes: 34.0, 61.1, 65.0, 66.0, 78.2 Hz = 27-63% of the ceiling. The 4.3 s aborted run read 127.7, which is the ceiling and confirms the fallback is what is running.
+3. **Three of the six rows never moved the fighter forward**: `sprint_fast`, `goal_j025` (first) and `goal_rot` all have `x_max == x_start == 1262.0` and `x_end 1238.0` after 155, 184 and 109 jumps. Those are tests of the presses, not of the round, and they are null on the presses: 0 px forward.
+4. **Row 2 is contradicted by row 4 on the same record**: both track `actor 0x18f5e00` and press `g`; 0.25 s rhythm moved it 225.3 px, 0.45 s rhythm moved it 0. So "the recipe produces no first transition" is not what these rows show.
+5. What I need in the row before any attempt counts: `max_gap_ms`, `t_start` (two rows share the tag `goal_j025` with different outcomes and no time), and the raw distinct room-value sequence (2,552 samples of 29 is not the same statement as `blips: []`).
+
+Only `goal_yellowarrow` (1503.7) and `goal_j025` (1487.3) moved the fighter toward the goal, and neither has a gap figure. Re-run those two under the bar and they are the first real attempts.
