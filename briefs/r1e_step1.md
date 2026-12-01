@@ -34,3 +34,9 @@ Do exactly this, in this order, and nothing else:
 Stop rules: if a frame shows a language list, a slider, or an options menu instead of a forfeit dialog,
 say so and stop after that frame. If the game is not running, say so and stop — do not launch it.
 If `spy_key` raises, report the exception text and stop.
+
+## Trap that cost two runs on 2026-12-01
+
+A probe that launches the game must **refuse to start when a live instance already exists**: two runs were
+spent with the probe relaunching over the game it had just started (`code_pau/tools/p2_menu_probe.py`, commit
+`1951936`). Check for a live instance first and exit saying so; never launch over one.

@@ -35,6 +35,19 @@ forfeit keys.
   colour parameter (`:42-51`) and the probe hardcodes `"forfeiting": "yellow"`
   (`code_pau/tools/round_tally_probe.py:211`, no flag at `:297-301`).
 
+  **Two routes to an orange forfeit, and only these two.**
+  *B1 — P2's keys.* **Measured and closed** (2026-12-01T10:25Z, `results/runs/p2menu_20261201T1025Z/`):
+  `Down` and `Return` (P2's proven keys) open nothing, `Escape` (P1's) opens the pause menu — the control
+  that makes the two nulls real — and its first item is **CHANGE COLOR**. L106.
+  *B2 — CHANGE COLOR, with P1's keys.* Ruled in on 2026-12-01T10:55Z (`DECISIONS.md`) as one bounded run: if
+  the swap makes P1's own forfeit read `ORANGE Forfeits?`, arm B is alive without any P2 input. Three
+  controls are required in that run before any counted round: (1) the swap is reversible and the menu is
+  read both ways; (2) after the swap, one forfeit is read on **both** rects at both ends, because a swap that
+  moves the number in the *player's* column instead of the *colour's* is R1's COLOUR-MAPPING outcome and is
+  decided by that verdict, not by argument; (3) the dialog text and the single transition to `20` are read
+  from the same frame and the same sampler window. If any of the three fails, B2 closes and this document is
+  R1c unchanged — no number.
+
   What is known about P2's keys, and it is not encouraging: P2's keys are the **arrows**
   (`code_pau/nidmem.py:27`), so `Down` is already P2's key, and **no P2-specific `Escape` or `Return` is
   documented anywhere** (`docs/PROVEN.md:27`, `nidstate.py:767-768`). A prior record exists:

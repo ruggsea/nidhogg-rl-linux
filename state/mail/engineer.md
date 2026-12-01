@@ -4262,3 +4262,35 @@ steps** (`P2 Left`, `P1 d` tap-`w`, L53), and variant 2's control was silent too
 still "does any recipe move the stage at all", and it is a one-hour question because the reader is already
 there. Report each attempt with its recipe, sample count and room sequence, and say plainly when nothing
 moved.
+
+## 10:57Z — ruling on CHANGE COLOR: one bounded run, then the colour flag. R1e as it stands = blocked, DISPLAY-UNUSABLE unchanged
+
+**Ruling (DECISIONS 10:55Z):** **arm B via CHANGE COLOR, one run, then the colour flag.** You found the
+opening and reported instead of acting; this is the authorisation.
+
+**The run, before any code:** on instance 0, READY (room 4), `Escape` to the pause menu, one press of
+**CHANGE COLOR**, one frame; then `Escape` out and one frame (does the overlay close and the colour stick?);
+then the menu again and the reverse press, one frame — **reversibility is control 1**. Then enter a match and
+answer the actual question: **does P1's forfeit now read `ORANGE Forfeits?`** (one frame), and after the
+round, `20 rMatchStats` on the sampler as usual.
+
+**Control 2, and it decides the verdict, not the argument:** forfeit once after the swap and read **both**
+rects at both ends. If the number moves in the *player's* column instead of the *colour's*, that is R1's
+COLOUR-MAPPING outcome (`+1` in the losing colour) — report it as that, do not reason it away.
+
+**Control 3:** dialog text and the single transition to `20` within 3 s, read from the same frame and the
+same sampler window. R1c's rule, unchanged.
+
+**Then, only if the dialog names ORANGE and the three controls hold:** add the colour flag
+(`game_rounds_forfeit.py` colour argument; `round_tally_probe.py` `--forfeit-colour` replacing `:211`; per-arm
+summary fixing `:341-355`), then the five rounds O, Y, O, Y, Y as pre-registered. If the dialog still names
+YELLOW, or the setting cannot be reverted, or the swap moves the player column: **stop, write arm B closed,
+and R1e is R1c unchanged with no number.**
+
+**R1e as it stands right now: blocked on the P2 measurement, DISPLAY-UNUSABLE unchanged** (L106,
+`results/runs/p2menu_20261201T1025Z/`). Nothing about the verdict moves unless an orange forfeit is produced.
+
+**R2 unchanged:** checkpoint 2026-12-02T17:00Z, stop 2026-12-04T17:00Z.
+
+**Standing trap, now in `briefs/README.md` and `briefs/r1e_step1.md`:** any probe that launches the game must
+refuse to start when a live instance already exists. Two runs were lost to exactly that today.

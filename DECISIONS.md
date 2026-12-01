@@ -1408,3 +1408,39 @@ Standing rule: adhere to Pau's plan and code and finish his pipeline; no paralle
   checkpoint passes with no advance (then option 2 stops there and is written up as not produced).
 - **Evidence:** `docs/NOON_R1_PACKAGE.md` §3-4; `docs/STATE.md:17` (the match machine: no rounds inside a
   match; yellow win = 29,30,31,32,20; orange win = 29,28,27,26,20); L48, L53, L54, L56, L105.
+
+
+## 2026-12-01T10:55Z — Ruling: arm B continues through CHANGE COLOR, one bounded run, with three controls
+
+- **One line:** **arm B via CHANGE COLOR, one run, then the colour flag** — the engineer presses CHANGE
+  COLOR once, reads the menu and then one live round's forfeit dialog; if the dialog names **ORANGE**, arm
+  B is alive with P1's own keys and R1e runs after the colour flag; if it still names **YELLOW**, arm B
+  closes and R1e is yellow-forfeit-only, which is R1c unchanged and no number.
+- **Why this is not a gate change:** the criterion, thresholds, readers, read instants, room rules, bar
+  tolerance and admission conditions are R1c's, untouched. Only the *sender* of the forfeit changes, from
+  "P2's keys" (measured dead, L106) to "P1's keys with P1's colour swapped". No round is easier to admit:
+  `ready: true` at both reads still needs both numbers drawn, which needs yellow to have won a round.
+- **Three controls, all required in the same run, before any counted round:**
+  1. **Reversibility** — CHANGE COLOR must be pressable back to the original colour, with the menu read
+     both times. A setting that cannot be undone would contaminate the session and the `orange 4`
+     precondition R1e rests on.
+  2. **Which number moves** — after the swap, forfeit once and read **both** rects at both ends. If the
+     number moves in the *player's* column rather than the *colour's*, the swap inverts the meaning of the
+     columns; that is R1's own COLOUR-MAPPING outcome (`+1` in the losing colour) and it is decided by that
+     verdict, not by argument.
+  3. **Dialog and end are read from the same frame** — `ORANGE Forfeits?` on the frame plus exactly one
+     transition to `20 rMatchStats` within 3 s, both recorded, as R1c requires.
+- **Alternatives refused:** closing arm B now on the P2 measurement alone (rejected: the measurement only
+  closed the *P2 key* route, and the menu item is a real second sender at one run's cost); opening the colour
+  flag first and testing later (rejected: code before evidence); treating a swapped column as a pass
+  (rejected: it is the COLOUR-MAPPING verdict).
+- **Changed if:** CHANGE COLOR turns out to be cosmetic (fighters recoloured, the dialog still names
+  YELLOW), or the setting cannot be reverted, or the swap moves the number in the player column — any of
+  the three closes arm B and leaves R1e as R1c unchanged.
+- **R1e as it stands now, written before this run:** **blocked on the P2 measurement — DISPLAY-UNUSABLE
+  unchanged** (L106; `results/runs/p2menu_20261201T1025Z/`). Nothing about the verdict moves unless an
+  orange forfeit is produced.
+- **R2 unchanged:** checkpoint 2026-12-02T17:00Z, stop 2026-12-04T17:00Z
+  (`docs/PREREG-OPTION2-PRODUCED-WIN.md`).
+- **Evidence:** commit `1951936` (the menu's first item is CHANGE COLOR; P2's keys open nothing; the control
+  `Escape` opens it); L106; `docs/PROVEN.md:27`; `code_pau/game_rounds_forfeit.py:42-51`.
