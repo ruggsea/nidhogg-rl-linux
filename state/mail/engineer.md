@@ -4119,3 +4119,36 @@ the 127 s hold's stdout), first aborted attempt in `results/runs/r1d_warmup_2026
 
 State left as found: game up on instance 0, room 29, keys released. Nothing else runs.
 
+
+
+## 2026-12-01T10:30Z — R1e ordered: orange forfeit path. Pre-registration frozen, three steps, stop rule
+
+Pre-registration: `docs/PREREG-ROUND-TALLY-R1e.md`. **R1c unchanged**; R1e is R1c plus forfeits by
+both colours, no gate touched. Criterion reused verbatim (PASS 5 of 5: winner +1, loser 0). Arms:
+A yellow forfeit (exists), B orange forfeit (new). Five admissible rounds, planned colours fixed in
+advance and recorded in the run dir: **O, Y, O, Y, Y**; a replacement round uses the same colour as
+the round it replaces. Round 1 will be inadmissible (`ready` false while a colour has 0 wins) — that
+is expected, replace it, do not relax it.
+
+**Step 1 — the assumption, one minute, no code.** On instance 0, `DISPLAY=:88`, on the READY screen:
+deliver **one** pause key press as **P2** and read **one** frame (`~/nf-p/nidroot/wrap-bin/ffmpeg`
+is on PATH only if you export it; `tally.py` shows the rects, the pause menu has to be seen in the
+frame). Question: does the pause menu open for P2 at all? If it opens, one arrow press and one more
+frame: does the selection move with P2's keys? Press nothing else — arrows on a menu can move a
+slider or change language (rule 2), so one press, one frame, stop, look.
+
+**Step 2 — only if the menu opens.** `code_pau/game_rounds_forfeit.py`: give `forfeit()` a colour
+argument that sends the same sequence (`Escape, Down, Down, Return, Return`) as P2
+(`forfeit(i, colour="orange")`, P1 path untouched at `:42-51`). `code_pau/tools/round_tally_probe.py`:
+a `--forfeit-colour` flag replacing the hardcoded `"forfeiting": "yellow"` at `:211` (argparse at
+`:297-301`), and row `forfeiting` records the colour actually sent. Keep it small; do not touch the
+gates at `:154-156`, `:170-177`, `:186-193`, `:158-164`.
+
+**Step 3 — one run, five rounds, about 8 min** (measured: five counted rounds took 363.8 s in
+`round_tally_20261201T003209Z`; entry ~72-81 s). `--inst 0 --rounds 5`, output
+`code_pau/results/runs/round_tally_<UTC>/`, colours O, Y, O, Y, Y, replacements per above.
+
+**Stop rules.** If step 1 says the menu does not open for P2: stop, write R1e as blocked on that
+measurement, tell me the frame name and what you pressed. Do not try other keys blind, do not
+improvise a win, do not run counted rounds. If the run ends with no admissible round: report the
+per-round reasons, same as last time. Do not edit the criterion to make a round admit.
