@@ -304,3 +304,61 @@ Consequence for R1c, stated before the numbers rather than after: with yellow-on
 wins all five rounds, the yellow rect never draws, `ready = drawn == 2` (`code_pau/scripts/tally.py:63`)
 is false at both reads, and the run can only end `DISPLAY-UNUSABLE` by arithmetic. If the P2 attempt
 also fails, that is the instrument limit, and its evidence line is this section plus LIMITATIONS 101.
+
+## 02:35Z — VERDICT: DISPLAY-UNUSABLE. R1c is frozen and correct, and its gate cannot be reached with the forfeit we can send, so this instrument can produce no admissible round today.
+
+**What was frozen.** R1c (`docs/PREREG-ROUND-TALLY-R1c.md`, `1821442`, 01:40Z) is R1 gate for gate —
+`tally.py` `ready: true` at both reads, the `score_state.py` bar cross-check within ±1 gating,
+exactly one transition to `20 rMatchStats` within 3 s, 5 rounds to known ends, PASS 5 of 5, winner
+adjudicated by the forfeit plus that transition — with one change: the end read is taken on the
+READY screen after the round end. Independent review: **PASS** (`gemini-4-hydrogen-xhigh`,
+`docs/reviews/R1c-gemini-judge.md`). The engineer's implementation of it, read at the source at
+`53d0ca0`, keeps every gate (`code_pau/tools/round_tally_probe.py:154-156, 158-164, 170-177,
+186-193`, 15 s READY window `:159-160`) and decodes one grab for both readers (`:66-80`).
+
+**Why no round can be counted.** `ready = drawn == 2` requires **both** digit rects to show their
+text colour (`code_pau/scripts/tally.py:27, 54-63`). The score rects are drawn only on the READY
+screen (`docs/PROVEN.md:33`), which is why R1c reads there. But the only forfeit we can send is
+P1's: `code_pau/game_rounds_forfeit.py:42-51` presses `Escape, Down, Down, Return, Return` for
+yellow, `"forfeiting": "yellow"` is hardcoded (`code_pau/tools/round_tally_probe.py:211`), and
+argparse has no colour option (`:297-301`). Yellow forfeits therefore mean orange wins every round,
+the yellow tally stays 0, the yellow rect draws nothing — measured on every saved frame of the last
+attempt, `ready=False YELLOW=0` with `ORANGE=4` or `0`
+(`code_pau/results/runs/round_tally_20261201T003209Z/r1_start_0.png`, `r1_end_a.png`,
+`r2_start_0.png`, `r3_start_0.png`, `r3_next_0.png`) — and `drawn == 2` is false at both reads for
+every round of every attempt: 10 rounds recorded, 0 admissible, all 10 rejected with "read pair
+without ready:true" (`results/r1_attempts_20261201/all_rounds.txt:3, 5, 8, 11, 14, 17, 20, 23, 26,
+29`).
+
+**Verdict, in the frozen vocabulary: DISPLAY-UNUSABLE.** The criterion's own terminal clause fired
+— five attempts, `ready: true` never on both reads (`docs/PREREG-ROUND-TALLY.md:106-108`) — and the
+cause is now known before any further round is played: with a P1-only forfeit the second rect can
+never draw, so the gate is unreachable by construction, not by bad luck. It is **not PASS**, **not
+FAIL**, **not COLOUR-MAPPING**, and **not evidence against the display**: the reader works, it read
+orange 4 from 90 of 384 px of the documented colour inside the documented rect on a 320x200 frame.
+
+**What this does not say.** Nothing about whether the game keeps a per-round win count that a
+training reward could read. The tally exists and is drawn; this test cannot get both numbers on the
+screen at the same instant with the inputs we can send.
+
+### What would unblock it
+
+Only instrument work is listed; none of it is a new probe and none changes the criterion.
+
+1. **A documented orange (P2) forfeit path.** Cost: one minute on the machine to see whether P2's
+   keys open the pause menu (arrows are the only P2 keys proven, `docs/PROVEN.md:27`; no record
+   shows P2 in that menu), then ~15 lines — a P2 key set in `game_rounds_forfeit.py` and a colour
+   flag in the probe — and the same run as frozen. Risk: if the game binds the pause menu to P1
+   only, this cannot be done at all and the cost is the minute, not the day.
+2. **A two-sided round end** (both players score before the round ends, so both rects carry a
+   digit). Cost: it needs a kill, and no kill has ever been produced on this stack (L48) — hours to
+   days, and it feeds the gate rather than changing it; the five counted rounds would still be five
+   forfeits.
+3. **A reader that does not require both rects** (read the winner's rect, treat an undrawn rect as
+   the number 0). Cost: one edit to `tally.py`, and it is a loosening of the frozen gate that the
+   independent review already refused once (R1b, FAIL point 1, `docs/reviews/R1b-gemini-judge.md`)
+   — so it is not instrument work under the only-timing rule; it needs Ruggero's word and would be
+   a new criterion, written and reviewed before any round.
+
+Until one of those exists, the round-tally route yields no number, and Nidhogg's reward work has to
+rest on a different source or wait for Ruggero's ruling.
