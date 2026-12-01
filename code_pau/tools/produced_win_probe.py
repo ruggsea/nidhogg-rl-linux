@@ -124,7 +124,13 @@ class TrackRoom(threading.Thread):
         self.last_seq, self.mode, self.t0 = 0, "undecided", time.time()
 
     def run(self) -> None:
-        n.track(self.pid, self.actor, self.opp, self.room_addr, 0)
+        # The anchor must be a STATIC address, not the fighter record: the spy only publishes while
+        # its tracked region check passes, and the fighter's record stops passing it a few seconds
+        # in -- measured 2026-12-01 in 5 s buckets: actor as p1 gave 118.2, 49.6, 2.4 Hz then
+        # silence, while the room counter as p1 held 118.2, 118.2, 118.2 Hz through 45 presses.
+        # So the anchor is the room counter itself; the room is also read from the score field, and
+        # fighter positions keep coming from the spy dump path the recipes already use.
+        n.track(self.pid, self.room_addr, 0, self.room_addr, 0)
         st, deadline = None, time.time() + 1.5
         while time.time() < deadline:
             st = n.state(self.pid)
