@@ -367,7 +367,12 @@ fn publish(seq: u64, tick: u32) void {
     // Publish nothing without a fighter: untracked, or a reconfigure caught mid-flight
     // (addresses/bounds disagree for a few microseconds). A consumer waiting for a new seq
     // then times out instead of reading a sample it has to second-guess.
-    if (snap.flags & (flag_p1 | flag_p2) == 0) return;
+    //
+    // flag_score counts as a reason to publish (2026-12-01, critic 14:42Z): a caller that only
+    // wants the room counter had to point p1 at that .data address purely to satisfy this guard,
+    // which then filled p1_x/p1_y with values read out of the room counter and claimed a tracked
+    // fighter the snapshot did not have. With score accepted, p1 and p2 can stay at 0.
+    if (snap.flags & (flag_p1 | flag_p2 | flag_score) == 0) return;
     if (@atomicLoad(usize, &g_gen, .monotonic) != gen) return; // reconfigured while sampling
     // temp + rename: a reader sees the old sample or the new one, never half of either
     if (!writeFile(state_tmp, std.mem.asBytes(&snap))) return;

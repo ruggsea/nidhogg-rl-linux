@@ -106,6 +106,59 @@ def confirmed_transitions(samples: list, min_run: int = 3) -> tuple:
     return out, blips
 
 
+def gap_ms(samples):
+    """Gap distribution between consecutive samples, ms. The bar in
+    docs/PREREG-OPTION2-ADVANCE.md is a MAX gap: no gap above 100 ms across the window, at least
+    60 samples. A mean rate cannot show a hole, and a hole is where a 29->30 would hide.
+    """
+    if len(samples) < 2:
+        return None
+    g = sorted((samples[i][0] - samples[i - 1][0]) * 1000.0 for i in range(1, len(samples)))
+    return {"p50": round(g[len(g) // 2], 1), "p95": round(g[int(0.95 * (len(g) - 1))], 1),
+            "max": round(g[-1], 1)}
+
+
+def room_seq(samples):
+    """Every distinct room value in order with how many samples held it.
+
+    `blips: []` plus `transitions: []` says the gate saw nothing; it does not say the room was
+    read 5,497 times, which is the statement the pre-registration is about.
+    """
+    out = []
+    for _t, r in samples:
+        if out and out[-1]["room"] == r:
+            out[-1]["n"] += 1
+        else:
+            out.append({"room": r, "n": 1})
+    return out
+
+
+def drawn_x(iid: int = 0):
+    """Drawn yellow/orange centroid x, px. Inference about WHICH record is ours is not settled by
+    the record moving in the held direction alone, because the chaser also moves that way; the
+    centroid at both ends is the independent check the critic asked for.
+    """
+    import os
+    from tools.pair_frame_table import grab, fighter
+    disp = ":" + str(int(os.environ.get("NID_DISPLAY_BASE", "88")) + iid)
+    px = grab(disp)
+    if not px:
+        return None
+    y, o = fighter(px, "yellow"), fighter(px, "orange")
+    return {"yellow": None if not y else round(y["xc"], 1),
+            "orange": None if not o else round(o["xc"], 1)}
+
+
+def attempt_no(path) -> int:
+    n_ = 0
+    if path.exists():
+        with path.open() as f:
+            for line in f:
+                if line.strip():
+                    n_ += 1
+    return n_ + 1
+
+
 class TrackRoom(threading.Thread):
     """Room and fighter positions from the spy's PUSHED state file, never the command channel.
 
@@ -123,6 +176,7 @@ class TrackRoom(threading.Thread):
         self.pid, self.actor, self.opp, self.room_addr = pid, actor, opp, room_addr
         self.samples, self.frames, self.stop_flag = [], [], False
         self.last_seq, self.mode, self.t0 = 0, "undecided", time.time()
+        self.anchor = "unknown"
 
     def run(self) -> None:
         # The anchor must be a STATIC address, not the fighter record: the spy only publishes while
@@ -131,13 +185,28 @@ class TrackRoom(threading.Thread):
         # silence, while the room counter as p1 held 118.2, 118.2, 118.2 Hz through 45 presses.
         # So the anchor is the room counter itself; the room is also read from the score field, and
         # fighter positions keep coming from the spy dump path the recipes already use.
-        n.track(self.pid, self.room_addr, 0, self.room_addr, 0)
-        st, deadline = None, time.time() + 1.5
+        # Score-only first: the spy accepts flag_score as a reason to publish since
+        # 2026-12-01, so p1/p2 stay 0 and no snapshot claims a fighter it does not have. A spy
+        # built before that line still needs p1 in range, so fall back to the room-as-p1 anchor
+        # and say so in the row (p1_fields_valid stays false).
+        n.track(self.pid, 0, 0, self.room_addr, 0)
+        st, deadline = None, time.time() + 1.2
         while time.time() < deadline:
             st = n.state(self.pid)
             if st and st.seq:
                 break
             time.sleep(0.05)
+        if st and st.seq:
+            self.anchor = "score-only"
+        else:
+            n.track(self.pid, self.room_addr, 0, self.room_addr, 0)
+            self.anchor = "room-as-p1"
+            st, deadline = None, time.time() + 1.5
+            while time.time() < deadline:
+                st = n.state(self.pid)
+                if st and st.seq:
+                    break
+                time.sleep(0.05)
         if not st or not st.seq:
             self.mode = "unavailable"                 # caller falls back to the spy sampler
             return
@@ -380,7 +449,7 @@ def identify_by_motion(pid: int, hold: float = 1.6) -> int | None:
     for t in (P1, P2):
         for addr, rid, _spr in dd.find_player_candidates(pid, types=(t,)).get(t, []):
             f = fields(pid, addr)
-            if f and 90000 <= rid <= 200000 and 5.0 <= abs(f["x"]) <= 1943.0:
+            if f and 90000 <= rid <= 200000 and 5.0 <= f["x"] <= 1943.0:
                 cands.append((addr, rid, f["x"]))
     if not cands:
         print("CENSUS EMPTY: no fighter-shaped record with a readable x", flush=True)
@@ -806,10 +875,13 @@ def main() -> int:
     # clause 1: a sampler running BEFORE the first key press. With a known actor it reads the
     # spy's pushed state file (its own path, no command traffic); without one the spy round trip
     # is the only channel that can publish, so label the row accordingly.
+    anchor_room_as_p1 = True          # corrected to the sampler's own anchor after it starts
+    drawn_start = drawn_x(IID) if a.mode in ("goal", "sprint", "winrun") else None
     if actor is not None:
         sampler = TrackRoom(pid, actor, opp or 0, base + mr.ROOM_OFF)
         sampler.start()
         time.sleep(0.35)
+        anchor_room_as_p1 = getattr(sampler, "anchor", "room-as-p1") != "score-only"
         if sampler.mode == "unavailable":
             sampler = Rooms(pid, base)
             sampler.start()
@@ -892,13 +964,36 @@ def main() -> int:
         else transitions(samples)
     wall = time.time() - t0
     n.grab(IID, str(OUT / f"{tag}_end.png"))
+    g = gap_ms(sampler.samples)
+    drawn_end = drawn_x(IID) if drawn_start is not None else None
+    drew = None
+    if drawn_start and drawn_end and (extra or {}).get("x_start") is not None:
+        dx_rec = (extra.get("x_max") or 0) - (extra.get("x_start") or 0)
+        dy_draw = ((drawn_end["yellow"] or 0) - (drawn_start["yellow"] or 0)) \
+            if drawn_start["yellow"] is not None and drawn_end["yellow"] is not None else None
+        drew = {"consistent": (dy_draw is not None and abs(dx_rec) >= 5.0
+                               and (dx_rec > 0) == (dy_draw > 0)),
+                "drawn_dx": None if dy_draw is None else round(dy_draw, 1),
+                "record_dx": round(dx_rec, 1)}
     row = {
         "tag": tag, "mode": a.mode, "pid": pid, "pid_end": s.pid_of(IID),
+        "t_start": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t0)),
+        "attempt": attempt_no(OUT / "runs.jsonl"),
         "room_start": room0, "room_end": read_room(s.pid_of(IID), mr.exe_base(s.pid_of(IID))),
         "wall_s": round(wall, 1), "n_samples": len(sampler.samples),
         "rate_hz": round(len(sampler.samples) / wall, 1) if wall else None,
         "sampler": getattr(sampler, "mode", "spy-20ms"),
-        "measured": bool(wall) and (len(sampler.samples) / wall) >= 30.0,
+        "max_gap_ms": None if not g else g["max"],
+        "gap_ms": g,
+        "room_seq": room_seq(sampler.samples),
+        # The anchor writes the room counter into the p1 slot, so a snapshot claims a tracked
+        # fighter whose coordinates are .data (critic 14:42Z). True only after the spy accepts
+        # flag_score and p1/p2 can be left at 0.
+        "anchor": getattr(sampler, "anchor", None),
+        "p1_fields_valid": not anchor_room_as_p1,
+        # pre-registration §2: a max gap above 100 ms makes the row NOT MEASURED, and a row that
+        # cannot be evaluated is not evidence either way.
+        "measured": bool(wall) and len(sampler.samples) >= 60 and bool(g) and g["max"] <= 100.0,
         "transitions_gate": "confirmed (>=3 consecutive samples) - one-sample changes are blips",
         "blips": [{"t": round(t - t0, 3), "from": f, "to": to, "run": r} for t, f, to, r in blips],
         "transitions": [{"t": round(t - t0, 3), "from": f, "to": to,
@@ -911,6 +1006,8 @@ def main() -> int:
     }
     if a.mode in ("win", "throw", "goal", "winrun", "sprint"):
         row["plan"] = extra
+    if drew is not None:
+        row["drawn"] = {"start": drawn_start, "end": drawn_end, **drew}
     with (OUT / "runs.jsonl").open("a") as f:
         f.write(json.dumps(row) + "\n")
     print(json.dumps(row))
