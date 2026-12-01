@@ -9,8 +9,10 @@ signal (`code_pau/tools/outcome_events.py:37` round_boundary semantics), sampled
   --mode play  the documented recipe, held for the whole window
   --mode chase P1 closes on P2 by the identified record and swings in range
   --mode win   close, swing, and run right as soon as the opponent's object changes
+  --mode throw stay outside the opponent's reach and attack at range (sword throw, dive)
   --mode mirror the wrong-direction recipe (P2 keys only), for the direction control
   --mode keys  compare the two key channels (xdotool vs in-game spy) in the same round
+  --mode ledge which key clears the wall the goal-line run is pinned against
 
 Reports: sample count and rate, every transition with from->to and its timestamp, whether keys
 were held at that moment, the pid before/after, and a final frame. Never launches the game; it
@@ -75,11 +77,28 @@ def identify(pid: int):
     against the drawn yellow centroid. It does not launch anything.
     """
     from tools.rig_gate import identity as press_test
-    # a fighter pinned against the right wall cannot answer `d`; step off the wall first, then test
+    from tools.p1_impact_probe import fields as _f
+    from tools.rig_gate import plausible as _plaus
+    # A fighter pinned against the right wall cannot answer `d` (L108), so step off the wall with a
+    # 2.5 s `a` and measure who answered it: a record that moved >= 5 px left is the actor, by the
+    # same press-test rule, just in the direction that is available.
+    before = {c["addr"]: (_f(pid, c["addr"]) or {}).get("x") for c in _plaus(pid)}
     n.spy_keydown(pid, "a")
     time.sleep(2.5)
     n.spy_keyup(pid, "a")
     time.sleep(0.5)
+    after = {a: (_f(pid, a) or {}).get("x") for a in before}
+    moved = [(a, round(after[a] - before[a], 1)) for a in before
+             if before[a] is not None and after[a] is not None and abs(after[a] - before[a]) >= 5.0]
+    for a, dx in moved:
+        print(f"  ident[a] {hex(a)} dx={dx}", flush=True)
+    if len(moved) == 1:
+        actor = next(c for c in _plaus(pid) if c["addr"] == moved[0][0])
+        print(f"IDENT actor={actor['addr']:#x} id={actor['id']} by_a={moved[0][1]:+.1f}", flush=True)
+        others = [c for c in _plaus(pid) if c["addr"] != actor["addr"]]
+        opp = min(others, key=lambda c: abs(c["x"] - actor["x"])) if others else None
+        print(f"IDENT opp={'none' if not opp else hex(opp['addr'])}", flush=True)
+        return actor["addr"], (opp["addr"] if opp else None)
     actor, rows = press_test(pid)
     for c, dx, dy in rows:
         print(f"  ident type{c['type']}@{c['addr']:#x} id={c['id']} key_d={dx} drawn_yellow={dy}",
@@ -231,6 +250,105 @@ def win_recipe(pid: int, seconds: float, held: dict, actor, opp) -> dict:
     return {"killed": killed, "opp_id0": opp_id0, "dx_log": log[:20]}
 
 
+def throw_recipe(pid: int, seconds: float, held: dict, actor, opp) -> dict:
+    """Keep out of the opponent's sword range and attack from where it cannot reach.
+
+    Close-range recipes lose: the opponent kills at 25-33 px (L79-L81) and every one of our chases
+    ended with the yellow body down (L108). Two ranged options exist and neither has been tried
+    here: the sword throw (PROVEN.md:69, `f` in the pre-throw pose) and the dive (jump then attack).
+    So: hold distance >= 60 px, raise the sword (`w`), throw (`f`); every third cycle jump then
+    attack. If the opponent's object changes, run right for the goal.
+    """
+    from tools.p1_impact_probe import fields
+    t0 = time.time()
+    opp_id0 = (fields(pid, opp) or {}).get("id") if opp else None
+    log, killed, down, cycle = [], False, None, 0
+    while time.time() - t0 < seconds:
+        f1 = fields(pid, actor)
+        f2 = fields(pid, opp) if opp else None
+        if not f1:
+            time.sleep(0.1)
+            continue
+        if not killed and f2 and opp_id0 is not None and f2.get("id") != opp_id0:
+            killed = True
+            print(f"OPP OBJECT CHANGED id {opp_id0} -> {f2.get('id')} at t={time.time()-t0:.1f}s", flush=True)
+        if killed:
+            if down != "d":
+                n.spy_keydown(pid, "d")
+                down = "d"
+            held["keys"] = "d"
+            time.sleep(0.15)
+            continue
+        dx = (f2["x"] - f1["x"]) if f2 else 0.0
+        if abs(dx) < 70:                       # too close: the opponent's reach is 25-33 px
+            away = "a" if dx > 0 else "d"
+            if down:
+                n.spy_keyup(pid, down)
+            n.spy_keydown(pid, away)
+            time.sleep(0.35)
+            n.spy_keyup(pid, away)
+            down = None
+            held["keys"] = away
+            time.sleep(0.15)
+            continue
+        cycle += 1
+        if cycle % 3 == 0:
+            n.spy_key(pid, "g", ms=90)         # dive: jump ...
+            time.sleep(0.25)
+            n.spy_key(pid, "f", ms=90)         # ... then attack on the way down
+        else:
+            n.spy_key(pid, "w", ms=90)         # raise the sword to the pre-throw pose ...
+            time.sleep(0.20)
+            n.spy_key(pid, "f", ms=90)         # ... and throw
+        held["keys"] = "w/f"
+        if len(log) < 24:
+            log.append({"t": round(time.time() - t0, 1), "dx": round(dx, 1)})
+        time.sleep(0.45)
+    if down:
+        n.spy_keyup(pid, down)
+    return {"killed": killed, "opp_id0": opp_id0, "dx_log": log, "cycles": cycle}
+
+
+def ledge_test(pid: int, actor: int, seconds: float = 11.0) -> list:
+    """Which key clears the wall the fighter is pinned against?
+
+    The goal-line run stops dead at a wall (`x_max == x_start` for 60 s while holding `d`, L109), so
+    before any run-right recipe the question is mechanical: which key gets the fighter up or over.
+    Each candidate gets the same treatment: back off ~1 s with `a` for a run-up, then hold `d` and
+    repeat the key every 0.6 s; a key that clears the wall shows x_max > x_start.
+    """
+    from tools.p1_impact_probe import fields
+    cands = ["w", "s", "space", "Up", "k", "j", "g", "w+g", "shift"]
+    out = []
+    for key in cands:
+        n.spy_keydown(pid, "a")
+        time.sleep(1.0)
+        n.spy_keyup(pid, "a")
+        time.sleep(0.3)
+        f0 = fields(pid, actor)
+        x0 = None if not f0 else round(f0["x"], 1)
+        n.spy_keydown(pid, "d")
+        t0 = time.time()
+        xs = []
+        while time.time() - t0 < seconds:
+            if key == "w+g":
+                n.spy_key(pid, "w", ms=60)
+                n.spy_key(pid, "g", ms=90)
+            else:
+                n.spy_key(pid, key, ms=90)
+            time.sleep(0.55)
+            f = fields(pid, actor)
+            if f:
+                xs.append(round(f["x"], 1))
+        n.spy_keyup(pid, "d")
+        row = {"key": key, "x0": x0, "x_max": max(xs) if xs else None,
+               "x_end": xs[-1] if xs else None, "n": len(xs),
+               "cleared": bool(xs and x0 is not None and max(xs) > x0 + 5)}
+        print(f"LEDGE {json.dumps(row)}", flush=True)
+        out.append(row)
+    return out
+
+
 def mirror_recipe(pid: int, seconds: float, held: dict) -> None:
     """P2 walks left (the orange direction) for the whole window: wrong-direction control."""
     held["keys"] = "Left"
@@ -242,7 +360,7 @@ def mirror_recipe(pid: int, seconds: float, held: dict) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["idle", "play", "chase", "win", "mirror", "keys"],
+    ap.add_argument("--mode", choices=["idle", "play", "chase", "win", "throw", "mirror", "keys", "ledge"],
                     required=True)
     ap.add_argument("--seconds", type=float, default=180.0)
     ap.add_argument("--tag", default=None)
@@ -271,7 +389,7 @@ def main() -> int:
     actor = opp = None
     if a.ident:
         actor, opp = identify(pid)
-        if a.mode in ("chase", "win") and actor is None:
+        if a.mode in ("chase", "win", "throw") and actor is None:
             print("REFUSING to chase without an identified actor")
             return 4
         pid = s.pid_of(IID)
@@ -282,12 +400,28 @@ def main() -> int:
     sampler.start()
     t0 = time.time()
     extra = None
+    if a.mode == "ledge":
+        actor, opp = identify(pid)
+        if actor is None:
+            print("REFUSING: no identified actor")
+            return 4
+        pid = s.pid_of(IID)
+        base = mr.exe_base(pid)
+        rows = ledge_test(pid, actor)
+        n.grab(IID, str(OUT / f"{a.tag or 'ledge'}_end.png"))
+        with (OUT / "runs.jsonl").open("a") as f:
+            f.write(json.dumps({"tag": a.tag or "ledge", "mode": "ledge", "pid": pid,
+                                "rows": rows,
+                                "room_end": read_room(s.pid_of(IID), mr.exe_base(s.pid_of(IID)))}) + "\n")
+        return 0
     if a.mode == "play":
         play_recipe(pid, a.seconds, held)
     elif a.mode == "chase":
         chase_recipe(pid, a.seconds, held, actor, opp)
     elif a.mode == "win":
         extra = win_recipe(pid, a.seconds, held, actor, opp)
+    elif a.mode == "throw":
+        extra = throw_recipe(pid, a.seconds, held, actor, opp)
     elif a.mode == "mirror":
         mirror_recipe(pid, a.seconds, held)
     else:
@@ -308,7 +442,7 @@ def main() -> int:
         "actor": None if actor is None else hex(actor),
         "opp": None if opp is None else hex(opp),
     }
-    if a.mode == "win":
+    if a.mode in ("win", "throw"):
         row["win"] = extra
     with (OUT / "runs.jsonl").open("a") as f:
         f.write(json.dumps(row) + "\n")
