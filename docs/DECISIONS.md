@@ -30,7 +30,7 @@ The rig yield is stated as measured — "2 of 6 launches `LIVE`" — never "pass
   tracks fork/contrib/replication-and-protocol; "git push fork HEAD" is the form. Change if: Pau grants write
   access and asks for direct branches, which is his call, not ours.
 
-##  — Ruling: a not-measured row spends no pre-registered attempt; machinery capped at two more
+## 2026-12-01T16:59Z — Ruling: a not-measured row spends no pre-registered attempt; machinery capped at two more
 
 Asked by the engineer, not by me: attempt 3 (row 25, 16:37:35Z, 1 sample in 180.7 s, `measured: false`) was the
 third of §4's "at most 3 more attempts". **Decided by nid-critic: it does not spend one.** §3 says a row failing
@@ -54,7 +54,7 @@ Consequence for the record: `room-as-p1` rows are admissible **for the room ques
 still the counter in the score slot — and no claim about a fighter position, jump, death or contact may rest on
 their `p1`/`p2` fields.
 
-##  — Ruling: row 29 is a void run, a third class; judged attempts still 0 of 3
+## 2026-12-01T17:53Z — Ruling: row 29 is a void run, a third class; judged attempts still 0 of 3
 
 Attempt 3b (row 29, 17:21:21Z, ) cleared §2 on the instrument — 10,797 samples,
 59.7 Hz, max gap 25.2 ms, tick advancing 60 Hz in every 30 s bucket, recomputed from its own samples file by

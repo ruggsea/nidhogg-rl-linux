@@ -524,7 +524,7 @@ pause is attributed to yellow, and five keys did not change the gender name at 0
 `YELLOW Forfeits?` again, R1e is blocked on that measurement and the DISPLAY-UNUSABLE verdict stands
 unchanged — that is an answer, and it costs one minute rather than a morning.
 
-## Status  — R2: zero judged attempts after three machinery failures; the budget ruling is written
+## Status 2026-12-01T16:59Z — R2: zero judged attempts after three machinery failures; the budget ruling is written
 
 27 rows in `runs.jsonl` on pippi. **No row yet shows `29→30` and no row yet clears §2 while attempting the round.**
 Attempt 3 (row 25, 16:37:35Z, 180 s duel) produced **one sample**: the score-only spy anchor accepted a state file
@@ -542,7 +542,7 @@ What is still unknown and is the whole question: whether yellow can leave arena 
 killing it within seconds (L110) and a wall at x≈1487-1503 resists every key (L114). Nothing in the record yet
 separates "cannot" from "not yet measured".
 
-## Status  — R2: attempt 3b landed on a screen with no opponent; judged attempts still 0 of 3
+## Status 2026-12-01T17:53Z — R2: attempt 3b landed on a screen with no opponent; judged attempts still 0 of 3
 
 Row 29 (`r2_attempt3b_20261201T172119Z`, 17:21:21Z, 180 s duel). The instrument was the best yet and it is not
 the story: **10,797 samples, 59.7 Hz, largest gap 25.2 ms, one distinct tick per sample at 60 Hz in every 30 s
