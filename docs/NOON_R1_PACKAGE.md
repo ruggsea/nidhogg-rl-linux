@@ -43,8 +43,8 @@ clock, and a five-round run about 8 min including entry.
    the code is a P2 key set in `game_rounds_forfeit.py` and a colour flag in `round_tally_probe.py`, about 15
    lines (**estimate, not measured**: the comparable edit tonight, R1c's timing-only change, touched 118
    lines of the probe); the proving run is **1 rig run of 5 rounds, about 8 min** on the measurement above,
-   call it 15 min with a relaunch and contingency. Total **under half an hour of rig time plus the code**,
-   against the 2 hours written before this pass. What it would prove: whether the game's round tally can be
+   call it 15 min with a relaunch and contingency. Total **under half an hour of rig time plus the code**.
+   What it would prove: whether the game's round tally can be
    read at all with both numbers on screen — the only one of the three options that leaves the criterion
    untouched.
 2. **A two-sided round end.** What it needs from the rig: a round in which both sides score, which on this
