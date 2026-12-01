@@ -1,5 +1,5 @@
 {
- "ts": 1796023404.688349,
+ "ts": 1796120868.121047,
  "overall": "FAIL",
  "checks": [
   {
@@ -15,22 +15,22 @@
   {
    "check": "room",
    "status": "PASS",
-   "detail": "74 (?)"
+   "detail": "None (?)"
   },
   {
    "check": "state file",
    "status": "FAIL",
-   "detail": "age 327590.1s"
+   "detail": "age Nones"
   },
   {
    "check": "instance dump",
    "status": "WARN",
-   "detail": "age 327590.1s"
+   "detail": "age Nones"
   },
   {
    "check": "hook log",
    "status": "FAIL",
-   "detail": "age 327590.1s (a stale log means the probe thread is not running)"
+   "detail": "age 425053.5s (a stale log means the probe thread is not running)"
   },
   {
    "check": "legacy room command",
@@ -45,7 +45,7 @@
   {
    "check": "keys file",
    "status": "PASS",
-   "detail": "age 327590.1s"
+   "detail": "absent"
   }
  ]
 }

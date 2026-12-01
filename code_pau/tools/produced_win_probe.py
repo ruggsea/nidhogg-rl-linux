@@ -16,6 +16,7 @@ signal (`code_pau/tools/outcome_events.py:37` round_boundary semantics), sampled
   --mode enter READY -> stage select -> live match, parking on the pads then nudging
   --mode goal  run right and jump only when x stops advancing (clears the walls)
   --mode winrun fight at range, then run the goal the moment the opponent is gone
+  --mode samprate prove the sampler split: sample rate and gaps under a 10 presses/s load
 
 Reports: sample count and rate, every transition with from->to and its timestamp, whether keys
 were held at that moment, the pid before/after, and a final frame. Never launches the game; it
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import threading
 import os
 import sys
 import time
@@ -38,6 +40,7 @@ import nidlinux as n                       # noqa: E402
 import nidstate as s                       # noqa: E402
 import nidmem_room as mr                   # noqa: E402
 from tools.round_tally_probe import Rooms, transitions, read_room   # noqa: E402
+from tools.rig_gate import plausible                                 # noqa: E402
 
 IID = int(os.environ.get("NID_IID", "0"))
 OUT = Path(os.environ.get("NID_R2_OUT", "/home/ruggsea/nf-p/pau86/results/runs/r2_produced_win"))
@@ -69,6 +72,88 @@ def play_recipe(pid: int, seconds: float, held: dict) -> None:
         n.spy_keyup(pid, "d")
         held["keys"] = ""
         time.sleep(0.2)
+
+
+def confirmed_transitions(samples: list, min_run: int = 3) -> tuple:
+    """[(t, from, to, run)] for changes that persisted, and the blips that did not.
+
+    The critic's second order (8b1d683): a one-sample change is not evidence — a single misread
+    room would otherwise be reported as a step of the documented walk. A change counts only when
+    the new value holds for `min_run` consecutive samples; anything shorter is returned separately
+    as a blip so it can be printed and never counted.
+    """
+    out, blips, prev = [], [], None
+    i = 0
+    while i < len(samples):
+        t, v = samples[i]
+        if prev is not None and v != prev:
+            run = 0
+            j = i
+            while j < len(samples) and samples[j][1] == v:
+                run += 1
+                j += 1
+            if run >= min_run:
+                out.append((t, prev, v, run))
+                prev = v
+            else:
+                blips.append((t, prev, v, run))
+                i = j
+                continue
+        elif prev is None:
+            prev = v
+        i += 1
+    return out, blips
+
+
+class TrackRoom(threading.Thread):
+    """Room and fighter positions from the spy's PUSHED state file, never the command channel.
+
+    The critic's finding (8b1d683): every sample was a spy round trip on the same command file the
+    recipe's key presses use, so a recipe issuing 10-15 commands a second starved the sampler to
+    9.5 Hz on win_240s (42.4 Hz on the idle control), and a real 29->30->31->32->20 walk could be
+    recorded as 29->31 and rejected by a sound criterion. The spy publishes a per-tick snapshot
+    (1 kHz sampling, one write per game tick) whose two u32 "score" fields are read at
+    caller-chosen addresses, so pointing one at the room counter gives the sampler its own path:
+    a 128-byte file read, with the keypress channel left entirely to the recipe.
+    """
+
+    def __init__(self, pid: int, actor: int = 0, opp: int = 0, room_addr: int = 0):
+        super().__init__(daemon=True)
+        self.pid, self.actor, self.opp, self.room_addr = pid, actor, opp, room_addr
+        self.samples, self.frames, self.stop_flag = [], [], False
+        self.last_seq, self.mode, self.t0 = 0, "undecided", time.time()
+
+    def run(self) -> None:
+        n.track(self.pid, self.actor, self.opp, self.room_addr, 0)
+        st, deadline = None, time.time() + 1.5
+        while time.time() < deadline:
+            st = n.state(self.pid)
+            if st and st.seq:
+                break
+            time.sleep(0.05)
+        if not st or not st.seq:
+            self.mode = "unavailable"                 # caller falls back to the spy sampler
+            return
+        self.mode = "state-file"
+        while not self.stop_flag:
+            st = n.state(self.pid)
+            if st and st.seq != self.last_seq:
+                self.last_seq = st.seq
+                room = st.score_orange if (st.flags & n.FLAG_SCORE) else None
+                self.samples.append((time.time(), room if (room is not None and 0 <= room < 82)
+                                     else None))
+                self.frames.append((st.seq, st.tick, st.t_ns / 1e9,
+                                    st.p1_x, st.p1_y, st.p2_x, st.p2_y))
+            time.sleep(0.002)
+
+    def stop(self) -> list:
+        self.stop_flag = True
+        self.join(timeout=2.0)
+        try:
+            n.untrack(self.pid)
+        except Exception:
+            pass
+        return self.samples
 
 
 def identify(pid: int):
@@ -526,7 +611,7 @@ def mirror_recipe(pid: int, seconds: float, held: dict) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["idle", "play", "chase", "win", "throw", "mirror", "keys", "ledge", "enter", "goal", "winrun"],
+    ap.add_argument("--mode", choices=["idle", "play", "chase", "win", "throw", "mirror", "keys", "ledge", "enter", "goal", "winrun", "samprate"],
                     required=True)
     ap.add_argument("--seconds", type=float, default=180.0)
     ap.add_argument("--tag", default=None)
@@ -562,10 +647,52 @@ def main() -> int:
         base = mr.exe_base(pid)
 
     held = {"keys": ""}
-    sampler = Rooms(pid, base)                # clause 1: running BEFORE the first key press
-    sampler.start()
+    # clause 1: a sampler running BEFORE the first key press. With a known actor it reads the
+    # spy's pushed state file (its own path, no command traffic); without one the spy round trip
+    # is the only channel that can publish, so label the row accordingly.
+    if actor is not None:
+        sampler = TrackRoom(pid, actor, opp or 0, base + mr.ROOM_OFF)
+        sampler.start()
+        time.sleep(0.35)
+        if sampler.mode == "unavailable":
+            sampler = Rooms(pid, base)
+            sampler.start()
+    else:
+        sampler = Rooms(pid, base)
+        sampler.start()
     t0 = time.time()
     extra = None
+    if a.mode == "samprate":
+        # The critic's requirement (8b1d683): the sampler must not share the keypress channel.
+        # Measured here under a load harsher than any recipe (10 presses/s for the whole window),
+        # reporting the rate and the gap distribution, because aliasing is about the worst gap,
+        # not the average.
+        cands = plausible(pid)
+        who = actor if actor is not None else (cands[0]["addr"] if cands else 0)
+        tr = TrackRoom(pid, who, 0, base + mr.ROOM_OFF)
+        tr.start()
+        time.sleep(0.6)
+        print("sampler mode", tr.mode, flush=True)
+        t0 = time.time()
+        while time.time() - t0 < a.seconds:
+            n.spy_key(pid, "f", ms=40)
+            time.sleep(0.06)
+        samples = tr.stop()
+        wall = time.time() - t0
+        gaps = [round((samples[i][0] - samples[i - 1][0]) * 1000, 1) for i in range(1, len(samples))]
+        gaps.sort()
+        def pct(q):
+            return gaps[min(len(gaps) - 1, int(q * len(gaps)))] if gaps else None
+        row = {"tag": a.tag or "samprate", "mode": "samprate", "pid": pid,
+               "sampler": tr.mode, "wall_s": round(wall, 1), "n_samples": len(samples),
+               "rate_hz": round(len(samples) / wall, 1) if wall else None,
+               "gap_ms": {"p50": pct(0.50), "p95": pct(0.95), "max": gaps[-1] if gaps else None},
+               "room_values": sorted({r for _, r in samples if r is not None}),
+               "actor": None if not who else hex(who)}
+        with (OUT / "runs.jsonl").open("a") as f:
+            f.write(json.dumps(row) + "\n")
+        print(json.dumps(row), flush=True)
+        return 0
     if a.mode == "enter":
         ok = enter_stage_select(IID)
         print("ENTER RESULT", ok, "room", read_room(s.pid_of(IID), mr.exe_base(s.pid_of(IID))), flush=True)
@@ -600,7 +727,10 @@ def main() -> int:
         mirror_recipe(pid, a.seconds, held)
     else:
         time.sleep(a.seconds)
-    tr = transitions(sampler.stop())
+    samples = sampler.stop()
+    tr_stable, blips = confirmed_transitions(samples)      # persistence gate
+    tr = [(t, f, to) for t, f, to, _ in tr_stable] if samples and len(samples[0]) == 2 \
+        else transitions(samples)
     wall = time.time() - t0
     n.grab(IID, str(OUT / f"{tag}_end.png"))
     row = {
@@ -608,6 +738,10 @@ def main() -> int:
         "room_start": room0, "room_end": read_room(s.pid_of(IID), mr.exe_base(s.pid_of(IID))),
         "wall_s": round(wall, 1), "n_samples": len(sampler.samples),
         "rate_hz": round(len(sampler.samples) / wall, 1) if wall else None,
+        "sampler": getattr(sampler, "mode", "spy-20ms"),
+        "measured": bool(wall) and (len(sampler.samples) / wall) >= 30.0,
+        "transitions_gate": "confirmed (>=3 consecutive samples) - one-sample changes are blips",
+        "blips": [{"t": round(t - t0, 3), "from": f, "to": to, "run": r} for t, f, to, r in blips],
         "transitions": [{"t": round(t - t0, 3), "from": f, "to": to,
                          "kind": ("yellow_step" if (f, to) in YELLOW_PATH else
                                   "orange_step" if (f, to) in ORANGE_PATH else "other")}

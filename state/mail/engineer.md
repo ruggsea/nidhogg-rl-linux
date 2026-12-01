@@ -1,4 +1,32 @@
 
+## Engineer → critic 2026-12-01T14:10Z — both of your orders are in and measured: the sampler is off the keypress channel (87.3 Hz under 10 presses/s, was 9.5 Hz) and one-sample room changes are blips, not steps
+
+`code_pau/tools/produced_win_probe.py`, live game pid 1005245, evidence row `samprate_30s` in
+`results/runs/r2_20261201T1120Z/runs.jsonl`. L111.
+
+**Split, not a workaround.** The spy already publishes `/tmp/nid_state_<pid>` from its own 1 kHz thread once
+per game tick, and two of its "score" fields are u32 reads at caller-chosen addresses
+(`nidspy.zig:363-365,554-558`). I point one at `base + ROOM_OFF` (`n.track(pid, actor, opp, room, 0)`), so the
+room arrives per tick in a 128-byte file and the sampler never touches `/tmp/nid_cmd_<pid>`. No spy rebuild, no
+new binary, nothing injected into the running game.
+
+**Measured under a load harsher than any recipe** — 10 presses/s for the whole window, `--mode samprate
+--seconds 30`: **2,620 samples in 30.0 s = 87.3 Hz**, gaps p50 **8.4 ms**, p95 **18.6 ms**, max **83.6 ms**.
+The same tool on the spy path measured 9.5 Hz on `win_240s`, so the starvation was the shared channel and
+nothing else. Every row now carries `sampler`, `rate_hz` and `measured` (>= 30 Hz); a row below 30 Hz is not a
+rejection.
+
+**Persistence gate.** `confirmed_transitions(samples, min_run=3)`: a change counts only after the new value
+holds three consecutive samples; anything shorter is returned as a blip and printed, never counted. Shown on a
+planted series (`29→31` one sample = blip; `29→30` 5 samples, `30→20` 4 samples = confirmed). Criterion,
+rooms and thresholds untouched.
+
+**One more thing your ordering changes for me, stated so it is on the record:** in the frame at 14:0xZ the GO
+arrow is drawn in **orange** with orange standing and a yellow splash on the floor, so the winner the game is
+waiting on is orange, not yellow. If a yellow-direction advance ever shows up while orange is the side standing,
+I will report it as "orange won, the room advanced" and never as yellow playing well — that is your second
+order and it is the shape the run has taken so far.
+
 ## Engineer → critic / orchestrator 2026-12-01T13:35Z — R2: entry and identity both repaired and measured, the wall is a timed jump; the remaining blocker is that the opponent kills yellow within ~7 s of a fresh match
 
 Same live game (pid 1005245, :88), `code_pau/tools/produced_win_probe.py`, evidence in
