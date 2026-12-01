@@ -148,37 +148,43 @@ def wait_ready(inst: int, outdir: Path, tag: str, tries: int = 60) -> dict:
 
 
 def judge(row: dict, prev_end: int | None, prev_delta: int | None) -> tuple[bool, list[str]]:
-    """The criterion's admissibility list, mechanically. Returns (admissible, reasons)."""
+    """PREREG-ROUND-TALLY-R1c's admissibility list, mechanically. Returns (admissible, reasons).
+
+    Every gate of R1 as frozen; the one change is when the end read happens (on the READY screen
+    after the round end), so the checks are evaluated where R1c says: room checks on the 20 ms
+    sampler, tally and bar checks on the two READY frames, the transition on the sampler."""
     why = []
     st, en = row["start"], row["end"]
     if not (st.get("ready") and en.get("ready")):
-        why.append("read pair without ready:true (tally.py does not see the HUD on both reads)")
-    if st.get("room") not in mr.ARENA_ROOMS:
-        why.append(f"round did not start in an arena by the room index (room {st.get('room')})")
-    if row["room_at_forfeit"] not in mr.ARENA_ROOMS:
-        why.append(f"room index left the arena before the forfeit (room {row['room_at_forfeit']})")
+        why.append("ready:true is not on both reads (tally.py does not see the HUD on both frames)")
+    room_start = row.get("room_start")
+    if room_start not in mr.ARENA_ROOMS:
+        why.append(f"round did not start in an arena by the 20 ms sampler (room {room_start})")
+    if row["room_at_forfeit"] != room_start:
+        why.append(f"room at the forfeit {row['room_at_forfeit']} is not the round's start room "
+                   f"{room_start} (not the same round)")
+    if not row.get("ready_reached"):
+        why.append("no READY screen within 15 s of round end (tally.py has nothing to read)")
     f_start, f_end = row["wall"]["forfeit_start"], row["wall"]["forfeit_end"]
     if f_start is None:
         why.append("no forfeit was sent")
     tr = row["transitions"]
-    if not tr:
-        why.append("no room transition recorded: on this build the index does not move for the "
-                   f"stats screen (round end seen by live_match: {bool(row['wall'].get('round_end_seen'))})")
-    else:
-        first = tr[0][0]
-        if first < f_start - 5.0:
-            why.append("transition more than 5 s before the forfeit keys (spontaneous)")
-        if first > f_end + FORFEIT_TIMEOUT:
-            why.append(f"first transition {first - f_end:.1f}s after the keys")
-        if len([x for x in tr if x[0] - first <= 3.0]) > 1:
-            why.append("more than one transition within 3 s of the first")
-        row["after"] = tr[-1][2]
-        if tr[-1][2] != MATCH_STATS:
-            why.append(f"round end is room {tr[-1][2]}, not {MATCH_STATS} rMatchStats")
+    if f_start is not None:
+        if [t for t in tr if f_start - 5.0 <= t[0] < f_start]:
+            why.append("transition before the forfeit keys (spontaneous)")
+        win = [t for t in tr if f_start <= t[0] <= f_end + 3.0]
+        if len(win) > 1:
+            why.append(f"{len(win)} transitions within 3 s of the keys (exactly one required)")
+        elif not win:
+            late = [t for t in tr if t[0] > f_end + 3.0]
+            why.append("no transition to the stats screen within 3 s of the keys"
+                       + (f" (first at +{late[0][0] - f_end:.1f}s)" if late else " (none recorded)"))
+        elif win[0][2] != MATCH_STATS:
+            why.append(f"round end is room {win[0][2]}, not {MATCH_STATS} rMatchStats")
+        else:
+            row["after"] = win[0][2]
     if row["n_samples"] < MIN_SAMPLES:
-        why.append(f"only {row['n_samples']} room samples")
-    if st.get("room") != row["room_at_forfeit"]:
-        why.append("room index changed between the start read and the forfeit (not the same round)")
+        why.append(f"only {row['n_samples']} room samples up to the forfeit")
     if row["pid_changed"]:
         why.append("game pid changed inside the round")
     for who in ("yellow", "orange"):
@@ -187,7 +193,7 @@ def judge(row: dict, prev_end: int | None, prev_delta: int | None) -> tuple[bool
             why.append(f"tally and bars disagree on {who} at start ({a} vs {b})")
         a, b = en.get(who), (en.get("bars") or {}).get(who)
         if a is not None and b is not None and abs(a - b) > BAR_TOL:
-            why.append(f"tally and bars disagree on {who} at end ({a} vs {b})")
+            why.append(f"tally and bars disagree on {who} at the end read ({a} vs {b})")
     if prev_end is not None and st.get("yellow") is not None:
         want_y = prev_end + (prev_delta or 0)
         if st["yellow"] != want_y:
@@ -213,9 +219,9 @@ def one_round(inst: int, k: int, outdir: Path, prev: dict | None) -> dict:
     if pid2 and pid2 != pid:
         row["pid_changed"] = True
         pid, base = pid2, mr.exe_base(pid2)
-    time.sleep(2.5)                       # past the round intro, where Escape is ignored
     sampler = Rooms(pid, base)
-    sampler.start()
+    sampler.start()                       # first sample after Return into the match = round start
+    time.sleep(2.5)                       # past the round intro, where Escape is ignored
     time.sleep(0.4)
     row["room_at_forfeit"] = read_room(pid, base)
     row["wall"]["forfeit_start"] = time.time()
@@ -241,40 +247,31 @@ def one_round(inst: int, k: int, outdir: Path, prev: dict | None) -> dict:
             time.sleep(0.4)
             ff._press(inst, "Return", ms=120)
         row["wall"]["forfeit_end"] = time.time()
+    # R1c: forfeit -> exactly one transition to 20 rMatchStats within 3 s -> Return -> READY read
+    win_from, win_to = row["wall"]["forfeit_start"], row["wall"]["forfeit_end"] + 3.0
     deadline = row["wall"]["forfeit_end"] + FORFEIT_TIMEOUT
     t_end = None
     while time.time() < deadline:
-        if not live():
+        if not live() or any(win_from <= t[0] <= win_to for t in transitions(sampler.samples)):
             t_end = time.time()
             break
         time.sleep(0.05)
     row["wall"]["round_end_seen"] = t_end
     samples = sampler.stop()
     row["transitions"] = transitions(samples)
-    if row["transitions"]:
-        first_t = row["transitions"][0][0]
-        row["n_samples"] = sum(1 for ts, _ in samples if ts <= first_t)
-        row["wall"]["transition"] = first_t
-        row["after"] = row["transitions"][-1][2]
-    else:
-        row["n_samples"] = len(samples)
-        row["wall"]["transition"] = None
-        row["after"] = read_room(pid, base)
-
-    e1 = read_pair(inst, pid, base, outdir / f"r{k}_end_a.png", f"r{k}enda")
-    time.sleep(1.0)
-    e2 = read_pair(inst, pid, base, outdir / f"r{k}_end_b.png", f"r{k}endb")
-    row["end_immediate"], row["end"] = e1, e2
-    row["wall"]["end_read"] = e2["t"]
+    row["room_start"] = next((r for _, r in samples if r is not None), None)
+    row["n_samples"] = sum(1 for ts, _ in samples if ts <= win_from)
+    row["wall"]["transition"] = row["transitions"][0][0] if row["transitions"] else None
+    row["after"] = row["transitions"][0][2] if row["transitions"] else None
     with SPY_LOCK:
-        n.key(inst, "Return", hold=0.12)  # "To continue" on the stats screen
+        n.key(inst, "Return", hold=0.12)  # leave rMatchStats / "To continue"
     time.sleep(1.5)
-    row["next_ready"] = wait_ready(inst, outdir, f"r{k}_next")
-    row["duration_s"] = round(row["next_ready"]["t"] - t0, 1)
-    row["deltas"] = _delta(start, e2)
-    row["deltas_next_ready"] = _delta(start, row["next_ready"])
-    row["bars_deltas"] = _delta_bars(start, e2)
-    row["bars_deltas_next_ready"] = _delta_bars(start, row["next_ready"])
+    row["end"] = wait_ready(inst, outdir, f"r{k}_end")     # R1c's 15 s window
+    row["ready_reached"] = bool(row["end"].get("on_ready_screen"))
+    row["wall"]["end_read"] = row["end"]["t"]
+    row["duration_s"] = round(row["end"]["t"] - t0, 1)
+    row["deltas"] = _delta(start, row["end"])
+    row["bars_deltas"] = _delta_bars(start, row["end"])
     row["admissible"], row["why"] = judge(
         row, prev["end"]["yellow"] if prev else None, prev["deltas"]["yellow"] if prev else None)
     return row
@@ -334,8 +331,9 @@ def main() -> int:
         print(json.dumps({"round": k, "admissible": row["admissible"], "why": row["why"],
                           "start": {w: row["start"].get(w) for w in ("ready", "yellow", "orange", "room")},
                           "end": {w: row["end"].get(w) for w in ("ready", "yellow", "orange", "room")},
-                          "deltas": row["deltas"],
-                          "deltas_next_ready": row["deltas_next_ready"]}, default=str), flush=True)
+                          "room_start": row["room_start"], "room_at_forfeit": row["room_at_forfeit"],
+                          "transition_to": row["after"], "deltas": row["deltas"],
+                          "bars_deltas": row["bars_deltas"]}, default=str), flush=True)
         with (outdir / "rounds.jsonl").open("a") as f:
             f.write(json.dumps(row, default=str) + "\n")
 
@@ -352,20 +350,16 @@ def main() -> int:
                "FAIL" if adm else "DISPLAY-UNUSABLE")
     summary = {"stamp": stamp, "n_rounds": len(rows), "n_admissible": len(adm), "n_passed": passed,
                "deltas_winner": do, "deltas_loser": dy, "copies_agreeing": copies_agree,
-               "bars_deltas_start_to_winner": {w: [r["bars_deltas"][w] for r in rows]
-                                               for w in ("yellow", "orange")},
-               "deltas_start_to_next_ready": {w: [r["deltas_next_ready"][w] for r in rows]
-                                              for w in ("yellow", "orange")},
-               "bars_deltas_start_to_next_ready": {w: [r["bars_deltas_next_ready"][w] for r in rows]
-                                                  for w in ("yellow", "orange")},
+               "bars_deltas": {w: [r["bars_deltas"][w] for r in rows] for w in ("yellow", "orange")},
                "mapping": "swapped" if dy and all(y == 1 and o == 0 for y, o in zip(dy, do)) else "correct",
                "verdict": verdict,
                "rows": [{"round": r["round"], "admissible": r["admissible"], "why": r["why"],
-                         "deltas": r["deltas"], "deltas_next_ready": r["deltas_next_ready"],
-                         "bars_deltas_start_to_winner": r["bars_deltas"],
-                         "bars_deltas_next_ready": r["bars_deltas_next_ready"],
-                         "start_room": r["start"].get("room"), "end_room": r["end"].get("room"),
-                         "next_room": r["next_ready"].get("room"),
+                         "start": {w: r["start"].get(w) for w in ("ready", "yellow", "orange", "room")},
+                         "end": {w: r["end"].get(w) for w in ("ready", "yellow", "orange", "room")},
+                         "start_bars": r["start"].get("bars"), "end_bars": r["end"].get("bars"),
+                         "deltas": r["deltas"], "bars_deltas": r["bars_deltas"],
+                         "room_start": r["room_start"], "room_at_forfeit": r["room_at_forfeit"],
+                         "transition_to": r["after"], "ready_reached": r["ready_reached"],
                          "dialog_recovered": bool(r.get("dialog_recovered")),
                          "round_end_seen": bool(r["wall"].get("round_end_seen"))} for r in rows]}
     (outdir / "summary.json").write_text(json.dumps(summary, indent=1))
