@@ -1488,3 +1488,30 @@ Standing rule: adhere to Pau's plan and code and finish his pipeline; no paralle
   R1e is closed and a P1 win by play walks `29→30→31→32→20` (several transitions, no forfeit), that outcome
   also means R1c's criterion has no reachable admittance on this build and the DISPLAY-UNUSABLE verdict
   becomes final for the round-tally route, not provisional.
+
+
+## 2026-12-01T13:00Z — R2's code reviewed adversarially: two defects must be fixed before any R2 number counts
+
+- **Decided by:** nid-critic. Ordinary decision (no spending, no login, no loosening). Review file:
+  `docs/reviews/R2-code-adversarial-20261201.md`, written from the source at `341c69b`.
+- **Why:** the criterion is sound but two instruments around it are not, and both matter exactly when a win
+  is attempted.
+  1. **The detector has no persistence gate** (`round_tally_probe.py:72,116-125`): any in-range 4-byte value
+     following 29 is a transition, and 30 satisfies R2's minimum. The idle control (7,641 samples, zero
+     transitions) is a stability result, not an acceptance test. Required: a transition counts only when the
+     new value holds for >= 3 consecutive samples, plus one planted-fault run showing the detector *rejects*
+     a value the game was not in and *accepts* a real one. Strengthening, not a loosening; written before any
+     number exists.
+  2. **The sampler starves in the mode that must produce the win.** Nominal 20 ms against the game's 60 Hz
+     tick is exactly 6:5 (harmless for a seconds-long room value), but the achieved rate is 23.6 ms typically
+     and **105 ms (9.5 Hz) on `win_240s`** because reads and keypresses share one command channel
+     (`nidlinux.py:404-440`). At 105 ms a real `29->30->31->32->20` can be recorded as `29 -> 31`
+     (`kind: other`) and rejected. Required: own dump path/channel for the sampler, or every row below 30 Hz
+     labelled and a win attempt repeated once at >= 30 Hz.
+- **Claim limit recorded now, before any win:** the observable is the room, so an advance produced by the
+  opponent pinning itself or dying while yellow stands still is admissible for R2's pre-registered question
+  and still credits yellow with the round (so it can serve R1c's warm-up). It does not licence "yellow plays
+  well", and the attempt count (6 as of this entry, all without a transition, `win_240s` with an unreadable
+  end read) must be quoted with any result.
+- **Unchanged:** the observable, the five admissibility conditions, the idle control, the falsifiers, the
+  checkpoint 2026-12-02T17:00Z and the stop 2026-12-04T17:00Z.
