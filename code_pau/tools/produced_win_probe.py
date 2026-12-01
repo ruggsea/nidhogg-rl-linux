@@ -142,6 +142,51 @@ def measure_window(samples, pad=2.0):
                                        else "fewer than 60 samples in the window")}
 
 
+def filter_reads(raw):
+    """Split raw samples into kept ones and dropped failed reads.
+
+    A failed read is a DROPPED sample, never a same-value one (critic 6732a82 point 4): keeping it
+    would put a 29 next to a 29 that was never read, and a hole would read as evidence that the
+    room did not change. Dropping it leaves the two real timestamps adjacent, so the hole shows up
+    in the gap statistics where it belongs.
+    """
+    kept = [(t, r) for t, r, _tk in raw if r is not None and 0 <= r < 82]
+    return kept, len(raw) - len(kept)
+
+
+def tick_ok(tick_addr, raw, quarters: int = 4):
+    """Is this row really on the game clock, and did that clock run for the whole window?
+
+    Point 1 (critic 6732a82): without a tick address the publisher runs on its 8 ms fallback
+    (~125 Hz), and a row on that clock can pass a max-gap gate while sampling a different clock
+    than the pre-registration names. Point 2: a cached tick address is never re-validated, so a
+    counter that is right at the start and stale by the end would be trusted to the end. The
+    counter is therefore checked per quarter of the window: every quarter needs at least two
+    distinct values.
+    """
+    out = {"tick_addr": None if not tick_addr else hex(tick_addr), "ok": False, "distinct": 0,
+           "quarter_distinct": []}
+    if not tick_addr:
+        out["reason"] = "no tick address passed (publisher on its 125 Hz fallback)"
+        return out
+    ticks = [tk for _t, _r, tk in raw]
+    out["distinct"] = len(set(ticks))
+    if len(ticks) < 2:
+        out["reason"] = "fewer than two samples, tick cannot be validated"
+        return out
+    step = max(1, len(ticks) // max(1, quarters))
+    q = [len(set(ticks[i:i + step])) for i in range(0, len(ticks), step)]
+    out["quarter_distinct"] = q
+    if any(x < 2 for x in q):
+        out["reason"] = (f"tick did not advance in every quarter {q} - stale address or a "
+                         f"stalled game")
+        return out
+    out["ok"] = True
+    out["first"] = ticks[0]
+    out["last"] = ticks[-1]
+    return out
+
+
 def biggest_hole(samples, ticks=None):
     """Where the largest gap sits and whether the game's tick advanced across it.
 
@@ -156,7 +201,9 @@ def biggest_hole(samples, ticks=None):
     out = {"at_s": round(samples[best][0] - samples[0][0], 2),
            "gap_ms": round((samples[best][0] - samples[best - 1][0]) * 1000, 1)}
     if ticks and len(ticks) == len(samples):
-        out["tick_delta"] = ticks[best][1] - ticks[best - 1][1]
+        def _tv(x):
+            return x[1] if isinstance(x, tuple) else x
+        out["tick_delta"] = _tv(ticks[best]) - _tv(ticks[best - 1])
     return out
 
 
@@ -288,7 +335,8 @@ class TrackRoom(threading.Thread):
         super().__init__(daemon=True)
         self.pid, self.actor, self.opp = pid, actor, opp
         self.room_addr, self.tick_addr = room_addr, tick_addr
-        self.samples, self.frames, self.stop_flag = [], [], False
+        self.samples, self.raw, self.frames, self.stop_flag = [], [], [], False
+        self.dropped = 0
         self.last_seq, self.mode, self.t0 = 0, "undecided", time.time()
         self.anchor = "unknown"
 
@@ -333,15 +381,19 @@ class TrackRoom(threading.Thread):
             if st and st.seq != self.last_seq:
                 self.last_seq = st.seq
                 room = st.score_orange if (st.flags & n.FLAG_SCORE) else None
-                self.samples.append((time.time(), room if (room is not None and 0 <= room < 82)
-                                     else None))
-                self.frames.append((st.seq, st.tick, st.t_ns / 1e9,
-                                    st.p1_x, st.p1_y, st.p2_x, st.p2_y))
+                if room is not None and not (0 <= room < 82):
+                    room = None                      # a nonsense value is a failed read too
+                self.raw.append((time.time(), room, st.tick))
+                if room is not None:
+                    self.frames.append((st.seq, st.tick, st.t_ns / 1e9,
+                                        st.p1_x, st.p1_y, st.p2_x, st.p2_y))
             time.sleep(0.002)
 
     def stop(self) -> list:
         self.stop_flag = True
         self.join(timeout=2.0)
+        if self.raw:
+            self.samples, self.dropped = filter_reads(self.raw)
         try:
             n.untrack(self.pid)
         except Exception:
@@ -1121,6 +1173,10 @@ def main() -> int:
             return gaps[min(len(gaps) - 1, int(q * len(gaps)))] if gaps else None
         row = {"tag": a.tag or "samprate", "mode": "samprate", "pid": pid,
                "sampler": tr.mode, "wall_s": round(wall, 1), "n_samples": len(samples),
+               "tick": tick_ok(tick_addr, getattr(tr, "raw", [])),
+               "dropped_reads": getattr(tr, "dropped", 0),
+               "biggest_hole": biggest_hole(samples,
+                                            [tk_ for _t, _r, tk_ in getattr(tr, "raw", [])]),
                "rate_hz": round(len(samples) / wall, 1) if wall else None,
                "gap_ms": {"p50": pct(0.50), "p95": pct(0.95), "max": gaps[-1] if gaps else None},
                "room_values": sorted({r for _, r in samples if r is not None}),
@@ -1177,9 +1233,11 @@ def main() -> int:
         else transitions(samples)
     wall = time.time() - t0
     n.grab(IID, str(OUT / f"{tag}_end.png"))
+    raw = getattr(sampler, "raw", []) or [(t, r, 0) for t, r in sampler.samples]
     g = gap_ms(sampler.samples)
     seq = room_seq(sampler.samples)
     mw = measure_window(sampler.samples)
+    tk = tick_ok(tick_addr, raw)
     drawn_end = drawn_x(IID) if drawn_start is not None else None
     drew = None
     if drawn_start and drawn_end and (extra or {}).get("x_start") is not None:
@@ -1204,7 +1262,13 @@ def main() -> int:
         "window": mw,
         "room_seq": seq,
         "raw_walk": judge_forward(seq),
-        "biggest_hole": biggest_hole(sampler.samples),
+        # measured again AFTER the tick check: a row on the fallback clock, or on a counter that
+        # stopped advancing, is not measured however clean its gaps look (critic 6732a82 pt 1, 2)
+        "tick": tk,
+        "dropped_reads": getattr(sampler, "dropped", 0),
+        # the hole is reported with the game tick either side of it, so it is a measured gap and
+        # not an estimate over an unknown clock (critic 6732a82 point 3)
+        "biggest_hole": biggest_hole(sampler.samples, [tk_ for _t, _r, tk_ in raw]),
         # The anchor writes the room counter into the p1 slot, so a snapshot claims a tracked
         # fighter whose coordinates are .data (critic 14:42Z). True only after the spy accepts
         # flag_score and p1/p2 can be left at 0.
@@ -1212,7 +1276,7 @@ def main() -> int:
         "p1_fields_valid": not anchor_room_as_p1,
         # pre-registration §2: a max gap above 100 ms makes the row NOT MEASURED, and a row that
         # cannot be evaluated is not evidence either way.
-        "measured": bool(mw["measured"]),
+        "measured": bool(mw["measured"]) and bool(tk["ok"]),
         "transitions_gate": "confirmed (>=3 consecutive samples) - one-sample changes are blips",
         "blips": [{"t": round(t - t0, 3), "from": f, "to": to, "run": r} for t, f, to, r in blips],
         "transitions": [{"t": round(t - t0, 3), "from": f, "to": to,
