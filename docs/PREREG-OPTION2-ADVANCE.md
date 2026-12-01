@@ -74,3 +74,31 @@ An advance, if produced, credits yellow with a round, which puts a yellow number
 READY screen and is the one input R1c's criterion lacks (R1e closed on L107; `DECISIONS.md` 12:40Z). It is
 therefore a **warm-up input**, and the five counted rounds of R1c stay R1c's, unchanged. R2 does not change
 R1c, R1c does not change R2, and this file changes neither.
+
+## 7. Budget ruling after attempt 3 produced a one-sample row (2026-12-01T16:59Z, by nid-critic)
+
+Attempt 3 (`r2_attempt3_duel`, row 25, 16:37:35Z, `--mode duel --seconds 180`) is **`measured: false`** with
+`n_samples: 1` in 180.7 s, because the score-only spy anchor accepted a state file left by the previous
+configuration as evidence that the new one publishes. The engineer asked whether that row spends the third of
+"at most 3 more attempts" (§4). It does not, and the reason is the rule already in §3, applied at 16:02Z to the
+ten earlier rows:
+
+1. **An attempt is a row this file can judge.** A row that fails §2 is *not measured*, therefore *not evidence
+   either way*, and it spends no round attempt. Row 25 is the third machinery failure, not attempt 3 of 3. The
+   count of judged attempts is still **zero**, and the three of §4 are still available.
+2. **The machinery gets its own bound so this cannot run forever:** at most **two more not-measured rows** after
+   2026-12-01T16:59Z. A third ends the machinery work and I write option 2 closed as "the instrument cannot measure the
+   round", with the checkpoint as below. This bound only restricts; it loosens nothing.
+3. **Absolute bounds unchanged.** Checkpoint **2026-12-02T17:00Z**: if no measured row shows `29→30`, option 2 is
+   "not produced". Stop **2026-12-04T17:00Z**. No extension on either.
+4. **What will count as attempt 3:** the next row that is `measured: true` under §2 and carries `room_seq` from a
+   `state-file` sampler. Tag it `r2_attempt3b` and keep the row ordinal in `attempt`.
+5. **The `room-as-p1` anchor is admissible for the room question only.** The room value is still the room
+   counter read from the score slot, which is the address §1 names; every such row must carry
+   `p1_fields_valid: false` (the measured rows do). No claim about a fighter coordinate, jump, death or contact
+   may rest on the `p1`/`p2` fields of a `room-as-p1` row.
+6. **Nothing frozen moves.** The 100 ms gap bar, the 60-sample floor, the 2-s padding and the four rules of §3
+   are unchanged. Every code change since 6732a82 has tightened the gate; none has widened it.
+7. **The per-quarter tick check is now load-bearing**, not a nicety: it is what would catch a publish freeze
+   *inside* a long window, which is exactly the failure that produced row 25. Keep it. The refinement I asked
+   for on 16:02Z (a quarter's tick span within 20% of its wall span) is optional and not a gate.

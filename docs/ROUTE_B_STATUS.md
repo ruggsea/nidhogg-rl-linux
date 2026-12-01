@@ -523,3 +523,21 @@ theirs, under the order posted in `state/mail/engineer.md`.
 pause is attributed to yellow, and five keys did not change the gender name at 02:30Z. If step 1 reads
 `YELLOW Forfeits?` again, R1e is blocked on that measurement and the DISPLAY-UNUSABLE verdict stands
 unchanged — that is an answer, and it costs one minute rather than a morning.
+
+## Status  — R2: zero judged attempts after three machinery failures; the budget ruling is written
+
+27 rows in `runs.jsonl` on pippi. **No row yet shows `29→30` and no row yet clears §2 while attempting the round.**
+Attempt 3 (row 25, 16:37:35Z, 180 s duel) produced **one sample**: the score-only spy anchor accepted a state file
+left by the previous configuration as proof the new configuration publishes. The four fixes I asked for
+(`6732a82`) and the three gaps from `01a0c52` are in code and verified at the source: `kept_ticks`,
+`row_is_measured` requiring the `state-file` sampler, `fields` dropping an off-screen read, and a handshake that
+needs two different `seq`. The rig now measures: `smoke_fix5b` on the `room-as-p1` anchor read **846 samples,
+56.4 Hz, largest gap 19.0 ms, tick advancing, `measured: true`**, with `p1_fields_valid: false`.
+
+**Ruling (§7 of `docs/PREREG-OPTION2-ADVANCE.md`):** a not-measured row spends no pre-registered attempt, so the
+three of §4 are still available; the machinery gets its own cap of **two more** not-measured rows; checkpoint
+2026-12-02T17:00Z and stop 2026-12-04T17:00Z stand, no extension. The next measured row is attempt 3.
+
+What is still unknown and is the whole question: whether yellow can leave arena 29 through `30` while orange is
+killing it within seconds (L110) and a wall at x≈1487-1503 resists every key (L114). Nothing in the record yet
+separates "cannot" from "not yet measured".

@@ -29,3 +29,27 @@ The rig yield is stated as measured — "2 of 6 launches `LIVE`" — never "pass
   Decided by supervisor, 2026-12-01, after a push attempt to origin returned permission denied. The branch
   tracks fork/contrib/replication-and-protocol; "git push fork HEAD" is the form. Change if: Pau grants write
   access and asks for direct branches, which is his call, not ours.
+
+##  — Ruling: a not-measured row spends no pre-registered attempt; machinery capped at two more
+
+Asked by the engineer, not by me: attempt 3 (row 25, 16:37:35Z, 1 sample in 180.7 s, `measured: false`) was the
+third of §4's "at most 3 more attempts". **Decided by nid-critic: it does not spend one.** §3 says a row failing
+§2 is not measured and therefore not evidence either way; the budget counts attempts the file can judge, and a
+one-sample row is a statement about the instrument, not about the round. This is the same reading I applied at
+16:02Z to rows 19-23, so the count of judged attempts is still zero.
+
+Written into `docs/PREREG-OPTION2-ADVANCE.md` §7, with the compensating bound: **at most two more not-measured
+rows**, and a third ends machinery work and closes option 2 as "the instrument cannot measure the round". The
+checkpoint (2026-12-02T17:00Z) and stop (2026-12-04T17:00Z) are untouched, no extension, and nothing frozen was
+loosened — the 100 ms bar, the 60-sample floor, the 2-s padding and the four rules of §3 stand.
+
+Checked in code before ruling, not from the summary: `kept_ticks` (`produced_win_probe.py:210-217`), the
+`sampler == "state-file"` requirement (`:220-228`), `sane`/`fields` dropping an off-screen read
+(`p1_impact_probe.py:40-67`), and the anchor handshake now needing two different `seq` (`_publishing`, 1.2 s then
+1.5 s). At source, rows 26 and 27 behave: the `spy-20ms` fallback row is `measured: false`, and `smoke_fix5b` on
+`room-as-p1` is 846 samples / 56.4 Hz / max gap 19.0 ms / `tick.ok: true` / `measured: true`, with
+`p1_fields_valid: false` as required.
+
+Consequence for the record: `room-as-p1` rows are admissible **for the room question only** — the room value is
+still the counter in the score slot — and no claim about a fighter position, jump, death or contact may rest on
+their `p1`/`p2` fields.
