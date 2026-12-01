@@ -86,10 +86,43 @@ def test_fields_drops_garbage():
         p1i.n.memory = saved
 
 
+def _old_quarters(ticks, quarters=4):
+    """The rule tick_ok used before 17:35Z: fixed-size chunks from range(0, len, len//quarters)."""
+    step = max(1, len(ticks) // max(1, quarters))
+    return [len(set(ticks[i:i + step])) for i in range(0, len(ticks), step)]
+
+
+def test_tick_quarters():
+    """A live tick must pass whatever the run length; a frozen tick must fail in the quarter it freezes.
+
+    The fault this was written for: a 10797-sample row with a distinct tick on every sample failed
+    the quarter gate because 10797 = 4*2699 + 1 left a one-sample final chunk, and one sample can
+    never hold two distinct ticks. A stale address must still be caught, so every case is run
+    against the old rule too.
+    """
+    addr = 0x5555555
+    live = [(i * 0.0167, 29, 6000 + i) for i in range(10797)]        # a distinct tick per sample
+    live846 = [(i * 0.0167, 29, 6000 + i) for i in range(846)]
+    frozen = [(i * 0.0167, 29, 6000) for i in range(1000)]
+    half = [(i * 0.0167, 29, 6000 + i) for i in range(500)] + \
+           [(i * 0.0167, 29, 6499) for i in range(500)]              # freezes at the halfway mark
+    check("tick/live 10797 -> ok", pw.tick_ok(addr, live)["ok"], True)
+    check("tick/live 846 -> ok", pw.tick_ok(addr, live846)["ok"], True)
+    check("tick/frozen -> not ok", pw.tick_ok(addr, frozen)["ok"], False)
+    check("tick/frozen halfway -> not ok", pw.tick_ok(addr, half)["ok"], False)
+    check("tick/no address -> not ok", pw.tick_ok(None, live)["ok"], False)
+    # the old rule, to show the code change is load-bearing rather than cosmetic
+    check("OLD tick rule on live 10797 -> would fail", all(x >= 2 for x in _old_quarters(
+        [t for _a, _b, t in live])), False)
+    check("OLD tick rule on frozen -> also fails", all(x >= 2 for x in _old_quarters(
+        [t for _a, _b, t in frozen])), False)
+
+
 if __name__ == "__main__":
     test_hole_ticks()
     test_measured_needs_state_file()
     test_fields_drops_garbage()
+    test_tick_quarters()
     print(f"\nSUMMARY {'ALL PASS' if not fails else 'FAILED ' + ', '.join(fails)} "
           f"({len(passes)}/{len(passes) + len(fails)})")
     raise SystemExit(0 if not fails else 1)

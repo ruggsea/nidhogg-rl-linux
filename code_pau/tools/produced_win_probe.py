@@ -174,8 +174,14 @@ def tick_ok(tick_addr, raw, quarters: int = 4):
     if len(ticks) < 2:
         out["reason"] = "fewer than two samples, tick cannot be validated"
         return out
-    step = max(1, len(ticks) // max(1, quarters))
-    q = [len(set(ticks[i:i + step])) for i in range(0, len(ticks), step)]
+    # Balanced quarters, not fixed-size chunks. `step = len(ticks) // quarters` with
+    # `range(0, len(ticks), step)` leaves a trailing fragment of `len % quarters` samples, and when
+    # that remainder is 1 the fragment is a single read, which can never hold two distinct ticks: a
+    # live address was reported stale (row 29, `r2_attempt3b`, 10797 samples and 10797 distinct
+    # ticks gave quarter_distinct [2699, 2699, 2699, 2699, 1] -> ok:false). The quarters are now the
+    # four equal spans of the run, so the gate still catches a tick that freezes part-way through.
+    edges = [round(i * len(ticks) / quarters) for i in range(quarters + 1)]
+    q = [len(set(ticks[edges[i]:edges[i + 1]])) for i in range(quarters)]
     out["quarter_distinct"] = q
     if any(x < 2 for x in q):
         out["reason"] = (f"tick did not advance in every quarter {q} - stale address or a "
