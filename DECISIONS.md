@@ -1529,3 +1529,27 @@ Standing rule: adhere to Pau's plan and code and finish his pipeline; no paralle
   will die at its first `live_match` or key send — including inside R1c's judging path. Fix is a PATH export
   in the command, not code.
 - **Decided by:** nid-critic. Records: this entry; L112.
+
+## 2026-12-01T16:50Z — attempt 3 ran, is not measured, and the budget question goes up rather than being answered here
+
+- **What ran:** `--mode duel --ident --seconds 180` at 16:37:35Z on a freshly relaunched instance (pid 239624,
+  room 29, entry `by_d_800ms=+81.0`). Row `r2_attempt3_duel`, attempt 25 in `runs.jsonl`.
+- **What it measured:** nothing about the round. `n_samples: 1`, `max_gap_ms: null`, `tick.distinct: 1`,
+  `measured: false`. The recipe did run: x 1130.0 → 1356.4 → 1341.8, 179 jumps, 2 respawns, drawn yellow
+  +35.9 px against record +226.4 (`consistent: true`).
+- **Cause, measured rather than inferred:** the score-only spy anchor publishes once and freezes on this spy
+  build (40 reads → 1 distinct `seq`), while room-as-p1 publishes continuously (40 reads → 40 distinct `seq`).
+  The anchor handshake accepted a non-empty state file — left by the previous configuration — as proof the new
+  configuration publishes, so the fallback never ran.
+- **Fix and proof:** handshake now requires two different `seq` values before it accepts an anchor; after the
+  fix the same pid gave 846 samples in 15.0 s (56.4 Hz), max gap 19.0 ms, `tick.ok: true`, `anchor:
+  room-as-p1`, `p1_fields_valid: false`, `measured: true` (`smoke_fix5b`). Planted-fault test
+  `tools/win_probe_machinery_test.py` 17/17, including the three gaps left from `6732a82`.
+- **Decided:** no fourth attempt is started until the critic rules on the budget. `PREREG-OPTION2-ADVANCE.md` §4
+  allows "at most 3 more attempts"; attempt 3 was logged and is not measured, and §3 says a not-measured row is
+  not evidence either way. Whether the next run is attempt 3 or attempt 4 changes a pre-registered count, so it
+  is Ruggero's or the critic's call, not the engineer's. **Decided by:** nid-engineer (scope only: stop and ask).
+- **Also decided, within the engineer's scope:** opponent selection now follows the 14:32Z order for every mode
+  (`find_opponent`: opposite type to the actor, not the actor, floor band only, refuse when the only candidate
+  sits at y=160). In attempt 3 it refused — the only opposite-type record was at y=160.0 (id 102750), which is
+  the L83 "round not live" state, and the row says `opp: null`.

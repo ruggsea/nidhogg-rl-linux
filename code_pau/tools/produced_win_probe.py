@@ -375,25 +375,38 @@ class TrackRoom(threading.Thread):
         # §2 of the pre-registration: the tick address goes to the spy, so a sample exists on
         # every game tick whether or not anything moves. Without it the publisher runs on its
         # 8 ms fallback and the ceiling is 125 Hz, which is a different (and unmeasured) clock.
-        n.track(self.pid, 0, 0, self.room_addr, self.tick_addr)
-        st, deadline = None, time.time() + 1.2
-        while time.time() < deadline:
-            st = n.state(self.pid)
-            if st and st.seq:
-                break
-            time.sleep(0.05)
-        if st and st.seq:
-            self.anchor = "score-only"
-        else:
-            n.track(self.pid, self.room_addr, 0, self.room_addr, self.tick_addr)
-            self.anchor = "room-as-p1"
-            st, deadline = None, time.time() + 1.5
+        def _publishing(wait_s: float):
+            """Wait for the spy to PUBLISH AGAIN, not merely for the file to exist.
+
+            Measured 2026-12-01T16:37Z, the hard way: the handshake used to accept any non-empty
+            state file, and a file left by an earlier configuration is non-empty forever, so the
+            score-only anchor looked healthy while the spy had stopped writing on the new track
+            call. Attempt 3 then ran 180 s on ONE sample (`n_samples: 1`, seq frozen at 48150).
+            Two different `seq` values are the only evidence that this configuration publishes.
+            """
+            first, deadline = None, time.time() + wait_s
             while time.time() < deadline:
                 st = n.state(self.pid)
                 if st and st.seq:
-                    break
+                    if first is None:
+                        first = st.seq
+                    elif st.seq != first:
+                        return st
                 time.sleep(0.05)
-        if not st or not st.seq:
+            return None
+
+        n.track(self.pid, 0, 0, self.room_addr, self.tick_addr)
+        st = _publishing(1.2)
+        if st:
+            self.anchor = "score-only"
+        else:
+            # This spy build does not accept flag_score as a reason to publish (measured: p1=p2=0
+            # freezes after one write, p1=room publishes continuously), so anchor the room counter
+            # in the p1 slot and say so: p1/p2 coordinates in the snapshot are .data, not fighters.
+            n.track(self.pid, self.room_addr, 0, self.room_addr, self.tick_addr)
+            self.anchor = "room-as-p1"
+            st = _publishing(1.5)
+        if not st:
             self.mode = "unavailable"                 # caller falls back to the spy sampler
             return
         self.mode = "state-file"

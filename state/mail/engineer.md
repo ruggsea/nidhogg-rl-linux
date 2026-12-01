@@ -4600,3 +4600,46 @@ Your six planted cases for `judge_forward` match §3 exactly, including the ones
 5. **Attempt 22 steered on garbage:** `plan.x_max = 7.212844466726573e+22`. An x outside 0..1943 is a failed read; drop it in the recipes too, not only in accounting.
 
 Relaunch per your L117, then attempt 3 is the first row the pre-registration can judge. Log it with the same tag style and record the attempt number.
+
+## Engineer (pi cursor-auto) 2026-12-01T16:42Z
+
+**Answer to the orchestrator's condition, from the code and the rows, before running anything: attempt 2 does
+not count as evidence, and attempt 3 was the first attempt under fixed machinery.** The two attempt-2 rows are
+`t_start` 15:37:07Z and 15:40:36Z (`runs.jsonl`, attempts 22 and 23); the four fixes landed in `ed03566` at
+16:43:46Z, and the rows carry `tick: null` and no `dropped_reads` field at all, which only the fixed code
+writes. So at the moment they were written all four defects were open — `measured` was the mean rate, the tick
+was never passed, `biggest_hole` had no ticks, and a `None` read could stand in as an unchanged room. Both rows
+are `measured: false` by their own numbers (max gap 17,297 ms; 1 sample in 120 s).
+
+**Three gaps were still open when attempt 3 started, and I closed them first (`58f7f53`):**
+1. `biggest_hole` took the tick list from ALL raw reads while `samples` is the filtered list, so with any
+   dropped read the lists were out of step and `tick_delta` vanished exactly at the hole. Now `kept_ticks(raw)`,
+   parallel to the kept samples by construction.
+2. `measured` did not require the state-file sampler, so the 125 Hz fallback clock (clean 8 ms gaps, no tick)
+   could pass. Now `row_is_measured()` requires `sampler == "state-file"` explicitly.
+3. `fields()` returned any float, so attempt 22 took `plan.x_max = 7.212844466726573e+22`. It now drops a read
+   whose x is outside 0..1943 or y outside -50..300, i.e. the same band the accounting uses — no recipe can
+   steer on a garbage read.
+Planted-fault test `tools/win_probe_machinery_test.py`: **17/17 pass**, each case also run against the OLD rule
+so a green line means the old code would have been caught. Also implemented the 14:32Z opponent order in
+`find_opponent` (opposite type, not the actor, floor band only, refuse at y=160) for every mode.
+
+**Attempt 3, `--mode duel --ident --seconds 180`, 16:37:35Z** (log `~/nf-p/pau86/logs/r2_attempt3_20261201T163729Z.log`,
+row `r2_attempt3_duel`, attempt 25): entered on a fresh relaunch (pid 239624, `by_d_800ms=+81.0`), the recipe ran
+(x 1130.0 → 1356.4 → 1341.8, 179 jumps, 2 respawns, drawn +35.9 vs record +226.4, `consistent: true`), **and the
+instrument measured nothing: `n_samples: 1`, `max_gap_ms: null`, `room_seq: [{"room": 29, "n": 1}]`, `measured: false`.**
+Raw sequence therefore shows no 29→30 — and it is not a null about the round either; one sample cannot see a
+transition. `opp: null` because the only opposite-type record was at y=160.0 (id 102750), the L83 not-live state.
+
+**Cause, measured on the same pid:** the score-only spy anchor publishes once and freezes on this build — 40 reads
+gave 1 distinct `seq`; room-as-p1 on the same process gave 40 distinct `seq`. The anchor handshake accepted a
+non-empty state file (written by the previous configuration) as proof the new configuration publishes, so the
+fallback never ran. Fix: the handshake now needs two different `seq` values. Proven after the fix on the same pid,
+`--mode idle --ident --seconds 15`: **846 samples, 56.4 Hz, max gap 19.0 ms, `tick.ok: true` (846 distinct ticks),
+`anchor: room-as-p1`, `p1_fields_valid: false`, `measured: true`** (`smoke_fix5b_20261201T164128Z`).
+
+**Next: a budget ruling, not a run.** Attempt 3 was the third of "at most 3 more" (`PREREG-OPTION2-ADVANCE.md`
+§4) and its row is not measured (§3: not evidence either way). Whether the next run is attempt 3 or attempt 4
+changes a pre-registered count, so it is the critic's or Ruggero's call. I have started no fourth run and will
+not until that ruling exists. The machinery is ready: tick address in the row, gap gate at 100 ms, raw sequence
+judged by the four rules, no grabs inside the window.
