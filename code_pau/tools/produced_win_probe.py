@@ -13,6 +13,9 @@ signal (`code_pau/tools/outcome_events.py:37` round_boundary semantics), sampled
   --mode mirror the wrong-direction recipe (P2 keys only), for the direction control
   --mode keys  compare the two key channels (xdotool vs in-game spy) in the same round
   --mode ledge which key clears the wall the goal-line run is pinned against
+  --mode enter READY -> stage select -> live match, parking on the pads then nudging
+  --mode goal  run right and jump only when x stops advancing (clears the walls)
+  --mode winrun fight at range, then run the goal the moment the opponent is gone
 
 Reports: sample count and rate, every transition with from->to and its timestamp, whether keys
 were held at that moment, the pid before/after, and a final frame. Never launches the game; it
@@ -79,6 +82,26 @@ def identify(pid: int):
     from tools.rig_gate import identity as press_test
     from tools.p1_impact_probe import fields as _f
     from tools.rig_gate import plausible as _plaus
+    # Shortest honest route first: a single candidate that a real 800 ms press moves is the actor,
+    # by the same rule (a record our keys move), measured rather than named. The 0.30 s press of
+    # rig_gate's test and even its 2.5 s `a` step have both read 0.0 on records an 800 ms press
+    # moves by 80 px, so the long press is what this rig answers to.
+    cands = _plaus(pid)
+    if len(cands) == 1:
+        c = cands[0]
+        prev = (_f(pid, c["addr"]) or {}).get("x")
+        for key, ms in (("d", 800), ("a", 800), ("a", 1600), ("d", 1600)):
+            n.spy_key(pid, key, ms=ms)
+            time.sleep(0.45)
+            now = (_f(pid, c["addr"]) or {}).get("x")
+            if prev is not None and now is not None and abs(now - prev) >= 5.0:
+                print(f"IDENT actor={c['addr']:#x} id={c['id']} by_{key}_{ms}ms="
+                      f"{now-prev:+.1f} (single candidate)", flush=True)
+                return c["addr"], None
+            prev = now
+        print(f"IDENT NOT DRIVABLE: single candidate {c['addr']:#x} id={c['id']} answered no "
+              f"press of d/a at 0.8/1.6 s", flush=True)
+        return None, None
     # A fighter pinned against the right wall cannot answer `d` (L108), so step off the wall with a
     # 2.5 s `a` and measure who answered it: a record that moved >= 5 px left is the actor, by the
     # same press-test rule, just in the direction that is available.
@@ -309,6 +332,149 @@ def throw_recipe(pid: int, seconds: float, held: dict, actor, opp) -> dict:
     return {"killed": killed, "opp_id0": opp_id0, "dx_log": log, "cycles": cycle}
 
 
+def enter_stage_select(iid: int = 0, tries: int = 3) -> bool:
+    """Get to the stage-select screen from READY by parking on the pads and then nudging.
+
+    `enter_match_v2` parks both fighters and then waits up to `stand+1.8` s for the stage-select
+    screen without touching a key; two attempts today parked correctly (`yellow=True orange=True`)
+    and saw no stage select. So this repeats the park and then nudges each fighter in turn (the
+    screen fired during the walk on the attempts that worked), checking `on_stage_select` after
+    every nudge, and presses Return once it appears.
+    """
+    for attempt in range(tries):
+        wx = s._wall_x(iid, f"es{attempt}")
+        fr = s.frame(iid, f"esf{attempt}")
+        if wx is None or fr is None:
+            print("  no wall/frame for park", flush=True)
+            continue
+        off = s.PAD_OFFSET_FRAC * fr.shape[1]
+        ok1 = s._walk_to_x(iid, "yellow", wx - off)
+        ok2 = s._walk_to_x(iid, "orange", wx + off)
+        print(f"  attempt {attempt}: parked yellow={ok1} orange={ok2}", flush=True)
+        for step in range(8):
+            if s.on_stage_select(iid, f"es_{attempt}_{step}"):
+                print(f"  stage select after nudge {step}", flush=True)
+                n.spy_key(s.pid_of(iid), "Return", ms=120)
+                time.sleep(3.0)
+                for _ in range(10):
+                    if s.live_match(iid):
+                        print("  live match", flush=True)
+                        return True
+                    time.sleep(0.4)
+                break
+            pid = s.pid_of(iid)
+            n.spy_key(pid, "d" if step % 4 < 2 else "Left", ms=70)
+            time.sleep(0.8)
+    return s.live_match(iid)
+
+
+def goal_recipe(pid: int, actor: int, seconds: float, held: dict) -> dict:
+    """Run right and jump the walls: hold `d`, and press `g` whenever x stops advancing.
+
+    Measured at the wall the earlier run died on: holding `d` alone pins the fighter at x=1262,
+    and ONE `g` press carried it to x=1615 and on to 1786+ (y 180 -> 160), so the wall is a jump,
+    not a dead end. The earlier "hold d with g every second" run failed because it jumped on a
+    fixed cadence rather than when the fighter was actually stopped.
+    """
+    t0 = time.time()
+    n.spy_keydown(pid, "d")
+    held["keys"] = "d"
+    xs, jumps, stalls = [], 0, 0
+    last_x, last_change, respawns = None, time.time(), 0
+    while time.time() - t0 < seconds:
+        f = fields(pid, actor)
+        if f:
+            x = round(f["x"], 1)
+            if last_x is not None and x < last_x - 300:      # x collapsed: died and respawned
+                respawns += 1
+                print(f"RESPAWN at t={time.time()-t0:.1f}s x {last_x} -> {x}", flush=True)
+            if last_x is None or abs(x - last_x) >= 3.0:
+                last_x, last_change = x, time.time()
+            xs.append(x)
+        if time.time() - last_change > 1.0:
+            n.spy_key(pid, "g", ms=90)                        # stuck against something: jump
+            jumps += 1
+            last_change = time.time()
+            stalls += 1
+        time.sleep(0.2)
+    n.spy_keyup(pid, "d")
+    held["keys"] = ""
+    return {"x_start": xs[0] if xs else None, "x_max": max(xs) if xs else None,
+            "x_end": xs[-1] if xs else None, "jumps": jumps, "stalls": stalls,
+            "respawns": respawns, "n": len(xs)}
+
+
+def winrun_recipe(pid: int, seconds: float, held: dict, actor, opp) -> dict:
+    """Fight, then run the goal: the two halves the earlier runs proved separately.
+
+    Close-range chases lost (the opponent kills at 25-33 px, L108/L109), and running right dies on
+    a wall unless the jump comes exactly when x stops advancing (measured: `d` alone pins at 1262,
+    one `g` carries it to 1615 and on). So: swing at range while the opponent is there, and the
+    moment its object changes, disappear or our x resets, switch to hold-`d`-and-jump-on-stall
+    and do not stop until the room moves or the window ends.
+    """
+    from tools.p1_impact_probe import fields
+    t0 = time.time()
+    opp_id0 = (fields(pid, opp) or {}).get("id") if opp else None
+    phase, down = "fight", None
+    xs, jumps, log = [], 0, []
+    last_change, last_x, respawns = time.time(), None, 0
+    while time.time() - t0 < seconds:
+        f1 = fields(pid, actor)
+        f2 = fields(pid, opp) if opp else None
+        t = time.time() - t0
+        if phase == "fight":
+            gone = f2 is None or (opp_id0 is not None and f2.get("id") != opp_id0)
+            if gone and t > 3.0:
+                phase = "run"
+                print(f"PHASE run at t={t:.1f}s (opponent "
+                      f"{'gone' if f2 is None else f2.get('id')})", flush=True)
+                continue
+            if not f1:
+                time.sleep(0.1)
+                continue
+            dx = (f2["x"] - f1["x"]) if f2 else 0.0
+            if abs(dx) < 70:                         # back off out of its reach
+                away = "a" if dx > 0 else "d"
+                n.spy_key(pid, away, ms=250)
+                held["keys"] = away
+                if len(log) < 20:
+                    log.append({"t": round(t, 1), "dx": round(dx, 1)})
+                time.sleep(0.15)
+                continue
+            n.spy_key(pid, "w", ms=90)
+            n.spy_key(pid, "f", ms=90)
+            held["keys"] = "w/f"
+            if len(log) < 20:
+                log.append({"t": round(t, 1), "dx": round(dx, 1)})
+            time.sleep(0.45)
+            continue
+        # run: hold d, jump when x stops advancing
+        if down != "d":
+            n.spy_keydown(pid, "d")
+            down = "d"
+        held["keys"] = "d"
+        if f1:
+            x = round(f1["x"], 1)
+            if last_x is not None and x < last_x - 300:
+                respawns += 1
+                print(f"RESPAWN at t={t:.1f}s x {last_x} -> {x}", flush=True)
+            if last_x is None or abs(x - last_x) >= 3.0:
+                last_x, last_change = x, time.time()
+            xs.append(x)
+        if time.time() - last_change > 1.0:
+            n.spy_key(pid, "g", ms=90)
+            jumps += 1
+            last_change = time.time()
+        time.sleep(0.2)
+    if down:
+        n.spy_keyup(pid, down)
+    held["keys"] = ""
+    return {"phase_end": phase, "x_start": xs[0] if xs else None,
+            "x_max": max(xs) if xs else None, "x_end": xs[-1] if xs else None,
+            "jumps": jumps, "respawns": respawns, "log": log}
+
+
 def ledge_test(pid: int, actor: int, seconds: float = 11.0) -> list:
     """Which key clears the wall the fighter is pinned against?
 
@@ -360,7 +526,7 @@ def mirror_recipe(pid: int, seconds: float, held: dict) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["idle", "play", "chase", "win", "throw", "mirror", "keys", "ledge"],
+    ap.add_argument("--mode", choices=["idle", "play", "chase", "win", "throw", "mirror", "keys", "ledge", "enter", "goal", "winrun"],
                     required=True)
     ap.add_argument("--seconds", type=float, default=180.0)
     ap.add_argument("--tag", default=None)
@@ -389,8 +555,8 @@ def main() -> int:
     actor = opp = None
     if a.ident:
         actor, opp = identify(pid)
-        if a.mode in ("chase", "win", "throw") and actor is None:
-            print("REFUSING to chase without an identified actor")
+        if a.mode in ("chase", "win", "throw", "goal", "winrun") and actor is None:
+            print("REFUSING: no identified actor (fighter not drivable)")
             return 4
         pid = s.pid_of(IID)
         base = mr.exe_base(pid)
@@ -400,6 +566,10 @@ def main() -> int:
     sampler.start()
     t0 = time.time()
     extra = None
+    if a.mode == "enter":
+        ok = enter_stage_select(IID)
+        print("ENTER RESULT", ok, "room", read_room(s.pid_of(IID), mr.exe_base(s.pid_of(IID))), flush=True)
+        return 0 if ok else 5
     if a.mode == "ledge":
         actor, opp = identify(pid)
         if actor is None:
@@ -422,6 +592,10 @@ def main() -> int:
         extra = win_recipe(pid, a.seconds, held, actor, opp)
     elif a.mode == "throw":
         extra = throw_recipe(pid, a.seconds, held, actor, opp)
+    elif a.mode == "goal":
+        extra = goal_recipe(pid, actor, a.seconds, held)
+    elif a.mode == "winrun":
+        extra = winrun_recipe(pid, a.seconds, held, actor, opp)
     elif a.mode == "mirror":
         mirror_recipe(pid, a.seconds, held)
     else:
@@ -442,8 +616,8 @@ def main() -> int:
         "actor": None if actor is None else hex(actor),
         "opp": None if opp is None else hex(opp),
     }
-    if a.mode in ("win", "throw"):
-        row["win"] = extra
+    if a.mode in ("win", "throw", "goal", "winrun"):
+        row["plan"] = extra
     with (OUT / "runs.jsonl").open("a") as f:
         f.write(json.dumps(row) + "\n")
     print(json.dumps(row))

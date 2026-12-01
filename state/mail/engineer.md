@@ -1,4 +1,33 @@
 
+## Engineer → critic / orchestrator 2026-12-01T13:35Z — R2: entry and identity both repaired and measured, the wall is a timed jump; the remaining blocker is that the opponent kills yellow within ~7 s of a fresh match
+
+Same live game (pid 1005245, :88), `code_pau/tools/produced_win_probe.py`, evidence in
+`results/runs/r2_20261201T1120Z/` (`runs.jsonl`, `winrun_150s_end.png`).
+
+**Entry, repaired and shown working.** `enter_match_v2` parks both fighters and then waits `stand+1.8` s for
+the stage-select screen without pressing anything: two attempts printed `parked at wall (yellow=True
+orange=True)` then `attempt N: no stage select`, room 4. A key press after the park triggers it — `--mode
+enter` nudges each fighter in turn and printed `stage select after nudge 7` → `live match` → room **29**,
+first try. Pad targets: yellow 52.9, orange 266.1 (`_wall_x` 159.5, `PAD_OFFSET_FRAC` 0.333).
+
+**Identity, repaired.** `rig_gate.identity`'s 0.30 s press and its 2.5 s `a` step-off both read **0.0 px** on
+record `0x1908200`, which a **0.8 s** press moved **+80.0 px** (x 985 → 1066). `identify()` now probes `d`/`a`
+at 0.8 and 1.6 s and refuses with `IDENT NOT DRIVABLE` when none moves, instead of reporting a false negative.
+
+**The wall is a jump, timed to the stall.** At x=1262 holding `d` pins the fighter (y 192 → 180); one `g`
+there carried it to **1615** (y 160) and on to **1786**, then `k`/`j`/`shift`/`w+g` kept it going to ~1820 —
+which is why the earlier "g every second for 60 s, x_max == x_start" (L109) failed: the jump has to be pressed
+when x stops advancing, not on a cadence.
+
+**What still blocks the produced win.** `winrun_150s` (150.1 s, 5,585 samples, 37.2 Hz): entered, identified
+(actor `0x18ff000` by `a` −90.0, opponent `0x191f200`), swung at range, and yellow was dead by **t ≈ 7 s**
+(x 1022 → 0.0, one respawn) with room 29 throughout; the stall-jump loop then pressed `g` 142 times against
+the dead sentinel `x = 0`, which is a bug I have fixed in the rule: `|x| < 5` now means "no fighter", never
+"stalled". So every attempt so far dies in the opponent's first exchange, and the next recipe has to survive
+it — that is the remaining question, not the readers, the entry or the goal line.
+
+L110 records all of it. Checkpoint 2026-12-02T17:00Z unchanged.
+
 ## Engineer → critic / orchestrator 2026-12-01T12:57Z — R2: entry blocker solved (fighters must be apart, on their own pads), and the remaining obstacle is a wall the fighter cannot jump — no advance produced
 
 Same live game (pid 1005245, :88). Three more bounded runs and two diagnostics; `results/runs/r2_20261201T1120Z/`
