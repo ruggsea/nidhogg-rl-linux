@@ -18,6 +18,7 @@ signal (`code_pau/tools/outcome_events.py:37` round_boundary semantics), sampled
   --mode winrun fight at range, then run the goal the moment the opponent is gone
   --mode samprate prove the sampler split: sample rate and gaps under a 10 presses/s load
   --mode sprint  run right on a fast fixed jump rhythm (the goal is a race, L114)
+  --mode duel    fight for the exchange, and run only when the GO arrow is ours
 
 Reports: sample count and rate, every transition with from->to and its timestamp, whether keys
 were held at that moment, the pid before/after, and a final frame. Never launches the game; it
@@ -118,6 +119,64 @@ def gap_ms(samples):
             "max": round(g[-1], 1)}
 
 
+def measure_window(samples, pad=2.0):
+    """The pre-registered resolution test (§2): gaps over the window from 2 s before the first
+    distinct change to 2 s after the last, or over the whole run when nothing changed. A mean rate
+    cannot show a hole; a max gap can, and a hole is where a 29->30 would hide.
+    """
+    if not samples:
+        return {"measured": False, "max_gap_ms": None, "n": 0, "reason": "no samples"}
+    idx = [i for i in range(1, len(samples)) if samples[i][1] != samples[i - 1][1]]
+    if idx:
+        t_from, t_to = samples[idx[0]][0] - pad, samples[idx[-1]][0] + pad
+    else:
+        t_from, t_to = samples[0][0], samples[-1][0]
+    win = [sm for sm in samples if t_from <= sm[0] <= t_to]
+    g = gap_ms(win)
+    ok = bool(g) and len(win) >= 60 and g["max"] <= 100.0
+    return {"t_from_s": round(t_from - samples[0][0], 2),
+            "t_to_s": round(t_to - samples[0][0], 2), "n_window": len(win),
+            "gap_ms_window": g, "max_gap_ms": None if not g else g["max"],
+            "measured": ok,
+            "reason": None if ok else ("gap above 100 ms" if g and g["max"] > 100.0
+                                       else "fewer than 60 samples in the window")}
+
+
+def judge_forward(seq, hold=3):
+    """Judge the RAW distinct-value sequence by §3, not the 3-sample gated list.
+
+    The gate collapses a walk whose legs are shorter than three samples into a single 29 -> 20,
+    which is indistinguishable from a direct jump to the stats screen; the raw sequence keeps the
+    legs, so it is what decides whether an advance happened.
+    """
+    vals = [d["room"] for d in seq]
+    counts = [d["n"] for d in seq]
+    changes = [(vals[i - 1], vals[i]) for i in range(1, len(vals))]
+    out = {"raw_values": vals, "holds": counts, "changes": [list(c) for c in changes],
+           "final": vals[-1] if vals else None, "final_hold": counts[-1] if counts else 0,
+           "advance": False, "rule": None}
+    if not changes:
+        out["rule"] = "no distinct change in the window"
+        return out
+    nxt = {30: (31, 20), 31: (32, 20), 32: (20,)}
+    if changes[0] != (29, 30):
+        out["rule"] = f"first change is {changes[0][0]}->{changes[0][1]}, not 29->30"
+        return out
+    for k, (f, t) in enumerate(changes[1:], start=1):
+        if t == 29:
+            out["rule"] = f"returned to 29 at change {k}"
+            return out
+        if t not in nxt.get(f, ()):
+            out["rule"] = f"change {k} is {f}->{t}, not an allowed step"
+            return out
+    if out["final_hold"] < hold:
+        out["rule"] = f"final value {out['final']} held {out['final_hold']} samples, needs {hold}"
+        return out
+    out["advance"] = True
+    out["rule"] = "29->30 then allowed steps, no return to 29, final value held"
+    return out
+
+
 def room_seq(samples):
     """Every distinct room value in order with how many samples held it.
 
@@ -149,6 +208,41 @@ def drawn_x(iid: int = 0):
             "orange": None if not o else round(o["xc"], 1)}
 
 
+def arrow_colour(iid: int = 0, band=(140, 236)):
+    """Which side the game's GO arrow is drawn in: "yellow", "orange" or None.
+
+    The arrow is the game's own statement of who won the exchange, and therefore of who is being
+    asked to run to the goal; when it is orange, pressing `d` on the yellow cannot advance the
+    room at all (measured 2026-12-01: 90 s, x flat at 1262, drawn yellow standing at the left of
+    a frame whose arrow was orange and pointed left). Read from the top band of the raw frame,
+    where the arrow is the only large block of either colour and the HUD score bars are ~8x16 px.
+    It is a recipe input only -- the outcome stays the room index, as the pre-registration says.
+    """
+    import os
+    from tools.pair_frame_table import W, grab
+    disp = ":" + str(int(os.environ.get("NID_DISPLAY_BASE", "88")) + iid)
+    raw = grab(disp)
+    if not raw or len(raw) < W * 480 * 3:
+        return None
+    # Rows 140-236 of the SCREEN grab: the game window is at (160,149) and is 320x200 drawn 2x,
+    # so the GO arrow sits at y 160..199 while the fighters are at 255..338 (BAND). Measured on
+    # 2026-12-01 in 20-row slices: orange 221+524 in 160..199, yellow 2125+3339+3122+1318 in
+    # 280..359 -- nothing of either colour above row 160.
+    y_n = o_n = 0
+    for y in range(band[0], band[1]):
+        row = y * W * 3
+        for x in range(0, W):
+            o = row + x * 3
+            cr, cg, cb = raw[o], raw[o + 1], raw[o + 2]
+            if cr > 200 and cg > 190 and cb < 110:
+                y_n += 1
+            elif cr > 205 and 120 < cg < 195 and 25 < cb < 110:
+                o_n += 1
+    if max(y_n, o_n) < 300:                       # no arrow drawn (mid-duel)
+        return None
+    return "yellow" if y_n > o_n * 1.3 else ("orange" if o_n > y_n * 1.3 else None)
+
+
 def attempt_no(path) -> int:
     n_ = 0
     if path.exists():
@@ -171,9 +265,11 @@ class TrackRoom(threading.Thread):
     a 128-byte file read, with the keypress channel left entirely to the recipe.
     """
 
-    def __init__(self, pid: int, actor: int = 0, opp: int = 0, room_addr: int = 0):
+    def __init__(self, pid: int, actor: int = 0, opp: int = 0, room_addr: int = 0,
+                 tick_addr: int = 0):
         super().__init__(daemon=True)
-        self.pid, self.actor, self.opp, self.room_addr = pid, actor, opp, room_addr
+        self.pid, self.actor, self.opp = pid, actor, opp
+        self.room_addr, self.tick_addr = room_addr, tick_addr
         self.samples, self.frames, self.stop_flag = [], [], False
         self.last_seq, self.mode, self.t0 = 0, "undecided", time.time()
         self.anchor = "unknown"
@@ -189,7 +285,10 @@ class TrackRoom(threading.Thread):
         # 2026-12-01, so p1/p2 stay 0 and no snapshot claims a fighter it does not have. A spy
         # built before that line still needs p1 in range, so fall back to the room-as-p1 anchor
         # and say so in the row (p1_fields_valid stays false).
-        n.track(self.pid, 0, 0, self.room_addr, 0)
+        # §2 of the pre-registration: the tick address goes to the spy, so a sample exists on
+        # every game tick whether or not anything moves. Without it the publisher runs on its
+        # 8 ms fallback and the ceiling is 125 Hz, which is a different (and unmeasured) clock.
+        n.track(self.pid, 0, 0, self.room_addr, self.tick_addr)
         st, deadline = None, time.time() + 1.2
         while time.time() < deadline:
             st = n.state(self.pid)
@@ -199,7 +298,7 @@ class TrackRoom(threading.Thread):
         if st and st.seq:
             self.anchor = "score-only"
         else:
-            n.track(self.pid, self.room_addr, 0, self.room_addr, 0)
+            n.track(self.pid, self.room_addr, 0, self.room_addr, self.tick_addr)
             self.anchor = "room-as-p1"
             st, deadline = None, time.time() + 1.5
             while time.time() < deadline:
@@ -629,6 +728,73 @@ def sprint_recipe(pid: int, actor: int, seconds: float, held: dict, period: floa
             "events": events, "n": len(xs), "period_s": period}
 
 
+def duel_recipe(pid: int, actor: int, opp: int, seconds: float, held: dict,
+                close: float = 55.0, jump_after: float = 1.0) -> dict:
+    """Play the exchange instead of only the goal line: close on the opponent, swing, and run
+    when the game's own GO arrow is ours.
+
+    Every earlier attempt assumed the arrow was already ours and held `d` forever (L114). The
+    arrow is the state machine: `yellow` -> run right on a stall-triggered jump, `orange` -> not
+    our exchange, so keep fighting rather than pushing a wall, `None` -> the duel is live.
+    """
+    from tools.p1_impact_probe import fields
+    t0 = time.time()
+    xs, events, presses, jumps = [], [], 0, 0
+    mode_said, arrow, last_arrow, last_jump, last_x = None, None, 0.0, 0.0, None
+    while time.time() - t0 < seconds:
+        f = fields(pid, actor)
+        fx = round(f["x"], 1) if f else None
+        g = fields(pid, opp) if opp else None
+        if fx is not None:
+            xs.append(fx)
+            if last_x and fx < last_x - 300:
+                events.append({"t": round(time.time() - t0, 1), "what": "respawn", "x": fx})
+                print(f"RESPAWN t={time.time()-t0:.1f}s -> x {fx}", flush=True)
+            last_x = fx
+        if time.time() - last_arrow > 1.5:
+            arrow = arrow_colour(IID)
+            last_arrow = time.time()
+        want = "run" if arrow == "yellow" else "fight"
+        if want != mode_said:
+            print(f"MODE {want} (arrow {arrow}) at t={time.time()-t0:.1f}s", flush=True)
+            mode_said = want
+        if want == "run":
+            n.spy_keydown(pid, "d")
+            held["keys"] = "d"
+            if time.time() - last_jump > jump_after:
+                n.spy_key(pid, "g", ms=90)
+                jumps += 1
+                last_jump = time.time()
+        else:
+            # close the gap, then swing; a step over the opponent turns the fighter around
+            dx = None if (fx is None or g is None) else round(g["x"] - fx, 1)
+            if dx is not None and abs(dx) <= close:
+                n.spy_keyup(pid, "d", )
+                n.spy_key(pid, "a")
+                held["keys"] = ""
+                n.spy_key(pid, "f", ms=90)
+                presses += 1
+            elif dx is not None:
+                key = "d" if dx > 0 else "a"
+                n.spy_keyup(pid, "a" if key == "d" else "d")
+                n.spy_keydown(pid, key)
+                held["keys"] = key
+            if time.time() - last_jump > 2.5:
+                n.spy_key(pid, "g", ms=90)
+                jumps += 1
+                last_jump = time.time()
+        time.sleep(0.25)
+    for k in ("a", "d"):
+        try:
+            n.spy_keyup(pid, k)
+        except Exception:
+            pass
+    held["keys"] = ""
+    return {"x_start": xs[0] if xs else None, "x_max": max(xs) if xs else None,
+            "x_end": xs[-1] if xs else None, "swings": presses, "jumps": jumps,
+            "respawns": len([e for e in events if e["what"] == "respawn"]), "n": len(xs)}
+
+
 def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
                 jump_after: float = 1.0, jump_keys: str = "g",
                 verified: bool = True) -> dict:
@@ -813,7 +979,7 @@ def mirror_recipe(pid: int, seconds: float, held: dict) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["idle", "play", "chase", "win", "throw", "mirror", "keys", "ledge", "enter", "goal", "winrun", "samprate",
-                     "sprint"],
+                     "sprint", "duel"],
                     required=True)
     ap.add_argument("--seconds", type=float, default=180.0)
     ap.add_argument("--jump-keys", default="g",
@@ -865,7 +1031,7 @@ def main() -> int:
                     print(f"ACTOR UNVERIFIED, census also silent: {actor:#x} "
                           f"id={cands[0]['id']}", flush=True)
                     opp = find_opponent(pid, actor)
-        if a.mode in ("chase", "win", "throw", "goal", "winrun", "sprint") and actor is None:
+        if a.mode in ("chase", "win", "throw", "goal", "winrun", "sprint", "duel") and actor is None:
             print("REFUSING: no identified actor (fighter not drivable)")
             return 4
         pid = s.pid_of(IID)
@@ -875,10 +1041,22 @@ def main() -> int:
     # clause 1: a sampler running BEFORE the first key press. With a known actor it reads the
     # spy's pushed state file (its own path, no command traffic); without one the spy round trip
     # is the only channel that can publish, so label the row accordingly.
+    tick_addr = 0
+    try:
+        cpath = Path(os.environ.get("NIDFARM", "/home/ruggsea/nf-p/pau86")) / f"tick_{pid}.txt"
+        tick_addr = int(cpath.read_text().strip() or "0", 16) if cpath.exists() else 0
+        if not tick_addr:
+            tick_addr = s.find_tick(pid) or 0
+            if tick_addr:
+                cpath.write_text(f"{tick_addr:x}")
+        print(f"TICK {tick_addr:#x}" if tick_addr else "TICK not found (fallback clock)",
+              flush=True)
+    except Exception as exc:                      # a missing tick must not abort a run
+        print(f"TICK lookup failed: {exc}", flush=True)
     anchor_room_as_p1 = True          # corrected to the sampler's own anchor after it starts
     drawn_start = drawn_x(IID) if a.mode in ("goal", "sprint", "winrun") else None
     if actor is not None:
-        sampler = TrackRoom(pid, actor, opp or 0, base + mr.ROOM_OFF)
+        sampler = TrackRoom(pid, actor, opp or 0, base + mr.ROOM_OFF, tick_addr)
         sampler.start()
         time.sleep(0.35)
         anchor_room_as_p1 = getattr(sampler, "anchor", "room-as-p1") != "score-only"
@@ -897,7 +1075,7 @@ def main() -> int:
         # not the average.
         cands = plausible(pid)
         who = actor if actor is not None else (cands[0]["addr"] if cands else 0)
-        tr = TrackRoom(pid, who, 0, base + mr.ROOM_OFF)
+        tr = TrackRoom(pid, who, 0, base + mr.ROOM_OFF, tick_addr)
         tr.start()
         time.sleep(0.6)
         print("sampler mode", tr.mode, flush=True)
@@ -950,6 +1128,8 @@ def main() -> int:
     elif a.mode == "goal":
         extra = goal_recipe(pid, actor, a.seconds, held, a.jump_after, a.jump_keys,
                             verified=verified_actor)
+    elif a.mode == "duel":
+        extra = duel_recipe(pid, actor, opp, a.seconds, held)
     elif a.mode == "sprint":
         extra = sprint_recipe(pid, actor, a.seconds, held)
     elif a.mode == "winrun":
@@ -965,6 +1145,8 @@ def main() -> int:
     wall = time.time() - t0
     n.grab(IID, str(OUT / f"{tag}_end.png"))
     g = gap_ms(sampler.samples)
+    seq = room_seq(sampler.samples)
+    mw = measure_window(sampler.samples)
     drawn_end = drawn_x(IID) if drawn_start is not None else None
     drew = None
     if drawn_start and drawn_end and (extra or {}).get("x_start") is not None:
@@ -983,9 +1165,12 @@ def main() -> int:
         "wall_s": round(wall, 1), "n_samples": len(sampler.samples),
         "rate_hz": round(len(sampler.samples) / wall, 1) if wall else None,
         "sampler": getattr(sampler, "mode", "spy-20ms"),
-        "max_gap_ms": None if not g else g["max"],
-        "gap_ms": g,
-        "room_seq": room_seq(sampler.samples),
+        "max_gap_ms": mw["max_gap_ms"],
+        "gap_ms": mw["gap_ms_window"],
+        "gap_ms_whole_run": g,
+        "window": mw,
+        "room_seq": seq,
+        "raw_walk": judge_forward(seq),
         # The anchor writes the room counter into the p1 slot, so a snapshot claims a tracked
         # fighter whose coordinates are .data (critic 14:42Z). True only after the spy accepts
         # flag_score and p1/p2 can be left at 0.
@@ -993,7 +1178,7 @@ def main() -> int:
         "p1_fields_valid": not anchor_room_as_p1,
         # pre-registration §2: a max gap above 100 ms makes the row NOT MEASURED, and a row that
         # cannot be evaluated is not evidence either way.
-        "measured": bool(wall) and len(sampler.samples) >= 60 and bool(g) and g["max"] <= 100.0,
+        "measured": bool(mw["measured"]),
         "transitions_gate": "confirmed (>=3 consecutive samples) - one-sample changes are blips",
         "blips": [{"t": round(t - t0, 3), "from": f, "to": to, "run": r} for t, f, to, r in blips],
         "transitions": [{"t": round(t - t0, 3), "from": f, "to": to,
@@ -1004,7 +1189,7 @@ def main() -> int:
         "actor": None if actor is None else hex(actor),
         "opp": None if opp is None else hex(opp),
     }
-    if a.mode in ("win", "throw", "goal", "winrun", "sprint"):
+    if a.mode in ("win", "throw", "goal", "winrun", "sprint", "duel"):
         row["plan"] = extra
     if drew is not None:
         row["drawn"] = {"start": drawn_start, "end": drawn_end, **drew}
