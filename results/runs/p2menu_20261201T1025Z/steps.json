@@ -1,0 +1,102 @@
+[
+ {
+  "t": 1796120867.9378083,
+  "shot": "/home/ruggsea/nf-p/pau86/results/runs/p2menu/A_ready.png",
+  "frame": true,
+  "ready": false,
+  "yellow": 0,
+  "orange": 0,
+  "bars": {
+   "yellow": 0,
+   "orange": 0
+  },
+  "dwords": [
+   2,
+   2,
+   2,
+   1819045746
+  ],
+  "room": 4,
+  "tag": "A_ready"
+ },
+ {
+  "t": 1796120870.1267467,
+  "shot": "/home/ruggsea/nf-p/pau86/results/runs/p2menu/B_down.png",
+  "frame": true,
+  "ready": false,
+  "yellow": 0,
+  "orange": 0,
+  "bars": {
+   "yellow": 0,
+   "orange": 0
+  },
+  "dwords": [
+   2,
+   2,
+   2,
+   1819045746
+  ],
+  "room": 4,
+  "tag": "B_down"
+ },
+ {
+  "t": 1796120872.2990887,
+  "shot": "/home/ruggsea/nf-p/pau86/results/runs/p2menu/C_return.png",
+  "frame": true,
+  "ready": false,
+  "yellow": 0,
+  "orange": 0,
+  "bars": {
+   "yellow": 0,
+   "orange": 0
+  },
+  "dwords": [
+   2,
+   2,
+   2,
+   1819045746
+  ],
+  "room": 4,
+  "tag": "C_return"
+ },
+ {
+  "t": 1796120874.4778137,
+  "shot": "/home/ruggsea/nf-p/pau86/results/runs/p2menu/D_escape.png",
+  "frame": true,
+  "ready": false,
+  "yellow": 0,
+  "orange": 0,
+  "bars": {
+   "yellow": 0,
+   "orange": 0
+  },
+  "dwords": [
+   2,
+   2,
+   2,
+   1819045746
+  ],
+  "room": 4,
+  "tag": "D_escape"
+ },
+ {
+  "t": 1796120876.660556,
+  "shot": "/home/ruggsea/nf-p/pau86/results/runs/p2menu/E_escape.png",
+  "frame": true,
+  "ready": false,
+  "yellow": 0,
+  "orange": 0,
+  "bars": {
+   "yellow": 0,
+   "orange": 0
+  },
+  "dwords": [
+   2,
+   2,
+   2,
+   1819045746
+  ],
+  "room": 4,
+  "tag": "E_escape"
+ }
+]

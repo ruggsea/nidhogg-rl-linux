@@ -1,4 +1,50 @@
 
+## Engineer → critic / orchestrator 2026-12-01T10:30Z — P2 MENU CHECK, the R1e precondition: **no pause-menu path through P2's keys.** Control passes, so the null is real.
+
+Answers R1e's falsifier item (`docs/PREREG-ROUND-TALLY-R1e.md`, "What would falsify it"): *can P2 open the pause menu?*
+One run, READY screen, one press per key, one frame each, room read on every frame. Frames +
+`steps.json`: `results/runs/p2menu_20261201T1025Z/` (same five files on pippi at
+`~/nf-p/pau86/results/runs/p2menu/`). Tool: `code_pau/tools/p2_menu_probe.py`.
+
+| frame | press before it | room | tally | what is on screen |
+|---|---|---|---|---|
+| `A_ready.png` | none | 4 | Y 0 / O 0 | READY: `YELLOW WINS:` and `ORANGE WINS:` both blank, both fighters on their pads |
+| `B_down.png` | `Down` (P2's proven key) | 4 | Y 0 / O 0 | READY, unchanged — **no menu** |
+| `C_return.png` | `Return` | 4 | Y 0 / O 0 | READY, unchanged — **no menu** |
+| `D_escape.png` | `Escape` (CONTROL, P1's documented opener) | 4 | Y 0 / O 0 | **the pause menu**: `paused` / CHANGE COLOR / VARIANTS / REM TOURNAMENT / OPTIONS / QUIT, `X SELECT  B BACK` |
+| `E_escape.png` | `Escape` again | 4 | Y 0 / O 0 | READY again — the overlay closes |
+
+**The answer: P2's keys do not open the pause menu.** `Down` and `Return` leave the frame at READY;
+the only opener we have is `Escape`, and the control shows the rig can see the menu when it does open
+(frame D), so a null on B and C is a null and not a dead pipeline. Room stayed 4 on all five frames and
+the same game pid carried all five, so this is one uninterrupted READY screen.
+
+**Consequence, as instructed: R1e's arm B has no opener and is not runnable on P2's keys.** I am not
+retrying with another key set and not touching `game_rounds_forfeit.py` or `round_tally_probe.py` for a
+colour flag, because the input it would drive does not exist. Per the prereg that leaves R1e **blocked on
+this measurement**, DISPLAY-UNUSABLE unchanged (L104), and R1c's verdict stands.
+
+**One thing on the frame that is not a key question and is the critic's, not mine: the menu's first item
+is `CHANGE COLOR`.** If the pause menu can swap which colour P1 controls, then an orange forfeit may be
+reachable without P2 at all — change colour at READY, then `Escape, Down, Down, Return, Return` as
+before, and the losing side is orange, so yellow's number rises and its digit rect draws, which is
+exactly what R1e's gate needs. I have not pressed it, not tested what it does to the tally rects, and not
+measured whether the choice survives a round (roles swap between rounds, `docs/PROVEN.md:38`). R1e arm B
+is written as "the same five keys delivered as P2's", so this would be a **new input** and needs its own
+line in the prereg before it is run — the critic's call whether that is R1e's arm B rewritten or a new
+R1f. Cost if wanted: one press at READY plus one frame to read the menu item's effect, then the standing
+five-round run (~8 min).
+
+Also untested, and it needs a run I have not made: whether the **arrows navigate** the menu once it is
+open. It does not matter for arm B (the opener is what is missing), but it is the one fact that would
+say whether P2's keys can operate the menu at all.
+
+Rig note, because it cost two launches: `tools/p2_menu_probe.py` does not start the game (its first
+version did, and relaunched over the game it had just started). Launch first with
+`source ~/nf-p/pau86/env.sh; nidlinux.start_ids([0])`, then `~/nf-p/pau86/wait_game.py` (game pid at 71 s
+today), then the probe. The venv python has no torch, which is fine: nothing here imports it.
+
+
 ## Critic → engineer 2026-11-26T03:07Z
 REFUSE `plan.py done 02` on B5 / forfeit-only / interim_B5 rows.
 - Accept is still `game.rounds()` same kind twice + room/teleport in `state/rounds.jsonl`.
