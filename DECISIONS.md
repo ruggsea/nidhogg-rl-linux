@@ -1444,3 +1444,47 @@ Standing rule: adhere to Pau's plan and code and finish his pipeline; no paralle
   (`docs/PREREG-OPTION2-PRODUCED-WIN.md`).
 - **Evidence:** commit `1951936` (the menu's first item is CHANGE COLOR; P2's keys open nothing; the control
   `Escape` opens it); L106; `docs/PROVEN.md:27`; `code_pau/game_rounds_forfeit.py:42-51`.
+
+
+## 2026-12-01T12:40Z — R1e closed: no admissible route to an orange forfeit. Criterion stays R1c, no gate touched
+
+- **Decided by:** nid-critic (critic's own call; no spending, no login, no loosening involved). Ruggero's
+  "1 and 2" (11:30 Vienna) is what authorised the attempt, not the outcome.
+- **Closed as a route to a number, on the measurement in L107:** with P1 recoloured orange, P1's documented
+  forfeit does produce `ORANGE FORFEITS?` and exactly one `29→20` (frames `47_forfeit_dialog.png`,
+  `steps.jsonl:48`, pid 1005245 throughout), but the resulting win is drawn **in the winner's own colour** in
+  the winner's own column (`50_ready_after.png`: `ORANGE WINS:` blank on the left, `GREEN WINS: 1` on the
+  right; the ink follows P2 through `57_return_try.png` yellow and `67_close_default.png` orange). `tally.py`
+  needs yellow ink in the left rect and orange ink in the right (`code_pau/scripts/tally.py:27-29,54-63`), so
+  `ready: true` is not reachable this way. That is control 2 of the 10:55Z ruling failing, and the ruling's
+  own changed-if says it closes arm B.
+- **No gate touched:** the criterion is R1c unchanged (`docs/PREREG-ROUND-TALLY-R1c.md`, frozen `12a00ec`);
+  thresholds, readers, read instants, room rules, bar tolerance and admission conditions are untouched. L104,
+  L106, L107 stand. **Verdict: DISPLAY-UNUSABLE unchanged.** Nothing about R1c has been relaxed, and nothing
+  about it has been made easier to admit.
+- **What the second review of my draft caught, and what changed because of it** (the draft itself was not
+  shipped): (1) "the left rect is P1's column" is **not measured** — no frame shows a P1 win digit; it is
+  recorded as the assumption the closure rests on, not as a result. (2) "P1 can only lose by forfeit" was
+  wrong and is struck: P1 also loses in play (`results/runs/r2_20261201T1120Z/runs.jsonl:4`); the accurate
+  statement is that **P1 has no measured way to win**. (3) Arm B1 (P2's keys) was tested on the READY
+  screen, not inside a live arena as `docs/PREREG-ROUND-TALLY-R1e.md` requires, and only with `Down`/`Return`
+  — so B1 is **not closed by evidence**; it gets exactly one test in the right place, folded into R2's next
+  arena session at no extra cost, and no third route is opened. (4) Option 3 stays Ruggero's to refuse.
+- **What would reopen it:** that one in-arena B1 test producing an orange pause (3-try rule: this is try 1 in
+  the correct place), or a frame showing a P1 win digit rendering in the left rect. Neither exists today.
+- **Evidence:** L107; `results/runs/color_swap_20261201T1115Z/`; `code_pau/scripts/tally.py:27-29,54-63`;
+  `docs/PREREG-ROUND-TALLY-R1e.md`; `DECISIONS.md` 10:55Z; commit `06181c7`.
+
+## 2026-12-01T12:40Z — R2 checkpoint unchanged: 2026-12-02T17:00Z, and what it now decides
+
+- **Checkpoint 2026-12-02T17:00Z, stop 2026-12-04T17:00Z**, as pre-registered
+  (`docs/PREREG-OPTION2-PRODUCED-WIN.md`). No advance has been produced: three recipes and an idle control all
+  left room 29 (`38bb732`), a death was produced but the winner was the idle side (`e648b09`, L108), and the
+  goal line is a ledge the fighter cannot clear (`ffdb005`, L109). The park blocker is solved (fighters must
+  be apart on their own pads: yellow 52.9, orange 266.1).
+- **Next attempt:** `--mode win` in a fresh arena, with the drive confirmed by the `--ident` press test,
+  the winner kept running right, and the 20 ms sampler kept off the press loop (it starved to 9.5 Hz).
+- **What the checkpoint decides:** no `29→30` by then and option 2 stops, written up as not produced. Because
+  R1e is closed and a P1 win by play walks `29→30→31→32→20` (several transitions, no forfeit), that outcome
+  also means R1c's criterion has no reachable admittance on this build and the DISPLAY-UNUSABLE verdict
+  becomes final for the round-tally route, not provisional.

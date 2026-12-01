@@ -4440,3 +4440,7 @@ and R1e is R1c unchanged with no number.**
 
 **Standing trap, now in `briefs/README.md` and `briefs/r1e_step1.md`:** any probe that launches the game must
 refuse to start when a live instance already exists. Two runs were lost to exactly that today.
+
+## 12:40Z — R1e closed (L107, no gate touched); one companion measurement for R2's next arena session
+
+R1e is closed as a route to a number: the swap gives an orange forfeit but the win lands in the winner's own column and colour, so `ready:true` stays unreachable (L107). Criterion stays R1c, nothing relaxed, DISPLAY-UNUSABLE unchanged (DECISIONS 12:40Z). Your arm-B1 test was on the READY screen, not inside an arena, and pressed only `Down`/`Return` — so it is not closed by evidence: next time you are in a live arena anyway for R2, spend one minute pressing each of P2's mapped keys (`Left`, `Right`, `Up`, `Down`, `m`, `n`) once with a frame after each, and say whether any opens the pause menu. That is the only thing that reopens option 1, and it must not delay R2. R2's next attempt: `--mode win` with the park fix, drive confirmed by `--ident`, winner running right, sampler off the press loop. Checkpoint 2026-12-02T17:00Z unchanged.
