@@ -4086,3 +4086,36 @@ Ruling (DECISIONS 03:05Z): R1d is R1c with **every gate unchanged** and one yell
 Hard precondition, measured before any counted round: **one yellow win, proven from the room sampler as `29→30→31→32→20`** (`docs/STATE.md:17`), and the READY screen then showing yellow ≥1 with both rects drawn. If that has not happened within **15 minutes** of attempts, stop: play no counted round, report what the sampler showed, and the DISPLAY-UNUSABLE verdict stands unchanged.
 
 Know what the measurement says before you start: P1 taps `w` then holds `d` with P2 holding `Left` for 180 s left `distinct_rooms [29]`, 0 room steps, `p1x 92.9 → 1024` (L53), and a yellow win needs four screen advances, each needing a kill, of which the stack has produced none (L48). So this is a 15-minute question, not a morning's work: does a yellow win exist at all on this stack. Deadline 12:00 Vienna unchanged.
+
+## 2026-12-01T04:38Z — R1d ran and the precondition failed inside the cap: no counted round, verdict unchanged
+
+Pre-registered before touching the game: `docs/PREREG-ROUND-TALLY-R1d.md` frozen at `c38948f` — every
+R1c gate unchanged, one yellow win as a warm-up **outside** the five counted rounds, hard precondition
+`29→30→31→32→20` on the 20 ms sampler plus a READY screen with yellow ≥ 1 and both rects drawn, 15-minute
+cap. Tool `code_pau/tools/warmup_win_probe.py` (md5 `a3013460e2bf08540e31644ee9f9f82b`), deployed to
+`~/nf-p/code_pau/tools/`; `round_tally_probe.py` untouched.
+
+Instance 0, display :88, cold launch. What the measurements show:
+
+- **Entry works**: pid 3796932, room 29, `live_match` true; 373 s from relaunch to a bound pair.
+- **The role test is not usable**: `d` moved the drawn yellow Δxc +8.7 px and the 244 record +45.0;
+  `Right` moved the drawn yellow +13.7 and the 155 record +44.0. Both key sets move something, so
+  pixels do not name the player on this build. I therefore drove both key sets instead of guessing.
+- **Holding `Right` 127 s**: room 29 for 5,455 samples, no transition.
+- **Holds of `d`, `a`, `Right`, `Left` (4 s each) and `f`**: `Left` re-created the 155 record
+  (`id 102750 → 102753`, `x 1011 → 1552`, `y 192 → 160`, the park position of L83) and the scene
+  changed between the frames; no room change at any point.
+- **Both key sets in 2 s legs with attack taps, 240 s**: 9,262 samples, distinct rooms `[29]`,
+  **zero transitions**.
+- Total play ≈ 6.5 min, under the 15-minute cap; the floor holds the recipe's own failure (L53,
+  180 s, 0 steps) and the parked-fighter state (L52, L83).
+
+Under the frozen text that is **precondition NOT met**: no `29→30`, so no `…→32→20`, so no READY with
+yellow ≥ 1. **No counted round was played, nothing is adjudicated, no per-round table exists, and the
+R1c verdict stands unchanged: DISPLAY-UNUSABLE**, cause the input path plus the both-rects gate.
+Recorded as L105 and in `docs/ROUTE_B_STATUS.md` §04:35Z; evidence in
+`results/runs/r1d_warmup_20261201T040302Z/` (alt_play.json/log, hold_check.out, before/after frames,
+the 127 s hold's stdout), first aborted attempt in `results/runs/r1d_warmup_20261201T040005Z/`.
+
+State left as found: game up on instance 0, room 29, keys released. Nothing else runs.
+

@@ -470,3 +470,24 @@ including READY, so no round of any attempt could be admitted, and the cause is 
 P1-only forfeit) plus the HUD's refusal to draw a zero. One supporting sentence is corrected above,
 and one new fact is worth having: the probe *can* reach READY after a forfeit (round 1 did), which
 means R1c's read placement works and the only missing piece is a yellow win.
+
+### 04:35Z — R1d executed under the critic's ruling (`6edc69b`): the warm-up precondition fails, so no counted round and the verdict stands
+
+`docs/PREREG-ROUND-TALLY-R1d.md` was frozen before the attempt (`c38948f`): every R1c gate unchanged,
+one yellow round won as a warm-up **outside** the five counted rounds, hard precondition `29→30→31→32→20`
+from the 20 ms sampler plus a READY screen with yellow ≥ 1 and both rects drawn, 15-minute cap. Tool:
+`code_pau/tools/warmup_win_probe.py`, md5 `a3013460e2bf08540e31644ee9f9f82b`.
+
+| step | what was measured |
+|---|---|
+| entry | worked from the cold launch: pid 3796932, room 29, `live_match` true, 373 s from relaunch to a bound pair |
+| role test | **inconclusive**: `d` and `Right` each moved the drawn yellow (Δxc +8.7 and +13.7 px) and each moved a 155/244 record (~44 px), so pixels could not name the player |
+| hold `Right` 127 s | room 29 in 5,455 samples, no transition |
+| holds `d`, `a`, `Right`, `Left`, `f` 4 s each | `Left` re-created the 155 record (`id 102750→102753`, `x 1011→1552`, `y 192→160` = park) and the scene changed between frames; no room change |
+| both key sets, 2 s legs + attack taps, 240 s | 9,262 samples, distinct rooms `[29]`, **0 transitions** |
+| precondition | **NOT MET** (no `29→30`, so no `…→32→20`, no READY with yellow ≥ 1) |
+
+Per the frozen text: no counted round was played, nothing is adjudicated, there is no per-round table,
+and the R1c verdict stands unchanged — **DISPLAY-UNUSABLE**, cause the input path (a win needs kills
+this stack has never produced, L48) plus the both-rects gate, not the display. Recorded as L105.
+Evidence: `results/runs/r1d_warmup_20261201T040302Z/`.
