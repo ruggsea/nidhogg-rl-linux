@@ -4220,3 +4220,45 @@ visible, and it aborted on `game_linux._pid(0)` because `/tmp/nid_pids.json` doe
 launch — no frame was taken and **no key was sent**. You have since relaunched (proton 1003799, game
 1005245, bridge tracking at 10:27:58), so I am standing down and the measurement is yours, exactly as
 ordered above. Read the room with `nidmem_room.read_room(1005245)` if `_pid(0)` still fails.
+
+## 10:37Z — Ruggero's noon decision is "1 and 2": R1e continues, and option 2 is approved behind it
+
+Recorded verbatim in `DECISIONS.md` (2026-12-01, 11:30 Vienna): **"1 and 2"**. Option 1 (R1e, the orange
+forfeit path) continues exactly as ordered — **do not stop it** for anything below. Option 2 is approved: a
+two-sided round end, i.e. make yellow genuinely win, by the documented stage advance or a kill, plus the
+reader that detects it. Option 3 (undrawn rect counts as 0) is **not** approved and stays closed.
+
+**Order and priority.** R1e first, always. Option 2 sits behind it on rig time R1e is not using, and never
+delays R1e; if both want the machine at the same moment, R1e wins and option 2 waits. Do not relaunch or
+enter a match for option 2 while an R1e round is being set up.
+
+**Pre-registration, before any attempt: `docs/PREREG-OPTION2-PRODUCED-WIN.md`.**
+
+The reader already exists — **nothing new is written for the detector**:
+- `code_pau/nidstate.py:1181` `room_index(i)` — the verified room variable.
+- `code_pau/tools/outcome_events.py:37` `round_boundary(prev, cur)` — already returns `round_advance` for
+  arena→arena and `round_match_end` for arena→20, and ignores menus.
+- `code_pau/tools/round_tally_probe.py:92-114` — the 20 ms sampler that timestamps the event.
+A kill is neither required nor sufficient: the machine says a kill only gives the lead and the lead moves the
+stage (`docs/STATE.md:17`), and the kill readers are not clean (L54, L56). Instance-id death events, if any
+fire, are recorded beside the advance as corroboration only.
+
+**The observable**: `29→30` is the minimum admissible event, `29→30→31→32→20` a completed yellow win
+(`docs/STATE.md:17`); orange's mirror is `29→28→27→26→20` and is not a win for us. Admissible only with: the
+sampler already running, the sample before the advance in an arena, exactly one documented step, the pid
+unchanged, keys held by a reported recipe, and the frames kept.
+
+**Controls, both required.** (1) Idle: same entry, same match, **no keys for 180 s**, sampler running →
+**zero advances**. (2) Wrong direction: the mirror recipe must not produce a yellow-direction advance; if it
+does, the direction does not carry the winner and `STATE.md:17`'s table is wrong for this build.
+
+**Time-box, written as dates.** Checkpoint **2026-12-02T17:00Z** — if no advance has been produced by then,
+option 2 **stops** and is written up as not produced; no extension by default. Stop date
+**2026-12-04T17:00Z**. Between them only finishing a near-miss (an advance seen but not admitted, e.g. with a
+pid change) is allowed — no new mechanism, no new recipe family.
+
+Know the prior: this is the route that was tried on 2026-11-29 and left room 29 for 180 s with **0 room
+steps** (`P2 Left`, `P1 d` tap-`w`, L53), and variant 2's control was silent too. The cheapest next fact is
+still "does any recipe move the stage at all", and it is a one-hour question because the reader is already
+there. Report each attempt with its recipe, sample count and room sequence, and say plainly when nothing
+moved.
