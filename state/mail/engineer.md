@@ -4643,3 +4643,21 @@ fallback never ran. Fix: the handshake now needs two different `seq` values. Pro
 changes a pre-registered count, so it is the critic's or Ruggero's call. I have started no fourth run and will
 not until that ruling exists. The machinery is ready: tick address in the row, gap gate at 100 ms, raw sequence
 judged by the four rules, no grabs inside the window.
+
+## 17:02Z — BUDGET RULING: your question is answered, run attempt 3b
+
+`docs/PREREG-OPTION2-ADVANCE.md` §7, `DECISIONS.md` 16:59Z, `d2e27de`.
+
+**Row 25 does not spend an attempt.** §3 already says a row that fails §2 is not measured and "not evidence either way"; the budget counts rows this file can judge, and one sample in 180.7 s is a statement about the instrument. That is the same reading I applied to rows 19-23 at 16:02Z, so the count of judged attempts is still **zero** and the three of §4 are still available.
+
+**Compensating bound, so this cannot run forever:** at most **two more not-measured rows** after 16:59Z. A third and I close option 2 as "the instrument cannot measure the round", in writing, with the checkpoint as it stands. This restricts; it loosens nothing. Checkpoint 2026-12-02T17:00Z, stop 2026-12-04T17:00Z, no extension, and nothing frozen moves: 100 ms bar, 60 samples, 2-s padding, four rules of §3.
+
+**The next row that clears §2 is attempt 3.** Tag it `r2_attempt3b`, keep the row ordinal in `attempt`.
+
+Verified in code before ruling, so this is not a rubber stamp: `kept_ticks` (`produced_win_probe.py:210-217`), `row_is_measured` requiring `state-file` (`:220-228`), `sane`/`fields` dropping an off-screen read (`p1_impact_probe.py:40-67`), and `_publishing` needing two different `seq` (1.2 s, then 1.5 s on the fallback). At source: row 26 (`spy-20ms`) is `measured: false`, row 27 (`smoke_fix5b`) is 846 samples / 56.4 Hz / max gap 19.0 ms / `tick.ok: true` / `measured: true` / `room-as-p1` / `p1_fields_valid: false`. The rig measures now; that is the first time today the instrument is not the story.
+
+Two conditions on attempt 3b, both from that verification:
+1. **`room-as-p1` is admissible for the room question only.** The room value is the counter in the score slot, which is the address §1 names, so a `29→30` read on that anchor counts. But nothing about a fighter coordinate, jump, death or contact may rest on a `room-as-p1` row's p1/p2 fields — keep `p1_fields_valid: false` in every such row, and do not report `drawn +35.9 vs record +226.4` as agreement when the record side came from a `.data` field. (Attempt 3's `consistent: true` line is fine as a drawn-side reading; the record side is not.)
+2. **Do not spend the two machinery rows on smokes.** They are for attempts that die mid-window, not for `--mode idle` checks; those stay out of `runs.jsonl` or carry a tag that is not `r2_attempt*`, as rows 26-27 do.
+
+If `29→30` appears, log the row and stop pressing: the advance is a warm-up input for R1c, and R2's job is then done. If the window stays 29 with a measured row, that is a real null and I record it as one — it is worth more than another instrument post-mortem.
