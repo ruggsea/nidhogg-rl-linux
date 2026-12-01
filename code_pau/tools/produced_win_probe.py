@@ -142,6 +142,24 @@ def measure_window(samples, pad=2.0):
                                        else "fewer than 60 samples in the window")}
 
 
+def biggest_hole(samples, ticks=None):
+    """Where the largest gap sits and whether the game's tick advanced across it.
+
+    A gap with tick +0 is either a stalled game or a starved publisher thread; a gap with a tick
+    jump inside it is a starved publisher. Measured 2026-12-01T15:4xZ: an in-run screen grab costs
+    0.24 s of publishing (hole exactly at the grab, tick +0), so a measured attempt takes no
+    grabs inside its window.
+    """
+    if len(samples) < 2:
+        return None
+    best = max(range(1, len(samples)), key=lambda i: samples[i][0] - samples[i - 1][0])
+    out = {"at_s": round(samples[best][0] - samples[0][0], 2),
+           "gap_ms": round((samples[best][0] - samples[best - 1][0]) * 1000, 1)}
+    if ticks and len(ticks) == len(samples):
+        out["tick_delta"] = ticks[best][1] - ticks[best - 1][1]
+    return out
+
+
 def judge_forward(seq, hold=3):
     """Judge the RAW distinct-value sequence by §3, not the 3-sample gated list.
 
@@ -584,7 +602,7 @@ def find_opponent(pid: int, actor: int) -> int | None:
             if addr == actor or not (90000 <= rid <= 200000):
                 continue
             f = fields(pid, addr)
-            if not f or not (5.0 <= abs(f["x"]) <= 1943.0) or not (-50.0 <= f["y"] <= 300.0):
+            if not f or not (5.0 <= f["x"] <= 1943.0) or not (-50.0 <= f["y"] <= 300.0):
                 continue
             gap = abs(f["x"] - fa["x"]) if fa else 0.0
             if best is None or gap < best[0]:
@@ -730,17 +748,18 @@ def sprint_recipe(pid: int, actor: int, seconds: float, held: dict, period: floa
 
 def duel_recipe(pid: int, actor: int, opp: int, seconds: float, held: dict,
                 close: float = 55.0, jump_after: float = 1.0) -> dict:
-    """Play the exchange instead of only the goal line: close on the opponent, swing, and run
-    when the game's own GO arrow is ours.
+    """Play the exchange with no screen grabs inside the measured window.
 
-    Every earlier attempt assumed the arrow was already ours and held `d` forever (L114). The
-    arrow is the state machine: `yellow` -> run right on a stall-triggered jump, `orange` -> not
-    our exchange, so keep fighting rather than pushing a wall, `None` -> the duel is live.
+    Every earlier attempt either held `d` forever (L114) or read the GO arrow from a frame, and a
+    frame grab costs 0.24 s of publishing (measured 2026-12-01T15:4xZ: hole exactly at the grab,
+    game tick +0), which alone breaks the 100 ms bar. So the arrow is replaced by a memory signal
+    that means the same thing: hold `d` for half a second and see whether OUR x grows by >= 20 px.
+    Only the winner is free to run; when we are not free, we close the distance and swing instead.
     """
     from tools.p1_impact_probe import fields
     t0 = time.time()
-    xs, events, presses, jumps = [], [], 0, 0
-    mode_said, arrow, last_arrow, last_jump, last_x = None, None, 0.0, 0.0, None
+    xs, events, swings, jumps, runs = [], [], 0, 0, 0
+    last_jump, last_x, mode = 0.0, None, None
     while time.time() - t0 < seconds:
         f = fields(pid, actor)
         fx = round(f["x"], 1) if f else None
@@ -751,14 +770,26 @@ def duel_recipe(pid: int, actor: int, opp: int, seconds: float, held: dict,
                 events.append({"t": round(time.time() - t0, 1), "what": "respawn", "x": fx})
                 print(f"RESPAWN t={time.time()-t0:.1f}s -> x {fx}", flush=True)
             last_x = fx
-        if time.time() - last_arrow > 1.5:
-            arrow = arrow_colour(IID)
-            last_arrow = time.time()
-        want = "run" if arrow == "yellow" else "fight"
-        if want != mode_said:
-            print(f"MODE {want} (arrow {arrow}) at t={time.time()-t0:.1f}s", flush=True)
-            mode_said = want
-        if want == "run":
+        dx = None if (fx is None or g is None) else round(g["x"] - fx, 1)
+        if mode != "run" and fx is not None:
+            # probe: is the yellow free to move right? one 0.5 s hold, no grab
+            n.spy_keydown(pid, "d")
+            time.sleep(0.5)
+            f2 = fields(pid, actor)
+            free = f2 is not None and round(f2["x"], 1) - fx >= 20.0
+            if not free:
+                n.spy_keyup(pid, "d")
+            fx = round(f2["x"], 1) if f2 else fx
+            want = "run" if free else "fight"
+            if want != mode:
+                print(f"MODE {want} (d probe {'moved' if free else 'pinned'} "
+                      f"{0 if f2 is None else round(f2['x'] - (xs[-1] if xs else fx), 1)} px) "
+                      f"at t={time.time()-t0:.1f}s", flush=True)
+                mode = want
+            if mode == "run":
+                runs += 1
+                held["keys"] = "d"
+        if mode == "run":
             n.spy_keydown(pid, "d")
             held["keys"] = "d"
             if time.time() - last_jump > jump_after:
@@ -766,24 +797,22 @@ def duel_recipe(pid: int, actor: int, opp: int, seconds: float, held: dict,
                 jumps += 1
                 last_jump = time.time()
         else:
-            # close the gap, then swing; a step over the opponent turns the fighter around
-            dx = None if (fx is None or g is None) else round(g["x"] - fx, 1)
             if dx is not None and abs(dx) <= close:
-                n.spy_keyup(pid, "d", )
-                n.spy_key(pid, "a")
+                n.spy_keyup(pid, "d")
+                n.spy_keyup(pid, "a")
                 held["keys"] = ""
                 n.spy_key(pid, "f", ms=90)
-                presses += 1
+                swings += 1
             elif dx is not None:
                 key = "d" if dx > 0 else "a"
                 n.spy_keyup(pid, "a" if key == "d" else "d")
                 n.spy_keydown(pid, key)
                 held["keys"] = key
-            if time.time() - last_jump > 2.5:
+            if time.time() - last_jump > 2.0:
                 n.spy_key(pid, "g", ms=90)
                 jumps += 1
                 last_jump = time.time()
-        time.sleep(0.25)
+        time.sleep(0.2)
     for k in ("a", "d"):
         try:
             n.spy_keyup(pid, k)
@@ -791,7 +820,8 @@ def duel_recipe(pid: int, actor: int, opp: int, seconds: float, held: dict,
             pass
     held["keys"] = ""
     return {"x_start": xs[0] if xs else None, "x_max": max(xs) if xs else None,
-            "x_end": xs[-1] if xs else None, "swings": presses, "jumps": jumps,
+            "x_end": xs[-1] if xs else None, "swings": swings, "jumps": jumps,
+            "run_entries": runs, "grabs_in_window": 0,
             "respawns": len([e for e in events if e["what"] == "respawn"]), "n": len(xs)}
 
 
@@ -1129,6 +1159,9 @@ def main() -> int:
         extra = goal_recipe(pid, actor, a.seconds, held, a.jump_after, a.jump_keys,
                             verified=verified_actor)
     elif a.mode == "duel":
+        if opp is None:
+            opp = find_opponent(pid, actor)
+            print(f"OPP for duel: {None if opp is None else hex(opp)}", flush=True)
         extra = duel_recipe(pid, actor, opp, a.seconds, held)
     elif a.mode == "sprint":
         extra = sprint_recipe(pid, actor, a.seconds, held)
@@ -1171,6 +1204,7 @@ def main() -> int:
         "window": mw,
         "room_seq": seq,
         "raw_walk": judge_forward(seq),
+        "biggest_hole": biggest_hole(sampler.samples),
         # The anchor writes the room counter into the p1 slot, so a snapshot claims a tracked
         # fighter whose coordinates are .data (critic 14:42Z). True only after the spy accepts
         # flag_score and p1/p2 can be left at 0.
