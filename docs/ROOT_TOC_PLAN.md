@@ -61,7 +61,7 @@ sits at root.
 | 39 | `tools/` | **stays** | plan, claim, doctor |
 | 40 | `train_forever.sh` | `bin/` | launcher, NOTES reference |
 | 41 | `train_state.py.bak_short_909` | **moved** to `legacy/superseded/train_state_v1791.py.bak` | unique bytes, unreferenced |
-| 42 | `train_win.py` | **delete** | stale 977-line variant |
+| 42 | `train_win.py` | **stays** (five importers name it) | not Pau's, Mac-era |
 | 43 | `video_build.py` | `archive/` | one-off video builder |
 | 44 | `video_tmstyle.py` | `archive/` | one-off video builder |
 | 45 | `wave2/` | **delete** | empty directory leftover |
@@ -117,7 +117,7 @@ state tools` — exist inside it at the same relative paths, and `~/nf-p/code_pa
 
 | file | root copy | canonical copy | verdict |
 |---|---|---|---|
-| `train_win.py` | 977 lines (stale variant) | `code_pau/train_win.py` 1692 lines, live | **root is not a copy**; delete root |
+| `train_win.py` | 977 lines, md5 `22535dc8…` | `code_pau/train_win.py` 1692 lines, md5 `412ffecf…`, live | **neither is Pau's** (`origin/main` has no `train_win.py`); canonical is `code_pau/`; root stays, five importers name it |
 | `train_state.py` | 899 lines, deleted `8aea3c6` | `code_pau/train_state.py` 1742 lines, live | root was **not** identical; deletion left root imports dangling |
 | `nidstate.py` | 567 lines, deleted `8aea3c6` | `code_pau/nidstate.py` 1330 lines, live | same |
 | `nidlinux.py` | 310 lines | `code_pau/nidlinux.py` 613 lines, live | root stale; delete |

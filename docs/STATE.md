@@ -75,6 +75,15 @@ paths**. The root-level tree is the Mac-era harness with a different shape (its 
 of 977 lines against the canonical 1692, no `scripts/`, no `docker/`, its own `nidstate.py`), and
 the checkout that runs on pippi is `~/nf-p/code_pau`.
 
+**Pau's `origin/main` has no `train_win.py`** — neither at the top level nor inside `code_pau/`
+(`git ls-tree -r origin/main | grep train_win` returns nothing, checked 2026-12-01T02:35Z). The
+trainer is the fork's own: canonical is `code_pau/train_win.py` (1692 lines, md5 `412ffecf…`), the
+file pippi runs as `~/nf-p/code_pau/train_win.py`. Root `train_win.py` (977 lines, md5 `22535dc8…`)
+is the Mac-era variant, not a copy, and it stays in place because five things name it:
+`evaluate.py:14`, `tools/check_env.py:33,95`, `tools/plan03_live_fit.py:25`, `train_forever.sh:21`,
+and `DIALOGUE.md` prose. Removing it needs those five changed first, and route (b)'s trainer must
+have stopped importing it.
+
 **Cleanup rule (Ruggero 2026-12-01T01:30Z, after `8aea3c6`): a differing file is merged or moved,
 never deleted as a duplicate.** `8aea3c6` removed three files labelled "duplicate copies" on the
 strength of a different md5 alone. Two of them were not copies at all:
