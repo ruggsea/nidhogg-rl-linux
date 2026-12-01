@@ -75,13 +75,31 @@ paths**. The root-level tree is the Mac-era harness with a different shape (its 
 of 977 lines against the canonical 1692, no `scripts/`, no `docker/`, its own `nidstate.py`), and
 the checkout that runs on pippi is `~/nf-p/code_pau`.
 
-Tracked-file count: **800 before, 787 after** (`git ls-tree -r --name-only` at `b15105d` and at
+**Cleanup rule (Ruggero 2026-12-01T01:30Z, after `8aea3c6`): a differing file is merged or moved,
+never deleted as a duplicate.** `8aea3c6` removed three files labelled "duplicate copies" on the
+strength of a different md5 alone. Two of them were not copies at all:
+
+| file | root | `code_pau/` | what it is |
+|---|---|---|---|
+| `nidstate.py` | 567 lines, md5 `2c884b0d…`, **no `enter_match_v2`** | 1330 lines, `00ec51ba…` | the older Mac-era API vs the fork's Pau-based module |
+| `train_state.py` | 899 lines, `0cfc1b2a…` | 1742 lines, `6f6a57ba…` | same |
+
+Both are restored (`git restore --source=8aea3c6^`) and committed back, so the root tree's own
+importers resolve again: `evaluate.py`, `train_win.py`, `play_vs_agent.sh`, `state/clean_diag.py`,
+`state/selfplay_env_cm.py:112`, `tools/check_env.py:32`, `tools/doctor.py`,
+`tools/game_rounds_forfeit.py`, `tools/plan02_room_watch.py`, `tools/plan03_live_fit.py`. The last
+three prefer `CODE_PAU` when it is set, which is what the fork wants. Only `legacy/train_state.py.bak`
+(removed in `4a35e34`) was a real `.bak` artefact. A file counts as a duplicate only when its bytes
+are equal (like the two `SESSION_LOG.jsonl.gz` copies); equal md5 is not the test, different md5 is
+not proof of a duplicate either.
+
+Tracked-file count: **800 before, 789 after** (the two restored root modules are back) (`git ls-tree -r --name-only` at `b15105d` and at
 `ceb05d2`+the bin/ move). Four commits did it:
 
 | commit | change | tracked |
 |---|---|---|
 | `4a35e34` | the nine tracked `.bak` files removed | 800 → 791 |
-| `8aea3c6` | duplicate `train_state.py` (root, legacy) and `nidstate.py` (root) removed, `code_pau/`'s kept and not edited | 791 → 788 |
+| `8aea3c6` | removed root `train_state.py`, root `nidstate.py` and `legacy/macos_era/train_state.py`; the first two were **not** copies and are restored at the end of this section | 791 → 788 |
 | `ceb05d2` | `docs/SESSION_LOG.jsonl.gz` removed (true duplicate); the two `.md` files were **not** copies and stay: root's is the 101-line short current-state log, legacy's a 6-line pointer | 788 → 787 |
 | `bin/` move | `prefs_*.ini` (4) and `run_*.sh` (3) into `bin/`, references fixed | 787 |
 
