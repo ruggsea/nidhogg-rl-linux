@@ -26,13 +26,13 @@ building anything, grep `origin/main` for it: our `code_pau/scripts/*` are his f
 
 1. **Outcome per round, read with HIS readers first.** Ground truth is the screen: `scripts/tally.py`
    — two HUD digit rectangles with the documented text colours (`RECTS`/`COLOURS`/`TOL`/`BAR_ROWS`
-   at `:31-36`), returns `{"ready", "yellow", "orange"}`, calibrated at 3–1, 4–3, 5–3, 5–4
+   at `:27-31`), returns `{"ready", "yellow", "orange"}`, calibrated at 3–1, 4–3, 5–3, 5–4
    (`docs/PLAN_memory_remaining.md:18`, commit `54b1b8d`). Corroboration is the same tool's bar count:
-   `scripts/score_state.py` (`CANDIDATES` at `:27-30`, `--poke` exit codes documented in its header).
+   `scripts/score_state.py` (`CANDIDATES` at `:29`, `--poke` exit codes documented in its header).
    The memory copies `0xf3c6368`/`0xf3c63e8`/`0xf3c6468` are the **second** check, not the first
    (`docs/TMP_CURRENT_STATE.md:52`, disproven as a score table at `:157`). The round end is forced
-   with Pau's own forfeit (`game_rounds_forfeit.py:37-46`), and one forfeit ends the match (room 20 =
-   `rMatchStats`, `outcome_events.py:23`). The critic freezes this as a pre-registration; the engineer
+   with Pau's own forfeit (`game_rounds_forfeit.py:42-51`), and one forfeit ends the match (room 20 =
+   `rMatchStats`, `outcome_events.py:25`). The critic freezes this as a pre-registration; the engineer
    executes it. No new reader code: he already wrote the readers.
 2. **Item A — identity from the instance list, before any phase work.** His implementation:
    `nidstate.type_of_record` (`origin/main:nidstate.py:1262`), `nidstate.instances_of_type` (`:1327`),

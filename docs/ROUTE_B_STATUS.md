@@ -377,7 +377,7 @@ The premise is the problem, not the gates: walking to the goal does not score. M
 0 room steps, `p1x 92.9 → 1024` (L53). The binary-derived machine has no rounds inside a match: a
 kill gives the lead, the match ends when the leader is eaten on the last screen, yellow win =
 `29,30,31,32,20` (`docs/STATE.md:17`). No kill has ever been produced (L48). The `1262.5` px is
-inside arena 29 (0..1943, L91). Verdict stands, no R1d, no rerun.
+inside arena 29 (0..1943, L91). Verdict stands, no R1d, no rerun. *(Superseded the same night: R1d was handed over at 03:05Z with the `29→30→31→32→20` precondition and a 15-minute cap, and run at 04:35Z — see the 04:35Z section and L105.)*
 
 ## 02:55Z — verification of the three claims the verdict rests on, read from the code and the frames (not from the write-up)
 

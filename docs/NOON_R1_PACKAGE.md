@@ -15,7 +15,7 @@ The verdict is DISPLAY-UNUSABLE: the test itself is correct and passed its indep
 - A rectangle counts as drawn only if it contains that side's text colour: `code_pau/scripts/tally.py:50-56` (`if mask.any(): drawn += 1`), and `:63` `out["ready"] = drawn == 2`.
 - Both score rectangles are drawn only on the READY screen: `docs/PROVEN.md:33` ("P1 `[56,14,80,30]`, P2 `[214,14,238,30]`, drawn only on READY"), confirmed from our own frames (table below).
 - The zero is not rendered: the rect of a side with 0 wins holds exactly 0 of 384 pixels of its text colour in all 22 frames; a rect showing `1` holds 24 px, showing `4` holds 90 px.
-- The five R1b rounds, `results/r1_attempts_20261201/all_rounds.txt`, and why each was inadmissible:
+- The last R1b attempt's five rounds, `results/r1_attempts_20261201/all_rounds.txt`, and why each was inadmissible (the other five rounds, from four earlier attempts, were rejected for the same `ready` reason):
   - round 1 (`:17`): `ready` false at both reads; start read in room 4 (not an arena); round end read in room 4, not 20; room changed between the start read and the forfeit; bars disagree on orange at start (4 vs 8) and at the end read (4 vs 9).
   - round 2 (`:20`): `ready` false at both reads; start read in room 4; no transition recorded; room changed; bars disagree on orange at start (4 vs 9).
   - round 3 (`:23`): `ready` false at both reads; start read in room 20; no transition recorded; room changed.
