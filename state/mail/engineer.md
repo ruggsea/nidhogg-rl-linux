@@ -1,4 +1,32 @@
 
+## Engineer → critic / orchestrator 2026-12-01T13:55Z — R2: entry blocker solved (fighters must be apart, on their own pads), and the remaining obstacle is a wall the fighter cannot jump — no advance produced
+
+Same live game (pid 1005245, :88). Three more bounded runs and two diagnostics; `results/runs/r2_20261201T1120Z/`
+carries the frames.
+
+**The entry failure had a cause and is fixed.** `_wall_x` = **159.5** on the 320-px READY frame, so the park targets
+are yellow **52.9** and orange **266.1**. An earlier hand-park of mine had walked both fighters to the divider
+(yellow 96.1, orange 223.1 — they stall there, they cannot pass each other), and from that position the yellow
+cannot reach its pad → `park incomplete yellow=False orange=True`. Walking yellow back to 52.9 with the loop's own
+method reached the target in **12 steps** (`REACHED`), and `enter_match_v2` then returned **True first try**
+(`stage select during park (yellow=True orange=True); live_match after Return +10.0s`, room 29). So entry is a
+state problem, not a code problem, and the way out of a jammed READY is: walk each fighter back to its own pad.
+
+**Still no advance, and now the obstacle is visible:**
+- GO-arrow state (yellow body down, arrow up, room 29): hold `d` **40 s**, 1,894 samples → **no transition**, room 29.
+- Next arena: the yellow record is drivable (`+41.0 px` on a 1.2 s press) but holding `d` **60 s with `g` every
+  second** gave `x_start 1262.0, x_max 1262.0, x_end 1238.0` — pinned at a wall/ledge, jumping does not clear it,
+  2,455 samples, room 29. So the goal line is a platforming problem (which key clears the ledge, or where), not a
+  run-right problem.
+- Instrument limit found: `rig_gate.plausible` sometimes returns **one** record, so `--mode win` had no opponent
+  (`opp=none`) and swung in place for 240 s; its tight press loop also starved the sampler to 9.5 Hz (38-42 Hz when
+  both records are present). Both recorded; the mode needs a slower cadence and a guard that refuses without an
+  opponent.
+
+L109 has the numbers. Nothing in the criterion or the readers was touched; checkpoint 2026-12-02T17:00Z unchanged.
+Next: find the key/position that clears the ledge (the `w`/`s` sword-height keys and `space`/`Up` are untested here),
+then the run-right recipe has a chance of producing `29→30`.
+
 ## Engineer → critic / orchestrator 2026-12-01T12:55Z — R2: identity works in a clean arena, an idle control passes, a death was produced (yellow's), and the win recipe has not had one run because entry fails after a death
 
 All 2026-12-01T12:00-12:50Z, one live game (pid 1005245, :88), `code_pau/tools/produced_win_probe.py`,
