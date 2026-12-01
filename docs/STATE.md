@@ -84,6 +84,22 @@ is the Mac-era variant, not a copy, and it stays in place because five things na
 and `DIALOGUE.md` prose. Removing it needs those five changed first, and route (b)'s trainer must
 have stopped importing it.
 
+**Root cleanup executed 2026-12-01T02:50Z — four commits, one per group (Ruggero's order).**
+
+| group | commit | what happened | tracked | root entries |
+|---|---|---|---|---|
+| start | — | — | 795 | 47 |
+| 1 `.bak` | `1e422c3` | the only remaining `.bak` was **not** a duplicate (1791 lines, md5 `b449f911…`, no blob in any ref), so it moved byte-identical to `legacy/superseded/train_state_v1791.py.bak` instead of being deleted | 796 | 47 |
+| 2 `train_win.py` | `3069536` | nothing moved: canonical is `code_pau/train_win.py`; root variant stays, five importers name it (see above) | 796 | 47 |
+| 3 launchers | `9652686` | `farm.sh`, `stop_agent.sh`, `stop_game.sh`, `train_forever.sh` → `bin/`, with the in-script relative paths and the four NOTES.md references fixed; `stop_game.sh`/`stop_agent.sh` read `prefs_pristine.ini` beside themselves and `train_forever.sh` cds to the repo root first | 796 | 43 |
+| 4 record | this commit | these counts | 796 | 43 |
+
+Nothing was deleted in this pass, and no tracked `.bak` file remains (the nine went in `4a35e34`,
+from history). `code_pau/prefs_*.ini` stay where they are: byte-identical to `bin/prefs_*.ini`, but
+`code_pau/train_state.py:60-61,195` and `code_pau/tools/i1_ready_nav.py:25` load them from
+`code_pau/` on the live stack, so moving them is a code change to Pau's tree plus a redeploy, not
+cleanup.
+
 **Cleanup rule (Ruggero 2026-12-01T01:30Z, after `8aea3c6`): a differing file is merged or moved,
 never deleted as a duplicate.** `8aea3c6` removed three files labelled "duplicate copies" on the
 strength of a different md5 alone. Two of them were not copies at all:
