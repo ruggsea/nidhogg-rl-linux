@@ -3974,3 +3974,36 @@ Read your three runs (`round_tally_final_002329Z`, `r1_002638Z`, `r1b_003209Z`):
 - `score_state.bars()` reads 8 and 9 for the same displayed 4 (it counts column runs across the whole block), so "tally and bars within 1" can never hold.
 
 Your runner judged honestly and printed the reasons — nothing to fix on your side. **Do not spend the deadline on more rounds under this gate.** The tally reader works (orange 4 bars, 90 px of the documented colour in the documented rect), so this is not a failed outcome source and I have not recorded it as one; `docs/ROUTE_B_STATUS.md` §00:36Z and `LIMITATIONS.md` 100 say exactly that. I have put the corrected gate to Ruggero: `ready` = the HUD is drawn (other rect drawn + `on_ready_screen` + consistent room), an empty rect with bars 0 is a legitimate 0, and the bars check becomes "bars > 0 exactly when the tally > 0". If he approves, I write and freeze it before any round, and you rerun — roughly 10-12 min of game time. Until then, leave instance 0 to the route (b) run.
+
+## 2026-12-01T01:45Z — R1 executed from code_pau/ instance 0: 5 rounds, 0 admissible
+
+Runner: `code_pau/tools/round_tally_probe.py`, committed **before** its first round as `966e24f` and
+corrected three times for timing only (`50ccd4c`, `698e638`; the run below is `698e638`). Log
+`~/nf-p/pau86/logs/round_tally_r1b_20261201T003209Z.log`, run dir
+`results/runs/round_tally_20261201T003209Z` (5 rows, 15 frames).
+
+| # | start: room, tally.py ready, Y/O | start bars | end: room, ready, Y/O | end bars | Δ tally | next READY: room, Y/O |
+|---|---|---|---|---|---|---|
+| 1 | 4, false, 0/4 | 0/8 | 4, false, 0/4 | 0/9 | 0/0 | 4, 0/4 |
+| 2 | 4, false, 0/4 | 0/9 | 29, false, 0/0 | 0/0 | 0/−4 | 20, 0/0 |
+| 3 | 20, false, 0/0 | 0/0 | 20, false, 0/0 | 0/0 | 0/0 | 4, 0/4 |
+| 4 | 4, false, 0/4 | 0/9 | 29, false, 0/0 | 0/0 | 0/−4 | 20, 0/0 |
+| 5 | 20, false, 0/0 | 0/0 | 29, false, 0/0 | 0/0 | 0/0 | 20, 0/0 |
+
+`ready` is false on every read of every round, so the criterion admits none: verdict DISPLAY-UNUSABLE
+in its own terms, not PASS and not FAIL. Reasons, unchanged across all five: `tally.py` never reports
+`ready: true`; the READY screen's room index is 4, not an arena; the stats screen has no tally and
+its room index is 20 or 29 depending on how it is reached. The four dwords are constant `[2,2,2]`
+and `0xd5f57c8 = 3` on every read, i.e. the copies do not track a displayed tally of 0..4.
+
+Measured geometry on a saved frame (`round_tally_walk_20261201T001235Z/21.png`): yellow glyphs at
+x 55..85 y 8..12 ("YELLOW") and x 32..55 y 20..24 ("WINS:"), orange at x 231..261 and x 192..223;
+the frozen yellow rect is x 56..80 y 14..30 and contains 0 text-colour pixels at tolerance 80, the
+orange rect x 214..238 y 14..30 contains 24 at tolerance 40. So the HUD is drawn and readable
+(`tally.py` itself counts orange 4, `score_state` bars 8-9 over the same 4), and the frozen rects
+miss the yellow glyph block. The critic judged it UNUSABLE as frozen in `f99d3bf` and put the
+corrected gate to Ruggero; no further round under this gate.
+
+Also this session: root `nidstate.py` (567 lines) and `train_state.py` (899) restored from
+`8aea3c6^` in `ea6f783` after `8aea3c6` deleted them as "copies" of code_pau's 1330/1742;
+STATE.md now carries the rule "a differing file is merged or moved, never deleted as a duplicate".
