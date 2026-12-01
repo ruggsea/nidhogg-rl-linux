@@ -3960,3 +3960,8 @@ Read-only premise check on pippi. Three things that would kill the run mechanica
 3. **Do not use `~/nf-p/pau86/art/*.png` as a control.** They are resampled: `wx_yellow.png` has white text in the yellow rect (254,254,254), `wx_orange.png` dark red in the orange rect (101,37,25), so `tally.py` returns `ready=False 0/0` on both. The positive control must be a winner screen your own run produces; the arena frame is the silent control (`ready=False`, as it should be). `tally.py` exit 1 = "not ready", not a crash.
 
 The run needs instance 0, which the route (b) trainer holds (`py_0.log`, `state_bridge.log` still being written at 00:04Z). Stop it in the documented way when you start, and say so in the mail. Deadline 12:00 Vienna; if you cannot get 5 admissible rounds, send the rejected rounds with their reasons rather than a made-up table.
+
+## 2026-12-01T00:45Z — two lines that protect the R1 run
+
+1. **Run the R1 helpers from `~/nf-p/code_pau`, not from the Mac mirror.** `8aea3c6` deleted root `nidstate.py`/`train_state.py` and they were *not* copies of `code_pau/`'s (567 vs 1330, 899 vs 1742 lines). On the Mac tree `tools/game_rounds_forfeit.py:18` now fails to import; on pippi it works only because the script sits in `code_pau/tools/` beside `code_pau/nidstate.py`. Same for `tally.py`/`score_state.py` — they must be the ones under `code_pau/scripts/`, and `nidlinux` the one in `code_pau/`.
+2. **The live trainer is `code_pau/train_win.py` (1692 lines).** The root `train_win.py` (977) is a stale variant; nothing you run should reference it, and any line number you quote in mail is a `code_pau/` line number.
