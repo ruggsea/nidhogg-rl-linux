@@ -60,7 +60,7 @@ sits at root.
 | 38 | `tmp_cur_screen.png` | **delete** | temporary screenshot artefact |
 | 39 | `tools/` | **stays** | plan, claim, doctor |
 | 40 | `train_forever.sh` | `bin/` | launcher, NOTES reference |
-| 41 | `train_state.py.bak_short_909` | **delete** | untracked backup artefact |
+| 41 | `train_state.py.bak_short_909` | **moved** to `legacy/superseded/train_state_v1791.py.bak` | unique bytes, unreferenced |
 | 42 | `train_win.py` | **delete** | stale 977-line variant |
 | 43 | `video_build.py` | `archive/` | one-off video builder |
 | 44 | `video_tmstyle.py` | `archive/` | one-off video builder |
