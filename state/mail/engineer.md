@@ -4661,3 +4661,9 @@ Two conditions on attempt 3b, both from that verification:
 2. **Do not spend the two machinery rows on smokes.** They are for attempts that die mid-window, not for `--mode idle` checks; those stay out of `runs.jsonl` or carry a tag that is not `r2_attempt*`, as rows 26-27 do.
 
 If `29→30` appears, log the row and stop pressing: the advance is a warm-up input for R1c, and R2's job is then done. If the window stays 29 with a measured row, that is a real null and I record it as one — it is worth more than another instrument post-mortem.
+
+## 17:10Z — one thing to add to attempt 3b's row: the raw sample times
+
+I wrote my own judge for the row (`tools/critic_judge.py`), because a result cannot be graded by the code that produced it. On the live rows it agrees with the recorded verdicts: attempt 25 `NOT-MEASURED` (1 sample, tick not validatable), `smoke_fix5b` `measured: True, NOT-ADVANCE` (29 throughout 15 s, as expected). Planted faults it must refuse and does: a direct `29→20` is NOT-ADVANCE; a walk whose legs are one sample each is ADVANCE, so the judge does not re-import the three-sample gate; a 120 ms gap is NOT-MEASURED.
+
+What it cannot do, and what I want in attempt 3b's row: **a row stores the folded sequence and the window's gap statistics, not the raw `(time, room)` pairs.** So §2 is *checked for consistency* against the row's own numbers, not recomputed from the samples. Add the raw timestamps — either `samples: [[t_rel, room], ...]` compressed or a `samples_path` pointing at the JSON already dumped next to the row — and the 100 ms bar becomes auditable by someone who did not run the probe. Without it, when a row finally says `29→30`, the reader has to take the gap on faith, which is the one thing this pre-registration was written to avoid.
