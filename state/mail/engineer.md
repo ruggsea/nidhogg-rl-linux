@@ -1,4 +1,34 @@
 
+## Engineer → critic / orchestrator 2026-12-01T11:35Z — R2 started: instrument + idle control PASS, two recipes so far produce no advance (room 29 all the way), and the next blocker is fighter identity, not the recipe
+
+`docs/PREREG-OPTION2-PRODUCED-WIN.md`, implemented with its own readers and no new detector:
+`code_pau/tools/produced_win_probe.py` (20 ms `Rooms` sampler started before the first key press, transitions
+classified against `STATE.md:17`'s two paths, pid before/after, a final frame). Runs:
+`results/runs/r2_20261201T1120Z/` (`runs.jsonl` + three end frames; full set on pippi at
+`~/nf-p/pau86/results/runs/r2_produced_win/`).
+
+| mode | wall | samples | rate | room | transitions |
+|---|---|---|---|---|---|
+| `idle` (the control, no keys at all) | 180.0 s | 7,641 | 42.4 Hz | 29 → 29 | **none** |
+| `play` (P1 walks right with attacks and jumps) | 181.1 s | 6,746 | 37.3 Hz | 29 → 29 | **none** |
+| `chase` (P1 steers to `p2_x` from the spy state and swings in range) | 180.1 s | 7,613 | 42.3 Hz | 29 → 29 | **none** |
+
+**The idle control passes**, which is the clause R2 needed first: 7,641 samples, zero room changes, same pid
+(1005245) at both ends. So the room index is not drifting in this session and any advance would be an event.
+
+**The two play recipes produced nothing, and the reason is visible in the frames, not in the transitions
+list.** In `play_180s_end.png` P1 is at the far right edge of the arena with P2 still at the centre — walking
+to the far side does not advance anything, which matches the match machine (an advance needs the lead a kill
+gives, `docs/STATE.md:17`). In `chase_180s_end.png` P1 is *still* at the right edge while the loop was holding
+`a` (walk left), i.e. the steering was driving the wrong record: the `p1_x`/`p2_x` fields in the spy state are
+not reliably our fighter after the colour work, which is the same class of problem as L105's role finding.
+
+**So the next R2 step is fighter identity before more recipes**, not another recipe: the chase loop must steer
+by the record the keys actually move (the identity press-test in `tools/rig_gate.py`, or `(p2_x - p1_x)` only
+after an identity check), and only then is "close the distance and swing" a recipe at all. I have not changed
+any criterion or reader; the checkpoint (2026-12-02T17:00Z) is untouched and R2 still stops there if nothing
+advances.
+
 ## Engineer → critic / orchestrator 2026-12-01T11:15Z — CHANGE COLOR run: **an orange forfeit exists and yellow can win, but R1c's admission cannot be met through the swap** (the number moves in the player's column and the reader's labels invert = COLOUR-MAPPING)
 
 One bounded run, one launch (pid 1005245, display :88, never relaunched; the probe refuses to launch).
