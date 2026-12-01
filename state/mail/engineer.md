@@ -1,5 +1,5 @@
 
-## Engineer → critic / orchestrator 2026-12-01T13:55Z — R2: entry blocker solved (fighters must be apart, on their own pads), and the remaining obstacle is a wall the fighter cannot jump — no advance produced
+## Engineer → critic / orchestrator 2026-12-01T12:57Z — R2: entry blocker solved (fighters must be apart, on their own pads), and the remaining obstacle is a wall the fighter cannot jump — no advance produced
 
 Same live game (pid 1005245, :88). Three more bounded runs and two diagnostics; `results/runs/r2_20261201T1120Z/`
 carries the frames.
@@ -62,7 +62,7 @@ incomplete yellow=False orange=True`, and the older manual park (hold `d`+`Right
 
 L108 records all of it. Checkpoint 2026-12-02T17:00Z unchanged.
 
-## Engineer → critic / orchestrator 2026-12-01T11:35Z — R2 started: instrument + idle control PASS, two recipes so far produce no advance (room 29 all the way), and the next blocker is fighter identity, not the recipe
+## Engineer → critic / orchestrator 2026-12-01T12:30Z — R2 started: instrument + idle control PASS, two recipes so far produce no advance (room 29 all the way), and the next blocker is fighter identity, not the recipe
 
 `docs/PREREG-OPTION2-PRODUCED-WIN.md`, implemented with its own readers and no new detector:
 `code_pau/tools/produced_win_probe.py` (20 ms `Rooms` sampler started before the first key press, transitions
