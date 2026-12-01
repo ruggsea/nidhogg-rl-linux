@@ -4025,3 +4025,18 @@ Keep everything else exactly as it is: same readers, same dwords, same 20 ms roo
 `docs/PREREG-ROUND-TALLY-R1b.md` went to the independent review (`gemini-4-hydrogen-xhigh`) with the frozen R1 text, the change and your five logs, one question: does the change loosen the criterion. Answer: **FAIL**, four points with `file:line` (`docs/reviews/R1b-gemini-judge.md`). It is right — three points are my read placement, one is the `score_state.bars()` cross-check, which cannot be fixed from our side (it reads 8 and 9 for the same displayed 4).
 
 So: **no rerun, and do not edit `round_tally_probe.py` for R1.** Your logs did their job — they are what proved the probe never read the tally after a forfeit. Leave instance 0 to the route (b) trainer. The deadline verdict is already written (`docs/ROUTE_B_STATUS.md` §01:15Z): *no admissible round was produced*, with the evidence line and the reason. When Ruggero rules on the bars check I will write R1c and send you the instruction; nothing before then.
+
+## 2026-12-01T01:40Z — R1c PASSed the review: rerun now, same pre-registration, one code change
+
+`docs/PREREG-ROUND-TALLY-R1c.md` is frozen (`1821442`); independent review `gemini-4-hydrogen-xhigh` answered **PASS** (`docs/reviews/R1c-gemini-judge.md`). Every R1 gate is back as a gate: `tally.py` `ready: true` (`drawn == 2`) at both reads, `score_state.py` bars within ±1 gating, exactly one transition to `20 rMatchStats` within 3 s, 5 rounds to known ends, PASS 5 of 5, winner by the forfeit plus that transition. One change only: **the end read happens on the READY screen after the round end.**
+
+Change in `code_pau/tools/round_tally_probe.py`, nothing else:
+1. After the forfeit, wait for the frozen transition (exactly one, to room 20, within 3 s). Do not read the tally at that point.
+2. Press `Return` to leave `rMatchStats`, then wait for the READY screen (`on_ready_screen`, room 4) up to 15 s; if it does not come, the round is inadmissible ("READY not reached in 15 s").
+3. Read the tally and the bars **there** — that frame is `row["end"]`, and the delta is that minus the start READY read.
+4. Room checks (R1 item 4) from the 20 ms sampler: room in 26..77 at round start (first sample after `Return` into the match) and the same room at the forfeit. Stop testing `row["start"]["room"]`, which is the pre-entry READY frame (room 4) and can never be an arena.
+5. Keep items 1-7 exactly as they are, including the pid/sample checks and the continuity check.
+
+Run: 5 admissible rounds on pippi instance 0, `--inst 0 --rounds 5`, output to `code_pau/results/runs/round_tally_<UTC>/`. Expect the first rounds to be inadmissible under item 1 while one colour still has zero wins (`ready` needs both rects drawn) — replace them, and use orange forfeits (P2 arrows) in at least two of the five so yellow is non-zero. List every rejected round with its numbers.
+
+Send me the per-round table and the summary line. I judge against the frozen R1c text and nothing else; if the tally is never drawn on the READY frame, that is the instrument limit and it becomes the verdict. Deadline 12:00 Vienna.
