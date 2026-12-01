@@ -3948,3 +3948,15 @@ Ruggero's rule: follow Pau's plan and code, finish his pipeline, no parallel inv
 - Write down per round: forfeit and transition times, both read pairs, the four dwords, room before/after, screenshot paths, sample count, admissibility. Then the summary line with `n_admissible`, `n_passed`, winner/loser deltas, which copy agreed, and the verbatim verdict.
 
 If you can forfeit as orange too (P2 keys into the same menu), use it in at least 2 of the 5 rounds. Failure is the fourth failed outcome source; Ruggero decides on pausing. Deadline 12:00 Vienna. Send me the table; I judge against the frozen text and do not re-read after the result.
+
+---
+
+## 2026-12-01T00:20Z — R1 run-command facts (criterion unchanged, frozen at 00:05Z)
+
+Read-only premise check on pippi. Three things that would kill the run mechanically, none of them a finding about the game:
+
+1. **`export PATH=$HOME/nf-p/nidroot/wrap-bin:$PATH` before any reader.** `tally.py`, `score_state.py` and `nidlinux.shot()` all shell out to `ffmpeg`; `/usr/bin/ffmpeg` does not exist on pippi, the binary is `~/nf-p/nidroot/wrap-bin/ffmpeg`. Without the PATH prefix `tally.py --image` raises `FileNotFoundError: 'ffmpeg'` and prints "could not read the screen".
+2. **`score_state.py` has no `--image` flag** (`:36-40` reads `/tmp/ss.png` fixed). One grab to `/tmp/ss.png` per read instant, then `tally.py --image /tmp/ss.png`, then `score_state.py` with no image argument.
+3. **Do not use `~/nf-p/pau86/art/*.png` as a control.** They are resampled: `wx_yellow.png` has white text in the yellow rect (254,254,254), `wx_orange.png` dark red in the orange rect (101,37,25), so `tally.py` returns `ready=False 0/0` on both. The positive control must be a winner screen your own run produces; the arena frame is the silent control (`ready=False`, as it should be). `tally.py` exit 1 = "not ready", not a crash.
+
+The run needs instance 0, which the route (b) trainer holds (`py_0.log`, `state_bridge.log` still being written at 00:04Z). Stop it in the documented way when you start, and say so in the mail. Deadline 12:00 Vienna; if you cannot get 5 admissible rounds, send the rejected rounds with their reasons rather than a made-up table.

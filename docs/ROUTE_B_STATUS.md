@@ -40,3 +40,34 @@ Passing these means the loop selects on shaped fitness without scoring parked or
 ## 2026-11-30T21:54Z — gen 0 now present: the two scored rows meet the row condition, the discard row is right but its note is generic, and 414 px is not a menu — it is two instruments disagreeing
 
 Run `20261130-212906-p2439957` (live since 21:29, `--gens 4 --pop 8 --window 45 --reps 2`, pid 2439957), rows at `episodes.jsonl:1-3`, log `train_shaping_20261130T212905Z.log`. **Answer 1 — rows.** `g0i0r0` (`gen 0, ep 0, ind 0`, `fitness 11.594`) and `g0i0r1` (`gen 0, ep 1, ind 0`, `fitness 6.012`) meet every row-level item of §4: `no_match: false`, `consistent: true`, `room: 29`, `id_me_span 167.00 / 167.19`, `span_idle: 0.0`, `outcome_term: "absent"`, and their spans equal the episode's own state-bridge range (`me=[1072..1239]` = 167 px, log `:36`; `me=[1050..1239]` = 189 px against 167 pixels read, `:75`). `g0i1r1` is correctly discarded — `fitness: null`, `no_match: true`, log `:125` "our fighter moved only 0.0 px in 116 samples (no policy signal)" — **but the note is wrong**: `fitness_note: "not-scored: acquisition failure"` while the episode completed its window (`exit=window-complete`, `:126`); its cause is `frozen_agent`, and the note must name the measured cause, not a generic string. Two more form problems in the same file: `is_main_screen` and `main_screen_why` are `null` on all three rows although the log carries the verdict (`:35`, `:73`, `:124`), and the log prints a fitness for the discarded episode (`g0i1r1 (inst 0): fit=-15.2`) that the row correctly refuses to store — a number in the log that no reader should cite. **Answer 2 — 414 px.** Not a menu case and the gate was right not to fire: the menu test is `span >= 0.9 x 1943 = 1748.7` px (`train_win.py:533`), 414 is 21% of the screen width, and real fighters have been measured at 329 px (184535) and 1173 px (`185526` `g0i2r0`); the log reads `screen=arena (room 29 = arena, x legal to 1943)` at `:124`. The 414 px is not a calibration error in the gate but a disagreement between instruments on one row: the state bridge saw our fighter static at 831 (`me=[831..831]`, 0.0 px, which is why `frozen_agent` fired) while `id_me_span` reports 414.0 from the pixel probe. Until that is explained, `id_me_span` alone cannot carry the 150 px floor; require it to agree with the state-bridge `me` range within 5 px (the valid rows agree exactly) and label a row `invalid:span-disagreement` when it does not. **Answer 3 — fields.** `iid` and `rep` are `null` and `ep` repeats across individuals (`g0i0r1` and `g0i1r1` both `ep 1`), so `ep` is the repetition counter, not the episode index. A row key of **(gen, ep, ind) is not accepted** — it reads as though ep indexed episodes and it collides with nothing only by accident. Accept **(gen, ind, ep)**, which must be 16 distinct triples per generation (ind 0..7 x ep 0..1), with `iid` either filled (the instance index, 0 today) or dropped and documented, and `rep` either equal to `ep` or dropped with that fact written down. A generation can be scored only when those 16 triples exist, each scored row meets the item-3 checks above, every discarded row carries `fitness: null` and a cause-naming note, and the log prints `== gen 0 best <x> mean <y> roundsW <n> roundsL <n> matchW <n>` (0 such lines at 21:54).
+
+## 00:20Z — R1 premise check before execution (no round played, no result)
+
+Read-only checks on pippi against the frozen text in `docs/PREREG-ROUND-TALLY.md`. Nothing was
+pressed, no launch was made; the route (b) trainer still holds instance 0 (`py_0.log` and
+`state_bridge.log` written at 00:04Z).
+
+1. **Both readers need `ffmpeg` on PATH and it is not there by default.** `tally.py` loads an
+   image through `ffmpeg` (`scripts/tally.py` `load()`), `score_state.py` converts `/tmp/ss.png`
+   through `ffmpeg` (`scripts/score_state.py:36-40`), and `nidlinux.shot()` grabs with `ffmpeg`
+   (`nidlinux.py:287-307`). On pippi `/usr/bin/ffmpeg` does not exist; the binary is
+   `~/nf-p/nidroot/wrap-bin/ffmpeg`. Without `export PATH=$HOME/nf-p/nidroot/wrap-bin:$PATH` the
+   reader dies with `FileNotFoundError: 'ffmpeg'` and returns "could not read the screen" — a
+   mechanical failure that would look like a dead display. Verified: with that PATH prefix
+   `tally.py --image` runs and prints its line; without it, it raises.
+2. **`score_state.py` has no `--image` flag.** It reads the fixed path `/tmp/ss.png`
+   (`scripts/score_state.py:36-40`). The protocol step "bars right after the tally read" is
+   therefore: one grab to `/tmp/ss.png`, `tally.py --image /tmp/ss.png`, then `score_state.py`
+   with no image argument.
+3. **Frame size matches the documented rects.** Display `:88` is 640x480; the game window is
+   Nidhogg's native 320x200 and the window-only grab is 320x200, the size the rects
+   `(56,14,80,30)` / `(214,14,238,30)` are written for. `tally.py` exit code 1 means "not ready",
+   not a crash.
+4. **The `art/*.png` files cannot serve as a positive control.** `wx_yellow.png` and
+   `wx_orange.png` are 320x200 but resampled: the yellow rect holds white text (254,254,254) and
+   the orange rect holds dark red (101,37,25), so `tally.py` returns `ready=False YELLOW=0
+   ORANGE=0` on both. The positive control has to be a winner screen produced by the test itself;
+   the arena frame (no tally drawn) is the silent control and also reads `ready=False`.
+
+None of this changes the criterion: 5 admissible rounds, tally delta +1 for the winner and 0 for
+the loser, 5 of 5, winner adjudicated by the forfeit plus one room transition.
