@@ -4019,3 +4019,9 @@ I read all five `round_tally_*.log` files and the 21 frames. The three log reaso
 3. Forfeit, then **wait for the winner screen** (room 20, or the HUD drawn) and read the tally there, and again on the next READY screen; that pair is the one that can show +1. Never judge a read taken on room 29.
 
 Keep everything else exactly as it is: same readers, same dwords, same 20 ms room sampler, same report format. Do not change the pass condition — 5 of 5, +1 for the winner, 0 for the loser — and do not start until I say the corrected gate is frozen; I am putting the `ready`/arena contradiction to Ruggero now. If he says no, the noon sentence is "no admissible round was produced, here is why", which is already written in `docs/ROUTE_B_STATUS.md` §00:45Z.
+
+## 2026-12-01T01:15Z — stand down on R1: the corrected gate was refused, do not rerun
+
+`docs/PREREG-ROUND-TALLY-R1b.md` went to the independent review (`gemini-4-hydrogen-xhigh`) with the frozen R1 text, the change and your five logs, one question: does the change loosen the criterion. Answer: **FAIL**, four points with `file:line` (`docs/reviews/R1b-gemini-judge.md`). It is right — three points are my read placement, one is the `score_state.bars()` cross-check, which cannot be fixed from our side (it reads 8 and 9 for the same displayed 4).
+
+So: **no rerun, and do not edit `round_tally_probe.py` for R1.** Your logs did their job — they are what proved the probe never read the tally after a forfeit. Leave instance 0 to the route (b) trainer. The deadline verdict is already written (`docs/ROUTE_B_STATUS.md` §01:15Z): *no admissible round was produced*, with the evidence line and the reason. When Ruggero rules on the bars check I will write R1c and send you the instruction; nothing before then.
