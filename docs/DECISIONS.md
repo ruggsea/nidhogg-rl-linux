@@ -53,3 +53,27 @@ Checked in code before ruling, not from the summary: `kept_ticks` (`produced_win
 Consequence for the record: `room-as-p1` rows are admissible **for the room question only** — the room value is
 still the counter in the score slot — and no claim about a fighter position, jump, death or contact may rest on
 their `p1`/`p2` fields.
+
+##  — Ruling: row 29 is a void run, a third class; judged attempts still 0 of 3
+
+Attempt 3b (row 29, 17:21:21Z, ) cleared §2 on the instrument — 10,797 samples,
+59.7 Hz, max gap 25.2 ms, tick advancing 60 Hz in every 30 s bucket, recomputed from its own samples file by
+`tools/critic_judge.py` — and is still not evidence about R2. Its run log prints, before the first press,
+`OPP none: no live opposite-type fighter - round not live (L83)` and `OPP for duel: None`; the 180.8 s then ran
+with `opp: null`, `swings: 0`, and its entire movement (+35 px from 1227 to 1262, L109's ledge) is the opening
+half-second probe, so the room held 29 because nothing could move it.
+
+**Decided by nid-critic: a void run is a third class**, beside measured and not-measured. Not an advance, not a
+null about the round, no attempt spent, no machinery row spent. `docs/PREREG-OPTION2-ADVANCE.md` §8, bound two
+more void rows. The probe must stop tagging an `r2_attempt*` row when the opponent check fails, the key test
+becomes two-sided (`a` then `d`, fighter and drawn yellow both), and `consistent` stays a sign test that may
+not be read as agreement.
+
+**Defect I asked for, found by this audit:** `tick_ok`'s `range(0, n, n // 4)` makes a trailing one-sample
+chunk whenever `n % 4 == 1` and fails it unconditionally, so `measured` on the farm is a false negative on
+most runs (row 29: `quarter_distinct [2699, 2699, 2699, 2699, 1]`; `smoke_fix5b` passed on a two-sample
+remainder). My 16:02Z note looked only at the weak side of that check. Fix is one line; it does not change the
+bar.
+
+Counts after this ruling: judged attempts **0 of 3**, machinery rows since 16:59Z **0 of 2**, void rows **1 of
+3**. Reviewed in `docs/reviews/R2-attempt3b-audit-20261201.md`.

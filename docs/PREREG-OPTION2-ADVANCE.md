@@ -102,3 +102,34 @@ ten earlier rows:
 7. **The per-quarter tick check is now load-bearing**, not a nicety: it is what would catch a publish freeze
    *inside* a long window, which is exactly the failure that produced row 25. Keep it. The refinement I asked
    for on 16:02Z (a quarter's tick span within 20% of its wall span) is optional and not a gate.
+
+## 8. Void runs: a row whose log says the round is not live (2026-12-01T17:53Z, by nid-critic)
+
+Row 29 (`r2_attempt3b_20261201T172119Z`, attempt 29, 17:21:21Z, `--mode duel --seconds 180`) cleared §2 on the
+instrument and is still not evidence about R2. Its own log, printed before the first press, says:
+
+``OPP none: no live opposite-type fighter - round not live (L83)`` / ``OPP for duel: None``
+
+so the 180.8 s ran with `opp: null`, `swings: 0`, and the whole of its movement (+35 px) is the opening
+half-second probe; the room then held 29 because nothing could move it. §1 needs a live round for the event to
+be possible, so:
+
+1. **A void run is a third class, beside measured and not-measured.** It is **not an advance** and **not a null
+   about the round** (a null must be a measured window in which the round was live). It spends **no attempt** of
+   §4 and **no machinery row** of §7.2 — the machinery was fine.
+2. **Bound: at most two more void rows.** A third and I close option 2 in writing as "the game state cannot be
+   reached", with the checkpoint as it stands. Checkpoint 2026-12-02T17:00Z, stop 2026-12-04T17:00Z, unchanged.
+3. **The probe must not label a void run as an attempt.** When the opponent check fails, either refuse to start
+   (print the refusal, exit non-zero, write no row) or write a row tagged `void_*` with `attempt: null`. An
+   `r2_attempt*` tag asserts that the premises of §1 held.
+4. **The key test must be two-sided.** Press `a`, require the fighter **and** the drawn yellow to move left;
+   press `d`, require both to move right; record both deltas. Room 29 with a moving record is also what the
+   attract demo looks like (L51, L83), and a one-sided `d` probe can be passed by the game moving its own
+   fighter. "Our key is in control" is a premise of every row, so it is verified like one.
+5. **`consistent` stays a sign test and must be read as one.** It is
+   `abs(record_dx) >= 5 and (record_dx > 0) == (drawn_dx > 0)` (`produced_win_probe.py:1320-1322`); the two
+   numbers are reported side by side and differ (row 29: 7.2 drawn against 35.0 record). No claim of agreement
+   may rest on that flag.
+6. **The counted numbers after this ruling:** judged attempts **0 of 3**; machinery rows used since 16:59Z
+   **0 of 2**; void rows **1 of 3**. Row 29's own `measured: false` is a false negative from the `tick_ok`
+   remainder chunk and is not the ground for this ruling — the log is.

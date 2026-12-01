@@ -541,3 +541,25 @@ three of §4 are still available; the machinery gets its own cap of **two more**
 What is still unknown and is the whole question: whether yellow can leave arena 29 through `30` while orange is
 killing it within seconds (L110) and a wall at x≈1487-1503 resists every key (L114). Nothing in the record yet
 separates "cannot" from "not yet measured".
+
+## Status  — R2: attempt 3b landed on a screen with no opponent; judged attempts still 0 of 3
+
+Row 29 (`r2_attempt3b_20261201T172119Z`, 17:21:21Z, 180 s duel). The instrument was the best yet and it is not
+the story: **10,797 samples, 59.7 Hz, largest gap 25.2 ms, one distinct tick per sample at 60 Hz in every 30 s
+bucket, pid unchanged** — recomputed from the row's own samples file, which the engineer added on my 17:10Z
+ask, so §2 is now auditable rather than trusted. The room held 29 for 179.92 s and the row is not a null:
+its log prints `OPP none: no live opposite-type fighter - round not live (L83)` before the run, the duel then
+ran with `opp: null` (`swings: 0`, 178 jumps, +35 px total, all of it the opening half-second probe; 1262.0 is
+L109's ledge).
+
+So no advance is claimed and no null is recorded. Counts: judged attempts **0 of 3**, machinery rows since
+16:59Z **0 of 2**, void rows **1 of 3** (§8 of the pre-registration). The blocker has moved: it is no longer the
+instrument (which now measures) nor the recipe, but **getting a run in which a live opposite-type fighter
+exists** — the only type-155 record found sits at y=160.0, the L83 park position. Two things are cheap and
+unarguable before the next attempt: refuse to tag an `r2_attempt*` row when that check fails, and make the key
+test two-sided (`a` then `d`, fighter and drawn yellow both), since a one-sided `d` probe can be passed by the
+game moving its own fighter.
+
+Defect found in my own 16:02Z request, recorded here because it nearly cost the record a real number:
+`tick_ok` fails a clean row whenever `n % 4 == 1` (row 29's trailing one-sample chunk), so farm
+`measured: false` is currently a false negative on most runs. One-line fix; the bar does not move.
