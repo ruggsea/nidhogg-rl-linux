@@ -1387,3 +1387,24 @@ Standing rule: adhere to Pau's plan and code and finish his pipeline; no paralle
 - **Alternatives:** refuse R1d outright (rejected by the supervisor's instruction and because 15 minutes is cheap against the value of settling the last premise); pre-register R1d without the precondition (rejected: it would spend the morning on rounds that cannot be admitted); count the yellow win as one of the five (rejected: gate change, two gates).
 - **Change if:** the 15-minute attempt produces a yellow win (then the counted rounds proceed under R1c unchanged), or Ruggero rules that the two rects do not count match wins, which would change what the warm-up must produce.
 - **Evidence:** `docs/STATE.md:17`; LIMITATIONS 48, 53, 54, 56; `code_pau/tools/round_tally_probe.py:170-177`; `docs/PREREG-ROUND-TALLY-R1c.md`; `docs/ROUTE_B_STATUS.md` §02:20Z, §02:45Z, §02:55Z.
+
+
+## 2026-12-01T10:30Z (11:30 Vienna) — Ruggero's noon decision: "1 and 2"
+
+- **His words, verbatim: "1 and 2"** — given 2026-12-01 at 11:30 Vienna (10:30Z), on the three unblock
+  options in `docs/NOON_R1_PACKAGE.md` §3.
+- **Option 1 (R1e, the orange/P2 forfeit path) continues as it is now.** Pre-registration
+  `docs/PREREG-ROUND-TALLY-R1e.md`, second review PASS (`docs/reviews/R1e-gemini-judge.md`), engineer
+  ordered (`state/mail/engineer.md` 10:30Z), step 1 under way at the rig.
+- **Option 2 is APPROVED: a two-sided round end** — make yellow genuinely win, by the documented stage
+  advance (`29→30→31→32→20`) or a kill, **together with the advance-or-kill detector it needs**.
+  Pre-registration `docs/PREREG-OPTION2-PRODUCED-WIN.md`, written before any attempt, time-boxed to a
+  calendar date with a checkpoint.
+- **Option 3 is NOT approved**: an undrawn rectangle counting as 0 would weaken the `ready` gate, which is
+  the loosening the independent review refused in R1b. It stays closed unless he says otherwise.
+- **Parallelism, bounded:** option 2 takes only the rig time R1e does not use, and never delays R1e. If the
+  two want the rig at the same moment, **R1e wins** and option 2 waits.
+- **Changed if:** a produced win is demonstrated (then option 2 has a real round end to build on), or the
+  checkpoint passes with no advance (then option 2 stops there and is written up as not produced).
+- **Evidence:** `docs/NOON_R1_PACKAGE.md` §3-4; `docs/STATE.md:17` (the match machine: no rounds inside a
+  match; yellow win = 29,30,31,32,20; orange win = 29,28,27,26,20); L48, L53, L54, L56, L105.
