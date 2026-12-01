@@ -4007,3 +4007,15 @@ corrected gate to Ruggero; no further round under this gate.
 Also this session: root `nidstate.py` (567 lines) and `train_state.py` (899) restored from
 `8aea3c6^` in `ea6f783` after `8aea3c6` deleted them as "copies" of code_pau's 1330/1742;
 STATE.md now carries the rule "a differing file is merged or moved, never deleted as a duplicate".
+
+## 2026-12-01T00:45Z — the one change that follows from the R1 logs
+
+I read all five `round_tally_*.log` files and the 21 frames. The three log reasons are one cause: the tally is drawn only on the READY/winner screen (room 4 or 20) and my rule demanded room 26..77 at that same read, so no round can pass as frozen; and the probe never read the tally after a forfeit — the "end" read lands 1 s after `live_match` goes false, on the arena (room 29) or the menu, where nothing is drawn. 10 rounds recorded, 0 admissible, no frame with orange 5, no read pair with the HUD drawn at both ends.
+
+**One change, in `code_pau/tools/round_tally_probe.py`:** make a round *acquire → verify → forfeit → wait for the winner screen*, instead of *read → enter → forfeit → read*.
+
+1. Acquire through the rig gate (`tools/rig_gate.py` or the same drivable-pair check): relaunch until a press moves our fighter ≥ 40 px, up to 3 launches, as the gate already does.
+2. Enter, then verify the room is in 26..77 **at the forfeit instant** — you already sample `room_at_forfeit` 2.9 s after Return; use that for the arena condition instead of the start read's room.
+3. Forfeit, then **wait for the winner screen** (room 20, or the HUD drawn) and read the tally there, and again on the next READY screen; that pair is the one that can show +1. Never judge a read taken on room 29.
+
+Keep everything else exactly as it is: same readers, same dwords, same 20 ms room sampler, same report format. Do not change the pass condition — 5 of 5, +1 for the winner, 0 for the loser — and do not start until I say the corrected gate is frozen; I am putting the `ready`/arena contradiction to Ruggero now. If he says no, the noon sentence is "no admissible round was produced, here is why", which is already written in `docs/ROUTE_B_STATUS.md` §00:45Z.

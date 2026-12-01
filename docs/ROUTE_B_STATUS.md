@@ -111,3 +111,73 @@ room reading consistent), an empty rect with bars 0 is a legitimate 0; the bars 
 > 0 exactly when the tally > 0" instead of ±1. PASS stays 5 of 5, winner still adjudicated by the
 forfeit plus exactly one room transition. This is Ruggero's call: correct the gate and rerun
 (~10-12 min of game time), or drop R1 and name the next outcome route.
+
+## 00:45Z — R1 read from the five logs: one failure, three symptoms, and the probe never read the tally after a forfeit
+
+Read at the source: `~/nf-p/pau86/logs/round_tally_*.log` (five files) and the 21 saved frames of
+the last run (`code_pau/results/runs/round_tally_20261201T003209Z/`). Nothing new was run.
+
+### 1. What each attempt saw, and where it stopped
+
+| attempt (log) | rounds recorded | start reads (room, orange) | end reads (room, orange) | stopped on |
+|---|---|---|---|---|
+| `round_tally_20261201T001800Z` | 3 | (4, 3), (29, 0), (20, 0) | (29, 0), (29, 0), (29, 0) | `ready:false` all three; round 1 "not an arena (room 4)" |
+| `round_tally_final_20261201T002329Z` | 1 | (4, 4) | (29, 0) | `ready:false`; "not an arena (room 4)"; no transition |
+| `round_tally_r1_20261201T002638Z` | 1 | (4, 4) | (29, 0) | same three reasons |
+| `round_tally_r1b_20261201T003006Z` | 0 | — | — | empty log, no row written |
+| `round_tally_r1b_20261201T003209Z` | 5 | (4,4), (4,4), (20,0), (4,4), (20,0) | (4,4), (29,0), (20,0), (29,0), (29,0) | `ready:false` all five; "not an arena (room 4 or 20)" all five |
+
+Ten rounds recorded across the four attempts that produced rows, **0 admissible**. In the last run
+every one of the 21 saved frames reads `ready:false`, yellow 0, orange either 4 (8 frames) or 0
+(13 frames). **No frame anywhere shows orange 5, and no read pair straddles a forfeit with the HUD
+drawn at both ends.** The only frames with a number on them (orange 4) are winner/stats screens
+from before the entry, and the "end" reads 1 s after `live_match` goes false land on an arena
+(room 29) where no tally is drawn, or on the menu (room 4/20).
+
+### 2. One failure, not three
+
+The three log reasons are one cause with three symptoms: **the criterion asks for one instant to be
+two different screens.** `tally.py` reads the tally only where it is drawn — the READY/winner
+screen, where the room index is 4 or 20 — while my admissibility rule demands room 26..77 "at
+start" on that same read. Where the room is an arena (29) the HUD is not drawn; where the HUD is
+drawn (4, 20) the room is not an arena. Both readings in the log prove it: start (4, orange 4) and
+start (29, orange 0) alternate round by round.
+
+The third reason, "no room transition within 15 s", is downstream: the sampler did see transitions
+(4→29, 20→29 in rounds 2 and 4 of the last run), but because the start read was already off-arena
+those transitions are the *entry into the next round*, not a round end. `live_match` is also the
+known stage-select false positive (L52), so "round end seen by live_match" carries no information.
+
+**So the admissibility rule should say, explicitly:** a round is judged only when (a) both reads are
+on a screen where the tally is drawn (HUD present; an empty rect with bars 0 is a legitimate 0),
+and (b) the arena condition is evaluated at the **forfeit instant**, inside the round, not at the
+tally read. As frozen, (a) and (b) are contradictory and no round can pass.
+
+### 3. What the probe must do differently
+
+- **It never relaunches and never checks drivability.** `tools/round_tally_probe.py` contains no
+  reference to `rig_gate`, `entry_health`, a launch or a subprocess; it calls
+  `s.enter_match_v2(inst)` and `s.live_match(inst)` on whatever instance is there. The rig's own
+  gate needs the 1-in-3 acquisition (relaunch to a drivable match) and the probe skips it entirely,
+  so a stale or frozen instance is measured as if it were a match.
+- **"Round started" does not come from the room at all.** It is
+  `bool(enter_match_v2(...)) or bool(live_match(...))` — a boolean, and `live_match` is exactly the
+  function with the stage-select false positive. The room is read separately as
+  `room_at_forfeit` 2.9 s **after** the Return press, and `judge()` then uses the *start read's*
+  room (taken before the press, on the READY screen) for the arena condition. So the room that
+  decides admissibility is the one from before the press, on the wrong screen.
+- **The end read is 1 s after `live_match` turns false**, which is after the stats screen has been
+  passed, not on it. The tally that would show the result is never read.
+
+### 4. Can the deadline be met?
+
+Yes, if the gate correction is authorised in time — but not with the current probe.
+Measured cost: the last run did 5 rounds in ~6 min when it does not relaunch (~70 s/round). The rig
+gate takes 1 pass in 3 launches at ~2 min 45 s per launch (the 11:19Z loop), so one round with a
+relaunch costs about 9-10 min and five rounds about **45-50 min of machine time**, plus one code
+edit and a smoke read. Now is 00:45Z, the deadline 11:00Z.
+
+If the correction does not come, the honest sentence at noon is: **"no admissible round was
+produced: the frozen gate required the tally screen and an arena room at the same instant, and the
+probe never read the tally after a forfeit — 10 rounds recorded, 0 admissible, no read pair with the
+HUD drawn at both ends."** That is a statement about the test, not about Nidhogg.
