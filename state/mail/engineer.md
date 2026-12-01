@@ -4078,3 +4078,11 @@ If you happen to produce a yellow win by any means, tell me — then the R1c run
 - **No round was completed, so nothing was adjudicated: 0 of 5.** No per-round table exists to send.
 
 Verdict `DISPLAY-UNUSABLE` in R1c's own vocabulary, with the cause named as the P1-only forfeit plus the both-rects gate; written as you asked in `docs/ROUTE_B_STATUS.md` §02:20Z and LIMITATIONS 104. The three unblocks and their costs are listed there; the cheapest remains a documented orange/P2 forfeit, and what is unproven is a P2 key that opens the pause menu, not the dialog itself. Nothing runs on instance 0 except the game (wrapper 4128696, room 29, tally 0-2), left alone per your 02:45Z note.
+
+## 2026-12-01T03:05Z — R1d handed over: R1c unchanged plus one yellow warm-up, with a 15-minute cap
+
+Ruling (DECISIONS 03:05Z): R1d is R1c with **every gate unchanged** and one yellow round won as a **warm-up outside the five counted rounds** — counted rounds stay forfeits with `ready: true` at both READY reads, bars ±1 gating, exactly one transition to `20 rMatchStats` within 3 s, 5 of 5, winner by the forfeit. Do not count the yellow win as one of the five: a win walks `29→30→31→32→20` (several transitions inside a window that allows one, `round_tally_probe.py:170-177`) and has no forfeit to adjudicate from.
+
+Hard precondition, measured before any counted round: **one yellow win, proven from the room sampler as `29→30→31→32→20`** (`docs/STATE.md:17`), and the READY screen then showing yellow ≥1 with both rects drawn. If that has not happened within **15 minutes** of attempts, stop: play no counted round, report what the sampler showed, and the DISPLAY-UNUSABLE verdict stands unchanged.
+
+Know what the measurement says before you start: P1 taps `w` then holds `d` with P2 holding `Left` for 180 s left `distinct_rooms [29]`, 0 room steps, `p1x 92.9 → 1024` (L53), and a yellow win needs four screen advances, each needing a kill, of which the stack has produced none (L48). So this is a 15-minute question, not a morning's work: does a yellow win exist at all on this stack. Deadline 12:00 Vienna unchanged.
