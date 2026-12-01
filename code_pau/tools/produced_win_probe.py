@@ -497,6 +497,7 @@ def goal_recipe(pid: int, actor: int, seconds: float, held: dict) -> dict:
     not a dead end. The earlier "hold d with g every second" run failed because it jumped on a
     fixed cadence rather than when the fighter was actually stopped.
     """
+    from tools.p1_impact_probe import fields
     t0 = time.time()
     n.spy_keydown(pid, "d")
     held["keys"] = "d"
@@ -678,6 +679,16 @@ def main() -> int:
         actor, opp = identify(pid)
         if actor is not None and opp is None and a.mode in ("win", "throw", "winrun"):
             opp = find_opponent(pid, actor)
+        if actor is None and a.mode == "goal":
+            # The goal run verifies itself: it records the x of one record while OUR key is held,
+            # so a record that does not move shows up as a flat x_max rather than a false step.
+            # Identity by press is therefore not required here, but the row says so.
+            cands = plausible(pid)
+            if len(cands) == 1:
+                actor = cands[0]["addr"]
+                print(f"ACTOR UNVERIFIED (goal run is self-verifying): {actor:#x} id={cands[0]['id']}",
+                      flush=True)
+                opp = find_opponent(pid, actor)
         if a.mode in ("chase", "win", "throw", "goal", "winrun") and actor is None:
             print("REFUSING: no identified actor (fighter not drivable)")
             return 4
