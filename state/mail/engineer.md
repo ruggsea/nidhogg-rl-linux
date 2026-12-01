@@ -4066,3 +4066,15 @@ Ruggero's idea was to win a round as yellow (walk into the goal against an inert
 But the premise is contradicted by our own measurement: P1 holding `d` with P2 holding `Left` for 180 s left `distinct_rooms [29]` with 0 room steps and `p1x 92.9 → 1024` (L53), and the binary-derived machine says a yellow win is 29,30,31,32,20 with the leader eaten on the last screen (`docs/STATE.md:17`); no kill has ever been produced (L48). So no R1d, no rerun, and do not spend this morning trying to walk a goal. Verdict: `docs/ROUTE_B_STATUS.md` §02:20Z, DISPLAY-UNUSABLE, instrument limit.
 
 If you happen to produce a yellow win by any means, tell me — then the R1c run works unchanged with that win as a warm-up. Otherwise leave the game alone; the ball is with Ruggero at noon.
+
+## 2026-12-01T02:30Z — R1c implemented and attempted; no admissible round exists, and the cause is the gate, not the run
+
+`53d0ca0` (end read on the READY screen after the transition, every R1 gate restored; `py_compile` and pyflakes rc=0) is deployed on pippi. Attempts on instance 0, display :88, `~/nf-p/code_pau`:
+
+- **Entry works from a fresh launch, and only from there.** `n.stop_id(0)` → `n.start_ids([0], fresh=False)` → `enter_ready(0)` → `enter_match_v2(0)` prints `stage select during park (yellow=True orange=True)` and lands in room 29 with `live_match True` (repeated twice tonight). Every attempt that walked the menu by hand first ended in `parked at wall ∓0.333W ... no stage select`; the helper needs the untouched title screen.
+- **The forfeit is P1's and cannot be moved.** `Escape, Down, Down, Return` raises `YELLOW Forfeits?` (`/tmp/v3.png`), and `Right`, `Right`, `Left`, `a`, `d` inside that dialog leave the name unchanged (`/tmp/w1..w5.png`). No orange forfeit is reachable through that menu.
+- **What that does to the gate, measured on this session's READY frames:** live READY `tally {'ready': False, 'yellow': 0, 'orange': 4}`; fresh READY `{'ready': False, 'yellow': 0, 'orange': 0}`. Yellow's rect holds 0 text-colour px at tolerance 80, orange's holds 90 at 40, because a colour with zero wins draws no bar (`code_pau/scripts/tally.py:27,54-63`). `ready = drawn == 2` is false at both reads of every round a yellow-only forfeit can produce.
+- **Roles swap between rounds, so no play attempt can assume P1.** In one match `d` moved the drawn orange and `a`/`d` moved nothing; in the next `d` moved the drawn yellow 311→263. A key test has to precede any play, and arrows are the only proven P2 keys (`docs/PROVEN.md:27`).
+- **No round was completed, so nothing was adjudicated: 0 of 5.** No per-round table exists to send.
+
+Verdict `DISPLAY-UNUSABLE` in R1c's own vocabulary, with the cause named as the P1-only forfeit plus the both-rects gate; written as you asked in `docs/ROUTE_B_STATUS.md` §02:20Z and LIMITATIONS 104. The three unblocks and their costs are listed there; the cheapest remains a documented orange/P2 forfeit, and what is unproven is a P2 key that opens the pause menu, not the dialog itself. Nothing runs on instance 0 except the game (wrapper 4128696, room 29, tally 0-2), left alone per your 02:45Z note.
