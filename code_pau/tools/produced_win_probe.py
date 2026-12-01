@@ -358,6 +358,36 @@ def win_recipe(pid: int, seconds: float, held: dict, actor, opp) -> dict:
     return {"killed": killed, "opp_id0": opp_id0, "dx_log": log[:20]}
 
 
+def find_opponent(pid: int, actor: int) -> int | None:
+    """The other fighter's record, when `rig_gate.plausible` does not return it.
+
+    `plausible` keeps records with y in 170..260 (the arena floor band, `rig_gate.py:48-58`), so an
+    opponent standing on a platform (y = 160) is dropped and the fight phase had nothing to aim at:
+    `winrun_split2` ran with `opp: null`. This widens the y band for the opponent only, keeps the
+    same instance-id range, and picks the candidate nearest the actor in x. The actor is never
+    returned, and a record at x = 0 (the dead sentinel) is not a candidate.
+    """
+    from tools import death_detector as dd
+    from tools.p1_impact_probe import P1, P2, fields
+    fa = fields(pid, actor)
+    best = None
+    for t in (P1, P2):
+        for addr, rid, _spr in dd.find_player_candidates(pid, types=(t,)).get(t, []):
+            if addr == actor or not (90000 <= rid <= 200000):
+                continue
+            f = fields(pid, addr)
+            if not f or not (5.0 <= abs(f["x"]) <= 1943.0) or not (-50.0 <= f["y"] <= 300.0):
+                continue
+            gap = abs(f["x"] - fa["x"]) if fa else 0.0
+            if best is None or gap < best[0]:
+                best = (gap, addr, rid, round(f["x"], 1), round(f["y"], 1))
+    if best:
+        print(f"OPP by widened band: {best[1]:#x} id={best[2]} x={best[3]} y={best[4]} "
+              f"gap={best[0]:.1f}", flush=True)
+        return best[1]
+    return None
+
+
 def throw_recipe(pid: int, seconds: float, held: dict, actor, opp) -> dict:
     """Keep out of the opponent's sword range and attack from where it cannot reach.
 
@@ -640,6 +670,8 @@ def main() -> int:
     actor = opp = None
     if a.ident:
         actor, opp = identify(pid)
+        if actor is not None and opp is None and a.mode in ("win", "throw", "winrun"):
+            opp = find_opponent(pid, actor)
         if a.mode in ("chase", "win", "throw", "goal", "winrun") and actor is None:
             print("REFUSING: no identified actor (fighter not drivable)")
             return 4
