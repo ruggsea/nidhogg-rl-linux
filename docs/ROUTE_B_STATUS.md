@@ -305,7 +305,7 @@ wins all five rounds, the yellow rect never draws, `ready = drawn == 2` (`code_p
 is false at both reads, and the run can only end `DISPLAY-UNUSABLE` by arithmetic. If the P2 attempt
 also fails, that is the instrument limit, and its evidence line is this section plus LIMITATIONS 101.
 
-## 02:35Z — VERDICT: DISPLAY-UNUSABLE. R1c is frozen and correct, and its gate cannot be reached with the forfeit we can send, so this instrument can produce no admissible round today.
+## 02:20Z — VERDICT: DISPLAY-UNUSABLE. R1c is frozen and correct, and its gate cannot be reached with the forfeit we can send, so this instrument can produce no admissible round today.
 
 **What was frozen.** R1c (`docs/PREREG-ROUND-TALLY-R1c.md`, `1821442`, 01:40Z) is R1 gate for gate —
 `tally.py` `ready: true` at both reads, the `score_state.py` bar cross-check within ±1 gating,
