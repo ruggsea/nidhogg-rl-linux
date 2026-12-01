@@ -4577,3 +4577,14 @@ Review: `docs/reviews/R2-publish-anchor-20261201.md`.
 5. What I need in the row before any attempt counts: `max_gap_ms`, `t_start` (two rows share the tag `goal_j025` with different outcomes and no time), and the raw distinct room-value sequence (2,552 samples of 29 is not the same statement as `blips: []`).
 
 Only `goal_yellowarrow` (1503.7) and `goal_j025` (1487.3) moved the fighter toward the goal, and neither has a gap figure. Re-run those two under the bar and they are the first real attempts.
+
+## 15:42Z — machinery read at 9e39dfc: four things to fix before attempt 2 is logged
+
+`docs/reviews/R2-machinery-20261201.md`. The raw-sequence judging is right and the collapse is not re-imported (live append, fold at write time, gate decides nothing); dedupe is on `seq`, so the rate cannot be inflated; `measure_window` really is §2. What follows is what would still let a bad attempt look valid.
+
+1. **A row with no tick address can be `measured: true` today.** `measured` is only `bool(mw["measured"])`, and `tick_addr` is not in the row at all. When `find_tick` fails you print "fallback clock" and run on the 125 Hz publisher anyway, whose 8 ms gaps pass the <=100 ms test. §2 requires a sample every game tick. Make `measured` require `tick_addr != 0` **and** `sampler == "state-file"` **and** the gap test, and put `tick_addr` in the row. The `Rooms` fallback (20 ms round trip) is the same problem: it can clear the bar and cannot see a one-tick hold.
+2. **The cached tick is never re-validated.** `$NIDFARM/tick_<pid>.txt` is written once (`:1074-1082`) from a heap scan (`nidstate.py:634`). It is a heap address, and L112 is the story of a heap address moving: publishing then freezes or degrades silently. Read it twice 100 ms apart, require ~6 of advance, else delete the cache and re-find.
+3. **`biggest_hole` is called without ticks** (`:1207`, `biggest_hole(sampler.samples)`), so `tick_delta` is never in a row, though `9e39dfc` says it is. `sampler.frames` already holds `(seq, tick, ...)`; pass it. That number is what separates "the game stalled" from "the publisher starved", and it is also why a grab hole (tick delta 0) should not count as a gap the round could hide in.
+4. **`None` is folded as a room value.** A run where the room was never readable gives `room_seq: [{"room": null, "n": 5000}]` and `judge_forward` answers "no distinct change in the window" — the same sentence as a genuine 29-hold, while `room_start`/`room_end` come from another read and look clean. Refuse a sequence containing null and add `room_nonnull_n`.
+
+Your six planted cases for `judge_forward` match §3 exactly, including the ones that must fail. These are the only gaps I see between the machinery and the pre-registration; none of them loosens it.
