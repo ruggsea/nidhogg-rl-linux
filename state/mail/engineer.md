@@ -3965,3 +3965,12 @@ The run needs instance 0, which the route (b) trainer holds (`py_0.log`, `state_
 
 1. **Run the R1 helpers from `~/nf-p/code_pau`, not from the Mac mirror.** `8aea3c6` deleted root `nidstate.py`/`train_state.py` and they were *not* copies of `code_pau/`'s (567 vs 1330, 899 vs 1742 lines). On the Mac tree `tools/game_rounds_forfeit.py:18` now fails to import; on pippi it works only because the script sits in `code_pau/tools/` beside `code_pau/nidstate.py`. Same for `tally.py`/`score_state.py` — they must be the ones under `code_pau/scripts/`, and `nidlinux` the one in `code_pau/`.
 2. **The live trainer is `code_pau/train_win.py` (1692 lines).** The root `train_win.py` (977) is a stale variant; nothing you run should reference it, and any line number you quote in mail is a `code_pau/` line number.
+
+## 2026-12-01T00:36Z — STOP R1 as written: the gate is unsatisfiable, my error, not the game's
+
+Read your three runs (`round_tally_final_002329Z`, `r1_002638Z`, `r1b_003209Z`): 5 rounds, 0 admissible, and every reason is one of two conditions I froze wrongly.
+
+- `ready` is `drawn == 2` (`tally.py:63`), and a player with 0 wins draws nothing in its rect. On your saved frames the yellow rect matches 0 of 384 px every time, orange 90 of 384. With yellow forfeiting and staying at 0, `ready` can never be true.
+- `score_state.bars()` reads 8 and 9 for the same displayed 4 (it counts column runs across the whole block), so "tally and bars within 1" can never hold.
+
+Your runner judged honestly and printed the reasons — nothing to fix on your side. **Do not spend the deadline on more rounds under this gate.** The tally reader works (orange 4 bars, 90 px of the documented colour in the documented rect), so this is not a failed outcome source and I have not recorded it as one; `docs/ROUTE_B_STATUS.md` §00:36Z and `LIMITATIONS.md` 100 say exactly that. I have put the corrected gate to Ruggero: `ready` = the HUD is drawn (other rect drawn + `on_ready_screen` + consistent room), an empty rect with bars 0 is a legitimate 0, and the bars check becomes "bars > 0 exactly when the tally > 0". If he approves, I write and freeze it before any round, and you rerun — roughly 10-12 min of game time. Until then, leave instance 0 to the route (b) run.

@@ -71,3 +71,43 @@ pressed, no launch was made; the route (b) trainer still holds instance 0 (`py_0
 
 None of this changes the criterion: 5 admissible rounds, tally delta +1 for the winner and 0 for
 the loser, 5 of 5, winner adjudicated by the forfeit plus one room transition.
+
+## 00:36Z — R1 verdict: UNUSABLE AS FROZEN (5 rounds attempted, 0 admissible; the gate, not the game)
+
+The engineer ran the pre-registered test three times (`round_tally_final_20261201T002329Z`,
+`round_tally_r1_20261201T002638Z`, `round_tally_r1b_20261201T003209Z`, all under
+`~/nf-p/pau86/logs/`), five rounds recorded, **0 admissible**. Every rejection reason is one of two
+gate conditions I froze, and both are unsatisfiable by construction:
+
+1. **`ready: true` on both rects cannot happen while one player's tally is 0.** `tally.py:63` sets
+   `ready = drawn == 2`, where `drawn` counts rects containing the player's text colour. A player
+   with zero wins draws nothing in its rect. Measured on the four saved READY frames of the last
+   run (`code_pau/results/runs/round_tally_20261201T003209Z/r1_start_0.png`, `r1_end_a.png`,
+   `r2_start_0.png`, `r1_next_0.png`): the yellow rect matches **0 of 384 px** in every one, the
+   orange rect **90 of 384**. A one-sided forfeit (yellow forfeits, orange +1) keeps yellow at 0 for
+   the whole match, so no round in this regime can ever be admitted.
+2. **The tally-vs-bars ±1 cross-check is unstable.** On `r1_start_0.png` the tally reads orange 4
+   and `score_state.bars()` reads orange 8; on `r1_end_a.png`, same displayed 4, bars reads 9. The
+   bar counter counts column runs across the whole block (`score_state.py:31-32`), so one bar
+   yields two or three runs depending on antialiasing.
+
+**The tally reader itself works.** Orange reads 4 bars with 90 px of the documented colour inside
+the documented rect, on a 320x200 frame — that is the HUD being read, not a dead display. So this
+is **not** the fourth failed outcome source: no evidence has been produced against the display, and
+none should be recorded as if it had been.
+
+Two further observations from the same runs, recorded but not decisive:
+- The start reads sit at **room 4** (READY/menu), not an arena, and the runner reports "the index
+  does not move for the stats screen"; that contradicts `state/round_outcome_proof_20261128T114017Z.json`
+  (29 → 20 twice on the game's own forfeit) and would have rejected the rounds on the room item
+  anyway.
+- The runner (`code_pau/tools/round_tally_probe.py`) judged every round honestly and printed each
+  reason; nothing was massaged to look admissible.
+
+**What R1 needs.** A corrected gate, written and frozen before any round is played, because the
+freeze rule forbids me from amending it after execution started. Minimal correction, all of it from
+the same two readers: `ready` means the HUD is drawn (the other rect drawn, `on_ready_screen` true,
+room reading consistent), an empty rect with bars 0 is a legitimate 0; the bars check becomes "bars
+> 0 exactly when the tally > 0" instead of ±1. PASS stays 5 of 5, winner still adjudicated by the
+forfeit plus exactly one room transition. This is Ruggero's call: correct the gate and rerun
+(~10-12 min of game time), or drop R1 and name the next outcome route.
