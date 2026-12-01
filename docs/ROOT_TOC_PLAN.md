@@ -32,7 +32,7 @@ sits at root.
 | 10 | `DIALOGUE.md` | `archive/` | one-off 2026-11 dialogue |
 | 11 | `docs/` | **stays** | all documents |
 | 12 | `evaluate.py` | `archive/` | imports the stale trainer |
-| 13 | `farm.sh` | `bin/` | host runbook helper |
+| 13 | `farm.sh` | **moved** to `bin/farm.sh` | host runbook helper |
 | 14 | `findstate.py` | `archive/` | superseded address finder |
 | 15 | `hook/` | **stays** | pi hook scripts |
 | 16 | `hunt_live.py` | `archive/` | superseded address miner |
@@ -54,12 +54,12 @@ sits at root.
 | 32 | `spawn_workers.sh` | **delete** | duplicate of canonical |
 | 33 | `spy/` | **delete** | duplicate of canonical |
 | 34 | `state/` | **stays** | mail, claims, status |
-| 35 | `stop_agent.sh` | `bin/` | launcher, NOTES reference |
-| 36 | `stop_game.sh` | `bin/` | launcher, NOTES reference |
+| 35 | `stop_agent.sh` | **moved** to `bin/stop_agent.sh` | launcher, NOTES reference |
+| 36 | `stop_game.sh` | **moved** to `bin/stop_game.sh` | launcher, NOTES reference |
 | 37 | `summarize.py` | `bin/` | log stats tool |
 | 38 | `tmp_cur_screen.png` | **delete** | temporary screenshot artefact |
 | 39 | `tools/` | **stays** | plan, claim, doctor |
-| 40 | `train_forever.sh` | `bin/` | launcher, NOTES reference |
+| 40 | `train_forever.sh` | **moved** to `bin/train_forever.sh` | launcher, NOTES reference |
 | 41 | `train_state.py.bak_short_909` | **moved** to `legacy/superseded/train_state_v1791.py.bak` | unique bytes, unreferenced |
 | 42 | `train_win.py` | **stays** (five importers name it) | not Pau's, Mac-era |
 | 43 | `video_build.py` | `archive/` | one-off video builder |
@@ -67,6 +67,11 @@ sits at root.
 | 45 | `wave2/` | **delete** | empty directory leftover |
 
 After: 19 stay, 6 to `bin/`, 12 to `archive/`, 8 deleted. Root = 19 entries.
+
+**Executed so far (2026-12-01T02:45Z):** rows 13, 35, 36, 40 moved to `bin/` with their
+in-script relative paths fixed (`bin/stop_agent.sh`, `bin/stop_game.sh` read `prefs_pristine.ini`
+beside themselves; `bin/train_forever.sh` cds to the repo root first) and the four NOTES.md
+references updated. Root tracked entries 47 -> 43. Rows 41 and 42 are recorded in place.
 
 ## References that break, from the grep
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Headless Nidhogg farm (Windows build under Proton, no visible window).
-#   ./farm.sh init        # one-time: patched game copy + wine prefix template
-#   ./farm.sh start 8     # 8 isolated instances
-#   ./farm.sh status
-#   ./farm.sh stop
+#   bin/farm.sh init        # one-time: patched game copy + wine prefix template
+#   bin/farm.sh start 8     # 8 isolated instances
+#   bin/farm.sh status
+#   bin/farm.sh stop
 set -uo pipefail
 
 ROOT="$HOME/.nidfarm"

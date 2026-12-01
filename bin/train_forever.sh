@@ -1,7 +1,7 @@
 #!/bin/bash
 # Continuous training loop: train -> evaluate -> warm-start from best -> repeat.
 # Stops when out/BEATS_CPU appears (policy wins >=60% of rounds in evaluation).
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."   # repo root, where train_win.py, .venv, out/ and logs/ live
 source .venv/bin/activate
 mkdir -p out logs
 CYCLE=0

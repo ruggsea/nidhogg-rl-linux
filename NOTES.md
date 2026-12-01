@@ -224,7 +224,7 @@ With the display asleep the whole screen captures black and the game throttles t
 3. Vision fallback: window capture already works reliably (proven), 60 fps offscreen.
 
 ## Files
-run_game.sh / stop_game.sh (prefs snapshot+restore), run_patched.sh (signed copy),
+bin/run_game.sh / bin/stop_game.sh (prefs snapshot+restore), bin/run_patched.sh (signed copy),
 nav.py (capture, menu reading), drive2.py, seek.py, hook/{inject.m,hook.s}.
 
 ---
@@ -436,7 +436,7 @@ Silent (game only, never the Mac) and never visible on the user's screen.
 
 ## Scripts
 `run_agent.sh [n]` — muted prefs + N hidden instances (`NID_ORDERS=1`).
-`stop_agent.sh` — kills instances, restores the user's real prefs.
+`bin/stop_agent.sh` — kills instances, restores the user's real prefs.
 
 ## The cost of hiding the window (measured, Session 10b)
 - `CGWindowListCreateImage` on a window **visible but offscreen**: 26 ms/frame
@@ -456,7 +456,7 @@ Silent (game only, never the Mac) and never visible on the user's screen.
 
 ## Files added this session
 `capture_daemon.py` (per-instance perception @25 Hz), `supervisor.py` (restarts a
-hung daemon), `run_agent.sh` / `stop_agent.sh` (muted prefs + hidden instances).
+hung daemon), `bin/run_agent.sh` / `bin/stop_agent.sh` (muted prefs + hidden instances).
 `train_par.py` now consumes `/tmp/nid_obs_<id>.json` instead of capturing.
 
 ## Session 11 — honest state of play (03:00-05:00)
@@ -838,7 +838,7 @@ Round losses halved and mean fitness roughly doubled toward zero. Still 0 rounds
 so the agent has learned to survive rounds, not yet to score.
 
 ### Loop state
-train_forever.sh cycling: train 12 gens -> evaluate 12 rounds -> warm-start next cycle
+bin/train_forever.sh cycling: train 12 gens -> evaluate 12 rounds -> warm-start next cycle
 from the best policy. Stop condition out/BEATS_CPU (>=60% round wins measured in
 evaluate.py). 2 instances, nice 19, game muted via prefs only, window at a 2-px
 hairline, prefs restored between cycles.
