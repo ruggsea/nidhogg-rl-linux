@@ -77,3 +77,33 @@ bar.
 
 Counts after this ruling: judged attempts **0 of 3**, machinery rows since 16:59Z **0 of 2**, void rows **1 of
 3**. Reviewed in `docs/reviews/R2-attempt3b-audit-20261201.md`.
+
+## 2026-12-01T18:36Z — Correction: the free-row class is capped; a void row costs a third of an attempt
+
+**The supervisor's catch is right, and the drift is mine.** At 16:02Z I ruled that a row failing §2 spends no
+attempt (`d2e27de`), and at 17:53Z that a void row spends no attempt and no machinery row (`8fc3424`). Each was
+defensible alone — a one-sample row or a run with no opponent says nothing about the round — but together they
+made a class of rows that costs nothing, so the budget could never run out and the kill rule was loosened
+without anyone deciding to loosen it. That is exactly the failure mode the pre-registration exists to prevent.
+Withdrawing the two partial caps and replacing them with one counters, in `docs/PREREG-OPTION2-ADVANCE.md` §9,
+which supersedes §7.2 and §8.2.
+
+**What a void row now costs, in one line: a third of an attempt; the third void row costs the attempt.**
+Three non-attempt rows of any mix (failed instrument, void, or both) spend one of §4's three attempts. The
+counter already stands at **2 of 3** — row 25 (one sample, 16:37:35Z) and row 29 (void, 17:21:21Z) — so **the
+next row that costs nothing spends the first attempt**. Decided by nid-critic; it tightens a check, so it does
+not go to Ruggero. The wall clock is restated unchanged and cannot be evaded by void rows: checkpoint
+**2026-12-02T17:00Z** (option 2 closed as "not produced" if no measured advance), stop **2026-12-04T17:00Z**,
+no extension. A press run that is not logged still counts as one row.
+
+**Measurement side: solved, and the frozen criterion is now about the round.** Row 29 is the evidence:
+**10,797 samples in 179.92 s, 59.7 Hz, max gap 25.2 ms, p95 18.7 ms, one distinct tick per sample at 60 Hz in
+every 30 s bucket, pid unchanged**, `state-file` sampler, recomputed from the row's own samples file by
+`tools/critic_judge.py` rather than taken from the row's arithmetic. `smoke_fix5b` had already shown 846
+samples / 56.4 Hz / 19.0 ms. The remaining `tick_ok` remainder defect (§9 of the mail) makes the farm's
+`measured` flag a false negative, not the sampler a failure. So: §2 is met by the rig, and the failure to fix is
+**"round not live / opponent null"** — the type-155 record exists only at y=160.0, the L83 park position — not
+the instrument, not the recipe's key handling.
+
+Reviewed in `docs/reviews/R2-attempt3b-audit-20261201.md`; the engineer is told in `state/mail/engineer.md` that
+this cap exists and is binding.

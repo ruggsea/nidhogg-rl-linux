@@ -563,3 +563,18 @@ game moving its own fighter.
 Defect found in my own 16:02Z request, recorded here because it nearly cost the record a real number:
 `tick_ok` fails a clean row whenever `n % 4 == 1` (row 29's trailing one-sample chunk), so farm
 `measured: false` is currently a false negative on most runs. One-line fix; the bar does not move.
+
+## Status 2026-12-01T18:36Z — R2: free rows capped (2 of 3 used); the instrument is solved, the round is not
+
+Correction of my own drift, caught by the supervisor: between 16:02Z and 17:53Z I made two classes of row cost
+nothing (failed instrument, then void), which meant the budget could not run out. `docs/PREREG-OPTION2-ADVANCE.md`
+§9 now supersedes both: **three rows that are not judged attempts spend one attempt**, one shared counter, and
+it stands at **2 of 3** (row 25 one-sample, row 29 void), so the next free row spends the first attempt. Wall
+clock unchanged and not evadable: checkpoint 2026-12-02T17:00Z, stop 2026-12-04T17:00Z.
+
+**Measurement: solved** — row 29, recomputed from its own samples file: 10,797 samples, 59.7 Hz, max gap
+25.2 ms, p95 18.7 ms, one distinct tick per sample at 60 Hz in every 30 s bucket, pid unchanged. The frozen
+criterion is therefore about the round. **The failure to fix is "round not live / opponent null"** — the only
+type-155 fighter record found sits at y=160.0, the L83 park position, so the duel ran 180 s with `opp: null`
+and pressed keys at a screen where nothing could change the room. Counts: judged attempts **0 of 3**, free-row
+counter **2 of 3**, void rows logged **1**.

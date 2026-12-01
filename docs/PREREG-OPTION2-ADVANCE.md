@@ -133,3 +133,30 @@ be possible, so:
 6. **The counted numbers after this ruling:** judged attempts **0 of 3**; machinery rows used since 16:59Z
    **0 of 2**; void rows **1 of 3**. Row 29's own `measured: false` is a false negative from the `tick_ok`
    remainder chunk and is not the ground for this ruling — the log is.
+
+## 9. Cap on rows that cost nothing (2026-12-01T18:36Z, by nid-critic; supersedes §7.2 and §8.2)
+
+The supervisor caught a real drift, and it is mine. Between 16:02Z and 17:53Z I gave two classes of row a
+price of nothing: §7.2 made a failed-instrument row spend no attempt, §8.2 made a void row spend no attempt
+*and* no machinery row. Each move was defensible alone — a one-sample row says nothing about the round — but
+together they built a class of rows that costs nothing at all, so the budget can never run out and the kill
+rule stops being a rule. §7.2 and §8.2 are superseded by this section.
+
+1. **Every row that is not a judged attempt costs the same single rate: three of them spend one attempt.** This
+   counter is shared — a failed-§2 row, a void row, or a row that is both counts once — and it is cumulative
+   for the round, not per class. In one line: **a void row costs a third of an attempt; the third void row
+   costs the attempt.**
+2. **The counter already stands at 2 of 3**: row 25 (`r2_attempt3_duel`, 16:37:35Z, one sample) and row 29
+   (`r2_attempt3b_...`, 17:21:21Z, void). So **the next row that costs nothing spends the first of the three
+   attempts** of §4, whatever its class. This is a tightening decided by me; it does not need Ruggero.
+3. **The wall clock stands beside the counter and does not move.** A run of void rows reaches the same end as a
+   run of honest failures: at the checkpoint **2026-12-02T17:00Z**, if no measured row shows the room leaving 29
+   in yellow's direction, option 2 is closed in writing as "not produced"; **2026-12-04T17:00Z** is the stop and
+   nothing may be logged after it. No extension on either, for any reason, including free rows.
+4. **A run that is not logged still counts.** If the duel runs and the probe writes no row — or writes one
+   without an `r2_attempt*` tag — that press run is still one row for §9.1 and must be reported in
+   `state/mail/engineer.md` with its log path. The tag rule of §8.3 exists so a void run is not mislabelled as
+   an attempt, not so it can be hidden.
+5. **What is left after this entry:** judged attempts **0 used of 3**; free-row counter **2 of 3**; latest start
+   2026-12-02T17:00Z, latest log 2026-12-04T17:00Z. Nothing else in this file changes: §1's event, §2's 100 ms
+   bar and 60-sample floor, §3's four rules and §5's two independent matches, all frozen.
