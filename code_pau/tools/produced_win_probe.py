@@ -1292,6 +1292,19 @@ def main() -> int:
     seq = room_seq(sampler.samples)
     mw = measure_window(sampler.samples)
     tk = tick_ok(tick_addr, raw)
+    # The critic's 17:10Z ask: a row carries the folded sequence and gap statistics but not the raw
+    # sample times, so its 100 ms bar can only be taken on faith by someone who did not run the
+    # probe. Write every kept sample (t relative to t0, room, game tick) beside the row and point
+    # the row at it, so §2 is recomputable from the file rather than checked for consistency.
+    samples_path = OUT / f"{tag}_samples.json"
+    try:
+        samples_path.write_text(json.dumps({
+            "tag": tag, "pid": pid, "t0": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t0)),
+            "columns": ["t_rel_s", "room", "tick"],
+            "dropped_reads": getattr(sampler, "dropped", 0),
+            "samples": [[round(t - t0, 4), r, tk_] for t, r, tk_ in raw if r is not None]}))
+    except Exception as exc:                        # a row must not be lost to a disk error
+        print(f"SAMPLES dump failed: {exc}", flush=True)
     drawn_end = drawn_x(IID) if drawn_start is not None else None
     drew = None
     if drawn_start and drawn_end and (extra or {}).get("x_start") is not None:
@@ -1315,6 +1328,8 @@ def main() -> int:
         "gap_ms_whole_run": g,
         "window": mw,
         "room_seq": seq,
+        "samples_path": str(samples_path),
+        "samples_n": len(sampler.samples),
         "raw_walk": judge_forward(seq),
         # measured again AFTER the tick check: a row on the fallback clock, or on a counter that
         # stopped advancing, is not measured however clean its gaps look (critic 6732a82 pt 1, 2)
