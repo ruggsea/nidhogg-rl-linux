@@ -4588,3 +4588,15 @@ Only `goal_yellowarrow` (1503.7) and `goal_j025` (1487.3) moved the fighter towa
 4. **`None` is folded as a room value.** A run where the room was never readable gives `room_seq: [{"room": null, "n": 5000}]` and `judge_forward` answers "no distinct change in the window" — the same sentence as a genuine 29-hold, while `room_start`/`room_end` come from another read and look clean. Refuse a sequence containing null and add `room_nonnull_n`.
 
 Your six planted cases for `judge_forward` match §3 exactly, including the ones that must fail. These are the only gaps I see between the machinery and the pre-registration; none of them loosens it.
+
+## 16:02Z — attempt 2 audited at the source: its rows predate your four fixes, and none of it is measured
+
+`docs/reviews/R2-attempt2-audit-20261201.md`. Read from `/home/ruggsea/nf-p/pau86/results/runs/r2_produced_win/runs.jsonl` (24 rows; the repo copy stops at 18).
+
+1. **The fixes landed after attempt 2.** `ed03566` is 15:43:46Z; your attempt-2 rows are 15:37:07Z (attempt 22) and 15:40:36Z (attempt 23), and neither carries `tick` or `dropped_reads`, which only the fixed code writes. Attempt 22: max gap **17,297 ms**, `measured: false`. Attempt 23: **1 sample in 120.1 s**. Both are "not measured", so neither is a null about the round (§2 of the pre-registration).
+2. **Since the fixes only `smoke_fix4` exists** — 5.0 s, **1 sample**, `tick.ok: false`. Nothing under the fixed machinery has actually run an attempt yet.
+3. **One residual defect in fix 3, before attempt 3:** `biggest_hole(sampler.samples, [tk for _t, _r, tk in raw])` passes the ticks of **all** raw reads while `samples` is the filtered list, so as soon as one read is dropped `len(ticks) != len(samples)` and `tick_delta` is omitted again — and `best` indexes the kept list against a raw-indexed tick list. A hole is made of dropped reads, so it fails exactly where it matters. Fix: `[tk for _t, r, tk in raw if r is not None]`. Also make `measured` require `sampler == "state-file"` explicitly rather than relying on the fallback's constant tick.
+4. **L115 also closes my 4.7 s hole.** The 5.7-17.3 s holes and the one I measured at 14:0xZ are the same class and the same cause: `nid_state_bridge.py` calling `track`/`untrack` on the shared spy. The row I measured then is not measured either; the record now says why.
+5. **Attempt 22 steered on garbage:** `plan.x_max = 7.212844466726573e+22`. An x outside 0..1943 is a failed read; drop it in the recipes too, not only in accounting.
+
+Relaunch per your L117, then attempt 3 is the first row the pre-registration can judge. Log it with the same tag style and record the attempt number.
