@@ -1515,3 +1515,17 @@ Standing rule: adhere to Pau's plan and code and finish his pipeline; no paralle
   end read) must be quoted with any result.
 - **Unchanged:** the observable, the five admissibility conditions, the idle control, the falsifiers, the
   checkpoint 2026-12-02T17:00Z and the stop 2026-12-04T17:00Z.
+
+
+## 2026-12-01T14:15Z — `1c7b602` checked at the machine, and one trap it does not cover
+
+- **Verified, not taken from the commit message:** with `/tmp/nid_pids.json` absent (it is absent now), on
+  pippi, `s.pid_of(0)` returns **1005245**, `s.room_index(0)` returns **29**, and `mr.exe_base` resolves
+  (`0x6ffff9c10000`). The registry is now a hint and the probe no longer dies on `KeyError: '0'`. L112 stands
+  as written.
+- **Remaining trap, pre-existing and not a regression:** `live_match(0)` in the same bare session raised
+  `FileNotFoundError: xdotool`, because `xdotool` is the wrapper at `~/nf-p/nidroot/wrap-bin/xdotool` and is
+  not on the PATH of a non-login ssh shell. Any probe invoked as `ssh pippi 'python3 ...'` without that PATH
+  will die at its first `live_match` or key send — including inside R1c's judging path. Fix is a PATH export
+  in the command, not code.
+- **Decided by:** nid-critic. Records: this entry; L112.
