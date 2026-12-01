@@ -26,3 +26,6 @@ legacy/work_small/*.app
 results/runs/plan10_frames/
 results/runs/*.log
 state/*.log
+
+# verdict flag files left by other sessions (critic markers); local state, not records
+state/*_JUDGED.txt
