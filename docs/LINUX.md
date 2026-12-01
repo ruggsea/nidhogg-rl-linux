@@ -43,8 +43,8 @@ For comparison, the macOS harness topped out at 23.8 fps on **one** instance.
 ## Usage
 
 ```bash
-./farm.sh init      # reflink game copy + 320x200 patch + wine prefix template (audio off)
-./farm.sh start 8   # 8 instances on :10..:17, one prefix each
-./farm.sh status
-./farm.sh stop
+bin/farm.sh init    # reflink game copy + 320x200 patch + wine prefix template (audio off)
+bin/farm.sh start 8 # 8 instances on :10..:17, one prefix each
+bin/farm.sh status
+bin/farm.sh stop
 ```

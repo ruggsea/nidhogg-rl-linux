@@ -7,7 +7,7 @@ preloaded INTO the game and reads/writes its own address space, because
 /proc/<pid>/mem is refused here (ptrace_scope=1 + Proton's container + the process
 reparenting to systemd).
 
-  ./farm.sh init                 # once: reflinked game copy + wine prefix template
+  bin/farm.sh init               # once: reflinked game copy + wine prefix template
   python3 nidlinux.py start 4
   python3 nidlinux.py status
   python3 nidlinux.py menu 0     # press Return until a menu is on screen

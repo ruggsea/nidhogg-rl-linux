@@ -435,7 +435,7 @@ Silent (game only, never the Mac) and never visible on the user's screen.
   so the multiplier is ~2x here rather than ~4.8x).
 
 ## Scripts
-`run_agent.sh [n]` — muted prefs + N hidden instances (`NID_ORDERS=1`).
+`bin/run_agent.sh [n]` — muted prefs + N hidden instances (`NID_ORDERS=1`).
 `bin/stop_agent.sh` — kills instances, restores the user's real prefs.
 
 ## The cost of hiding the window (measured, Session 10b)
@@ -476,7 +476,7 @@ That is hours of work with real uncertainty.
 (0 on-screen frames in 20 s, capture OK, game stepping). I then kept editing that
 same file and lost the working configuration; current builds make the game quit at
 startup (`Run_EndGame` -> `CInstance::CInstance` SIGSEGV in `Extension_Finalize`).
-Restore path: `hook/inject.m.bak3`/`bak4` exist; rebuild incrementally and re-verify
+Restore path: `hook/inject.m.bak3`/`bak4` are in git history only (removed from the tree in `4a35e34`); rebuild incrementally and re-verify
 each step instead of stacking edits.
 
 ## Session 12 — BREAKTHROUGH: real game state, no vision, no patching

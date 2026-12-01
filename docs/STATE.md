@@ -100,6 +100,19 @@ from history). `code_pau/prefs_*.ini` stay where they are: byte-identical to `bi
 `code_pau/` on the live stack, so moving them is a code change to Pau's tree plus a redeploy, not
 cleanup.
 
+**Next-boundary work (recorded 2026-12-01T04:05Z, nothing started).** Three files hold the logic and
+each is over 1,000 lines. A split waits for a boundary where no run depends on the file, and the two
+loaded ones are Pau's, so they go back to him as a small PR rather than being rewritten here.
+
+| file | lines | what it holds | why it waits |
+|---|---|---|---|
+| `code_pau/train_state.py` | 1742 | instance launch, prefs, entry and round-start logic (`screen_kind`, `break_ready`, `InstanceManager`) | moving it moves the entry path route (b) imports |
+| `code_pau/train_win.py` | 1692 | the live trainer: policy loop, reward terms, episode records | runs name its path and md5; a split invalidates their provenance |
+| `code_pau/nidstate.py` | 1330 | memory readers and `enter_match_v2` | every tool and probe imports it |
+
+Records are not split candidates: `NOTES.md` 5087 lines, `state/mail/engineer.md` 4080,
+`code_pau/docs/SESSION_LOG.md` 12418 — they are logs and notes, dated, not functions.
+
 **Cleanup rule (Ruggero 2026-12-01T01:30Z, after `8aea3c6`): a differing file is merged or moved,
 never deleted as a duplicate.** `8aea3c6` removed three files labelled "duplicate copies" on the
 strength of a different md5 alone. Two of them were not copies at all:

@@ -42,8 +42,8 @@ def instance_app(iid):
     return APP   # per-instance copies break the code signature -> GL context fails
 DYLD = os.path.join(HERE, "hook", "inject.dylib")
 PREFS = os.path.expanduser("~/Library/Application Support/com.messhof.nidhogg/prefs.ini")
-MUTED_PREFS = os.path.join(HERE, "prefs_muted.ini")
-PRISTINE_PREFS = os.path.join(HERE, "prefs_pristine.ini")
+MUTED_PREFS = os.path.join(HERE, "bin", "prefs_muted.ini")
+PRISTINE_PREFS = os.path.join(HERE, "bin", "prefs_pristine.ini")
 
 import threading as _threading
 _RESTART_LOCK = _threading.Lock()
@@ -169,7 +169,7 @@ class InstanceManager:
         try:
             import shutil, pathlib
             dst = pathlib.Path.home() / "Library/Application Support/com.messhof.nidhogg/prefs.ini"
-            src = pathlib.Path(__file__).parent / "prefs_locked.ini"
+            src = pathlib.Path(__file__).parent / "bin" / "prefs_locked.ini"
             if src.exists():
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.chmod(0o644)

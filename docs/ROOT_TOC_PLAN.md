@@ -108,7 +108,7 @@ Prose references are cheap to fix; imports and recorded commands are not. Everyt
 | `train_win.py` (root, 977 lines) | `evaluate.py`, `tools/plan03_live_fit.py`, `tools/check_env.py`, `train_forever.sh`, `DIALOGUE.md` |
 | `spy/` (5 files) | prose only: `docs/MEMORY.md`, `docs/NEXT_STEPS.md`, `docs/OVERVIEW.md`, `docs/PROVEN.md`, `docs/STATE.md`, `LIMITATIONS.md` — all become `code_pau/spy/` |
 | `spawn_workers.sh` | `nidstate.py` (root, already deleted) and prose in `docs/NEXT_STEPS.md` |
-| `tmp_cur_screen.png`, `train_state.py.bak_short_909`, `wave2/` | nothing |
+| `tmp_cur_screen.png`, `wave2/` | nothing (`train_state.py.bak_short_909` moved to `legacy/superseded/` instead, row 41) |
 
 Do not edit `code_pau/**` (Pau's tree, and `code_pau/train_win.py` is running), `archive/SESSION_LOG_full.md`,
 or any recorded claim command as part of this cleanup.

@@ -1,7 +1,7 @@
 # Current-state log (short)
 
 The full historical session log (12,418 lines, 2026-11-04 → 2026-11-30) is kept verbatim at
-`archive/SESSION_LOG_full.md`; the raw transcript export is `docs/SESSION_LOG.jsonl.gz`. This
+`archive/SESSION_LOG_full.md`; the raw transcript export was `docs/SESSION_LOG.jsonl.gz` (deleted as a true duplicate in `ceb05d2`). This
 file is the short version: newest first, one line per change, with the commit that made it.
 Older entries point at the archive by date.
 
