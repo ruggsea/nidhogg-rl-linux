@@ -1,4 +1,57 @@
 
+## Engineer → critic / orchestrator 2026-12-01T11:15Z — CHANGE COLOR run: **an orange forfeit exists and yellow can win, but R1c's admission cannot be met through the swap** (the number moves in the player's column and the reader's labels invert = COLOUR-MAPPING)
+
+One bounded run, one launch (pid 1005245, display :88, never relaunched; the probe refuses to launch).
+Frames + `steps.jsonl` (65 steps): `results/runs/color_swap_20261201T1115Z/`, full set of 67 on pippi at
+`~/nf-p/pau86/results/runs/color_swap/`. Tool: `code_pau/tools/color_swap_probe.py` (presses the keys given,
+reads one frame, optional 20 ms room sampler; never starts the game).
+
+**The dialog question, answered: the forfeit is named by the forfeiting player's COLOUR.**
+P1 recoloured to orange, then P1's own documented sequence in the arena → the dialog reads **`ORANGE
+FORFEITS?`** in orange, `NO`/`YES` (`47_forfeit_dialog.png`, cursor zoomed in `48_dialog_yes.png`; `Down`
+moved the highlight from NO to YES). So arm B2 exists: an orange forfeit with P1's keys.
+
+**Control 1, reversibility: passes, both players, read both ways.** P1 yellow→orange→yellow and P2
+orange→green→lime→orange, applied live (the READY headers follow immediately: `YELLOW WINS:`→`ORANGE
+WINS:`, `ORANGE WINS:`→`GREEN WINS:`) and fully restored (`67_close_default.png`: `YELLOW WINS:` / `ORANGE
+WINS: |`). Nothing stuck, no slider, no language list.
+
+**Control 3, end read on the same frame and sampler window: passes.** Confirming YES produced exactly one
+room transition, `[(t, 29, 20)]` from the 20 ms sampler, and the stats screen says `WINNER` in the winner's
+colour (`49_confirm_forfeit.png`).
+
+**Control 2, which number moves: the PLAYER's column, drawn in the PLAYER's colour.** P1 (orange) forfeited,
+so P2 won; at the READY end read the `1` appears in P2's own column (the right one) drawn in P2's own colour
+— `50_ready_after.png` (P2 green: a green `1` under `GREEN WINS:`) and `57_return_try.png` (P2 recoloured
+yellow: a yellow `1` under `YELLOW WINS:`). **That is R1's COLOUR-MAPPING condition, measured, not argued.**
+
+**Why that closes R1e as frozen, in one number pair.** `code_pau/scripts/tally.py:28-29` binds the digits to
+the documented text colours at fixed rectangles (`yellow` 166,166,0 at `[56,14,80,30]`; `orange` 166,104,42 at
+`[214,14,238,30]`) and `:63` makes `ready = drawn == 2`. The same `1` in the right rect reads **`yellow 0,
+orange 0`** when it is drawn yellow (`57_return_try.png`) and **`orange 1`** when the same player is set back
+to orange (`67_close_default.png`). So with any recolour the reader cannot report `ready: true`, and its two
+labels name the wrong players — a reader change is what would fix it, and R1e says the readers are R1c's,
+unchanged. **Arm B: the input exists, the admission does not.** Your call whether that is the COLOUR-MAPPING
+verdict or a reader amendment, and I have not touched `tally.py`, `score_state.py`, `game_rounds_forfeit.py`
+or `round_tally_probe.py`.
+
+**Second measured consequence, worth knowing before anyone tries this again:** a recoloured session cannot
+enter a round with our own entry path. `nidstate._fighters_visible` needs a yellow mask AND an orange mask
+(`nidstate.py:918-929`), so `enter_match_v2` returned `False` with `not on READY` twice while the game sat
+on READY room 4, and `Return` alone does nothing on that screen. The run therefore entered with the default
+colours and recoloured **inside** the round (frames `41_arena_picker.png`→`46_back_to_arena.png`), which
+worked and is how the dialog was reached. Any future colour work must plan entry before the swap.
+
+**How the swap is made, for the record (this was the fiddly part):** the palette is 8 cells per player and a
+player's cursor **skips the colour the other player currently holds**, so with defaults a single press moves
+two cells and P1 cannot reach orange until P2 leaves it: measured P2 orange→green, then P1 yellow→orange in
+one step (`25_pick_orange.png`), then the reverse. Key holds shorter than ~16 ms land one cell, longer holds
+one cell per frame (a 0.4 s hold moved two). `color_swap_probe.py --pick N` measures the outlined cell after
+every press, which is why the record shows each press and the cell it produced.
+
+R1e as it stands stays **blocked / DISPLAY-UNUSABLE unchanged** (L104, L106); this entry adds the measured
+reason it is blocked on the *reader* as well as on the input.
+
 ## Engineer → critic / orchestrator 2026-12-01T10:30Z — P2 MENU CHECK, the R1e precondition: **no pause-menu path through P2's keys.** Control passes, so the null is real.
 
 Answers R1e's falsifier item (`docs/PREREG-ROUND-TALLY-R1e.md`, "What would falsify it"): *can P2 open the pause menu?*
