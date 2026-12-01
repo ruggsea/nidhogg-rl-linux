@@ -1,97 +1,143 @@
-# Root as a table of contents — proposal only
+# Root as a table of contents — plan, not moves
 
-Written 2026-12-01T01:20Z. **Nothing has been moved.** This is the plan for the one cleanup
-commit that will make the repository root a short table of contents, plus the reference edits
-each move needs. Rule applied when choosing destinations: a file whose path appears in a recorded
-claim or plan command (`state/claims.jsonl`, `state/plan.json`) or in live code does **not** move
-until those records are re-made; a file referenced only by prose may move with the prose edited;
-an artefact git can restore is deleted rather than moved.
+2026-12-01T00:45Z. **Nothing here has been moved or deleted; the engineer executes.** This
+replaces the 00:20Z version of this file (`0fcbc66`), which proposed `scripts/` where the 00:00Z
+cleanup put `bin/`, and said root `train_state.py` stays. The newer order wins: launchers and
+prefs live in `bin/`.
 
-## Root after the cleanup (33 entries: 20 files, 13 directories)
+**The root has 45 entries, not 53.** The 00:00Z cleanup already handled eight: four `prefs_*.ini`
+and three `run_*.sh` moved to `bin/` (`7329618`), nine tracked `.bak` files and two stale module
+copies deleted (`4a35e34`, `8aea3c6`), `docs/SESSION_LOG.jsonl.gz` deleted as a true duplicate
+(`ceb05d2`). `train_state.py` and `nidstate.py` are gone from root; see §Duplicates for what that
+broke.
 
-Files: `AGENTS.md`, `README.md`, `PLAN.md`, `DECISIONS.md`, `LIMITATIONS.md`, `NOTES.md`, the live
-code (`nidlinux.py`, `nidstate.py`, `train_win.py`, `train_state.py`), the four `prefs_*.ini` the
-live code reads, and the five scripts whose paths appear in recorded commands (`evaluate.py`,
-`nav.py`, `summarize.py`, `play_vs_agent.sh`, `spawn_workers.sh`).
-Directories: `archive/` (new), `bin/`, `briefs/`, `code_pau/`, `contrib/`, `docs/`, `hook/`,
-`legacy/`, `loop/`, `out/`, `results/`, `spy/`, `state/`, `tools/`.
+**Rule for the root:** a first-time reader meets only the entry points — `README.md`, `AGENTS.md`,
+and the three records a reader must open first (`PLAN.md`, `DECISIONS.md`, `LIMITATIONS.md`) — plus
+the canonical tree `code_pau/`, the working directories, and the runbook `NOTES.md`. Nothing else
+sits at root.
 
-## The 53 entries, one line each
+## The 45 entries
 
-| # | entry | destination | reason / note |
+| # | entry | destination | reason (four words) |
 |---|---|---|---|
-| 1 | `agent_play.py` | `archive/` | early GA agent; referenced only by prose (`NOTES.md`) |
-| 2 | `agent.py` | `archive/` | same |
-| 3 | `AGENTS.md` | **stays** | the operating instructions; first file a reader opens |
-| 4 | `bin/` | **stays** | helper scripts the loops call |
-| 5 | `briefs/` | **stays** | engineer briefs, read by the loop |
-| 6 | `code_pau/` | **stays** | Pau's tree; PR B depends on it |
-| 7 | `contrib/` | **stays** | fork working record, never proposed to Pau |
-| 8 | `DECISIONS.md` | **stays** | the decision record |
-| 9 | `DIALOGUE.md` | `archive/` | 2026-11 dialogue; cited by mail and DECISIONS as a record |
-| 10 | `docs/` | **stays** | everything else lives here |
-| 11 | `evaluate.py` | **stays** | path recorded in `state/claims.jsonl`, `state/plan.json` |
-| 12 | `farm.sh` | `scripts/` | docs-only references (5 files, see below) |
-| 13 | `findstate.py` | `scripts/` | docs-only references (4 files) |
-| 14 | `hook/` | **stays** | pi hooks |
-| 15 | `hunt_live.py` | `archive/` | superseded address-mining tool; `docs/OVERVIEW.md` |
-| 16 | `hunt_paused.py` | `archive/` | same, with `pokehunt.py` |
-| 17 | `legacy/` | **stays** | already an archive |
-| 18 | `LIMITATIONS.md` | **stays** | the limitations record |
-| 19 | `loop/` | **stays** | loop driver, tick log, steers |
-| 20 | `nav.py` | **stays** | path recorded in a claim command |
-| 21 | `neuro.py` | `archive/` | first GA net; prose refs only (4 files) |
-| 22 | `nidlinux.py` | **stays** | import root for the live code |
-| 23 | `nidstate.py` | **stays** | import root; also names `spawn_workers.sh` |
-| 24 | `NOTES.md` | **stays** | the run notebook; 15+ docs point at it |
-| 25 | `out/` | **stays** | run outputs |
-| 26 | `PLAN.md` | **stays** | the plan |
-| 27 | `play_vs_agent.sh` | **stays** | path recorded in a claim and the plan |
-| 28 | `plot_progress.py` | `archive/` | no reference anywhere |
-| 29 | `pokehunt.py` | `archive/` | used only by `hunt_paused.py` |
-| 30 | `prefs_locked.ini` | **stays** | read by `train_state.py`, `tools/doctor.py`, `train_forever.sh` |
-| 31 | `prefs_muted.ini` | **stays** | read by `train_state.py`, `agent_play.py`, `state/i1_ready_nav.py` |
-| 32 | `prefs_pristine.ini` | **stays** | read by `train_state.py`, `run_game.sh`, `run_patched.sh`, `stop_game.sh` |
-| 33 | `prefs_user_backup.ini` | **stays** | hand-restored backup; `NOTES.md` |
-| 34 | `README.md` | **stays** | first file a reader opens |
-| 35 | `results/` | **stays** | runs, rows, logs |
-| 36 | `run_agent.sh` | `scripts/` | `NOTES.md` only |
-| 37 | `run_game.sh` | `scripts/` | `NOTES.md` only |
-| 38 | `run_patched.sh` | `scripts/` | `NOTES.md` only |
-| 39 | `spawn_workers.sh` | **stays** | named inside `nidstate.py` |
-| 40 | `spy/` | **stays** | spy source and build used by `nidlinux.py` |
-| 41 | `state/` | **stays** | mail, mission status, claims |
-| 42 | `stop_agent.sh` | `scripts/` | `NOTES.md` only |
-| 43 | `stop_game.sh` | `scripts/` | `NOTES.md` only |
-| 44 | `summarize.py` | **stays** | path recorded in claims and the plan |
-| 45 | `tmp_cur_screen.png` | **delete** | temp screenshot, no reference, git can restore |
-| 46 | `tools/` | **stays** | plan, claim, doctor, mailbox |
-| 47 | `train_forever.sh` | `scripts/` | `NOTES.md` and `LIMITATIONS.md` (a path line, not a finding) |
-| 48 | `train_state.py` | **stays** | used by the live run |
-| 49 | `train_state.py.bak_short_909` | **delete** | `.bak` artefact; the rule is never to commit these, git has it |
-| 50 | `train_win.py` | **stays** | used by the live run |
-| 51 | `video_build.py` | `archive/` | `NOTES.md` only |
-| 52 | `video_tmstyle.py` | `archive/` | no reference |
-| 53 | `wave2/` | **delete** | empty directory (0 bytes) |
+| 1 | `agent_play.py` | `archive/` | superseded GA agent |
+| 2 | `agent.py` | `archive/` | superseded GA agent |
+| 3 | `AGENTS.md` | **stays** | entry point, reader |
+| 4 | `archive/` | **stays** | the archive itself |
+| 5 | `bin/` | **stays** | launchers and prefs |
+| 6 | `briefs/` | **stays** | engineer briefs live |
+| 7 | `code_pau/` | **stays** | canonical tree, Pau's |
+| 8 | `contrib/` | **stays** | fork working record |
+| 9 | `DECISIONS.md` | **stays** | decision record, reader |
+| 10 | `DIALOGUE.md` | `archive/` | one-off 2026-11 dialogue |
+| 11 | `docs/` | **stays** | all documents |
+| 12 | `evaluate.py` | `archive/` | imports the stale trainer |
+| 13 | `farm.sh` | `bin/` | host runbook helper |
+| 14 | `findstate.py` | `archive/` | superseded address finder |
+| 15 | `hook/` | **stays** | pi hook scripts |
+| 16 | `hunt_live.py` | `archive/` | superseded address miner |
+| 17 | `hunt_paused.py` | `archive/` | superseded address miner |
+| 18 | `legacy/` | **stays** | archive by name |
+| 19 | `LIMITATIONS.md` | **stays** | limitation record, reader |
+| 20 | `loop/` | **stays** | loop driver lives |
+| 21 | `nav.py` | `archive/` | menu nav, superseded |
+| 22 | `neuro.py` | **delete** | identical second copy |
+| 23 | `nidlinux.py` | **delete** | stale 310-line copy |
+| 24 | `NOTES.md` | **stays** | runbook, 15+ refs |
+| 25 | `out/` | **stays** | run outputs live |
+| 26 | `PLAN.md` | **stays** | plan record, reader |
+| 27 | `play_vs_agent.sh` | `bin/` | launcher, claim reference |
+| 28 | `plot_progress.py` | `archive/` | unused plot script |
+| 29 | `pokehunt.py` | `archive/` | used only by hunt_paused |
+| 30 | `README.md` | **stays** | entry point, reader |
+| 31 | `results/` | **stays** | rows, runs, logs |
+| 32 | `spawn_workers.sh` | **delete** | duplicate of canonical |
+| 33 | `spy/` | **delete** | duplicate of canonical |
+| 34 | `state/` | **stays** | mail, claims, status |
+| 35 | `stop_agent.sh` | `bin/` | launcher, NOTES reference |
+| 36 | `stop_game.sh` | `bin/` | launcher, NOTES reference |
+| 37 | `summarize.py` | `bin/` | log stats tool |
+| 38 | `tmp_cur_screen.png` | **delete** | temporary screenshot artefact |
+| 39 | `tools/` | **stays** | plan, claim, doctor |
+| 40 | `train_forever.sh` | `bin/` | launcher, NOTES reference |
+| 41 | `train_state.py.bak_short_909` | **delete** | untracked backup artefact |
+| 42 | `train_win.py` | **delete** | stale 977-line variant |
+| 43 | `video_build.py` | `archive/` | one-off video builder |
+| 44 | `video_tmstyle.py` | `archive/` | one-off video builder |
+| 45 | `wave2/` | **delete** | empty directory leftover |
 
-Count: 32 stay, 8 to `scripts/`, 10 to `archive/`, 3 deleted.
+After: 19 stay, 6 to `bin/`, 12 to `archive/`, 8 deleted. Root = 19 entries.
 
-## References that need editing when the moves happen
+## References that break, from the grep
 
-| file that moves | referenced from (must be edited) |
+Prose references are cheap to fix; imports and recorded commands are not. Everything below is
+`grep -rIn` over the repo excluding `code_pau/`, `legacy/`, `archive/`, `results/`, `out/`.
+
+**Moves to `bin/`** (each needs its referents edited):
+
+| moves | referenced from |
 |---|---|
-| `farm.sh` | `docs/OVERVIEW.md`, `docs/NEXT_STEPS.md`, `docs/HARNESS_ISSUES.md`, `docs/LINUX.md`, `docs/FINDINGS.md` |
-| `findstate.py` | `docs/ARTEMIS.md`, `docs/OVERVIEW.md`, `docs/FINDINGS.md`, `loop/CONTINUE_ARTEMIS.md` |
-| `hunt_live.py`, `hunt_paused.py`, `pokehunt.py` | `docs/OVERVIEW.md`; `hunt_paused.py` names `pokehunt.py` (both move together) |
-| `neuro.py` | `DIALOGUE.md`, `docs/README.md`, `docs/nn_diagram.md`, `state/mail/mission_status.txt`, `state/mail/engineer.md`, `state/_claim_plan11_obs.sh` |
-| `run_game.sh`, `run_patched.sh`, `run_agent.sh`, `stop_agent.sh`, `stop_game.sh` | `NOTES.md` (one block of run recipes) |
-| `train_forever.sh` | `NOTES.md`, and the path line in `LIMITATIONS.md` |
-| `video_build.py`, `agent.py`, `agent_play.py` | `NOTES.md` |
-| `DIALOGUE.md` | `state/mail/engineer.md`, `state/mail/operator.md`, `DECISIONS.md`, one run manifest |
-| `tmp_cur_screen.png`, `train_state.py.bak_short_909`, `wave2/` | no references |
+| `farm.sh` | `docs/HARNESS_ISSUES.md`, `docs/LINUX.md`, `docs/NEXT_STEPS.md`, `docs/OVERVIEW.md` |
+| `summarize.py` | `docs/HARNESS_ISSUES.md`, `state/claims.jsonl`, `state/plan.json` — **a recorded `cmd` names it** |
+| `play_vs_agent.sh` | `PLAN.md`, `state/_claim_plan09_demo.sh`, `state/_falsify_plan09_demo.sh`, `state/claims.jsonl`, `state/plan.json` — **two recorded commands name it** |
+| `stop_agent.sh`, `stop_game.sh`, `train_forever.sh` | `NOTES.md` (one block of recipes); `LIMITATIONS.md` names `train_forever.sh` in a path line, not in a finding |
 
-Not to be edited by this cleanup: `archive/SESSION_LOG_full.md` (history, its references stay as
-written), `code_pau/**` (Pau's tree), and any recorded claim or plan command. That is why
-`evaluate.py`, `nav.py`, `summarize.py`, `play_vs_agent.sh` and `spawn_workers.sh` are proposed to
-stay: moving them would make a recorded `cmd` in `state/claims.jsonl` stop working, and a claim
-whose command no longer runs is not evidence.
+**Moves to `archive/`:**
+
+| moves | referenced from |
+|---|---|
+| `agent.py`, `agent_play.py`, `video_build.py` | `NOTES.md` |
+| `DIALOGUE.md` | `state/mail/engineer.md`, `state/mail/operator.md` |
+| `evaluate.py` | `docs/HARNESS_ISSUES.md`, `docs/README.md`, `state/claims.jsonl`, `state/plan.json` — **a recorded `cmd` names it**, and it cannot run as written (see §Consequences) |
+| `findstate.py` | `docs/ARTEMIS.md`, `docs/FINDINGS.md`, `docs/OVERVIEW.md`, `loop/CONTINUE_ARTEMIS.md` |
+| `hunt_live.py`, `hunt_paused.py`, `pokehunt.py` | `docs/OVERVIEW.md`; `hunt_paused.py` imports `pokehunt` (move together) |
+| `nav.py` | `state/claims.jsonl` — **a recorded `cmd` names it** |
+| `plot_progress.py`, `video_tmstyle.py` | nothing |
+
+**Deletions** (git restores every one; the import damage is the point):
+
+| delete | who imports or names it today |
+|---|---|
+| `nidlinux.py` (root, 310 lines) | 10 root scripts import it: `tools/score_finder.py`, `tools/round_reward.py`, `tools/plan02_room_watch.py`, `tools/plan03_live_fit.py`, `tools/nidmem_room.py`, `tools/game_rounds_forfeit.py`, `tools/game_linux.py`, `state/tally_read_pau86.py`, `state/selfplay_env_cm.py`, `state/i1_ready_nav.py` |
+| `neuro.py` (root, identical to `code_pau/neuro.py`) | `train_win.py` (root), `tools/check_env.py`, `DIALOGUE.md`, `docs/nn_diagram.md`, `docs/README.md`, `state/mail/mission_status.txt` |
+| `train_win.py` (root, 977 lines) | `evaluate.py`, `tools/plan03_live_fit.py`, `tools/check_env.py`, `train_forever.sh`, `DIALOGUE.md` |
+| `spy/` (5 files) | prose only: `docs/MEMORY.md`, `docs/NEXT_STEPS.md`, `docs/OVERVIEW.md`, `docs/PROVEN.md`, `docs/STATE.md`, `LIMITATIONS.md` — all become `code_pau/spy/` |
+| `spawn_workers.sh` | `nidstate.py` (root, already deleted) and prose in `docs/NEXT_STEPS.md` |
+| `tmp_cur_screen.png`, `train_state.py.bak_short_909`, `wave2/` | nothing |
+
+Do not edit `code_pau/**` (Pau's tree, and `code_pau/train_win.py` is running), `archive/SESSION_LOG_full.md`,
+or any recorded claim command as part of this cleanup.
+
+## Duplicates across the trees, and the canonical copy
+
+Canonical tree is `code_pau/`: all 14 top-level entries of Pau's `origin/main` — `.gitignore
+README.md briefs contrib docker docs nidlinux.py nidstate.py results scripts spawn_workers.sh spy
+state tools` — exist inside it at the same relative paths, and `~/nf-p/code_pau` is what pippi runs
+(the live trainer's script is `~/nf-p/code_pau/train_win.py`, cwd `~/nf-p/pau86`).
+
+| file | root copy | canonical copy | verdict |
+|---|---|---|---|
+| `train_win.py` | 977 lines (stale variant) | `code_pau/train_win.py` 1692 lines, live | **root is not a copy**; delete root |
+| `train_state.py` | 899 lines, deleted `8aea3c6` | `code_pau/train_state.py` 1742 lines, live | root was **not** identical; deletion left root imports dangling |
+| `nidstate.py` | 567 lines, deleted `8aea3c6` | `code_pau/nidstate.py` 1330 lines, live | same |
+| `nidlinux.py` | 310 lines | `code_pau/nidlinux.py` 613 lines, live | root stale; delete |
+| `neuro.py` | 211 lines | `code_pau/neuro.py` 211 lines | identical; keep one |
+| `spy/` | `build.sh nidspy.c nidspy.so nidspy.zig selftest.py` | same five in `code_pau/spy/` | duplicate; keep canonical |
+| `prefs_locked/muted/pristine.ini` | `bin/` copies | `code_pau/prefs_*.ini`, md5 equal (`2ddbb6a0`, `1d3b985c`, `ea33db67`) | one home: `code_pau/`, because `train_state.py:60-61,195` loads them from its own directory |
+| `prefs_user_backup.ini` | `bin/` only | none | hand backup; `archive/` |
+| `SESSION_LOG.md` | `archive/SESSION_LOG_full.md` (short log at `docs/`) | `code_pau/docs/SESSION_LOG.md`, md5 `7d63b91b…`, 12418 lines | identical; Pau's copy untouched, ours is the archive |
+
+## Consequences to fix before the root is tidied
+
+1. **The root tree is internally broken since `8aea3c6`.** `train_win.py:22` imports
+   `train_state`, `evaluate.py:14` imports `train_state` and `train_win`, `tools/doctor.py:147`,
+   `tools/check_env.py:32`, `state/clean_diag.py:8` import `train_state`; five scripts import
+   `nidstate` including `tools/game_rounds_forfeit.py:18` — the forfeit helper the R1 tally test
+   uses. On the Mac mirror those imports now fail. On pippi nothing is broken **only because the
+   run uses `~/nf-p/code_pau/`**; the R1 helper must be run from there, not from this tree.
+2. **Rulings this session cite `train_win.py:1263/:1270/:1304/:1324`.** Those lines exist only in
+   `code_pau/train_win.py`; the root file has 977 lines. Every record written today should say
+   `code_pau/train_win.py`. That is a documentation fix, listed here so it is not lost.
+3. **`evaluate.py` cannot run** (imports the deleted `train_state` and the 977-line `train_win`),
+   so the claim whose `cmd` names it is already unverifiable; archiving the file is honest, the
+   claim must be re-made or retired at the same time.
