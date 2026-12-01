@@ -7,8 +7,10 @@ signal (`code_pau/tools/outcome_events.py:37` round_boundary semantics), sampled
 
   --mode idle  no keys at all (the control: zero advances must be seen)
   --mode play  the documented recipe, held for the whole window
-  --mode chase P1 closes on P2 using the spy's p1_x/p2_x and swings in range
+  --mode chase P1 closes on P2 by the identified record and swings in range
+  --mode win   close, swing, and run right as soon as the opponent's object changes
   --mode mirror the wrong-direction recipe (P2 keys only), for the direction control
+  --mode keys  compare the two key channels (xdotool vs in-game spy) in the same round
 
 Reports: sample count and rate, every transition with from->to and its timestamp, whether keys
 were held at that moment, the pid before/after, and a final frame. Never launches the game; it
@@ -64,20 +66,105 @@ def play_recipe(pid: int, seconds: float, held: dict) -> None:
         time.sleep(0.2)
 
 
-def chase_recipe(pid: int, seconds: float, held: dict) -> None:
+def identify(pid: int):
+    """Ask which record our keys actually move, before steering by any record at all (the chase
+    loop's first version drove the wrong one and P1 stayed at the arena's right edge).
+
+    Reuses `rig_gate.identity`, the press-test already proven on this rig: one `d` press per
+    plausible fighter record, 1.6 s settle, actor = the record that moved +x, cross-checked
+    against the drawn yellow centroid. It does not launch anything.
+    """
+    from tools.rig_gate import identity as press_test
+    # a fighter pinned against the right wall cannot answer `d`; step off the wall first, then test
+    n.spy_keydown(pid, "a")
+    time.sleep(2.5)
+    n.spy_keyup(pid, "a")
+    time.sleep(0.5)
+    actor, rows = press_test(pid)
+    for c, dx, dy in rows:
+        print(f"  ident type{c['type']}@{c['addr']:#x} id={c['id']} key_d={dx} drawn_yellow={dy}",
+              flush=True)
+    if not actor:
+        actor = press_test_any(pid, "a", -1)
+        if not actor:
+            print("IDENT FAIL no record answered d or a", flush=True)
+            return None, None
+    from tools.p1_impact_probe import fields
+    from tools.rig_gate import plausible
+    others = [c for c in plausible(pid) if c["addr"] != actor["addr"]]
+    opp = min(others, key=lambda c: abs(c["x"] - actor["x"])) if others else None
+    print(f"IDENT actor={actor['addr']:#x} id={actor['id']} opp="
+          f"{'none' if not opp else hex(opp['addr'])}", flush=True)
+    return actor["addr"], (opp["addr"] if opp else None)
+
+
+def key_channel_test(pid: int) -> None:
+    """Which key channel still reaches the game: xdotool on the display, or the in-game spy.
+
+    Not a guess and not a preference: the first chase run moved the fighter (so keys work), the
+    next press-test saw every record static (so that channel stopped working). This prints the
+    delta per plausible record for both channels, in the same round, one press each.
+    """
+    from tools.p1_impact_probe import fields
+    from tools.rig_gate import plausible
+    recs = plausible(pid)
+    for rec in recs:
+        print(f"rec type{rec['type']}@{rec['addr']:#x} id={rec['id']} x={rec['x']:.1f}", flush=True)
+    for channel in ("xdotool", "spy"):
+        before = {r["addr"]: (fields(pid, r["addr"]) or {}).get("x") for r in recs}
+        if channel == "xdotool":
+            n.key(0, "a", hold=0.30)
+        else:
+            n.spy_key(pid, "a", ms=300)
+        time.sleep(1.4)
+        after = {r["addr"]: (fields(pid, r["addr"]) or {}).get("x") for r in recs}
+        deltas = {hex(a): (None if before[a] is None or after[a] is None
+                           else round(after[a] - before[a], 1)) for a in before}
+        print(f"channel={channel} dx_by_record={deltas}", flush=True)
+
+
+def press_test_any(pid: int, key: str, want_sign: int):
+    """The press-test, but with the direction given: actor = the record that moved the way the
+    key should (rig_gate.identity only offers `d`, and a fighter pinned at the right wall cannot
+    move further +x, which is exactly the state the first chase run left the game in)."""
+    from tools.p1_impact_probe import fields
+    from tools.rig_gate import plausible
+    rows = []
+    for c in plausible(pid):
+        f0 = fields(pid, c["addr"])
+        n.key(0, key, hold=0.30)
+        time.sleep(1.6)
+        f1 = fields(pid, c["addr"])
+        dx = round(f1["x"] - f0["x"], 1) if f0 and f1 else None
+        rows.append((c, dx))
+        print(f"  ident[{key}] type{c['type']}@{c['addr']:#x} id={c['id']} dx={dx}", flush=True)
+    actor = next((r for r in rows if r[1] is not None and want_sign * r[1] >= 2.0), None)
+    return actor[0] if actor else None
+
+
+def chase_recipe(pid: int, seconds: float, held: dict, actor=None, opp=None) -> None:
     """P1 closes on P2 and swings: the only recipe that can give P1 the lead a kill gives.
 
     Positions come from the spy state file (`p1_x`, `p2_x`), never from pixels: the colour masks
     are what the recolour broke (L107) and are not needed here.
     """
+    from tools.p1_impact_probe import fields
     t0 = time.time()
     down = None
     while time.time() - t0 < seconds:
-        st = n.state(pid)
-        if st is None:
-            time.sleep(0.1)
-            continue
-        dx = st.p2_x - st.p1_x
+        if actor is not None:                  # steered by the pressed-and-proven record
+            f1 = fields(pid, actor)
+            f2 = fields(pid, opp) if opp else None
+            if not f1 or (opp and not f2):
+                time.sleep(0.1)
+                continue
+            dx = (f2["x"] - f1["x"]) if f2 else 0.0
+        else:
+            st = n.state(pid)
+            if st is None:
+                time.sleep(0.1)
+                continue
+            dx = st.p2_x - st.p1_x
         want = "d" if dx > 0 else "a"
         if down != want:                       # hold the walk key only while it points the right way
             if down:
@@ -97,6 +184,53 @@ def chase_recipe(pid: int, seconds: float, held: dict) -> None:
         n.spy_keyup(pid, down)
 
 
+def win_recipe(pid: int, seconds: float, held: dict, actor, opp) -> dict:
+    """Close, swing, and the moment the opponent's object changes, run right through the goal.
+
+    The match machine only advances when the winner runs (`docs/STATE.md:17`), so a kill without a
+    run cannot move the room — which is exactly what the first chase run left on screen: the yellow
+    body down, the orange GO arrow up, the room still 29. The opponent's id at `+0xB4` is the cue
+    to run; the room index stays the only signal that counts.
+    """
+    from tools.p1_impact_probe import fields
+    t0 = time.time()
+    opp_id0 = (fields(pid, opp) or {}).get("id") if opp else None
+    log, killed, down = [], False, None
+    while time.time() - t0 < seconds:
+        f1 = fields(pid, actor)
+        f2 = fields(pid, opp) if opp else None
+        if not f1:
+            time.sleep(0.1)
+            continue
+        if not killed and f2 and opp_id0 is not None and f2.get("id") != opp_id0:
+            killed = True
+            print(f"OPP OBJECT CHANGED id {opp_id0} -> {f2.get('id')} at t={time.time()-t0:.1f}s", flush=True)
+        if killed:                              # run right for the goal
+            if down != "d":
+                n.spy_keydown(pid, "d")
+                down = "d"
+            held["keys"] = "d"
+            time.sleep(0.15)
+            continue
+        dx = (f2["x"] - f1["x"]) if f2 else 0.0
+        want = "d" if dx > 0 else "a"
+        if down != want:
+            if down:
+                n.spy_keyup(pid, down)
+            n.spy_keydown(pid, want)
+            down = want
+        held["keys"] = want
+        if abs(dx) < 55:
+            n.spy_key(pid, "f", ms=90)
+            held["keys"] = "f"
+            if len(log) % 8 == 0:
+                log.append({"t": round(time.time() - t0, 1), "dx": round(dx, 1)})
+        time.sleep(0.12)
+    if down:
+        n.spy_keyup(pid, down)
+    return {"killed": killed, "opp_id0": opp_id0, "dx_log": log[:20]}
+
+
 def mirror_recipe(pid: int, seconds: float, held: dict) -> None:
     """P2 walks left (the orange direction) for the whole window: wrong-direction control."""
     held["keys"] = "Left"
@@ -108,9 +242,12 @@ def mirror_recipe(pid: int, seconds: float, held: dict) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["idle", "play", "chase", "mirror"], required=True)
+    ap.add_argument("--mode", choices=["idle", "play", "chase", "win", "mirror", "keys"],
+                    required=True)
     ap.add_argument("--seconds", type=float, default=180.0)
     ap.add_argument("--tag", default=None)
+    ap.add_argument("--ident", action="store_true",
+                    help="press-test the fighter records first and steer by the one that answers")
     a = ap.parse_args()
 
     pid = s.pid_of(IID)
@@ -118,6 +255,9 @@ def main() -> int:
         print("NO LIVE INSTANCE: refusing to launch anything (briefs/README.md)")
         return 3
     OUT.mkdir(parents=True, exist_ok=True)
+    if a.mode == "keys":
+        key_channel_test(pid)
+        return 0
     tag = a.tag or f"{a.mode}_{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}"
     base = mr.exe_base(pid)
     if not (read_room(pid, base) in ARENA):
@@ -128,14 +268,26 @@ def main() -> int:
     base = mr.exe_base(pid)
     room0 = read_room(pid, base)
 
+    actor = opp = None
+    if a.ident:
+        actor, opp = identify(pid)
+        if a.mode in ("chase", "win") and actor is None:
+            print("REFUSING to chase without an identified actor")
+            return 4
+        pid = s.pid_of(IID)
+        base = mr.exe_base(pid)
+
     held = {"keys": ""}
     sampler = Rooms(pid, base)                # clause 1: running BEFORE the first key press
     sampler.start()
     t0 = time.time()
+    extra = None
     if a.mode == "play":
         play_recipe(pid, a.seconds, held)
     elif a.mode == "chase":
-        chase_recipe(pid, a.seconds, held)
+        chase_recipe(pid, a.seconds, held, actor, opp)
+    elif a.mode == "win":
+        extra = win_recipe(pid, a.seconds, held, actor, opp)
     elif a.mode == "mirror":
         mirror_recipe(pid, a.seconds, held)
     else:
@@ -153,7 +305,11 @@ def main() -> int:
                                   "orange_step" if (f, to) in ORANGE_PATH else "other")}
                         for t, f, to in tr],
         "keys_held": held["keys"], "frame": str(OUT / f"{tag}_end.png"),
+        "actor": None if actor is None else hex(actor),
+        "opp": None if opp is None else hex(opp),
     }
+    if a.mode == "win":
+        row["win"] = extra
     with (OUT / "runs.jsonl").open("a") as f:
         f.write(json.dumps(row) + "\n")
     print(json.dumps(row))

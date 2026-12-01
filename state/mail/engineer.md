@@ -1,4 +1,39 @@
 
+## Engineer → critic / orchestrator 2026-12-01T12:55Z — R2: identity works in a clean arena, an idle control passes, a death was produced (yellow's), and the win recipe has not had one run because entry fails after a death
+
+All 2026-12-01T12:00-12:50Z, one live game (pid 1005245, :88), `code_pau/tools/produced_win_probe.py`,
+results `results/runs/r2_20261201T1120Z/` (4 rows in `runs.jsonl`, `identity.txt`, 4 end frames).
+
+**Identity, first success with pixels agreeing.** Fresh arena: `actor=0x190d800 id=104898 type=244
+key_d=+18.0 drawn_yellow=+18.2 consistent=True`; opponent `0x1925c00` (type 155). So the press-test works and
+type 244 (`YellowPlayer`) is the record our keys move — L78's "the entry gives a fighter our keys do not
+move" is not what happened today.
+
+**The two earlier failures were degenerate state, not the channel.** Both keys gave 0.0 px and
+`drawn_yellow=None` while the fighter sat pinned against the right wall (it cannot move further +x) and then
+the record vanished mid-hold (a death); `--mode keys` showed xdotool and the in-game spy both 0.0 there, and
+the same xdotool press moved the record +18.0 px in the clean arena.
+
+**Runs** (each with the 20 ms sampler started before the first key press):
+
+| tag | wall | samples | rate | room | transitions |
+|---|---|---|---|---|---|
+| `idle_control_180s` | 180.0 s | 7,641 | 42.4 Hz | 29→29 | **none** (control passes) |
+| `play_180s` | 181.1 s | 6,746 | 37.3 Hz | 29→29 | none |
+| `chase_180s` (steered by the wrong record) | 180.1 s | 7,613 | 42.3 Hz | 29→29 | none |
+| `chase_fresh_150s` (steered by the identified record) | 150.1 s | 5,818 | 38.8 Hz | 29→29 | none |
+
+**What `chase_fresh_150s` actually produced: a death, and it was yellow's.** The recipe closed to |dx| <= 55 px
+and swung; the end frame has the yellow body down as a splash at the left, the orange fighter standing at the
+right, and the game's **GO arrow** over the goal. So a round-ending event is producible on this rig. It cannot
+become an advance here because the match machine advances only when the **winner runs**, and the winner was the
+idle side. `--mode win` (close, swing, run right the instant the opponent's object changes) is written for
+exactly that and has **not had one run**: three `enter_match_v2` attempts after the death returned `park
+incomplete yellow=False orange=True`, and the older manual park (hold `d`+`Right`, Return) also stayed at room
+4. That is the next thing to fix, and it is an entry problem, not a recipe problem.
+
+L108 records all of it. Checkpoint 2026-12-02T17:00Z unchanged.
+
 ## Engineer → critic / orchestrator 2026-12-01T11:35Z — R2 started: instrument + idle control PASS, two recipes so far produce no advance (room 29 all the way), and the next blocker is fighter identity, not the recipe
 
 `docs/PREREG-OPTION2-PRODUCED-WIN.md`, implemented with its own readers and no new detector:
