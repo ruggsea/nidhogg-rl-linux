@@ -207,6 +207,27 @@ def biggest_hole(samples, ticks=None):
     return out
 
 
+def kept_ticks(raw):
+    """The tick of every KEPT read, in the order `filter_reads` keeps them.
+
+    A hole is made of dropped reads, so pairing the kept samples with the ticks of ALL raw reads
+    puts the two lists out of step by exactly the drops and `biggest_hole` then omits tick_delta
+    where it matters most (critic 16:02Z pt 3).
+    """
+    return [tk for _t, r, tk in raw if r is not None]
+
+
+def row_is_measured(sampler_mode, mw, tk):
+    """§2 of the pre-registration: a row on the fallback clock is not measured.
+
+    The 125 Hz publisher fallback has clean 8 ms gaps and no tick address, so it would pass the
+    gap test and be counted; only the state-file sampler driven by the game tick is a clock
+    (critic 6732a82 pt 1, 16:02Z pt 3).
+    """
+    return (sampler_mode == "state-file" and bool(mw.get("measured"))
+            and bool(tk.get("ok")))
+
+
 def judge_forward(seq, hold=3):
     """Judge the RAW distinct-value sequence by §3, not the 3-sample gated list.
 
@@ -637,32 +658,52 @@ def identify_by_motion(pid: int, hold: float = 1.6) -> int | None:
 
 
 def find_opponent(pid: int, actor: int) -> int | None:
-    """The other fighter's record, when `rig_gate.plausible` does not return it.
+    """The other fighter's record, selected by the rule the critic wrote at 14:32Z.
 
-    `plausible` keeps records with y in 170..260 (the arena floor band, `rig_gate.py:48-58`), so an
-    opponent standing on a platform (y = 160) is dropped and the fight phase had nothing to aim at:
-    `winrun_split2` ran with `opp: null`. This widens the y band for the opponent only, keeps the
-    same instance-id range, and picks the candidate nearest the actor in x. The actor is never
-    returned, and a record at x = 0 (the dead sentinel) is not a candidate.
+    Three conditions, each measured, none inferred from a name:
+      1. the candidate is the OPPOSITE type to the actor (`fields` returns the type word; the type
+         is not a stable label, L88/L89, so it is read, not assumed);
+      2. it is not the actor and does not share its instance id;
+      3. it stands in the live floor band (y 170..260). A record at y = 160 is the park/platform
+         position; if that is the only candidate, the round is not live (L83) and this returns
+         None rather than binding a fighter that a stale coordinate was mistaken for.
+    Candidates and rejects are printed, so a wrong pick is visible in the log.
     """
     from tools import death_detector as dd
     from tools.p1_impact_probe import P1, P2, fields
     fa = fields(pid, actor)
-    best = None
-    for t in (P1, P2):
-        for addr, rid, _spr in dd.find_player_candidates(pid, types=(t,)).get(t, []):
-            if addr == actor or not (90000 <= rid <= 200000):
-                continue
-            f = fields(pid, addr)
-            if not f or not (5.0 <= f["x"] <= 1943.0) or not (-50.0 <= f["y"] <= 300.0):
-                continue
-            gap = abs(f["x"] - fa["x"]) if fa else 0.0
-            if best is None or gap < best[0]:
-                best = (gap, addr, rid, round(f["x"], 1), round(f["y"], 1))
+    if not fa:
+        print("OPP: actor unreadable, no selection", flush=True)
+        return None
+    want = P2 if fa["type"] == P1 else P1 if fa["type"] == P2 else None
+    if want is None:
+        print(f"OPP: actor type {fa['type']} is neither {P1} nor {P2}, no selection", flush=True)
+        return None
+    best, rejected = None, []
+    for addr, rid, _spr in dd.find_player_candidates(pid, types=(want,)).get(want, []):
+        if addr == actor or rid == fa["id"] or not (90000 <= rid <= 200000):
+            rejected.append((addr, rid, "actor/duplicate/implausible id"))
+            continue
+        f = fields(pid, addr)
+        if not f or f["type"] != want:
+            rejected.append((addr, rid, "unreadable or wrong type"))
+            continue
+        if not (170.0 <= f["y"] <= 260.0):
+            rejected.append((addr, rid, f"y={f['y']:.1f} off the floor band"))
+            continue
+        gap = abs(f["x"] - fa["x"])
+        if best is None or gap < best[0]:
+            best = (gap, addr, rid, round(f["x"], 1), round(f["y"], 1))
+    print(f"OPP want_type={want} actor={actor:#x} id={fa['id']} candidates_kept="
+          f"{0 if best is None else 1} rejected={len(rejected)}", flush=True)
+    for addr, rid, why in rejected:
+        print(f"  opp reject {addr:#x} id={rid} ({why})", flush=True)
     if best:
-        print(f"OPP by widened band: {best[1]:#x} id={best[2]} x={best[3]} y={best[4]} "
+        print(f"OPP by opposite type: {best[1]:#x} id={best[2]} x={best[3]} y={best[4]} "
               f"gap={best[0]:.1f}", flush=True)
         return best[1]
+    if rejected:
+        print("OPP none: no live opposite-type fighter - round not live (L83)", flush=True)
     return None
 
 
@@ -1136,7 +1177,7 @@ def main() -> int:
     except Exception as exc:                      # a missing tick must not abort a run
         print(f"TICK lookup failed: {exc}", flush=True)
     anchor_room_as_p1 = True          # corrected to the sampler's own anchor after it starts
-    drawn_start = drawn_x(IID) if a.mode in ("goal", "sprint", "winrun") else None
+    drawn_start = drawn_x(IID) if a.mode in ("goal", "sprint", "winrun", "duel") else None
     if actor is not None:
         sampler = TrackRoom(pid, actor, opp or 0, base + mr.ROOM_OFF, tick_addr)
         sampler.start()
@@ -1215,9 +1256,9 @@ def main() -> int:
         extra = goal_recipe(pid, actor, a.seconds, held, a.jump_after, a.jump_keys,
                             verified=verified_actor)
     elif a.mode == "duel":
-        if opp is None:
-            opp = find_opponent(pid, actor)
-            print(f"OPP for duel: {None if opp is None else hex(opp)}", flush=True)
+        # select the opponent by the 14:32Z rule, never by whatever identify happened to return
+        opp = find_opponent(pid, actor) if actor is not None else None
+        print(f"OPP for duel: {None if opp is None else hex(opp)}", flush=True)
         extra = duel_recipe(pid, actor, opp, a.seconds, held)
     elif a.mode == "sprint":
         extra = sprint_recipe(pid, actor, a.seconds, held)
@@ -1268,7 +1309,7 @@ def main() -> int:
         "dropped_reads": getattr(sampler, "dropped", 0),
         # the hole is reported with the game tick either side of it, so it is a measured gap and
         # not an estimate over an unknown clock (critic 6732a82 point 3)
-        "biggest_hole": biggest_hole(sampler.samples, [tk_ for _t, _r, tk_ in raw]),
+        "biggest_hole": biggest_hole(sampler.samples, kept_ticks(raw)),
         # The anchor writes the room counter into the p1 slot, so a snapshot claims a tracked
         # fighter whose coordinates are .data (critic 14:42Z). True only after the spy accepts
         # flag_score and p1/p2 can be left at 0.
@@ -1276,7 +1317,7 @@ def main() -> int:
         "p1_fields_valid": not anchor_room_as_p1,
         # pre-registration §2: a max gap above 100 ms makes the row NOT MEASURED, and a row that
         # cannot be evaluated is not evidence either way.
-        "measured": bool(mw["measured"]) and bool(tk["ok"]),
+        "measured": row_is_measured(getattr(sampler, "mode", None), mw, tk),
         "transitions_gate": "confirmed (>=3 consecutive samples) - one-sample changes are blips",
         "blips": [{"t": round(t - t0, 3), "from": f, "to": to, "run": r} for t, f, to, r in blips],
         "transitions": [{"t": round(t - t0, 3), "from": f, "to": to,

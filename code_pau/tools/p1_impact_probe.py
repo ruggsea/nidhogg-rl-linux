@@ -31,17 +31,37 @@ CONTACT_PX, WALK_PX, ATTACK_MS = 60.0, 55.0, 200.0
 WALK_HOLD = 0.30        # a 0.10 s tap can be swallowed; 0.30 s survives a frame
 GATE_PX = 15.0          # an episode counts as drivable only if a walk moves us this far
 REC = 0x200
+# The arena is 0..1943 px wide (docs/LAYOUT.md, L91) and a fighter's y sits in the floor band; a
+# read outside that is a failed read, not a position. Attempt 22 steered on plan.x_max =
+# 7.212844466726573e+22 because every recipe took whatever float it got (critic 16:02Z pt 5).
+SANE_X, SANE_Y = (0.0, 1943.0), (-50.0, 300.0)
+
+
+def sane(x, y):
+    """Is this a possible fighter position? False for NaN, inf and any read off the screen."""
+    try:
+        return (x == x and y == y and SANE_X[0] <= x <= SANE_X[1]
+                and SANE_Y[0] <= y <= SANE_Y[1])
+    except TypeError:
+        return False
 
 
 def fields(pid, addr):
-    """id, type, sprite, x, y from a direct 0x200 read of one object, or None."""
+    """id, type, sprite, x, y from a direct 0x200 read of one object, or None.
+
+    A read whose x/y is off the screen returns None, so no recipe can steer on garbage: the same
+    rule the accounting uses (`rig_gate.plausible`, 0..1943) now binds the per-tick reads too.
+    """
     raw = n.memory(pid, addr, REC, "/tmp/p1i_%x.bin" % (addr & 0xFFFF))
     if not raw or len(raw) < REC:
         return None
     u = struct.unpack("<128I", raw)
+    x = struct.unpack("<f", raw[0xEC:0xF0])[0]
+    y = struct.unpack("<f", raw[0xF0:0xF4])[0]
+    if not sane(x, y):
+        return None
     return {"id": u[0xB4 // 4], "type": u[0xB8 // 4], "spr": u[0xBC // 4],
-            "x": struct.unpack("<f", raw[0xEC:0xF0])[0],
-            "y": struct.unpack("<f", raw[0xF0:0xF4])[0], "addr": addr}
+            "x": x, "y": y, "addr": addr}
 
 
 def norm(pair):
