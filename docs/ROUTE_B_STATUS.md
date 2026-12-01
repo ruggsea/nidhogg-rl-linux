@@ -378,3 +378,95 @@ The premise is the problem, not the gates: walking to the goal does not score. M
 kill gives the lead, the match ends when the leader is eaten on the last screen, yellow win =
 `29,30,31,32,20` (`docs/STATE.md:17`). No kill has ever been produced (L48). The `1262.5` px is
 inside arena 29 (0..1943, L91). Verdict stands, no R1d, no rerun.
+
+## 02:55Z — verification of the three claims the verdict rests on, read from the code and the frames (not from the write-up)
+
+Each claim checked against the artifact. **None contradicts the verdict**; one supporting sentence of
+my own (§00:45Z, "the probe never read the tally after a forfeit") is too strong and is corrected in
+finding 2.
+
+### 1. A rect counts as drawn only if it contains that side's text colour; the HUD does not render a zero
+
+`code_pau/scripts/tally.py:50-56`:
+
+```python
+for who, (x0, y0, x1, y1) in RECTS.items():
+    reg = img[y0:y1, x0:x1].astype(int)
+    col = COLOURS[who]
+    mask = (np.abs(reg - np.array(col)).max(axis=2) <= TOL)
+    if mask.any():
+        drawn += 1
+```
+
+and `:63` `out["ready"] = drawn == 2`. The code does not say "at least 1 win" — it says the rect must
+contain at least one pixel of the text colour. What the frames add is the reason that is the same
+thing: a rect showing a digit has 24 px (`1`, `round_tally_walk_20261201T001235Z/00.png`, orange 24 of
+384) or 90 px (`4`, `round_tally_20261201T003209Z/r1_start_0.png`, orange 90 of 384), while a rect
+showing `0` has **exactly 0 px** in all 22 frames of the last run. So the zero is not rendered in that
+rect, `mask.any()` is false, `drawn` stays 1, and `ready` is false.
+
+### 2. Both rects are drawn only on READY — checked on the frames, with one correction to my own record
+
+Pixel counts per rect for every frame of `code_pau/results/runs/round_tally_20261201T003209Z/`
+(reader `tally.py`, rects `:27`, colours `:28`, tolerance 40):
+
+| frame | room (rounds.jsonl) | yellow px | orange px | read |
+|---|---|---|---|---|
+| `r1_start_0.png` | 4 (start) | 0 / 384 | 90 / 384 | Y 0, O 4 |
+| `r1_end_a.png` | 4 (end) | 0 / 384 | 90 / 384 | Y 0, O 4 |
+| `r1_end_b.png` | 4 (end) | 0 / 384 | 90 / 384 | Y 0, O 4 |
+| `r1_next_0.png` | — | 0 / 384 | 90 / 384 | Y 0, O 4 |
+| `r2_start_0.png` | 4 (start) | 0 / 384 | 90 / 384 | Y 0, O 4 |
+| `r2_end_a.png`, `r2_end_b.png` | 29 (end) | 0 / 384 | 0 / 384 | Y 0, O 0 |
+| `r3_start_0.png` | 20 (start) | 0 / 384 | 0 / 384 | Y 0, O 0 |
+| `r3_end_a.png`, `r3_end_b.png` | 20 (end) | 0 / 384 | 0 / 384 | Y 0, O 0 |
+| `r3_next_0.png` | — | 0 / 384 | 90 / 384 | Y 0, O 4 |
+| `r4_start_0.png` | 4 (start) | 0 / 384 | 90 / 384 | Y 0, O 4 |
+| `r4_end_a.png`, `r4_end_b.png` | 29 (end) | 0 / 384 | 0 / 384 | Y 0, O 0 |
+| `r5_start_0.png` | 20 (start) | 0 / 384 | 0 / 384 | Y 0, O 0 |
+| `r5_end_a.png`, `r5_end_b.png` | 29 (end) | 0 / 384 | 0 / 384 | Y 0, O 0 |
+| `r6_start_0.png` | — | 0 / 384 | 0 / 384 | Y 0, O 0 |
+
+Two things this establishes and one it corrects.
+
+- **Establishes:** the orange rect draws (90 px, a `4`) exactly on the frames the log pairs with room
+  4 — the READY screen — and draws nothing (0 px) on the room 29 and room 20 frames. That is
+  `docs/PROVEN.md:33` ("drawn only on READY") confirmed from our own frames rather than from the note.
+- **Establishes:** the yellow rect is empty in **all 22 frames**, including the READY ones where the
+  orange rect is drawn. A zero-win side draws nothing even on READY, which is finding 1 seen from the
+  other end.
+- **Corrects my own sentence at §00:45Z** ("the probe never read the tally after a forfeit"): round 1
+  of this run did reach READY at the end read — `rounds.jsonl` gives `end_room=4` with transitions
+  `29→20` at +185.6 s and `20→4` at +195.5 s — and `r1_end_a.png`/`r1_end_b.png` show orange 4, the
+  same value as the start read, delta 0. So the accurate sentence is: *in 1 of 5 rounds the end read
+  landed on READY and the tally was unchanged; in 4 of 5 it did not land on READY at all.* The verdict
+  does not rest on the stronger sentence, and this does not soften it: `ready` is still false in that
+  round because the yellow rect is empty, and a delta of 0 with no forfeit adjudicated is exactly why
+  round 1 was inadmissible.
+
+### 3. The room ids the probe actually read, per round, from the log rather than from a template
+
+`code_pau/results/runs/round_tally_20261201T003209Z/rounds.jsonl`:
+
+| round | room at start read | room at forfeit | room at end read | transitions seen |
+|---|---|---|---|---|
+| 1 | 4 | 29 | 4 | `29→20` (+185.6 s), `20→4` (+195.5 s) |
+| 2 | 4 | 29 | 29 | none |
+| 3 | 20 | 29 | 20 | none |
+| 4 | 4 | 29 | 29 | none |
+| 5 | 20 | 29 | 29 | none |
+
+So the start reads were taken on **room 4 (READY) in rounds 1, 2, 4 and room 20 (`rMatchStats`) in
+rounds 3 and 5**, never in an arena; every forfeit happened in **room 29**, which is the arena; and
+only round 1 recorded the two-step `29→20→4` that a forfeit produces when the probe follows it back to
+READY. The verdict's sentence "room 4 is not an arena" is anchored to these five observations, not to
+one template line, and the same table shows why the frozen "exactly one transition within 3 s" gate
+would also have rejected round 1: it saw **two** transitions (`29→20`, then `20→4`) inside the window.
+
+### What this changes
+
+Nothing in the verdict: the gate is `ready = drawn == 2`, the yellow rect is empty on every frame
+including READY, so no round of any attempt could be admitted, and the cause is the input path (a
+P1-only forfeit) plus the HUD's refusal to draw a zero. One supporting sentence is corrected above,
+and one new fact is worth having: the probe *can* reach READY after a forfeit (round 1 did), which
+means R1c's read placement works and the only missing piece is a yellow win.
