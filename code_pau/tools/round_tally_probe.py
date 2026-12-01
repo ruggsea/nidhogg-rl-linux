@@ -85,18 +85,6 @@ def read_pair(inst: int, pid: int, base: int, shot: Path, tag: str) -> dict:
     return out
 
 
-def wait_end(inst: int, pid: int, base: int, outdir: Path, tag: str, tries: int = 16) -> dict:
-    """The round end: rMatchStats with the HUD drawn if the build draws it there."""
-    last = {}
-    for k in range(tries):
-        r = read_pair(inst, pid, base, outdir / f"{tag}_{k}.png", f"{tag}{k}")
-        last = r
-        if r["frame"] and r["ready"] and r["room"] == MATCH_STATS:
-            return r
-        time.sleep(0.25)
-    return last
-
-
 def wait_start(inst: int, pid: int, base: int, outdir: Path, tag: str, tries: int = 30) -> dict:
     """The READY screen, as the stack can see it: fighters on their pads (Pau's on_ready_screen)
     or an arena room. Read the pair as soon as one of them holds; the criterion judges the rest."""
@@ -288,8 +276,20 @@ def one_round(inst: int, k: int, outdir: Path, prev: dict | None) -> dict:
         row["n_samples"] = len(samples)
         row["wall"]["transition"] = None
         row["after"] = read_room(pid, base)
-    # the round end: the winner screen. Take it as soon as the HUD is on it, else at once.
-    end = wait_end(inst, pid, base, outdir, f"r{k}_end")
+    # the round end: grab the instant the room leaves the arena, and again a second later
+    t_end = None
+    while time.time() < deadline:
+        r = read_room(pid, base)
+        if r is not None and r != row["room_at_forfeit"]:
+            t_end = time.time()
+            break
+        time.sleep(0.02)
+    row["wall"]["round_end_seen"] = t_end
+    e1 = read_pair(inst, pid, base, outdir / f"r{k}_end_a.png", f"r{k}enda")
+    time.sleep(1.0)
+    e2 = read_pair(inst, pid, base, outdir / f"r{k}_end_b.png", f"r{k}endb")
+    row["end_immediate"], row["end_late"] = e1, e2
+    end = e1 if e1.get("room") == MATCH_STATS else (e2 if e2.get("room") == MATCH_STATS else e2)
     row["end"] = end
     row["wall"]["end_read"] = end["t"]
     # and the READY screen that follows, which is the next round's start and carries the score
