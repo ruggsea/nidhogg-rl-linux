@@ -1,0 +1,76 @@
+# PREREG — what counts as an R2 advance (fixed 2026-12-01T14:04Z, before any advance exists)
+
+Order of record: this file is written **before** any advance has been produced (no transition of any kind
+has been observed in 6 logged attempts, `results/runs/r2_20261201T1120Z/runs.jsonl`). A later result can be
+measured against it and cannot be fitted to it: the numbers below are fixed now, and changing any of them
+requires a new file and a note saying why.
+
+`Ruggero` authorised option 2 on 2026-12-01 at 11:30 Vienna, his words "1 and 2". Option 3 was not approved.
+nid-critic wrote this; the engineer executes it.
+
+## 1. The event
+
+An advance is **one room-value sequence, read from the game's room counter, that moves out of arena 29 in
+yellow's direction**: the first distinct change is `29 -> 30`, then optionally `31`, then optionally `32`,
+then `20`. `29 -> 28` is the orange direction and is **not** an advance for us.
+`28 -> 27`, `27 -> 26`, `26 -> 20` are the mirror and are not ours. Any other first change (e.g. `29 -> 20`,
+`29 -> 4`, `29 -> 21`) is not an advance; it is recorded as "the round ended without the walk" or "a menu",
+and it does not close R2.
+
+## 2. Where the value comes from, and at what resolution
+
+- Reader: the room counter at `base + mr.ROOM_OFF` (`0x1ACE918`), published by the spy's state file
+  (`TrackRoom`, mode `state-file`). No pixel reading, no menu guess, no second detector.
+- The spy must be tracking the **tick address** as well (`n.track(pid, actor, opp, base + mr.ROOM_OFF,
+  tick_addr)`), so a sample exists every game tick whether or not anything moves
+  (`code_pau/nidmem.py:87`; `docs/reviews/R2-fix-verification-20261201.md` §2).
+- A row is **measured** only if, across the window from 2 s before the first change to 2 s after the last
+  change: **no gap between consecutive samples exceeds 100 ms**, at least 60 samples exist, and the game pid
+  is unchanged. Mean `rate_hz` is not a criterion; the 4.7 s hole measured on 2026-12-01 is what this replaces.
+- Rows that fail this are **not measured**: they are not rejections, they are not evidence either way, and
+  they stay out of the verdict.
+
+## 3. How the sequence is judged (raw, not gated)
+
+The raw distinct-value sequence is kept in the row. It counts as an advance when all of these hold:
+
+1. first distinct change is `29 -> 30`;
+2. no change back to `29` at any point after that (a return to 29 is a blip and voids that run);
+3. after `30`, the next distinct value is `31` or `20`; after `31`, `32` or `20`; after `32`, `20`;
+4. the final value holds for at least 3 consecutive samples.
+
+The persistence gate (`confirmed_transitions`, 3 samples) may be reported beside this, but **it does not
+decide**: it collapses a walk whose legs are shorter than 3 samples into a single `29 -> 20`
+(`docs/reviews/R2-fix-verification-20261201.md` §1, cases C and D) and cannot tell that collapse from a
+direct jump to the stats screen (case F).
+
+## 4. How many attempts, and what "a recipe, not a lucky draw" means
+
+- **Two independent matches, same recipe, both logged.** The advance must be produced twice, in two separate
+  matches (a fresh round each time, at least one interleaved attempt between them), each written to
+  `runs.jsonl` as it happens — not reconstructed afterwards. One advance is recorded as "one advance, cause
+  unverified" and **does not close R2**.
+- **Every attempt is logged**, including the ones that produce nothing, in the same append-only file. The
+  report quotes the count. As of this file that count is 6 attempts, zero transitions.
+- **At most 3 more attempts** before the checkpoint, and no extension of it: checkpoint
+  **2026-12-02T17:00Z**, stop **2026-12-04T17:00Z**. If nothing is produced by the checkpoint, option 2 is
+  written up as "not produced" in those words, and the count of attempts stands beside it.
+
+## 5. What an advance does and does not establish
+
+- It establishes: this rig can produce one stage advance out of arena 29 in yellow's direction, read as a
+  room event at the stated resolution. That is R2's pre-registered question, and nothing more.
+- It does **not** establish that yellow played well. The observable is the room, so an advance caused by
+  orange pinning itself, walking off, or dying on its own while yellow stands still is **valid evidence that
+  the round ended in yellow's direction** and is never evidence of skill, of a working recipe, or of
+  improvement. Written here before any advance exists so it cannot be re-read later as either.
+- Every advance row carries the `consistent:` line from `rig_gate.identity` and names who died, if known. The
+  `a` step-off fast path (`produced_win_probe.py:85-100`) skips the drawn-yellow cross-check, so `by_a` alone
+  does not establish that the tracked record is ours.
+
+## 6. What it is for, and what it is not
+
+An advance, if produced, credits yellow with a round, which puts a yellow number in the left column of the
+READY screen and is the one input R1c's criterion lacks (R1e closed on L107; `DECISIONS.md` 12:40Z). It is
+therefore a **warm-up input**, and the five counted rounds of R1c stay R1c's, unchanged. R2 does not change
+R1c, R1c does not change R2, and this file changes neither.
