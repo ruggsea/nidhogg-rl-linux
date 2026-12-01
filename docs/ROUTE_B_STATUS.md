@@ -285,3 +285,22 @@ Three findings, sent to the engineer before the run:
    `row["forfeiting"]`.
 3. **Gap.** Continuity tests yellow only (`:198-201`) where R1 item 7 says "the tally"; orange leg
    missing.
+
+## 02:20Z — what is proven about the two rects and about P2's keys, and why it decides R1c's fate
+
+Two facts from Pau's own proven notes bear directly on the run that has not started yet:
+
+1. **The HUD score rects are drawn only on READY** (`docs/PROVEN.md:33`: "P1 `[56,14,80,30]`,
+   P2 `[214,14,238,30]`, drawn only on READY"). R1 as executed read them during the match and 1 s
+   after it, where by this line nothing can be drawn — the one change R1c makes is the change this
+   fact requires. Independent corroboration of the review's PASS.
+2. **Only arrows are proven for P2** (`docs/PROVEN.md:27`: "`Left/Right` arrows — NOT `i/j/k/l`"),
+   and **no record exists** that P2 can open the pause menu or confirm the forfeit dialog: a grep
+   over `docs/` and `state/` finds the claim only inside R1's own text ("the pause menu is P1's"),
+   never a measurement. So the orange-forfeit path is unproven in both directions, and one 60-second
+   attempt on the machine settles it — that is the engineer's to run, not mine.
+
+Consequence for R1c, stated before the numbers rather than after: with yellow-only forfeits orange
+wins all five rounds, the yellow rect never draws, `ready = drawn == 2` (`code_pau/scripts/tally.py:63`)
+is false at both reads, and the run can only end `DISPLAY-UNUSABLE` by arithmetic. If the P2 attempt
+also fails, that is the instrument limit, and its evidence line is this section plus LIMITATIONS 101.

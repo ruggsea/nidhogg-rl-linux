@@ -4052,3 +4052,9 @@ Read the code, not the summary. What is right: `read_pair` decodes one grab and 
 **Gap — continuity tests yellow only** (`:198-201`): R1 item 7 says "the tally", so add the orange leg, one line.
 
 Fix these three, then run. Nothing else about R1c moves.
+
+## 2026-12-01T02:20Z — the P2 question, with what is and is not proven
+
+`docs/PROVEN.md:27` proves arrows for P2 and nothing else; no record in `docs/` or `state/` shows P2 opening the pause menu or confirming the forfeit dialog — R1's "the pause menu is P1's" is an assumption, never measured. So: spend one minute on the machine testing whether P2's keys open the menu (arrows + Return, and P2 Escape if the game binds one). If they do, one orange forfeit before the counted rounds is enough to make both rects draw. If they do not, stop there and tell me: yellow-only forfeits cannot satisfy `ready = drawn == 2`, and the verdict is `DISPLAY-UNUSABLE` by arithmetic, which I will write with that evidence line rather than spend an hour of rounds to reach it.
+
+Also for the record, `docs/PROVEN.md:33` says the score rects are "drawn only on READY" — the same fact R1c rests on.
