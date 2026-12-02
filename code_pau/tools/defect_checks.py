@@ -184,8 +184,18 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=["keys", "actor", "ident"], default=None)
     ap.add_argument("--seconds", type=float, default=25.0)
+    ap.add_argument("--enter", action="store_true",
+                    help="if no round is live, enter one first through Pau's route (relaunch -> "
+                         "settle_ready -> enter_match_v2), as the earlier short checks did")
     a = ap.parse_args()
     gate = pw.round_live(0, verbose=False)
+    if not gate["live"] and a.enter:
+        from tools import entry_health as eh
+        print(f"no live round ({gate['why']}): entering through Pau's route", flush=True)
+        eh.relaunch(0)
+        eh.settle_ready(0)
+        print("enter_match_v2:", s.enter_match_v2(0, verbose=True), flush=True)
+        gate = pw.round_live(0, verbose=False)
     if not gate["live"]:
         print(f"ROUND NOT LIVE ({gate['why']}): no check run, nothing opened", flush=True)
         return 5

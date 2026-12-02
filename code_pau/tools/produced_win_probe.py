@@ -974,6 +974,15 @@ def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
     """
     from tools.p1_impact_probe import fields
     keys = [k.strip() for k in jump_keys.split(",") if k.strip()] or ["g"]
+
+    def census_owns(addr):
+        """Does the floor-band type-word census still list this address as a fighter record?"""
+        try:
+            from tools.rig_gate import plausible
+            return any(c["addr"] == addr for c in plausible(pid))
+        except Exception:
+            return False
+
     t0 = time.time()
     actor_cur, addresses, resolves = actor, [hex(actor)], 0
     n.spy_key(pid, "d", ms=300)
@@ -1009,13 +1018,22 @@ def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
                 last_x, last_change = None, time.time()
         # A flat x with a verified actor is a fighter pinned against a wall (it answered a press
         # before the run started), and jumping is exactly what that state needs; the guard is for
-        # the unverified case, where a flat x means we are recording a record nobody drives.
+        # the unverified case, where a flat x means we are recording a record nobody drives. Measured
+        # 2026-12-02T19:4xZ: the guard aborted a run that was driving correctly, because the fighter
+        # had reached the L109 ledge at x=1262 where no walk key is answered - a census record that is
+        # simply pinned. So before aborting, ask the census whether this address is still one of its
+        # floor-band fighters; if it is, stop doubting it and keep jumping.
         if not verified and len(xs) > 20 and max(xs) - xs[0] < 5.0:
-            held["keys"] = ""
-            print(f"ABORT at t={time.time()-t0:.1f}s: pressing d moved the record "
-                  f"{max(xs)-xs[0]:+.1f} px - this record is not the fighter", flush=True)
-            return {"aborted": "not drivable under d", "x_start": xs[0], "n": len(xs),
-                    "jumps": jumps}
+            if census_owns(actor_cur):
+                print(f"FLAT at the wall, census still owns {actor_cur:#x}: jumping, not aborting",
+                      flush=True)
+                verified = True
+            else:
+                held["keys"] = ""
+                print(f"ABORT at t={time.time()-t0:.1f}s: pressing d moved the record "
+                      f"{max(xs)-xs[0]:+.1f} px and it is not a census fighter record", flush=True)
+                return {"aborted": "not drivable under d", "x_start": xs[0], "n": len(xs),
+                        "jumps": jumps}
         if time.time() - last_change > jump_after:            # stuck against something: jump
             # Which key clears a wall is not constant between walls: measured at the 1262 wall
             # `g` alone carried the fighter to 1615, and the walls after that answered k, j,
