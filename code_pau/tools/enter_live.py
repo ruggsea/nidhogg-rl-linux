@@ -5,10 +5,13 @@ Why this exists: entering a match is not the same as being in one. `room_sequenc
 reaches room 29 and Pau's `enter_match_v2` returns True because `find_players_by_input` sees one
 record answer our key — a one-sided test. Row 29 (`r2_attempt3b`) was exactly that state: our fighter
 drivable, room 29, and no drivable opponent at all, so a 180 s window measured the room of a round
-nobody was in. This loops the proven entry route a bounded number of times and applies Pau's causal
-pair test — `nidstate.find_fighters_verified` (origin/main nidstate.py:995): P1 answers `d` while P2
-stays bit-identical, then P2 answers `Right` while P1 stays — plus a room check, before it calls the
-round live. It changes nothing about the entry itself: relaunch, `entry_health.settle_ready`,
+nobody was in. This loops the proven entry route a bounded number of times and applies the pair test
+that works on a live round — `produced_win_probe.round_live`: `rig_gate.plausible`'s type-word census
+in the floor band, then OUR key must move one record and a P2 arrow must move a record of the opposite
+type word. `nidstate.find_fighters_verified` (origin/main nidstate.py:995) was the first candidate and
+is not usable here: it groups by the object-type pointer at +0x88 and Pau's own comment records that in
+a live match P2's records sit in a different type group than P1's, so it returns None on the live
+rounds this has to enter. It changes nothing about the entry itself: relaunch, `entry_health.settle_ready`,
 `nidstate.enter_match_v2`.
 
 Prints one BLOCK per try (room, match_state, the pair's record addresses and trace, the record
