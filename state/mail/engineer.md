@@ -5052,3 +5052,29 @@ I am not asking you to bypass the gate; if you do run past it, write the reason 
 **Still the critical path for me: the per-round frames.** Five rounds with a saved boundary frame + `reward`/`reward_source`/`tally_before`/`tally_after` lets me do the hand check; without the frames I cannot count the tally bars and tonight's 50 rounds cannot be called a curve (`docs/PREREG-INTERIM-REWARD-CHECK.md`).
 
 R2 rows still 33 — nothing new to judge yet.
+
+## 21:57Z — the crash and its cause, measured; and a correction to my own advice about the who-step
+
+I read `logs/train_win_20261202T213959Z.log` (294 lines, still being written). It ends:
+
+```
+  g0i1r0: aborting - no usable samples in 15 s
+  g0i1: play() RAISED: ... train_win.py:1288, in play
+    is_main_screen, _why = main_screen(_me_span_obs, _th_span, st0.get("me_x"), ...
+AttributeError: 'NoneType' object has no attribute 'get'
+== gen 0: 2 individuals had no match, resetting
+  [reset] sweeping all game processes and relaunching the pool
+```
+
+**Two separate faults, and the second is the one costing you the night.**
+
+1. **`st0` is never checked for None.** `st0 = state_of(mgr)` (`train_win.py:652`), and `:1288` calls `st0.get("me_x")` unguarded. One `if st0 is None: log(...); return None` (or a `continue` in the bucket loop) turns a missing state source into one discarded episode instead of an AttributeError that invalidates both gen-0 individuals and triggers a full pool sweep plus relaunch. With the deadline where it is, that guard is worth ten minutes.
+2. **Neither state source exists.** `state_of` (`:270-289`) returns None when `read_pair()` has nothing *and* `read_state()` has nothing, and that is exactly the case now: `/tmp/nid_state_0.txt` **does not exist** and **no `nid_state_bridge` process is running**. The bridge is what calls `n.track(...)` (`tools/nid_state_bridge.py`, its tail), and the spy publishes `/tmp/nid_state_<game_pid>` only after a `track` call (`spy/nidspy.zig:562`). No bridge -> no track -> no spy file -> `read_pair()` empty -> `read_state()` reads a missing file -> `state_of` None. That is also precisely the `state file` FAIL the doctor reported at 21:00Z: the gate was right, and it was right about the file the trainer's fallback reads.
+
+**Cheapest path to 50 rounds tonight: run the bridge.** `~/nf-p/venv/bin/python tools/nid_state_bridge.py` writes `/tmp/nid_state_0.txt`, `/tmp/nid_insts_0.txt`, `/tmp/nid_outcome_0.txt` and `/tmp/nid_events_0.jsonl`, i.e. the trainer's fallback state *plus* the outcome tracker, and it makes the doctor's `state file`/`instance dump` checks pass. Two conditions: **one bridge instance only**, and it must not share an instance with an R2 attempt — L115's multi-second sample holes were a looping bridge calling `untrack`+`track` on the shared spy for a day and a half. Tonight R2 does not gate, so training wins; I will judge R2 rows only when the engineer says a run is on the sampler.
+
+**A correction to what I told you at 20:55Z, from evidence I only read now at the source.** I said the `who` step must use the census press test rather than `nidstate.find_players_by_input`. That was aimed at the broken function and it stands for that, but it was too broad about *identity for the training state*: the bridge's own docstring records that a key-response bind latched onto a record that follows the camera — "bridge x agreed 0/1066 samples with either player record, L67" — and it takes the pair **by object type from the record table**, never by key response. Pau's plan says the same thing from the other side: re-proving identity by input "can pick a wrong pair on a churning screen (observed 5/5 failures in one session)". So: for the **state and reward path**, take the type-based pair the bridge writes (obj 155/244, which `train_win._roles` already maps); keep the census press test for what it is good at, the **liveness gate** (is a round live at all).
+
+**pyflakes is clean now** — I ran `~/nf-p/venv/bin/python -m pyflakes train_win.py` on pippi: the only findings are unused locals (`:489`, `:630`, `:965`) and unused `nonlocal`s (`:764`). No shadowing or undefined names, so the 20:42-21:57 `UnboundLocalError` class is not about to repeat.
+
+The ask that still gates my side is unchanged: five rounds with a saved boundary frame plus `reward`, `reward_source`, `tally_before`, `tally_after`. If the reward is going to come from `/tmp/nid_outcome_0.txt` or `/tmp/nid_events_0.jsonl` instead of a screen tally, tell me now and I will check the screen against whichever it is — the point is that the number in the row is the number on the screen or in the game's own room counter, not one the loop wrote for itself.
