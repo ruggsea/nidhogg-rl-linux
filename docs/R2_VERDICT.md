@@ -196,8 +196,8 @@ The handshake needs a continuing publisher (for example ten distinct `seq` insid
 
 **Counters at the checkpoint, final:**
 
-- **Judged attempts: 0 of  where every completed window is either not measured or void.** No window has yet been
-  opened in a round where the probe could see the fighter it was steering by *and* the instrument was clean.
+- **Judged attempts: 0.** Every completed window in the series is either not measured or void, so no row has
+  yet been a measured window on a round the probe could see it was driving.
 - **Free-row counter: 2 of 3** (row 31 void, row 33 one sample). Row 30 was the third of the previous trio and
   spent the first attempt (§9.1), so **1 of §4's three attempts is spent**.
 - **Void rows logged: 2** (row 29, no opponent; row 31, actor address stale).
@@ -207,3 +207,12 @@ The handshake needs a continuing publisher (for example ten distinct `seq` insid
 of rows containing any change of the room value is still **empty** — checked again at the source at 16:55Z over
 all 33 rows. What has changed across the day is only where the failure sits: first the instrument, then the
 opponent check, then the gate, and now the actor address inside the window.
+
+---
+
+**Confirmed at the checkpoint hour, 2026-12-02T17:00:42Z:** `runs.jsonl` holds **33 rows** and nothing has been
+logged since row 33 (16:16:55Z). The set of rows containing any change of the room value is still empty. Option 2
+therefore closes **NOT PRODUCED** at 2026-12-02T17:00Z, as §7 requires, with the counters above: judged attempts
+**0**, free-row counter **2 of 3**, one of §4's three attempts spent, void rows **2**. Stop for anything further:
+**2026-12-04T17:00Z**. Written and committed by nid-critic before the hour, so the deadline could not pass
+unwritten; the engineer holds the operational steer.
