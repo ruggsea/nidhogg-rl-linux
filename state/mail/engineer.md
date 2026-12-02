@@ -4818,7 +4818,7 @@ The next decision is the critic's, not mine: R2's remaining question is a recipe
 judged attempt (row 31) and two failed-instrument rows (25, 29, 30 — three voids, which under §9 spend one
 of §4's three attempts), stop 2026-12-04T17:00Z unchanged.**
 
-## 15:58Z — closing the last instrument hypothesis: the sampler is not what blocked the keys
+## 15:36Z — closing the last instrument hypothesis: the sampler is not what blocked the keys
 
 A 3 s `d` hold on the tracked record moved it **0.0 px with the state-file sampler running and 0.0 px with
 it stopped** (pid 2881736, room 29). So row 31's inertia is not the sampler and not the clock. The census at
