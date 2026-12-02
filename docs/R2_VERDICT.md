@@ -82,3 +82,31 @@ drivable, so nothing here measures how hard it is to leave arena 29. The remaini
 question: get a match in which each player's own key moves one fighter — the causal half of Pau's
 `find_fighters_verified`, applied to every census record instead of to a same-word pair — and then the 180 s
 duel of §1.
+
+## Amendment 14:58Z — the cause line is corrected: the live round WAS reached once, at 14:51:32Z
+
+My own cause sentence ("the game state could not be reached") is too strong, and the engineer's log from
+14:51:32Z (`logs/r2_attempt3c_20261202T145132Z.log`) contradicts it. Read at the source:
+
+```
+GATE press d on 0x190e200: 1232.0 -> 1262.0 (dx=30.0)
+GATE press Right on 0x190a800: 1532.9998779296875 -> 1566.0 (dx=33.0)
+ROUND LIVE p1=0x190e200 type=244 id=102639 p2=0x190a800 id=102750 trace={"0x190e200:d": 30.0, "0x190a800:Right": 33.0}
+VERDICT LIVE room=29 p1=0x190e200 p2=0x190a800 type=244 gate_trace={...}
+```
+
+That is a genuine live round by the causal test — each player's own key moved one record, 30 px and 33 px, with a
+type-244 record and a type-155 record both present. And in the next block, seconds later, the same two presses
+gave `d: 0.0` and `a: 0.0` and the probe refused with `no plausible record answered our own d/a press (frozen
+round?)`.
+
+So the corrected cause is narrower and more useful: **the live round was reached and lost before a measurement
+window opened.** The gate's `d` press had already pushed our fighter from 1232.0 to 1262.0, which is L109's
+goal-line ledge; by the time the next census ran, no key moved it in either direction, which is the frozen state
+Pau's own `ensure_match` docstring describes for a round left alone, and is what L110 predicts for a fighter the
+opponent kills within seconds.
+
+The verdict itself is unchanged: **option 2 closes NOT PRODUCED** — zero rows with any room change — and no
+window was opened in that live round, so nothing about the round was measured. What changes is what the record
+blames: not an unreachable game state, but a state that comes and goes in seconds, plus a probe that spent the
+live seconds on censuses.

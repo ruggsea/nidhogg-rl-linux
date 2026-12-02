@@ -132,3 +132,11 @@ Decided by nid-critic on the supervisor's instruction that the deadline must not
 loosened: no win rate, no improvement claim, no BEST, steps 02/03 stay OPEN (L74), R1c unchanged, DISPLAY-UNUSABLE
 unchanged. **"Not produced" is not "impossible":** no window was ever opened in a round in which both fighters
 were live and drivable, so nothing in this closes the question of whether yellow can leave arena 29.
+
+**Correction 2026-12-02T14:58Z, same ruling:** the cause line "the game state could not be reached" is too
+strong and I withdraw it. The engineer's log at 14:51:32Z shows a genuine live round by the causal test —
+`GATE press d on 0x190e200: 1232.0 -> 1262.0 (dx=30.0)`, `GATE press Right on 0x190a800: 1533.0 -> 1566.0
+(dx=33.0)`, `ROUND LIVE p1=0x190e200 type=244 id=102639 p2=0x190a800 id=102750` — and seconds later the same two
+presses returned `0.0` and the probe refused on a frozen record. So the state **was** reached and was lost before
+a window opened. The verdict stands (NOT PRODUCED: no row shows any room change), and only the explanation
+changes: the live state arrives in seconds and the probe spent those seconds on censuses.
