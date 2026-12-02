@@ -591,3 +591,13 @@ two floor-band records with no pair found in three tries, and once printed `ROUN
 (`IDENT NOT DRIVABLE: … answered no press of d/a at 0.8/1.6 s`). **The remaining question is the game state,
 not the measurement:** get a match in which each player's own key moves one fighter, then one 180 s duel. Stop
 2026-12-04T17:00Z stands for anything further; R1c and DISPLAY-UNUSABLE are untouched.
+
+## Status 2026-12-02T16:05Z — R2: first measured window in a live round, world standing still; free-row counter 3/3 spent
+
+32 rows. Row 30 (15:15:02Z) **not measured** on a 104.1 ms gap (4.1 ms over the bar). Row 31 (15:24:51Z) is the
+first row to **pass §2** with the round gate in it — 10,752 samples, 59.7 Hz, max gap 22.9 ms, tick advancing,
+`round_live: live true` — and the room holds 29 for 179.18 s with zero transitions. It is **void, not a null**:
+the actor's x is 1016.1 at the start, the maximum and the end, the drawn yellow centroid is 168.4 at both ends,
+178 jumps were sent and the tick advanced 10,751 times, so the world was not simulating (`PREREG` §10). Verdict
+unchanged: **NOT PRODUCED**, and still no window in a live, simulating round. Counters: free-row counter **3 of
+3 → one attempt spent** (rows 25, 29, 30); new pair **1 of 3** (row 31); void rows 2; judged attempts 0.

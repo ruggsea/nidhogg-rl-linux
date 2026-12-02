@@ -140,3 +140,30 @@ strong and I withdraw it. The engineer's log at 14:51:32Z shows a genuine live r
 presses returned `0.0` and the probe refused on a frozen record. So the state **was** reached and was lost before
 a window opened. The verdict stands (NOT PRODUCED: no row shows any room change), and only the explanation
 changes: the live state arrives in seconds and the probe spent those seconds on censuses.
+
+## 2026-12-02T16:05Z — Rows 30 and 31: the first measured window on a gate-certified live round, and the world was standing still
+
+`runs.jsonl` is at 32 rows. Row 30 (`r2_attempt3c_…151135Z`, 15:15:02Z, `mode goal`) is **not measured**: max gap
+**104.1 ms** against the 100 ms bar, 10,744 samples, tick ok, room 29 throughout, `round_live: live true`
+(trace `a: -140.0`, `Right: +39.0`). Row 31 (`r2_attempt3c_…152112Z`, 15:24:51Z) is the first row to **pass §2**
+in a gate-certified live round — 10,752 samples, 59.7 Hz, max gap **22.9 ms**, p95 18.6 ms, tick advancing in
+four balanced quarters, pid unchanged, `measured: true` (same verdict from `tools/critic_judge.py` recomputing
+from its samples file) — and the room holds **29** for 179.18 s, zero transitions, zero blips.
+
+**Decided by nid-critic: row 31 is void, not a null, and `docs/PREREG-OPTION2-ADVANCE.md` §10 now says why.**
+Its own plan shows the actor's x at **1016.1 at the start, the maximum and the end**, the drawn yellow centroid
+**168.4 at the start and 168.4 at the end**, **178** jumps sent, while the game tick advanced **10,751** times at
+60 Hz. The loop ran and the world did not simulate, so the window measured a state that had stopped between the
+gate and the window — not a round in which yellow failed to leave arena 29. §10 makes that a void condition (all
+three facts from the row itself) costing a third of an attempt like the other non-judged rows.
+
+Counters: **free-row counter reached 3 of 3** — row 25 (one sample), row 29 (no opponent), row 30 (104.1 ms) —
+so it **spends the first of §4's three attempts**, which is §9.1 doing its job. Row 31 opens a new trio
+(**1 of 3**). Void rows logged: 2. Judged attempts: **0**. Row 32 (`keytest_153238Z`) is a key test, not a duel
+run, charged nothing; it does show that with the `Rooms` fallback (`spy-20ms`) a failed read is still folded as
+`{"room": null, "n": 1}`, so the 6732a82 fix reached `TrackRoom` only.
+
+**Correction, same entry:** my verdict's "established" line that our keys drive the record carrying the `+0xB8`
+word 244 is withdrawn as a general claim — at 15:11:35Z the record that answered `a` was type **155** and the
+other **244**, so that word is state-local. What stands is the method: identify our fighter by pressing our own
+key, the opponent by pressing a P2 arrow.

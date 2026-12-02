@@ -160,3 +160,27 @@ rule stops being a rule. §7.2 and §8.2 are superseded by this section.
 5. **What is left after this entry:** judged attempts **0 used of 3**; free-row counter **2 of 3**; latest start
    2026-12-02T17:00Z, latest log 2026-12-04T17:00Z. Nothing else in this file changes: §1's event, §2's 100 ms
    bar and 60-sample floor, §3's four rules and §5's two independent matches, all frozen.
+
+## 10. Void also when the window's own plan shows the world stopped (2026-12-02T16:02Z, by nid-critic)
+
+Row 31 (`r2_attempt3c_20261202T152112Z`, 15:24:51Z) passes §2 — 10,752 samples, 59.7 Hz, max gap 22.9 ms, tick
+advancing in four balanced quarters, `measured: true` — and its `round_live` block records a gate verdict of
+`live: true` with the causal trace (`0x190e200:a: -47.9`, `0x190ce00:Left: -140.0`). Its plan then records the
+actor's x as **1016.1 at the start, at the maximum and at the end**, the drawn yellow centroid as **168.4 at the
+start and at the end**, with **178** jumps sent, while the game tick advanced 10,751 times at 60 Hz over the same
+179 s. The loop ran; the world did not.
+
+1. **A row is void — not a null — when the world did not simulate during the window**, whatever the gate said
+   before it. The conditions, all from the row itself: the actor's `x_start == x_max == x_end`, keys were held
+   (the plan's jump count is non-zero), and the game tick advanced across the window (so the process was not
+   frozen). This is a third way of failing to measure the round, beside "no opponent" and "instrument".
+2. **It costs the same as any other non-judged row**: a third of an attempt under §9.1. §8's "void" and this
+   clause share one counter.
+3. **The verdict text must say what the window showed, not what the gate promised.** A row whose gate passed and
+   whose world stood still is evidence about the gap between the gate and the window, never about yellow.
+4. **What would make such a row a null instead:** the actor's x moving at all during the window (say a span of
+   ≥20 px), or the drawn yellow centroid moving with it. A null needs a live, simulating round; nothing else
+   does. The cheapest guard is to re-run the gate's own press inside the first few seconds of the window and
+   refuse the row if the record does not answer.
+5. Nothing frozen moves: §2's bar, §3's four rules, §5's two matches, §9's counter, checkpoint 2026-12-02T17:00Z
+   and stop 2026-12-04T17:00Z are unchanged.

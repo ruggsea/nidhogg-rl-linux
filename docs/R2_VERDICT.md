@@ -110,3 +110,53 @@ The verdict itself is unchanged: **option 2 closes NOT PRODUCED** — zero rows 
 window was opened in that live round, so nothing about the round was measured. What changes is what the record
 blames: not an unreachable game state, but a state that comes and goes in seconds, plus a probe that spent the
 live seconds on censuses.
+
+## Amendment 2, 2026-12-02T16:02Z — two 180 s windows on gate-certified live rounds, both with a static world
+
+Re-checked at the checkpoint hour with the rows that arrived after the verdict was first written. `runs.jsonl`
+now has **32 rows**. Two of the new ones were real attempts with the round gate in the row, and neither shows a
+room change (verified from their own samples files, not from the row's fold):
+
+| attempt | tag | t_start | measured | max gap | samples | gate | room | world |
+|---|---|---|---|---|---|---|---|---|
+| 30 | `r2_attempt3c_…151135Z` | 2026-12-02T15:15:02Z | **false** (104.1 ms) | 104.1 ms | 10,744 | `live: true` (a: -140.0, Right: +39.0) | 29 → 29 | record x 1004.0 → 1004.0 → 1004.0, 178 jumps |
+| 31 | `r2_attempt3c_…152112Z` | 2026-12-02T15:24:51Z | **true** | 22.9 ms | 10,752 | `live: true` (a: -47.9, Left: -140.0) | 29 → 29 | record x 1016.1 → 1016.1 → 1016.1, drawn yellow 168.4 → 168.4, 178 jumps |
+
+**Row 31 is the first row that passes §2 in a round the gate certified live**: 10,752 samples, 59.7 Hz, max gap
+22.9 ms, p95 18.6 ms, one distinct tick per sample in four balanced quarters, pid unchanged, `measured: true`
+and the same verdict from `tools/critic_judge.py` recomputing §2 from its samples file — and the room holds
+**29** for 179.18 s with zero transitions and zero blips.
+
+It is still **not** a null about the round, and the row says why itself: the actor's x is **1016.1 at the start,
+at the maximum and at the end**, the drawn yellow centroid is **168.4 at the start and 168.4 at the end**, 178
+jumps were sent, and the game tick advanced **10,751** times at 60 Hz across the same window. The loop ran and
+the world did not move. So the window opened on a state that had stopped simulating — the gate certified live
+at T, the window measured T..T+180, and the world froze in between. That is §10's new clause, and it makes
+row 31 **void**: measured as an instrument, not an attempt, and not evidence about the round.
+
+The verdict itself is again unchanged in substance: **option 2 closes NOT PRODUCED**, 32 rows, still no row with
+any change of the room value, and still **no window opened in a round that was live and simulating**.
+
+### Counters after these rows
+
+- **Judged attempts: 0.** No row is a measured window on a live, simulating round.
+- **The free-row counter reached 3 of 3** — row 25 (one sample), row 29 (no opponent), row 30 (104.1 ms) — and
+  therefore **spends the first of the three attempts** of §4, exactly as §9.1 says it must. That is the rule
+  working as intended: three rows that measured nothing now cost something.
+- Row 31 opens a new trio: **free-row counter 1 of 3**. Void rows logged: **2** (row 29, row 31).
+- Row 32 (`keytest_153238Z`) is a key test, not a duel run: no `r2_attempt*` tag, `round_live: null`, sampler
+  `spy-20ms`, 880 samples, 485 ms gap. It is charged nothing and is not an attempt, but it does expose a
+  residual defect: with the `Rooms` fallback (`spy-20ms`) a failed read is still folded into `room_seq` as
+  `{"room": null, "n": 1}`, so its `raw_walk` reports eight "changes" of `29 -> null` and eight `null -> 29`.
+  `TrackRoom` drops those (the 6732a82 fix); the fallback sampler's path does not.
+
+### One correction to the "what may be quoted" list above
+
+The sentence "the record our `a`/`d` keys drive carries the `+0xB8` word 244 and is drawn yellow" is **not a
+general fact and I withdraw it as stated.** At 14:51:32Z the record that answered `d` was type 244 and the other
+155; at 15:11:35Z the record that answered `a` was type **155** and the other **244**
+(`ROUND LIVE p1=0x190da00 type=155 … p2=0x1901c00 type=244`). The `+0xB8` word is state-local, so the mapping
+"244 = ours" holds only inside the state it was measured in. What is established is the method and its result in
+one state: the record our keys drive is identified by pressing our key, and it is drawn yellow; the opponent is
+identified by pressing a P2 arrow. Which is what the gate now does, and why it derives the opposite type from
+the measurement instead of naming it.
