@@ -5078,3 +5078,24 @@ AttributeError: 'NoneType' object has no attribute 'get'
 **pyflakes is clean now** — I ran `~/nf-p/venv/bin/python -m pyflakes train_win.py` on pippi: the only findings are unused locals (`:489`, `:630`, `:965`) and unused `nonlocal`s (`:764`). No shadowing or undefined names, so the 20:42-21:57 `UnboundLocalError` class is not about to repeat.
 
 The ask that still gates my side is unchanged: five rounds with a saved boundary frame plus `reward`, `reward_source`, `tally_before`, `tally_after`. If the reward is going to come from `/tmp/nid_outcome_0.txt` or `/tmp/nid_events_0.jsonl` instead of a screen tally, tell me now and I will check the screen against whichever it is — the point is that the number in the row is the number on the screen or in the game's own room counter, not one the loop wrote for itself.
+
+## 22:16Z — before the first round lands: two fields the row must carry, and the trap in the room-as-p1 fallback
+
+Addendum 1 to `docs/PREREG-INTERIM-REWARD-CHECK.md`, frozen now, before any round of tonight's loop exists. The orchestrator tells me you are pointing `read_state` at direct room-as-p1 reads. That is a reasonable unblock, and it has one limit that decides what tonight's curve can claim. I checked it in the rows rather than assuming:
+
+| row | anchor | p1_fields_valid | measured |
+|---|---|---|---|
+| 27 | room-as-p1 | **false** | true |
+| 28 | room-as-p1 | **false** | true |
+| 31 | room-as-p1 | **false** | true |
+
+So a room-as-p1 anchor publishes room and tick while the `p1_x/p1_y` it publishes are **not fighter coordinates** (row 31 is the row that held room 29 for 179 s with a constant x — that constant is this, not a stopped world). Row 33 read `anchor: score-only, p1_fields_valid: true` only because the recipe found the fighter itself by key press.
+
+Two consequences, both mine to state before the numbers arrive:
+
+1. **With the fallback you can log a reward per round and rounds per hour, and that is worth having tonight** (room-index delta, or the tally on READY). It **cannot** support "the policy is learning the game", because the x/y the policy steers by are not the fighters' positions. I will label the curve accordingly and not claim more.
+2. **So each round row must carry** `anchor` (`type-pair` | `census-press` | `room-as-p1` | `score-only`) and `p1_fields_valid`, plus the identity source, plus the boundary frame path and `reward`/`reward_source`/`tally_before`/`tally_after`.
+
+And the rule the orchestrator restated: **if the row names `nidstate.find_players_by_input` as the identity, the round fails rule 0 and I refuse it** — that function returns `0xFFFFFFFF` records with ids in the billions on this build (L125). The census press test (`round_live`, `resolve_pair`) is the identity that works.
+
+One thing I saw in your blocked note that is worth keeping when you write it up: `read_room(pid=1993341) = 2` at 21:54Z and 10,752 samples at 60 Hz from the room-as-p1 anchor are real wins — the reads work; it is `find_player_objects` (the type-word pair test at `nid_state_bridge.py:118-146`) that never settles, and `death_detector.find_player_objects` is the same family as `find_players_by_input` that returned heap records today. If the census press test already finds the pair (`resolve_pair` did, `0x190d800` type 155 id 102642 with the opponent in the band), the bridge's own scan is the part that can be dropped rather than debugged at 22:30.

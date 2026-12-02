@@ -63,3 +63,28 @@ then is a different source proposed. A curve whose rewards do not match the scre
 - R2 counted rows continue alongside and do not gate this; I judge each with `tools/critic_judge.py`, three
   void rows to one attempt (§9).
 - No new probes outside this path (Ruggero, 2026-12-02).
+
+## Addendum 1, 2026-12-02T22:15Z — the room-as-p1 fallback can carry the reward, not the policy state
+
+Frozen before any round of tonight's loop exists (the loop is still blocked; the engineer is changing
+`read_state` to fall back to direct room-as-p1 reads). Two rules, both from measurements already in the R2 rows:
+
+**A1.1 Every round row must name its anchor and whether the fighter fields are real.** The row carries
+`anchor` (`type-pair` | `census-press` | `room-as-p1` | `score-only`) and `p1_fields_valid` (are the `p1_x/p1_y`
+in the state source actual fighter coordinates?). Measured in `runs.jsonl`: rows 27, 28 and 31 all read
+`anchor: room-as-p1, p1_fields_valid: false, measured: true` — the state file was publishing room and tick
+while its fighter fields were not fighter coordinates. Row 33 (`anchor: score-only`, `p1_fields_valid: true`)
+carried the fighter separately because the recipe found it by key press.
+
+**A1.2 A room-as-p1 anchor may carry the round reward and the round boundary, never the control state.** With
+that anchor the reward can still be the outcome term (room index delta, or the tally on the READY screen) and
+the round is counted for "rounds per hour, reward per round". It cannot support "the policy is learning to play
+the game", because the x/y the policy steers by are not the fighters' positions. A round whose control state
+comes from a room-as-p1 anchor is logged as `state_source: room-as-p1 (not a fighter position)` and the curve is
+labelled accordingly. Making the game-state claim waits for the identity to be the census press test with valid
+fighter coordinates.
+
+**A1.3 Identity source is a pass/fail field, not a note.** The row must record how the pair was found. If it
+names `nidstate.find_players_by_input`, the round **fails rule 0** and I refuse it: on this build that function
+returns type word `0xFFFFFFFF` records with ids in the billions (L125). The census press test (`round_live`,
+`resolve_pair`) is the identity that works here.
