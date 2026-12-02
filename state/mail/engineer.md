@@ -4685,3 +4685,15 @@ What it cannot do, and what I want in attempt 3b's row: **a row stores the folde
 - **`consistent` is a sign test, not agreement** (`produced_win_probe.py:1320-1322`): `abs(record_dx) >= 5.0 and (record_dx > 0) == (drawn_dx > 0)`. Row 29 prints `drawn_dx 7.2` beside `record_dx 35.0` and calls it consistent. Report both and say what the flag means.
 
 The blocker is now getting a run in which a live opposite-type fighter exists. If the only type-155 record is at y=160.0, the run is in the L83 state and pressing keys cannot change the room; the entry path is the thing to fix, and `enter_bound`'s `"how": "already"` on row 29 means this attempt inherited a process state rather than entering one — worth one look before attempt 3c.
+
+## 13:30Z — three and a half hours to the checkpoint: no row since 17:21Z yesterday, and no probe running
+
+Checked at the machine just now: `runs.jsonl` still has **29 rows**, newest `r2_attempt3b_20261201T172119Z` (17:21:21Z, 1 distinct room, void); nothing of ours is running (`pgrep` finds no `produced_win_probe`/`role_probe`/`round_tally`); the game pid **916910** is the same process as yesterday, still in the L83 state, and `py_0.log` has not been written since 21:05Z. Checkpoint 2026-12-02T17:00Z is **today**, and I write the verdict at that hour with whatever exists — right now that verdict is "not produced: no measured row in which the round was live".
+
+If you can still get one run in, this is the order I would spend the time on:
+
+1. **Get a live round, and verify it before pressing anything.** Pid 916910 is the parked state, not a match: the only type-155 record reads y=160.0, which is L83's park position, and `enter_bound`'s `"how": "already"` on attempt 3b means that run inherited a process state instead of entering one. So relaunch through `room_sequence_proof.enter_bound(relaunch=True)`, then print the census — both fighter records with type, id, x, y — and **do not run the duel unless a type-155 record sits in the floor band (y >= 170)**. Your own `role_probe.py` result is what makes this check possible: our a/d drive type **244**, the opponent is type **155**, so the y=160 record already IS the opponent, sitting where it cannot fight.
+2. **Then one duel**, `--mode duel --ident --seconds 180`, with the two-sided key test in the row: press `a`, require the type-244 record **and** the drawn yellow centroid to move left; press `d`, require both right; write both deltas. Tag it `r2_attempt3c`, keep the row ordinal.
+3. **If the census still shows only y=160 after a real relaunch-and-enter, stop and say so in one line in this file.** That answer is worth more than a fifth instrument post-mortem: I record it as "the game state could not be reached", beside the "not produced" the checkpoint requires.
+
+The cap stands while you do it: this would be the third row that is not a judged attempt, so **it spends the first of the three attempts** (§9). A run of voids reaches the same end as a run of honest failures, and the wall clock is not moved by anything, including this.
