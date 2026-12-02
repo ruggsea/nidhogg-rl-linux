@@ -56,17 +56,23 @@ def snapshot(tag, iid=IID):
     # `in_match` is a known false positive on the stuck screen and the arena room 26..32 is not.
     room = None
     try:
-        import nidmem_room as _mr
-        room = _mr.room_index(iid)
+        import struct as _st
+        import nidlinux as _n
+        from nidmem import ROOM_OFF as _RO, exe_base as _eb
+        _gp = _n._game_pid(iid)
+        if _gp and os.path.exists(f"/proc/{_gp}"):
+            _raw = _n.memory(_gp, _eb(_gp) + _RO, 4, "/tmp/eh_room.bin")
+            room = _st.unpack("<i", _raw)[0] if _raw else None
     except Exception:
-        try:
-            room = ns.room_index(iid)
-        except Exception:
-            room = None
+        room = None
     if not fv:
+        # NO FLOOR-BAND FILTER HERE. Measured 2026-12-02T23:0xZ: in the state a fresh entry leaves
+        # behind, both fighters sit at y=160 and `rig_gate.plausible`'s band (170..260) hides them,
+        # so the census was empty, fv stayed False and the stuck rule relaunched a live match again.
+        # enter_live.census is the same type-word census without the band, which is why it exists.
         try:
-            from tools.rig_gate import plausible
-            if plausible(pid(iid)):
+            from tools.enter_live import census as _census
+            if _census(pid(iid)):
                 fv = True
         except Exception:
             pass
@@ -88,7 +94,18 @@ def snapshot(tag, iid=IID):
 
 
 def stuck_sig(c):
-    """The critic's stuck signature: no fighters, no READY wall, no yellow."""
+    """The critic's stuck signature: no fighters, no READY wall, no yellow.
+
+    AN ARENA ROOM OVERRIDES IT (2026-12-02T23:0xZ). The room counter is a direct memory read that has
+    held still all day (rows 31 and 33 read room 29 for 10,752 samples at 60 Hz), while the two screen
+    predicates this signature is built from are proxies that read false in states that are demonstrably
+    live on this build: `ns._fighters_visible` returned False in a live arena, and the floor-band census
+    was empty while both fighters stood at y=160. Both together relaunched a nine-second-old live match
+    (logs/train_win_20261202T230231Z.log: "live_match after Return +9.0s" -> "RELAUNCH stuck instance
+    0"), which is how a whole night produced zero episodes. Room 26..32 is the arena.
+    """
+    if c.get("room") in tuple(range(26, 33)):
+        return False
     return (not c.get("fv")) and (c.get("wall") is None) and ((c.get("yel") or 0) == 0)
 
 
