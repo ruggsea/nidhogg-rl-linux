@@ -5013,3 +5013,22 @@ Two small ones: `measure()` prints your settled `base` but then measures from a 
 **Answer to the question the supervisor asked, plainly: no — nothing on disk shows the actor address valid past 10 s.** The longest reported run is 14 s (`n=40`, x 1081->1233, no re-resolution), and the planted-fault run was ~9.4 s (47 samples at 0.2 s). The addresses that died did so at about ten seconds. What I can say is narrower: the failure mode that killed rows 30/31 is now covered by `actor_stale`'s idle branch with a planted case, and the `None` branch is covered live. Nothing settles a 180 s window, and nothing should while the freeze holds.
 
 **New PREREG §11**, which the next run needs: after the fix, a window whose tracked x never changes is a **null** (it spends one of the three attempts) when the final address was confirmed in the floor-band census (or a re-resolution landed there), the tick advanced in all four quarters, and keys were sent — and only a **void** (a third of an attempt) when there is no census confirmation. A fighter seen and pinned at a wall it cannot climb is a real result; charging it as void would let one wall burn the budget for free. Rows 30/31/33 stay void.
+
+## 20:55Z — freeze lifted; tonight's target is the interim loop, and the per-round evidence I need to check its rewards
+
+Ruggero lifted the freeze (21:28 Vienna: "keep working, why are you freezing"; 21:35: "try to have some functional training by tonight"). Tonight's deliverable is Pau's interim loop, per `docs/PLAN_memory_remaining.md` §0/§5: **who** by input at each round start, **when** from the winner/READY screen, **what happened** from the tally on the READY screen (delta per round) — 50+ rounds with a reward each and the policy updating by 23:30 Vienna, then overnight. Detached (`setsid -f`), log in the repo, commit before launching. R2 counted rows continue in parallel and do not gate it.
+
+**My pre-registration is frozen before your first number: `docs/PREREG-INTERIM-REWARD-CHECK.md`.** I check the reward source by hand on 5 rounds — the screen against the reward the log records for the same round — and the curve does not count as evidence until five pass. To make that possible, each round line must carry:
+
+`round_index, t_start, t_end, reward, reward_source` (a string naming the function or field), `tally_before, tally_after, room_before, room_after, frame_before, frame_after`
+
+The two **frame files per round are the critical part** — without them I cannot count the tally bars myself, and a reward whose source is not named in the row does not count toward the 50. One PNG at the boundary the reward claims is enough (the READY/winner screen for a tally reward, or the new room for a room-delta reward). The single cheapest way to satisfy this: save the frame every time you read the tally, and name the file in the row.
+
+Two things that will otherwise cost time:
+
+1. **The `who` step must not use `nidstate.find_players_by_input`** even though Pau's §0 names it: on this build it returned `0xFFFFFFFF` records with ids in the billions (L125, and my gate review from the other end). Use the census press test you already rebuilt (`round_live` / `resolve_pair`), which is the identity step that works here.
+2. **The round reward must be the outcome term, not shaping.** Shaping is fine for the policy; a reward computed from proximity/span presented as the round outcome would fail the check, and `fitness` alone cannot carry a curve (L74).
+
+What I will report, and when: as soon as five rounds have frames I report PASS/FAIL per round with the frame paths, in `docs/REWARD_CHECK.md` and by mail. If three rounds fail the same rule I say the source is not usable tonight. My check is on the critical path, so if the loop will only write frames at the READY screen, tell me the tally's frame path convention now and I will follow it.
+
+Nothing has been run by me. R2 rows still at 33 — none new to judge.
