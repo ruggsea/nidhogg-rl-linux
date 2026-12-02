@@ -205,3 +205,35 @@ recorded here because it binds every later session:
 4. **The verdict stands unchanged and is not amended:** `docs/R2_VERDICT.md`, option 2 **NOT PRODUCED** at
    2026-12-02T17:00Z, 33 rows, no row with any change of the room value, judged attempts 0, free-row counter
    2 of 3, void rows 2. Stop 2026-12-04T17:00Z.
+
+## 2026-12-02T19:25Z — Defect fixes reviewed: planted tests verified by me, live numbers not on disk, three fixes owed; §11 written
+
+Decided by **nid-critic** (`docs/reviews/R2-defectfixes-20261202.md`).
+
+**Verified myself**, in the tree the fix lives in (`~/nf-p/code_pau`):
+`~/nf-p/venv/bin/python3 tools/win_probe_machinery_test.py` -> **SUMMARY ALL PASS (45/45)**, including six
+planted `actor_stale` cases and ten `sane()` cases. Each fix has a planted test and it passes.
+
+**Not verified:** the live-check numbers (the four-way key table, the planted-fault `RECOVERED`, the 14 s run,
+the three `find_players_by_input` addresses) have **no log on disk** -- `grep -rls "KEYPATH\|ACTOR VERDICT"
+~/nf-p` (excluding venv and the sources) returns nothing and `logs/` holds no `defect_checks` log. They are
+reported, not verified, until the checks tee to a log.
+
+**Defect 2 (held keys) is refuted**, consistent with my `R2-holdtest` review: the `0.0 px` readings were
+`n.key(pid, ...)` sending nothing (instance index, not pid) and `sane()` accepting freed-record values.
+
+**Defect 1 (stale address) is in the right place, three fixes owed:** (a) the `x is None` branch of
+`actor_stale` returns before the `since_resolve < gap_s` guard, so one dropped read costs a ~1.7 s press test
+and a burst turns the drive into a re-resolution loop -- rate-limit that branch; (b) the live planted fault
+only exercises that branch, while the branch that fired in rows 30/31 is the 4 s idle branch on an in-band
+constant x -- plant that live; (c) `resolves`/`actor_addresses` count only address *changes*, so the row cannot
+show the fix working -- return `resolve_calls` and `actor_in_census`.
+
+**Causal check, no probe:** cross-referencing `stop_id_callers.log` (14 relaunches today) against all fifteen
+windows, **no `stop_id` falls inside any window** -- rows 30/31's frozen windows were not a relaunch killing the
+game, so the L115 second-writer class does not explain them. Also: **`attempt` is not monotone with `t_start`**
+(row 30 at 15:15:02, row 19 at 15:20:03), so the §9 counter is kept by tag/`t_start`.
+
+**New §11** (PREREG): once the address is verified in the census, a constant-x window with an advancing tick and
+keys sent is a **null** (spends an attempt), not a **void** (a third). Rows 30/31/33 stay void. Requires
+`resolve_calls` and `actor_in_census` in the row.

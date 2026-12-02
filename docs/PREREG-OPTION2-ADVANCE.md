@@ -187,3 +187,29 @@ start and at the end**, with **178** jumps sent, while the game tick advanced 10
    refuse the row if the record does not answer.
 5. Nothing frozen moves: §2's bar, §3's four rules, §5's two matches, §9's counter, checkpoint 2026-12-02T17:00Z
    and stop 2026-12-04T17:00Z are unchanged.
+
+## §11 Post-fix classification: a constant x with a verified address is a null, not a void
+
+Added 2026-12-02T19:2xZ by nid-critic, after `85a644c`/`e7dd68f` put a re-resolution into `goal_recipe`
+(`actor_stale` + `resolve_pair`). Before that fix a whole window of constant `x` was unmeasurable (§10.1: the
+probe could not see the fighter). The row can now distinguish the two cases, and they must not be charged the
+same. This refines §10; it does not loosen it -- it moves a class of row from "costs a third of an attempt" to
+"spends one of §4's three attempts", which is stricter.
+
+**§11.1 A window is void** (a third of an attempt, §9) only when the row shows the probe could not see the
+fighter it steered by: no address used in the window appears in the floor-band census, no re-resolution landed
+in it, and the tracked read was `None` or in-band-constant with no census confirmation. Rows 30, 31 and 33 are
+of this class and stay void.
+
+**§11.2 A window whose tracked x never changes is a null** -- measured, room unchanged, and it spends one of
+§4's three attempts -- when the row shows all three: (i) the final actor address is in `rig_gate.plausible`'s
+floor-band census, or a re-resolution landed in it; (ii) the game tick advanced in all four quarters
+(`tick.ok`); (iii) keys were actually sent (`plan.jumps > 0` or `plan.stalls > 0`). A fighter that was seen and
+pinned against a wall it cannot climb is a real result, not a broken instrument, and charging it as void would
+let one wall burn the budget for free.
+
+**§11.3 So that §11.1 and §11.2 are decidable from the row alone**, `goal_recipe` must return **`resolve_calls`**
+(every `resolve_pair` call, not only those that changed the address -- today `re_resolved` and
+`actor_addresses` record changes only, so a run that re-resolved thirty times onto the same address is
+indistinguishable from one that never re-resolved) and **`actor_in_census`** (is the final address in
+`rig_gate.plausible` at the end of the window). Two lines in the returned dict; no new probe, no new row.

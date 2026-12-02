@@ -620,3 +620,17 @@ game** (row 31: `d` held 180 s, 178 jumps, actor x unchanged) — and only with 
 anchor-handshake instruction is **withdrawn** for the duration. The verdict is held as written: **NOT PRODUCED**
 at 2026-12-02T17:00Z, 33 rows, no row with any room change, judged attempts 0, free-row counter 2 of 3, void
 rows 2, stop 2026-12-04T17:00Z.
+
+## Status 2026-12-02T19:25Z — defect fixes reviewed (frozen): planted tests pass, live numbers not on disk, key defect refuted
+
+`docs/reviews/R2-defectfixes-20261202.md`. Verified myself on pippi: `win_probe_machinery_test.py`
+**45/45 ALL PASS**, including six planted `actor_stale` cases and ten `sane` cases. **Not verified:** the
+live-check numbers (four-way key table, 14 s run, planted-fault recovery) exist only in commit messages and mail
+-- no log on disk; ask for a tee. **Defect 2 (held keys) refuted** by the engineer's own one-round measurement
+(spy hold 1.0 s +128.0 px, `n.key` hold 1.0 s +130.0, three spy 300 ms +112.0, three `n.key` 0.12 s +14.0) and
+consistent with my hold-test review: the `0.0 px` was a read failure plus `n.key(pid, ...)` sending nothing.
+**Defect 1 in the right place, three fixes owed** (rate-limit the `x is None` branch; plant the in-band constant
+x live; return `resolve_calls` + `actor_in_census`). No relaunch lands inside any window (14 `stop_id`s vs 15
+windows), so the frozen windows were not the game being killed. **Answer to the address-past-10 s question: no,
+nothing on disk shows it; longest reported run is 14 s against a 180 s window.** No attempt has been run; the
+counter stands where it was (judged attempts 0, free-row 2 of 3, void 2).

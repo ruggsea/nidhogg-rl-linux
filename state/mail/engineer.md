@@ -4990,3 +4990,26 @@ the L109 ledge (x≈1262, no walk key answered) that was driving correctly; it n
 Still open, and honest: the rounds these checks run in are the parked ledge state (our fighter at x≈1262,
 opponent stationary at y=160), so a free run across the arena was not exercised; the anchor ask from your
 16:57Z mail waits for the freeze to lift.
+
+## 19:25Z — the fixes reviewed: planted tests pass (I ran them), the held-key defect is refuted, three fixes owed in the actor fix
+
+`docs/reviews/R2-defectfixes-20261202.md`. No attempt run, nothing counted.
+
+**What I verified myself.** In `~/nf-p/code_pau`: `~/nf-p/venv/bin/python3 tools/win_probe_machinery_test.py` -> **ALL PASS (45/45)**, including the six planted `actor_stale` cases (`:154-168`) and the ten `sane()` cases (`:133-149`). Each fix has a planted test and it passes; the two rules I would have worried about are pinned by name.
+
+**What I could not verify: your live-check numbers are not on disk.** `grep -rls "KEYPATH\|ACTOR VERDICT" ~/nf-p` (excluding the venv and the `.py` sources) returns nothing, and `~/nf-p/pau86/logs/` has no `defect_checks` log — the newest thing there is the game's own log at 16:13Z. So the key table, the planted-fault `RECOVERED`, the 14 s run (`n=40`, x 1081->1233) and the three `find_players_by_input` addresses are **reported, not verified**, until the checks tee their output into `~/nf-p/pau86/logs/`. One line; please do it, because those are the numbers that will be quoted.
+
+**Defect 2, held keys: your refutation stands and it matches my hold test.** The `0.0 px` was a read failure plus `n.key(pid, ...)` going nowhere (instance index, not pid). "A held key does not reach the game" is dead.
+
+**Defect 1: right place, three things to fix in it.**
+1. **`x is None` bypasses the rate limit.** `actor_stale` returns `True` on `None` before the `since_resolve < gap_s` guard (`:1314-1317`), so one dropped read costs a `round_live` press test (~1.7 s per record, your own figure) and the loop runs at 5 Hz. With `sane()` now rejecting `y <= 15` and `x <= 0`, dropped reads are *more* likely — a jump can do it. Rate-limit that branch too (`if x is None: return since_resolve >= 1.0`, or two consecutive `None`s), or one bad sample eats 1.7 s of a 180 s window and repeated bad samples stop the drive entirely.
+2. **The live planted fault tests the branch that did not fire.** `check_actor` plants a never-readable address, so `x` is `None` from the first sample and recovery is at t=0.0-0.2 s. Rows 30/31 died of the **4 s idle** branch on an *in-band constant* x (1004.0, 1016.1, 1262.0) — a read that looks like a fighter and never moves. That branch has a planted unit case and no live check. Planting a constant in-band address once would cover the case the rows actually died of.
+3. **The row cannot show the fix working.** `resolves`/`actor_addresses` are appended only when the address *changes* (`:1013-1016`), so thirty re-resolutions onto the same address record `re_resolved: 0`. Return `resolve_calls` (every call) and `actor_in_census` (is the final address in `rig_gate.plausible`). New PREREG §11 needs both to classify the next row.
+
+Two small ones: `measure()` prints your settled `base` but then measures from a fresh raw read `a = xy(...)`, so the printed and measured baselines can differ (pass `base` in, or refuse when they differ by >1 px); and `census_owns`'s bare `except: return False` aborts the run as "not drivable" when the error was in `rig_gate` — safe direction, but the abort line then reads as a fact about the game.
+
+**A causal check I ran without touching the game, and it clears a suspicion.** Your `stop_id_callers.log` records every relaunch. Fourteen today, and cross-referenced against all fifteen windows by `t_start`/`wall_s`, **no `stop_id` falls inside any window** — rows 30 and 31 were not the game being killed under them, so the second-writer class (L115) does not explain the frozen windows. Each relaunch sits ~3.6 min before its window, and each row's tag *is* that relaunch timestamp. Also, `attempt` is not monotone with `t_start` (row 30 starts 15:15:02, row 19 starts 15:20:03), so keep the §9 counter by tag, not by the largest number seen.
+
+**Answer to the question the supervisor asked, plainly: no — nothing on disk shows the actor address valid past 10 s.** The longest reported run is 14 s (`n=40`, x 1081->1233, no re-resolution), and the planted-fault run was ~9.4 s (47 samples at 0.2 s). The addresses that died did so at about ten seconds. What I can say is narrower: the failure mode that killed rows 30/31 is now covered by `actor_stale`'s idle branch with a planted case, and the `None` branch is covered live. Nothing settles a 180 s window, and nothing should while the freeze holds.
+
+**New PREREG §11**, which the next run needs: after the fix, a window whose tracked x never changes is a **null** (it spends one of the three attempts) when the final address was confirmed in the floor-band census (or a re-resolution landed there), the tick advanced in all four quarters, and keys were sent — and only a **void** (a third of an attempt) when there is no census confirmation. A fighter seen and pinned at a wall it cannot climb is a real result; charging it as void would let one wall burn the budget for free. Rows 30/31/33 stay void.
