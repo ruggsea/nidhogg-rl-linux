@@ -837,19 +837,44 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     sum_me = 0.0
     min_abs_dx = None
     _stuck_since = None
+    _stuck_last = None          # last (me_x, them_x) read while no sample was usable
+    _stuck_announced = False
+    # WIDENED from 15 s to 60 s, 2026-12-02T22:52Z, on the orchestrator's instruction and a measured
+    # reason: a fresh match takes ~10 s to reach after Return, so the 15 s test condemned a live match
+    # that had not had time to produce a sample and relaunched it away (logs/train_win_20221202T22*.log,
+    # "stage select during park" -> "live_match after Return +10.0s" -> "RELAUNCH stuck instance 0",
+    # four times, zero episodes). The verdict now needs 60 s with the DIRECT READ ITSELF unchanged:
+    # a fighter on the screen moves, a game that is really stuck does not.
+    _stuck_limit_s = 60.0
     while time.time() - t0 < seconds:
-        # EARLY ABORT ON A STUCK GAME. Measured: states occur where both fighters sit at a live
-        # height but the flags are 0 and no key (P, Esc, Enter) changes anything - the episode then
-        # burns the full 60 s window to produce nothing. If we have seen no usable sample for 15 s,
-        # give up and let the caller re-enter: a stuck episode then costs 15 s instead of 60.
+        # EARLY ABORT ON A STUCK GAME, with its reason printed. Measured originally: states occur where
+        # both fighters sit at a live height but the flags are 0 and no key (P, Esc, Enter) changes
+        # anything, so the episode burns a full window to produce nothing. The verdict is only safe when
+        # the reading is not merely missing but UNCHANGING, so that is what is tested and printed now.
         if real_samples == 0:
-            _stuck_since = _stuck_since or time.time()
-            if time.time() - _stuck_since > 15.0:
-                exit_reason = "stuck-no-samples"
-                print(f"  {tag}: aborting - no usable samples in 15 s", flush=True)
+            _now_xy = None
+            try:
+                _s = read_state_direct(mgr.iid)
+                if _s:
+                    _now_xy = (round(_s["me_x"], 1), round(_s["them_x"], 1))
+            except Exception:
+                pass
+            if _stuck_last is None or _now_xy is None or _now_xy != _stuck_last:
+                _stuck_last, _stuck_since = _now_xy, time.time()
+            _w = time.time() - _stuck_since
+            if _w > 15.0 and not _stuck_announced:
+                _stuck_announced = True
+                print(f"  {tag}: stuck-window open no_sample_s={_w:.1f} read={_now_xy} "
+                      f"(verdict only after {_stuck_limit_s:.0f}s with an unchanged read)", flush=True)
+            if _w > _stuck_limit_s:
+                exit_reason = "stuck-read-unchanged"
+                print(f"  {tag}: aborting - no usable samples for {_w:.1f}s and the direct read "
+                      f"unchanged at {_now_xy}, letting the caller re-enter", flush=True)
                 break
         else:
             _stuck_since = None
+            _stuck_last = None
+            _stuck_announced = False
         # DEATH = the fighter's existence flag drops. read_state() deliberately
         # returns None when a flag is 0, so this check MUST run before that gate -
         # otherwise the death is never observed (measured: 0 deaths in 10 episodes).
@@ -1333,11 +1358,21 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     # 20:42Z to 21:57Z (train_win.py:1263, 75 min of route (b) lost). pyflakes reports it as
     # "local variable 'main_screen' defined in enclosing scope on line 544 referenced before
     # assignment" - run `~/nf-p/venv/bin/python -m pyflakes train_win.py` before every launch.
-    is_main_screen, _why = main_screen(_me_span_obs, _th_span, st0.get("me_x"),
-                                       st0.get("them_x"), read_room_now(), _IDENT)
+    is_main_screen, _why = main_screen(_me_span_obs, _th_span,
+                                       (st0 or {}).get("me_x"), (st0 or {}).get("them_x"),
+                                       read_room_now(), _IDENT)
+    if st0 is None:
+        # THE GUARD THE ORCHESTRATOR ASKED FOR, 2026-12-02T22:48Z. This line used to read
+        # st0.get("me_x") with no guard, so one missing sample raised AttributeError and killed the
+        # whole generation (measured: 22:39Z, "'NoneType' object has no attribute 'get'" at this
+        # line, four relaunches, no episode). A missing state now skips the round with a reason and
+        # the loop carries on; read_state() already falls back to direct memory reads, so reaching
+        # here means both the bridge and the direct read were empty at this instant.
+        print(f"  {tag}: SKIPPED - no state sample at the screen check (bridge and direct read both "
+              f"empty); round not scored, loop continues", flush=True)
     if is_main_screen:
-        log(f"  {tag}: DISCARDED - MAIN SCREEN ({_why}; me_x={st0.get('me_x')}, "
-            f"them_x={st0.get('them_x')})")
+        log(f"  {tag}: DISCARDED - MAIN SCREEN ({_why}; me_x={(st0 or {}).get('me_x')}, "
+            f"them_x={(st0 or {}).get('them_x')})")
     else:
         log(f"  {tag}: screen=arena ({_why})")
     # A PLATFORM EPISODE IS NOT A FIGHT. Measured: live rounds put both fighters at y~560; READY

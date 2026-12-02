@@ -45,9 +45,31 @@ def pid(iid=IID):
 def snapshot(tag, iid=IID):
     """Minimal screen state: fighters visible, READY wall, ready screen, yellow crumb count."""
     if not pid(iid):
-        return {"tag": tag, "fv": False, "wall": None, "ready": False, "yel": 0}
+        return {"tag": tag, "fv": False, "wall": None, "ready": False, "yel": 0, "room": None}
     fv = bool(ns._fighters_visible(iid, f"eh_fv_{tag}"))
     wall = ns._wall_x(iid, f"eh_w_{tag}")
+    # A CENSUS RECORD THAT READS IS A FIGHTER THAT IS THERE. Measured 2026-12-02T22:5xZ: in a live
+    # arena on this build `_fighters_visible` reads False while the game is plainly playing, so
+    # `stuck_sig` (no fighters, no READY wall, no yellow) was TRUE in a live match, `ensure_entry`
+    # relaunched it away ten seconds after reaching it, and no episode ever ran (four relaunches in
+    # one log, zero rows in episodes.jsonl). The room counter is read as well and printed, because
+    # `in_match` is a known false positive on the stuck screen and the arena room 26..32 is not.
+    room = None
+    try:
+        import nidmem_room as _mr
+        room = _mr.room_index(iid)
+    except Exception:
+        try:
+            room = ns.room_index(iid)
+        except Exception:
+            room = None
+    if not fv:
+        try:
+            from tools.rig_gate import plausible
+            if plausible(pid(iid)):
+                fv = True
+        except Exception:
+            pass
     yel = 0
     if not fv:
         try:
@@ -62,7 +84,7 @@ def snapshot(tag, iid=IID):
         ready = bool(ns.on_ready_screen(iid))
     except Exception:
         ready = False
-    return {"tag": tag, "fv": fv, "wall": wall, "ready": ready, "yel": yel}
+    return {"tag": tag, "fv": fv, "wall": wall, "ready": ready, "yel": yel, "room": room}
 
 
 def stuck_sig(c):
