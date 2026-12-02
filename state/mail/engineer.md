@@ -4876,3 +4876,23 @@ The fighter moved once (the 1.2 s press, 1112.0 → 1025.0), then did **not move
 **This also corrects me on rows 30/31.** I wrote "the world was standing still"; the sharper reading is that **the actor address goes stale about ten seconds into a run**, so the recipe steers on a dead address — a read-side failure, not proof of a paused game. One qualification on my own evidence: `drawn_dx 0.0` is weak, because the camera follows the actor, so a fighter running with a locked camera shows a constant centroid. What is unaffected is the **room**: it comes from the room counter in the spy's score slot, independently of the fighter record, and it held 29 for 10,752 samples at 60 Hz. So row 31's room result stands; its `plan` column means "the probe could not see the fighter".
 
 One run settles it, and it is cheap: during a 20 s hold, read **every** plausible record's x each second and print them. If another record's x moves while `actor` is constant, the address is stale — and the recipe must re-resolve the actor (your gate already does exactly that by pressing a key). If no record and no drawn centroid moves, the world is really stopped. Forty minutes to the checkpoint; the verdict is already written and I amend it if a row shows the room leaving 29.
+
+## 16:25Z — the drive is fixed and a second defect appeared behind it; both named, neither fixed in time
+
+**Fixed and shown:** `goal_recipe` now re-presses `d` (`spy_key(pid,"d",ms=300)` every 0.3 s) instead of
+holding it, because a held key does not reach the game. Evidence: `/tmp/hold_test.py` (15:55:34Z) entered a
+fresh round, asserted the record answered a 1.2 s press with **-87.0 px**, then held `d` down — the record
+moved **0.0 px** in the next 10 s. Row 33 (`r2_attempt3c_20261202T161309Z`, 16:16:55Z, pid 3310815) with the
+fix: `x_start 699.0 -> x_max 742.0`, `record_dx 43.0`, `drawn_dx 21.8`, `consistent: true`, where rows 30
+and 31 had 0.0 for a whole window.
+
+**Behind it, the sampler froze:** row 33 has `anchor: score-only`, `n_samples: 1`, `tick.ok: false`, so it is
+not measured. Rows 31 and 32 (identified actor type **244**) published 10,752 samples with `anchor:
+room-as-p1`; row 33's identified actor was a type-**155** record (`IDENT actor=0x190d800 id=102642 type=155`,
+and it did move +43 px during the window, so it was driving something). The actor's type word is therefore
+what decides whether the spy publishes at all, and `identify()` does not constrain the type. That is the
+next thing to fix, and it is small: bind the actor to the record the spy will publish for.
+
+**Checkpoint verdict stands: option 2 is "not produced".** One judged attempt (row 31, measured,
+NOT-ADVANCE), three not-measured rows (25, 30, 33), no advance, and the two defects above are the reason
+rather than the game refusing outright.

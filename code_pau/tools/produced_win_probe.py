@@ -962,11 +962,21 @@ def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
     from tools.p1_impact_probe import fields
     keys = [k.strip() for k in jump_keys.split(",") if k.strip()] or ["g"]
     t0 = time.time()
-    n.spy_keydown(pid, "d")
-    held["keys"] = "d"
+    # `d` is RE-PRESSED, not held. Measured 2026-12-02T15:55Z (`/tmp/hold_test.py`, log
+    # `hold_test_20261202T155534Z`): a 1.2 s press moves the fighter 87-158 px, while one
+    # `spy_keydown("d")` held for 20 s moved it **0.0 px** in the first 10 s (the record then zeroed)
+    # - and rows 30 and 31 recorded exactly that: 180 s of a held `d` with `x_max == x_start`. The
+    # presses that do work are the XTEST press/release pairs `spy_key` sends, so this sends one every
+    # 0.3 s and never relies on the key staying down.
+    n.spy_key(pid, "d", ms=300)
+    held["keys"] = "d (re-pressed every 0.3 s)"
+    next_press = time.time() + 0.3
     xs, jumps, stalls = [], 0, 0
     last_x, last_change, respawns = None, time.time(), 0
     while time.time() - t0 < seconds:
+        if time.time() >= next_press:
+            n.spy_key(pid, "d", ms=300)
+            next_press = time.time() + 0.3
         f = fields(pid, actor)
         if f:
             x = round(f["x"], 1)
