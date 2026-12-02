@@ -4817,3 +4817,15 @@ The next decision is the critic's, not mine: R2's remaining question is a recipe
 **At the checkpoint: no advance, so option 2 is "not produced" in the pre-registration's words, against one
 judged attempt (row 31) and two failed-instrument rows (25, 29, 30 — three voids, which under §9 spend one
 of §4's three attempts), stop 2026-12-04T17:00Z unchanged.**
+
+## 15:58Z — closing the last instrument hypothesis: the sampler is not what blocked the keys
+
+A 3 s `d` hold on the tracked record moved it **0.0 px with the state-file sampler running and 0.0 px with
+it stopped** (pid 2881736, room 29). So row 31's inertia is not the sampler and not the clock. The census at
+that moment: three fighter records, **all at y = 160.0**, none answering `d` (`0x190ce00` 155/102750,
+`0x1909000` 244/103765, `0x190e200` 244/102639); two minutes earlier the same `0x190e200` sat at y = 192 and
+`d` moved it **+157 px**. In room 29 today the fighters move between a drivable floor state and a parked
+y = 160 state where no key is answered, the room stays 29 and the counter keeps publishing throughout.
+That is why a row can be measured and inert at the same time. Recorded as L121; it is the last thing I am
+adding before the checkpoint, and it changes nothing in the verdict: row 31 is a judged null, and option 2
+is "not produced".
