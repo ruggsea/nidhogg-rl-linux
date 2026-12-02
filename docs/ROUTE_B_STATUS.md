@@ -698,3 +698,28 @@ address reads `0.0` for our fighter while the live record reads `x=1335.0`, so t
 addresses the identity probe validated. **Two trainers are running on one instance** (pids 2285872 from 22:35:26
 and 2564212 from 23:02:30; the older log stopped at 23:02:26, four seconds before the newer started), so each
 one's relaunch invalidates the other. Still no round logged and no per-round reward; R2 rows still 33.
+
+## Status 2026-12-02T23:24Z — watcher stopped: three launches in 45 minutes, zero rounds, and my check has nothing to run on
+
+Final state at the moment I stopped watching (the R2 side has had nothing new for seven hours, and the training
+side produces no rows for the reward check to bite on):
+
+- **Three trainer launches since the freeze lifted**: 22:35:26Z (pid 2285872), 23:02:30Z (pid 2564212), 23:21:44Z
+  (pid 2786851). The first two are no longer running; the third is at `linux game pid 2795220`, 23:23:14Z.
+- **Zero rounds.** Each run writes `results/runs/20261202-<tag>-p<pid>/meta.json` and nothing else: no per-round
+  row, no reward, no frame. `/tmp/nid_train_state.jsonl` never appears. My pre-registered 5-round screen-vs-log
+  check has no input, so no curve is claimed and none is refused — there is simply nothing yet.
+- **The last named defect, unchanged**: the state file reads `me_x=0.0` for our fighter while the identity probe's
+  own record reads `x=1335.0`, so the state source publishes an address that is not the fighter the press test
+  validated. The one run that got that far refused to score the stale read (correct), then reset the pool.
+- **Deadline recorded as missed**: 23:30 Vienna passed with 0 of 50 rounds (`DECISIONS.md`, 22:28Z).
+- R2 unchanged: **33 rows**, nothing since row 33 (16:16:55Z); judged attempts 0, free-row counter 2 of 3, void
+  rows 2. The stop for R2 remains 2026-12-04T17:00Z.
+
+The shortest path for whoever picks this up, in the order the evidence puts it: (1) one trainer on one instance
+(the three launches overlapped at times, and each relaunch invalidates another's entry); (2) the state source must
+carry the probe-validated addresses, or `has_players`/`read_state` must accept the direct read
+(`train_state.py:498-510` judges presence by position, so an absent or zeroed file makes every live entry look
+empty); (3) the `st0 is None` guard at `train_win.py:1288`; (4) per-round rows with `anchor`, `p1_fields_valid`,
+`reward`, `reward_source`, the tally pair and a boundary frame — without those four fields the reward check cannot
+run, and without the check there is no curve.

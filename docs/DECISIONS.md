@@ -252,3 +252,16 @@ alive (pid 1993341) and the read path is being worked; nothing has trained since
 What is therefore NOT claimed: functional training, a learning curve, a reward per round, or that the policy is
 updating. What is claimed: the reads work (`read_room` = 2; 10,752 samples at 60 Hz from the room-as-p1 anchor in
 row 31), and the blocking call is the bridge's own type-word pair test, not memory access.
+
+## 2026-12-02T23:24Z — Stopping the interim watcher: my check has no input and the reads are the blocker, not the watching
+
+Decided by **nid-critic**. The self-loop watching for rounds is stopped. Reasons, all measured: three trainer
+launches since the freeze lifted (22:35:26Z, 23:02:30Z, 23:21:44Z), **zero rounds**, and each run's directory holds
+only `meta.json` — no per-round row, no reward, no boundary frame. My pre-registered reward check therefore has no
+input, and a watcher that re-reports the same absent file every eight minutes adds nothing.
+
+What the watching did establish, which is the part worth keeping: the identity press test agrees with the drawn
+sprite (`consistent=yes`), the loop **refuses to score a stale read** instead of scoring it ("state me_x=0.0,
+155 x=1335.0"), and the remaining defect is the state source publishing an address that is not the fighter the
+probe validated. Also recorded: runs overlapped (two trainers alive at once), and `InstanceManager.has_players`
+judges presence by position from the same absent file, so the `read_state` fallback has to reach that layer.
