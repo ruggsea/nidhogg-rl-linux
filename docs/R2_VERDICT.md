@@ -160,3 +160,22 @@ general fact and I withdraw it as stated.** At 14:51:32Z the record that answere
 one state: the record our keys drive is identified by pressing our key, and it is drawn yellow; the opponent is
 identified by pressing a P2 arrow. Which is what the gate now does, and why it derives the opposite type from
 the measurement instead of naming it.
+
+## Amendment 3, 2026-12-02T16:20Z — qualification: "the world stood still" is a read-side failure, not a stopped game
+
+The engineer's hold test at 15:55:34Z (`logs/hold_test_20261202T155534Z.log`) shows the actor's x moving once
+under a 1.2 s press (1112.0 -> 1025.0), then **not moving for eight seconds**, then reading **(0.0, 0.0)** from
+t≈12 s on. So the address the recipes steer by goes stale about ten seconds into a run, and its constant reading
+in rows 30 and 31 is a dead-address artefact rather than proof that the game stopped simulating. My phrasing in
+amendment 2 was stronger than the evidence, and this replaces it.
+
+What is unaffected, and this is the load-bearing part: **the room reading comes from the room counter in the spy's
+score slot, independently of any fighter record.** In row 31 it held **29** for 10,752 samples at 60 Hz with the
+tick advancing in all four quarters. So row 31's room result stands — no change in 179.18 s — while its `plan`
+column means "the probe could not see the fighter", not "the fighter did not run".
+
+Two consequences for the record. (1) Rows 30 and 31 are still **void, not null**, but the void reason is the
+one that is measured: the probe could not see the fighter it was steering by, so nothing establishes that our
+keys were driving anyone. (2) The hold test's `VERDICT HOLDS_WORK` is a **false positive** and must not be
+quoted: `sane()` (`p1_impact_probe.py:37`) accepts the degenerate `(0.0, 0.0)` read, so a dropped record becomes
+`-1025.0 px` of motion. See `docs/reviews/R2-holdtest-20261202.md`.

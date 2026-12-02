@@ -170,7 +170,10 @@ actor's x as **1016.1 at the start, at the maximum and at the end**, the drawn y
 start and at the end**, with **178** jumps sent, while the game tick advanced 10,751 times at 60 Hz over the same
 179 s. The loop ran; the world did not.
 
-1. **A row is void — not a null — when the world did not simulate during the window**, whatever the gate said
+1. **A row is void — not a null — when the probe could not see the fighter it steers by**, i.e. the world did
+   not simulate, or the actor's address went stale inside the window (the hold test at 15:55:34Z shows that
+   address reading constant for eight seconds and then `(0.0, 0.0)` about twelve seconds after a press, so the
+   constant `x` in rows 30 and 31 is a dead-address artefact, not a stopped game). whatever the gate said
    before it. The conditions, all from the row itself: the actor's `x_start == x_max == x_end`, keys were held
    (the plan's jump count is non-zero), and the game tick advanced across the window (so the process was not
    frozen). This is a third way of failing to measure the round, beside "no opponent" and "instrument".
