@@ -80,8 +80,12 @@ def test_fields_drops_garbage():
         check("fields/off-screen right x -> None", p1i.fields(0, 0x1900000), None)
         p1i.n.memory = lambda pid, addr, size, path: _record(1262.0, 192.0)
         check("fields/real x kept", (p1i.fields(0, 0x1900000) or {}).get("x"), 1262.0)
-        p1i.n.memory = lambda pid, addr, size, path: _record(0.0, 160.0)
+        p1i.n.memory = lambda pid, addr, size, path: _record(33.0, 160.0)
         check("fields/parked record kept", (p1i.fields(0, 0x1900000) or {}).get("y"), 160.0)
+        p1i.n.memory = lambda pid, addr, size, path: _record(0.0, 160.0)
+        check("fields/left edge x=0 dropped", p1i.fields(0, 0x1900000), None)
+        p1i.n.memory = lambda pid, addr, size, path: _record(1.0, -1.0)
+        check("fields/half-reused record (1.0, -1.0) dropped", p1i.fields(0, 0x1900000), None)
     finally:
         p1i.n.memory = saved
 
@@ -138,7 +142,13 @@ def test_sane_drops_origin():
     check("sane/ledge position kept", p1i.sane(1262.0, 180.0), True)
     check("sane/parked y=160 kept", p1i.sane(1335.5, 160.0), True)
     check("sane/nan dropped", p1i.sane(float("nan"), 192.0), False)
+    check("sane/half-reused record (1.0, -1.0) dropped", p1i.sane(1.0, -1.0), False)
+    check("sane/left edge x=0 dropped", p1i.sane(0.0, 192.0), False)
+    check("sane/y just above the floor filter kept", p1i.sane(1016.1, 15.5), True)
+    check("sane/y at the filter edge dropped", p1i.sane(1016.1, 15.0), False)
+    check("sane/off-arena x dropped", p1i.sane(1944.0, 192.0), False)
     check("OLD sane rule on the origin -> would have kept it", _old_sane(0.0, 0.0), True)
+    check("OLD sane rule on (1.0, -1.0) -> would have kept it", _old_sane(1.0, -1.0), True)
 
 
 def test_actor_stale():

@@ -18,7 +18,15 @@ Two phases:
          reading is dead/stuck, call `resolve_pair()` (Pau's own `find_players_by_input`) and carry on
          against the record that answers. Verdict RECOVERED only if the re-resolved run then moves.
 
-  ~/nf-p/venv/bin/python3 tools/defect_checks.py            # both phases
+  ident  Is the address the identity functions return actually the fighter? Three calls to
+         `resolve_pair()` (Pau's own `find_players_by_input`), the `rig_gate.plausible` census, and
+         `round_live`'s own press test, printed side by side with each address's id/type/x/y and the
+         floor band. Written because the first two runs of this file produced walk keys that moved the
+         record 895 px LEFT and y values of 50-124 px, which no fighter on a floor does: if the
+         identity is unstable, the stale-address fix has nothing stable to re-resolve to, and that is
+         worth knowing before writing more code.
+
+  ~/nf-p/venv/bin/python3 tools/defect_checks.py            # all phases
   ~/nf-p/venv/bin/python3 tools/defect_checks.py --only keys
 """
 from __future__ import annotations
@@ -40,12 +48,32 @@ def xy(pid, addr):
     return None if f is None else (round(f["x"], 1), round(f["y"], 1))
 
 
+def settle(pid, addr, timeout=3.5, max_step=1.0):
+    """Wait for the record to read a sane, MOTIONLESS x; return (x, y) or None.
+
+    Added after the first run of this check (18:5xZ) reported `hold_spy_keydown_1s` as 1007 px of
+    movement because its baseline read was `(1.0, -1.0)` - a freed record that `sane()` used to
+    accept. A baseline that is still moving, or not a fighter, makes every dx in the table wrong, so
+    this refuses to return one and the caller says so instead of inventing a number.
+    """
+    last = None
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        f = p1i.fields(pid, addr)
+        if f is not None:
+            if last is not None and abs(f["x"] - last) <= max_step:
+                return (round(f["x"], 1), round(f["y"], 1))
+            last = f["x"]
+        time.sleep(0.15)
+    return None
+
+
 def measure(pid, addr, send, label, sleep_s=1.0, settle_s=0.6):
-    """dx of the tracked record under one way of sending the key."""
+    """dx of the tracked record under one way of sending the key, from a settled baseline."""
     a = xy(pid, addr)
     send()
     time.sleep(sleep_s + settle_s)
-    b = xy(pid, addr)
+    b = settle(pid, addr)
     dx = None if not (a and b) else round(b[0] - a[0], 1)
     print(f"KEYPATH {label}: x {a} -> {b} dx={dx}", flush=True)
     return dx
@@ -77,7 +105,12 @@ def check_keys(pid, actor):
                         ("n.key_hold0.12_x3", press012_three),
                         ("spy_key_300ms_x3", spy300_three)):
         n.key(0, "a", hold=0.6)                # reset left so the wall is not what we measure
-        time.sleep(0.4)
+        base = settle(pid, actor)              # and refuse a baseline that is still moving
+        if base is None:
+            print(f"KEYPATH {label}: NO SETTLED BASELINE - not measured", flush=True)
+            out[label] = None
+            continue
+        print(f"KEYPATH {label}: baseline {base} {json.dumps(xy(pid, actor))}", flush=True)
         out[label] = measure(pid, actor, send, label)
     moving = [k for k, v in out.items() if v is not None and v >= 20.0]
     dead = [k for k, v in out.items() if v is None or v < 20.0]
@@ -87,29 +120,69 @@ def check_keys(pid, actor):
 
 def check_actor(pid, seconds=25.0):
     """Plant the fault live: steer by an address that is not the fighter and require recovery."""
+    from tools.rig_gate import plausible
     pair = pw.resolve_pair()
     if not pair:
-        print("ACTOR VERDICT NOT_RECOVERED: Pau's own find_players_by_input found no pair "
-              "(so the re-resolution has nothing to fall back to)", flush=True)
+        print("ACTOR VERDICT NOT_RECOVERED: no pair from the census press test", flush=True)
         return None
+    census = {c["addr"] for c in plausible(pid)}
     good = pair["P1"]
     stale = good + 0x400000                # the planted fault: plausible memory, not the fighter
     f = p1i.fields(pid, stale)
     print(f"ACTOR planted stale={stale:#x} reads={None if not f else (round(f['x'],1), round(f['y'],1))} "
-          f"good={good:#x}", flush=True)
+          f"good={good:#x} in_census={good in census}", flush=True)
     res = pw.goal_recipe(pid, stale, seconds, {}, jump_after=2.0, verified=False)
     print(f"ACTOR CHECK {json.dumps(res)}", flush=True)
+    used = [int(a, 16) for a in res.get("actor_addresses", [])]
+    landed = [a for a in used[1:] if a in census]
+    # The recovered address must be a census record, not merely a read that moved: the first two
+    # runs of this check said RECOVERED against a heap address whose floats wander, which is a false
+    # positive of the check itself, not of the fix.
     moved = (res.get("x_start") is not None and res.get("x_max") is not None
              and res["x_max"] - res["x_start"] > 5.0)
-    ok = res.get("re_resolved", 0) >= 1 and moved and not res.get("aborted")
+    ok = res.get("re_resolved", 0) >= 1 and bool(landed) and moved and not res.get("aborted")
     print(f"ACTOR VERDICT {'RECOVERED' if ok else 'NOT_RECOVERED'}: re_resolved="
-          f"{res.get('re_resolved')} moved={moved} aborted={res.get('aborted')}", flush=True)
+          f"{res.get('re_resolved')} landed_in_census={[hex(a) for a in landed]} moved={moved} "
+          f"aborted={res.get('aborted')}", flush=True)
     return res
+
+
+def check_ident(pid):
+    """Is the address the identity functions return the same address, and is it a fighter?"""
+    from tools.rig_gate import plausible
+
+    def line(tag, addr):
+        f = p1i.fields(pid, addr) if addr else None
+        floor = "floor-band" if (f and 170.0 <= f["y"] <= 260.0) else "NOT-floor-band"
+        print(f"IDENT {tag}: {addr if addr is None else hex(addr)} "
+              f"{None if f is None else (f['id'], f['type'], round(f['x'], 1), round(f['y'], 1))} "
+              f"{floor}", flush=True)
+        return f
+
+    census = {c["addr"] for c in plausible(pid)}
+    print(f"IDENT census floor-band records: {[hex(a) for a in sorted(census)]}", flush=True)
+    seen = []
+    for k in range(3):
+        pair = pw.resolve_pair(verbose=False)
+        if pair:
+            line(f"call{k} P1", pair["P1"])
+            line(f"call{k} P2", pair["P2"])
+            seen.append((pair["P1"], pair["P2"]))
+            print(f"IDENT call{k} in census: P1={pair['P1'] in census} P2={pair['P2'] in census}",
+                  flush=True)
+        else:
+            print(f"IDENT call{k}: no pair", flush=True)
+    gate = pw.round_live(0, verbose=True)
+    print(f"IDENT round_live live={gate['live']} why={gate['why']}", flush=True)
+    p1s = [p for p, _ in seen]
+    stable = len(p1s) >= 2 and len(set(p1s)) == 1
+    print(f"IDENT VERDICT stable_p1={stable} p1s={[hex(p) for p in p1s]}", flush=True)
+    return seen
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", choices=["keys", "actor"], default=None)
+    ap.add_argument("--only", choices=["keys", "actor", "ident"], default=None)
     ap.add_argument("--seconds", type=float, default=25.0)
     a = ap.parse_args()
     gate = pw.round_live(0, verbose=False)
@@ -117,6 +190,9 @@ def main() -> int:
         print(f"ROUND NOT LIVE ({gate['why']}): no check run, nothing opened", flush=True)
         return 5
     pid = s.pid_of(0)
+    if a.only == "ident":
+        check_ident(pid)
+        return 0
     actor = (pw.resolve_pair(verbose=False) or {}).get("P1")
     if actor is None:
         print("no drivable actor: no check run", flush=True)
@@ -126,6 +202,8 @@ def main() -> int:
         check_keys(pid, actor)
     if a.only in (None, "actor"):
         check_actor(pid, a.seconds)
+    if a.only is None:
+        check_ident(pid)
     return 0
 
 

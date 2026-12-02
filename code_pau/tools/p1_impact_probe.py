@@ -35,20 +35,28 @@ REC = 0x200
 # read outside that is a failed read, not a position. Attempt 22 steered on plan.x_max =
 # 7.212844466726573e+22 because every recipe took whatever float it got (critic 16:02Z pt 5).
 SANE_X, SANE_Y = (0.0, 1943.0), (-50.0, 300.0)
+# Stricter than the bounds, because a freed or half-reused record reads as a small number inside
+# them: measured 2026-12-02T18:5xZ in `tools/defect_checks.py`, the record the run was steering by
+# read `(1.0, -1.0)` before a key press - inside both bounds, so `sane()` accepted it and the key
+# check reported 1007 px of movement that was only the record becoming real. These are the numbers
+# Pau's own `nidstate._all_record_xs` (origin/main nidstate.py:1113) uses to decide that a 0x200
+# record is a candidate at all: `x > 0`, `15 < y < 300`. Match the code we steer with.
+SANE_X_HARD, SANE_Y_HARD = (0.0, 2200.0), (15.0, 300.0)
 
 
 def sane(x, y):
-    """Is this a possible fighter position? False for NaN, inf and any read off the screen.
+    """Is this a possible fighter position? False for NaN, inf, an off-screen read, and a dead record.
 
-    `(0.0, 0.0)` is also False: it is a dropped/freed record, not a fighter standing at the origin.
-    Measured 2026-12-02 (`docs/reviews/R2-holdtest-20261202.md`): the hold test read `(0.0, 0.0)`
-    twelve seconds after a press and `max(xs) - xs[0]` turned that into **-1025 px of movement**, the
-    same defect class as `6732a82` point 4 on a path the earlier fix did not cover. The origin is
-    inside `SANE_X`/`SANE_Y` by construction, so the guard has to be explicit.
+    Three failure classes are rejected, all of them measured here: NaN/inf (attempt 22's `7.2e22`),
+    a position off the arena, and a freed record - `(0.0, 0.0)` twelve seconds after a press
+    (`docs/reviews/R2-holdtest-20261202.md`, where it became -1025 px of movement) and `(1.0, -1.0)`
+    in `tools/defect_checks.py`. The origin and negative-y cases sit inside the coarse bounds by
+    construction, so both are explicit here and the y floor matches `nidstate._all_record_xs`.
     """
     try:
-        return (x == x and y == y and SANE_X[0] <= x <= SANE_X[1]
-                and SANE_Y[0] <= y <= SANE_Y[1] and not (x == 0.0 and y == 0.0))
+        return (x == x and y == y and SANE_X[0] < x <= SANE_X[1]
+                and SANE_Y_HARD[0] < y < SANE_Y_HARD[1]
+                and SANE_X_HARD[0] < x < SANE_X_HARD[1])
     except TypeError:
         return False
 

@@ -1297,26 +1297,30 @@ def actor_stale(x, last_move_ago: float, since_resolve: float, idle_s: float = 4
 
 
 def resolve_pair(iid: int = IID, verbose: bool = True):
-    """Pau's own identification, callable in the middle of a run: {'P1': addr, 'P2': addr, 'trace': …}.
+    """{'P1': addr, 'P2': addr, 'trace': …} — the floor-band census plus our own key press.
 
-    `nidstate.find_players_by_input` (origin/main nidstate.py:1096) is the same test Pau's `in_match`
-    uses: press each player's own key and count a record only if it moves WHILE the key is held and
-    STOPS when it is released. Our side is P1, because our keys are the P1 keys. Nothing new is
-    invented here; the point is that this can be called again when the address goes stale.
+    NOT `nidstate.find_players_by_input`. Measured 2026-12-02T19:0xZ, `tools/defect_checks.py --only
+    ident`, three calls in a row inside one live round returned `0x7bf7c46b1400`, `0x7bf7c4614e00`
+    and `0x7bf7c4643c00`: none of them in the floor-band census, all with type word `4294967295`
+    (0xFFFFFFFF, uninitialised memory), ids in the billions, and one call with no P1 at all. Steering
+    by one of those addresses is why the first two runs of the key check reported 895 px of LEFTWARD
+    movement and a y of 50 px: the reads were heap, not a fighter. Its `_all_record_xs` scan
+    (nidstate.py:1106) is the broken part, and `round_live` already carries the test that works:
+    `rig_gate.plausible`'s type-word census in the floor band, then our own key must move a record
+    while held and the record must stop when the key is released.
+
+    Cost, which matters inside a window: the press test is ~1.7 s per record tried, so a re-resolution
+    pauses the drive for a few seconds. Cheaper to get right than to be wrong about.
     """
-    import nidstate as ns
-    try:
-        p = ns.find_players_by_input(iid, hold=0.5, min_move=15.0)
-    except Exception as exc:                       # a failed re-resolution must not kill the run
-        print(f"RESOLVE failed: {exc!r}", flush=True)
-        return None
-    if not p:
-        print("RESOLVE found no pair (no record answers its own key)", flush=True)
+    gate = round_live(iid, verbose=verbose)
+    if not gate.get("live"):
+        if verbose:
+            print(f"RESOLVE: not live ({gate['why']})", flush=True)
         return None
     if verbose:
-        print(f"RESOLVE P1={p['P1']:#x} P2={p['P2']:#x} trace={json.dumps(p.get('trace'))}",
+        print(f"RESOLVE P1={gate['p1']:#x} P2={gate['p2']:#x} trace={json.dumps(gate.get('trace'))}",
               flush=True)
-    return p
+    return {"P1": gate["p1"], "P2": gate["p2"], "trace": gate.get("trace")}
 
 
 def main() -> int:
