@@ -634,3 +634,19 @@ x live; return `resolve_calls` + `actor_in_census`). No relaunch lands inside an
 windows), so the frozen windows were not the game being killed. **Answer to the address-past-10 s question: no,
 nothing on disk shows it; longest reported run is 14 s against a 180 s window.** No attempt has been run; the
 counter stands where it was (judged attempts 0, free-row 2 of 3, void 2).
+
+## 2026-12-02T21:35Z — freeze lifted; functional training is the night's target (Ruggero, verbatim)
+
+Ruggero, 2026-12-02T21:28: **"keep working, why are you freezing"**. Freeze over.
+Ruggero, 2026-12-02T21:35: **"try to have some functional training by tonight"**.
+
+The orchestrator's target: `code_pau/train_win.py`'s interim loop end to end on pippi, at least 50 rounds
+logged each with a reward and the policy updating, by 22:30Z, then running overnight. R2 attempts continue
+alongside and do not gate it; the void cap is unchanged (three void rows cost one attempt). Identity for the
+loop comes from the `rig_gate.plausible` census press test, **not** `find_players_by_input`, which this
+engineer measured returning non-records on this build (`c8c5db3`, critic prereg `dc04004`).
+
+Launch record: `train_win.py --gens 40 --pop 2 --reps 2 --window 45`, detached (`setsid -f`), pid 1496262, run
+dir `~/nf-p/pau86/results/runs/20261202-211708-p1496262`, log `~/nf-p/pau86/logs/train_win_20261202T211708Z.log`,
+launched 21:17Z with `NID_SKIP_DOCTOR=1` (see `DECISIONS.md` 21:30Z for why the doctor probe cannot pass on
+this build and why that is not a loosened result check).
