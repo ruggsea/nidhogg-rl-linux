@@ -960,10 +960,14 @@ def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
     rather than when the fighter was actually stopped.
 
     Two changes from 2026-12-02, both this project's, both about not trusting one binding:
-      * `d` is pressed with **Pau's own key path**, `n.key(pid, "d", hold=0.12)`, re-sent every
+      * `d` is pressed with **Pau's own key path**, `n.key(IID, "d", hold=0.12)`, re-sent every
         0.3 s. `nidstate.held` presses with exactly `hold=0.12` and never leaves a key down, and a
         held key has never been shown to keep driving here (a 1.2 s press moved the record 87-158 px
-        while one `spy_keydown` left down moved it 0.0 px over 10 s).
+        while one `spy_keydown` left down moved it 0.0 px over 10 s). **The first argument is the
+        INSTANCE INDEX, not a pid** - measured 2026-12-02T19:2xZ: `n.key(pid, "d", hold=0.4)` moved
+        the fighter 0.0 px and `n.key(0, "d", hold=0.4)` moved it 40.0 px in the same round, because
+        `nidlinux._env(i)` builds DISPLAY from the index and xdotool then cannot open it. Passing the
+        pid is silent: no exception, no key, no movement.
       * the fighter address is **re-resolved during the run** (`actor_stale` + `resolve_pair`,
         Pau's `find_players_by_input`), because the address `identify()` binds before the window can
         go stale inside it: rows 31 and 33 then recorded a constant x while the drawn sprite moved.
@@ -972,7 +976,7 @@ def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
     keys = [k.strip() for k in jump_keys.split(",") if k.strip()] or ["g"]
     t0 = time.time()
     actor_cur, addresses, resolves = actor, [hex(actor)], 0
-    n.key(pid, "d", hold=0.12)
+    n.key(IID, "d", hold=0.12)
     held["keys"] = "d (Pau's key path, hold 0.12 s, re-sent every 0.3 s)"
     next_press = time.time() + 0.3
     last_resolve = time.time()
@@ -981,7 +985,7 @@ def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
     while time.time() - t0 < seconds:
         now = time.time()
         if now >= next_press:
-            n.key(pid, "d", hold=0.12)
+            n.key(IID, "d", hold=0.12)
             next_press = now + 0.3
         f = fields(pid, actor_cur)
         x = None
