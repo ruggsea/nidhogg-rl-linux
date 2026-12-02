@@ -118,11 +118,53 @@ def test_tick_quarters():
         [t for _a, _b, t in frozen])), False)
 
 
+def _old_sane(x, y):
+    """The rule before 17:0xZ: bounds only, so the degenerate (0.0, 0.0) read passed."""
+    try:
+        return (x == x and y == y and 0.0 <= x <= 1943.0 and -50.0 <= y <= 300.0)
+    except TypeError:
+        return False
+
+
+def test_sane_drops_origin():
+    """A freed record reads (0.0, 0.0); the old bounds accepted it as a fighter at the origin.
+
+    Measured 2026-12-02 (`docs/reviews/R2-holdtest-20261202.md`): twelve seconds after a press the
+    record read (0.0, 0.0) and `max(xs) - xs[0]` turned that into -1025 px of movement, so a dropped
+    record was reported as a fighter walking backwards. Same defect class as 6732a82 point 4.
+    """
+    check("sane/origin dropped", p1i.sane(0.0, 0.0), False)
+    check("sane/real floor position kept", p1i.sane(1016.1, 192.0), True)
+    check("sane/ledge position kept", p1i.sane(1262.0, 180.0), True)
+    check("sane/parked y=160 kept", p1i.sane(1335.5, 160.0), True)
+    check("sane/nan dropped", p1i.sane(float("nan"), 192.0), False)
+    check("OLD sane rule on the origin -> would have kept it", _old_sane(0.0, 0.0), True)
+
+
+def test_actor_stale():
+    """The re-resolution rule: unreadable or idle-for-seconds means re-find the address.
+
+    Rows 31 and 33 recorded a constant x for a whole window while the drawn sprite moved, because the
+    address identify() bound before the window had gone stale inside it. A rule that re-resolves on
+    every iteration would press the player keys continuously, so the gap after a resolve is part of
+    the rule, not an optimisation.
+    """
+    check("stale/unreadable -> True", pw.actor_stale(None, 0.0, 99.0), True)
+    check("stale/moving now -> False", pw.actor_stale(1016.1, 0.2, 99.0), False)
+    check("stale/idle 4.5 s, resolved 10 s ago -> True", pw.actor_stale(1016.1, 4.5, 10.0), True)
+    check("stale/idle 4.5 s, but resolved 1 s ago -> False", pw.actor_stale(1016.1, 4.5, 1.0), False)
+    check("stale/idle 1 s -> False", pw.actor_stale(1016.1, 1.0, 10.0), False)
+    check("stale/idle exactly 4 s -> True", pw.actor_stale(1016.1, 4.0, 10.0), True)
+    check("stale/just under the idle bar -> False", pw.actor_stale(1016.1, 3.9, 10.0), False)
+
+
 if __name__ == "__main__":
     test_hole_ticks()
     test_measured_needs_state_file()
     test_fields_drops_garbage()
     test_tick_quarters()
+    test_sane_drops_origin()
+    test_actor_stale()
     print(f"\nSUMMARY {'ALL PASS' if not fails else 'FAILED ' + ', '.join(fails)} "
           f"({len(passes)}/{len(passes) + len(fails)})")
     raise SystemExit(0 if not fails else 1)

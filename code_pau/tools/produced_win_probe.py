@@ -952,47 +952,63 @@ def duel_recipe(pid: int, actor: int, opp: int, seconds: float, held: dict,
 def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
                 jump_after: float = 1.0, jump_keys: str = "g",
                 verified: bool = True) -> dict:
-    """Run right and jump the walls: hold `d`, and press `g` whenever x stops advancing.
+    """Run right and jump the walls: press `d` repeatedly, and jump whenever x stops advancing.
 
-    Measured at the wall the earlier run died on: holding `d` alone pins the fighter at x=1262,
-    and ONE `g` press carried it to x=1615 and on to 1786+ (y 180 -> 160), so the wall is a jump,
-    not a dead end. The earlier "hold d with g every second" run failed because it jumped on a
-    fixed cadence rather than when the fighter was actually stopped.
+    Measured at the wall the earlier run died on: `d` alone pins the fighter at x=1262, and ONE `g`
+    press carried it to x=1615 and on to 1786+ (y 180 -> 160), so the wall is a jump, not a dead
+    end. The earlier "hold d with g every second" run failed because it jumped on a fixed cadence
+    rather than when the fighter was actually stopped.
+
+    Two changes from 2026-12-02, both this project's, both about not trusting one binding:
+      * `d` is pressed with **Pau's own key path**, `n.key(pid, "d", hold=0.12)`, re-sent every
+        0.3 s. `nidstate.held` presses with exactly `hold=0.12` and never leaves a key down, and a
+        held key has never been shown to keep driving here (a 1.2 s press moved the record 87-158 px
+        while one `spy_keydown` left down moved it 0.0 px over 10 s).
+      * the fighter address is **re-resolved during the run** (`actor_stale` + `resolve_pair`,
+        Pau's `find_players_by_input`), because the address `identify()` binds before the window can
+        go stale inside it: rows 31 and 33 then recorded a constant x while the drawn sprite moved.
     """
     from tools.p1_impact_probe import fields
     keys = [k.strip() for k in jump_keys.split(",") if k.strip()] or ["g"]
     t0 = time.time()
-    # `d` is RE-PRESSED, not held. Measured 2026-12-02T15:55Z (`/tmp/hold_test.py`, log
-    # `hold_test_20261202T155534Z`): a 1.2 s press moves the fighter 87-158 px, while one
-    # `spy_keydown("d")` held for 20 s moved it **0.0 px** in the first 10 s (the record then zeroed)
-    # - and rows 30 and 31 recorded exactly that: 180 s of a held `d` with `x_max == x_start`. The
-    # presses that do work are the XTEST press/release pairs `spy_key` sends, so this sends one every
-    # 0.3 s and never relies on the key staying down.
-    n.spy_key(pid, "d", ms=300)
-    held["keys"] = "d (re-pressed every 0.3 s)"
+    actor_cur, addresses, resolves = actor, [hex(actor)], 0
+    n.key(pid, "d", hold=0.12)
+    held["keys"] = "d (Pau's key path, hold 0.12 s, re-sent every 0.3 s)"
     next_press = time.time() + 0.3
+    last_resolve = time.time()
     xs, jumps, stalls = [], 0, 0
     last_x, last_change, respawns = None, time.time(), 0
     while time.time() - t0 < seconds:
-        if time.time() >= next_press:
-            n.spy_key(pid, "d", ms=300)
-            next_press = time.time() + 0.3
-        f = fields(pid, actor)
+        now = time.time()
+        if now >= next_press:
+            n.key(pid, "d", hold=0.12)
+            next_press = now + 0.3
+        f = fields(pid, actor_cur)
+        x = None
         if f:
             x = round(f["x"], 1)
             if last_x is not None and x < last_x - 300:      # x collapsed: died and respawned
                 respawns += 1
-                print(f"RESPAWN at t={time.time()-t0:.1f}s x {last_x} -> {x}", flush=True)
+                print(f"RESPAWN at t={now-t0:.1f}s x {last_x} -> {x}", flush=True)
             if last_x is None or abs(x - last_x) >= 3.0:
-                last_x, last_change = x, time.time()
+                last_x, last_change = x, now
             xs.append(x)
+        if actor_stale(x, now - last_change, now - last_resolve):
+            pair = resolve_pair()
+            last_resolve = time.time()
+            if pair and pair.get("P1") and pair["P1"] != actor_cur:
+                print(f"ACTOR re-resolved at t={now-t0:.1f}s {actor_cur:#x} -> {pair['P1']:#x} "
+                      f"(tracked x went stale)", flush=True)
+                actor_cur = pair["P1"]
+                addresses.append(hex(actor_cur))
+                resolves += 1
+                last_x, last_change = None, time.time()
         # A flat x with a verified actor is a fighter pinned against a wall (it answered a press
         # before the run started), and jumping is exactly what that state needs; the guard is for
         # the unverified case, where a flat x means we are recording a record nobody drives.
         if not verified and len(xs) > 20 and max(xs) - xs[0] < 5.0:
-            n.spy_keyup(pid, "d")
             held["keys"] = ""
-            print(f"ABORT at t={time.time()-t0:.1f}s: holding d moved the record "
+            print(f"ABORT at t={time.time()-t0:.1f}s: pressing d moved the record "
                   f"{max(xs)-xs[0]:+.1f} px - this record is not the fighter", flush=True)
             return {"aborted": "not drivable under d", "x_start": xs[0], "n": len(xs),
                     "jumps": jumps}
@@ -1012,12 +1028,11 @@ def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
             last_change = time.time()
             stalls += 1
         time.sleep(0.2)
-    n.spy_keyup(pid, "d")
     held["keys"] = ""
     return {"x_start": xs[0] if xs else None, "x_max": max(xs) if xs else None,
             "x_end": xs[-1] if xs else None, "jumps": jumps, "stalls": stalls,
             "respawns": respawns, "n": len(xs), "jump_after_s": jump_after,
-            "jump_keys": keys}
+            "jump_keys": keys, "actor_addresses": addresses, "re_resolved": resolves}
 
 
 def winrun_recipe(pid: int, seconds: float, held: dict, actor, opp) -> dict:
@@ -1256,6 +1271,52 @@ def round_live(iid: int = IID, verbose: bool = True):
         print(f"ROUND LIVE p1={ours['addr']:#x} type={fa['type']} id={fa['id']} "
               f"p2={theirs[0]:#x} id={theirs[1]} trace={json.dumps(out['trace'])}", flush=True)
     return out
+
+
+def actor_stale(x, last_move_ago: float, since_resolve: float, idle_s: float = 4.0,
+                gap_s: float = 5.0) -> bool:
+    """Should the run re-resolve the fighter address it is steering by?
+
+    `x` is the tracked record's x, or None when the read failed (`fields()` returns None for a
+    degenerate (0.0, 0.0) read, so a freed record arrives here as None). `last_move_ago` is the
+    seconds since x last changed by >= 1 px; `since_resolve` the seconds since the address was last
+    re-found. Pure, so the rule can be tested on planted cases without a game, which is what the
+    protocol requires before any run may use it.
+
+    Why the rule exists (measured 2026-12-02, L122 and the critic's `docs/reviews/R2-holdtest-20261202.md`):
+    `identify()` binds one address before the window and the window then trusts it for 180 s, and that
+    address reads (0.0, 0.0) twelve seconds after a press - in rows 31 and 33 the tracked x stayed
+    constant while the drawn sprite was fine, so the row said "the fighter did not run" when the truth
+    was "the probe could not see it".
+    """
+    if x is None:
+        return True
+    if since_resolve < gap_s:
+        return False                    # just re-found it; do not press keys every iteration
+    return last_move_ago >= idle_s
+
+
+def resolve_pair(iid: int = IID, verbose: bool = True):
+    """Pau's own identification, callable in the middle of a run: {'P1': addr, 'P2': addr, 'trace': …}.
+
+    `nidstate.find_players_by_input` (origin/main nidstate.py:1096) is the same test Pau's `in_match`
+    uses: press each player's own key and count a record only if it moves WHILE the key is held and
+    STOPS when it is released. Our side is P1, because our keys are the P1 keys. Nothing new is
+    invented here; the point is that this can be called again when the address goes stale.
+    """
+    import nidstate as ns
+    try:
+        p = ns.find_players_by_input(iid, hold=0.5, min_move=15.0)
+    except Exception as exc:                       # a failed re-resolution must not kill the run
+        print(f"RESOLVE failed: {exc!r}", flush=True)
+        return None
+    if not p:
+        print("RESOLVE found no pair (no record answers its own key)", flush=True)
+        return None
+    if verbose:
+        print(f"RESOLVE P1={p['P1']:#x} P2={p['P2']:#x} trace={json.dumps(p.get('trace'))}",
+              flush=True)
+    return p
 
 
 def main() -> int:

@@ -4938,3 +4938,25 @@ one of the two defects, so it waits for the freeze to lift.
 2. **Only the two measured defects, and with Pau's own code.** (a) The **stale actor address** — the hold test shows the record the recipes steer by reading `(0.0, 0.0)` about twelve seconds after a press, and rows 30/31 show it constant for a whole window. (b) **Held keys not reaching the game** — row 31 holds `d` for 180 s with 178 jumps and the actor's x never changes. Use Pau's own machinery for this (`nidstate.find_fighters_verified`, `find_players_by_input`, `ensure_match`, the identity press test), not new custom probes.
 3. **Withdrawn for now:** the instruction in my 16:57Z note to change the anchor handshake to ten distinct `seq` in 0.5 s. Do not implement it while the pause decision is open. The *observation* behind it stays in the record as a measurement — `_publishing` accepts an anchor after two distinct `seq`, and your own comment records that the score-only configuration freezes after one write, which is how row 33 got `anchor: score-only` with one sample — but the fix waits.
 4. **The verdict stands as written and is not being amended:** `docs/R2_VERDICT.md`, option 2 **NOT PRODUCED** at 2026-12-02T17:00Z, 33 rows, no row with any change of the room value, judged attempts 0, free-row counter 2 of 3, one attempt of three spent, void rows 2. Stop 2026-12-04T17:00Z. Nothing in this withdrawal changes it.
+
+## 17:35Z — the two defects are fixed in code with planted-fault tests, and no run has measured them (freeze)
+
+`code_pau/tools/win_probe_machinery_test.py`: **37/37 pass** on pippi. What went in:
+
+1. **Stale actor address.** `actor_stale(x, last_move_ago, since_resolve)` (pure, seven planted cases:
+   unreadable, moving, idle-at-4-s, idle-at-3.9-s, and the resolve-gap guard) plus `resolve_pair()`,
+   which calls **Pau's own** `nidstate.find_players_by_input` mid-run. `goal_recipe` re-resolves on that
+   rule and the row now carries `actor_addresses` and `re_resolved`.
+2. **Held keys.** `goal_recipe` presses the walk key with **Pau's own path**, `n.key(pid, "d", hold=0.12)`,
+   re-sent every 0.3 s, instead of one `spy_keydown` — `nidstate.held` uses exactly `hold=0.12` and never
+   leaves a key down. The `ledge` sweep still holds `d`; it is a diagnostic and I am not pretending
+   otherwise.
+3. **The critic's unfixed defect class:** `p1_impact_probe.sane()` now rejects `(0.0, 0.0)`; the test line
+   `OLD sane rule on the origin -> would have kept it: got True` shows the change is load-bearing rather
+   than cosmetic.
+
+**What this is not:** not one of the three has been through a live run, because the freeze forbids new
+attempts and new probes. Nothing here is evidence about the game; it is what a run would have to use. When
+the freeze lifts, the order the critic named stands: make the anchor handshake require a continuing
+publisher (ten distinct `seq` inside 0.5 s — queued, deliberately not done, it is not one of the two
+defects), then one 180 s run in a round the probe can see.

@@ -1571,3 +1571,21 @@ Standing rule: adhere to Pau's plan and code and finish his pipeline; no paralle
   the recipe or the round, not the instrument. Reported to the critic; the next call is theirs.
 - **Change if:** a row appears in which the tracked record's x moves while the room stays 29 (then the
   recipe is the thing to change), or a row in which the room walks out of 29 (then R2 has its advance).
+
+## 2026-12-02T17:2xZ — freeze on the supervisor's order until Ruggero answers: the two measured defects only
+
+- **The order (supervisor, 17:1xZ, binding until Ruggero answers):** the R2 checkpoint has gone to Ruggero
+  for a pause decision. Until he replies, this project works **only** on the two measured defects — (1) the
+  stale actor address, (2) held keys not reaching the game — and **only with Pau's own code**. **No new
+  counted attempts and no new probes.**
+- **What that means in practice, written down so the boundary is checkable:** no `produced_win_probe.py`
+  run, no `enter_live.py` run, no scratch diagnostic against the live game, and no new row in
+  `runs.jsonl`. Code changes and their planted-fault tests are allowed, because the protocol requires the
+  fix to exist and to be shown failing on a planted fault before any run may use it.
+- **What is already queued and NOT done, so it is not lost:** the critic's anchor ask (16:57Z) — `_publishing`
+  accepts an anchor after two different `seq` while the score-only configuration is documented to freeze
+  after one write, so require a continuing publisher (about ten distinct `seq` inside 0.5 s) or fall through
+  to `room-as-p1` and prove that one the same way. That is an instrument fix, not one of the two defects, so
+  it waits.
+- **Decided by:** supervisor (the freeze); nid-engineer records it. **Change if:** Ruggero answers, or the
+  supervisor lifts the freeze.

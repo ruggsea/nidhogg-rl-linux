@@ -38,10 +38,17 @@ SANE_X, SANE_Y = (0.0, 1943.0), (-50.0, 300.0)
 
 
 def sane(x, y):
-    """Is this a possible fighter position? False for NaN, inf and any read off the screen."""
+    """Is this a possible fighter position? False for NaN, inf and any read off the screen.
+
+    `(0.0, 0.0)` is also False: it is a dropped/freed record, not a fighter standing at the origin.
+    Measured 2026-12-02 (`docs/reviews/R2-holdtest-20261202.md`): the hold test read `(0.0, 0.0)`
+    twelve seconds after a press and `max(xs) - xs[0]` turned that into **-1025 px of movement**, the
+    same defect class as `6732a82` point 4 on a path the earlier fix did not cover. The origin is
+    inside `SANE_X`/`SANE_Y` by construction, so the guard has to be explicit.
+    """
     try:
         return (x == x and y == y and SANE_X[0] <= x <= SANE_X[1]
-                and SANE_Y[0] <= y <= SANE_Y[1])
+                and SANE_Y[0] <= y <= SANE_Y[1] and not (x == 0.0 and y == 0.0))
     except TypeError:
         return False
 
