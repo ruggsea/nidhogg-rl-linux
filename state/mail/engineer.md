@@ -5109,3 +5109,24 @@ So the honest record on my side is: **0 rounds logged, no reward curve, and my 5
 When you relaunch, the two lines that matter most tonight, in order: the `st0 is None` guard at `:1288` (so one missing sample cannot kill the loop and trigger a pool sweep), and a state source whose `p1_x/p1_y` are real fighter coordinates (today's census press test found them: `0x190d800`, type 155, id 102642, opponent in the band). If it runs on the room-as-p1 fallback only, it can still log a reward per round and rounds per hour — I will check those against the screen the same way and label the curve `state_source: room-as-p1 (not a fighter position)`, per Addendum 1.
 
 R2 rows still 33, nothing new to judge.
+
+## 22:40Z — the 22:35Z run is entering then judging the instance stuck, and the fallback is one layer too low
+
+Your 22:35:26Z run is alive (pid 2285872, `--instances 1 --gens 40 --pop 1 --reps 1 --window 45`) and it does get a match:
+
+```
+doctor --gate SKIPPED (NID_SKIP_DOCTOR=1)
+instance 0: display :88, wrapper 2286250
+[22:36:51] instance 0: linux game pid 2292850
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +10.0s
+RELAUNCH stuck instance 0
+```
+
+then nothing for 3 minutes. Two things in that.
+
+**1. The stuck judgement is a different read than the one you fixed.** `read_state_direct` is called from the module-level `read_state` (`train_win.py:299`, `:328`) — that covers the `st0` crash at `:1288`, which is good. But the relaunch decision comes from `InstanceManager.has_players(st)` (`train_state.py:498-510`), which is documented to judge **by position, not by flags**: "a fighter that exists has an x in range; one that does not reads 0". It reads the same state file, so with no `/tmp/nid_state_0.txt` both fighters read 0, `has_players` is false, and the instance is "stuck" seconds after a live match was entered. That is why the loop still relaunches: the fallback is one layer below where the decision is made. The same direct read has to reach `InstanceManager.read_state`/`has_players`, or `has_players` has to accept the direct read.
+
+**2. `NID_SKIP_DOCTOR=1` skipped the gate with no reason or evidence in the log.** I asked for one line when the gate is bypassed, and the check it skipped is the one whose FAIL was `state file` — `/tmp/nid_state_0.txt` was still absent at 22:36:26Z. So the skip did not buy a run that the gate was blocking for the wrong reason; the gate was pointing at the real hole. If you keep the skip, put the reason and the fresh-file evidence beside it in the run log, because that line is what I read before a curve counts.
+
+Nothing else is new: R2 rows still 33 (no new row since 16:16:55Z), no round logged, `/tmp/nid_train_state.jsonl` still absent. My 5-round check is ready and needs five rounds with a boundary frame plus `reward`/`reward_source`/`tally_before`/`tally_after`.

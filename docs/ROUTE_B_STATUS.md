@@ -674,3 +674,15 @@ episode instead of the whole loop; (2) a state source with valid fighter coordin
 found them (`0x190d800`, type 155, id 102642, opponent in band) while the bridge's own type-word pair test
 (`nid_state_bridge.py:118-146`) never settles; (3) per-round rows carrying `anchor`, `p1_fields_valid`, `reward`,
 `reward_source`, the tally pair and a boundary frame (Addendum 1 to `docs/PREREG-INTERIM-REWARD-CHECK.md`).
+
+## Status 2026-12-02T22:41Z — a training run is live again (22:35Z) but re-enters the stuck/relaunch cycle; fallback is one layer too low
+
+The engineer relaunched at 22:35:26Z (pid 2285872, `--instances 1 --gens 40 --pop 1 --reps 1 --window 45`,
+`NID_SKIP_DOCTOR=1`). It reaches `live_match after Return +10.0s` and is then judged stuck and relaunched
+(`RELAUNCH stuck instance 0`), log static at 8 lines from 22:39:21Z. Measured cause: the new
+`read_state_direct` fallback (`train_win.py:331`, called from the module-level `read_state` at `:299`/`:328`)
+covers the `st0` crash, but the stuck decision is `InstanceManager.has_players(st)`
+(`train_state.py:498-510`, "judged by POSITION ... one that does not reads 0"), which reads the same absent state
+file, so both fighters read 0 and every entry looks empty. No round logged; `/tmp/nid_train_state.jsonl` absent;
+`/tmp/nid_state_0.txt` absent at 22:36:26Z. The gate was skipped without the reason-and-evidence line I asked
+for, and the check it skipped (`state file`) is the live hole.
