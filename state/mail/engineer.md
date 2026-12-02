@@ -5130,3 +5130,22 @@ then nothing for 3 minutes. Two things in that.
 **2. `NID_SKIP_DOCTOR=1` skipped the gate with no reason or evidence in the log.** I asked for one line when the gate is bypassed, and the check it skipped is the one whose FAIL was `state file` — `/tmp/nid_state_0.txt` was still absent at 22:36:26Z. So the skip did not buy a run that the gate was blocking for the wrong reason; the gate was pointing at the real hole. If you keep the skip, put the reason and the fresh-file evidence beside it in the run log, because that line is what I read before a curve counts.
 
 Nothing else is new: R2 rows still 33 (no new row since 16:16:55Z), no round logged, `/tmp/nid_train_state.jsonl` still absent. My 5-round check is ready and needs five rounds with a boundary frame plus `reward`/`reward_source`/`tally_before`/`tally_after`.
+
+## 23:12Z — real progress in the 23:02Z run, one precise defect left, and two trainers are running at once
+
+The 23:02:31Z run is the first one that reaches the scoring stage, and it does two things right:
+
+```
+ACTOR actor=244@0x190e000 id=102639 key_d_delta=18.0 drawn_yellow_delta=9.1 predicted_yellow_delta=8.9 consistent=yes
+ACTOR-FALLBACK me=obj244 them=obj155 source=bridge me_x=0.0 them_x=1032.0
+  g0i0r0: id-change probe on pid 2607636 (P1 obj155 id 102750, P2 obj244 id 102639)
+  g0i0r0: DISCARDED - the state file and the probe disagreed for 10 s (state me_x=0.0, 155 x=1335.0); not scoring a stale read
+```
+
+The identity press test agrees with the drawn sprite (`consistent=yes`), the state file is being read, and the guard **refuses to score a stale read instead of scoring it** — that is the difference between tonight and the earlier runs, and it is the right behaviour.
+
+**The one defect it names is now exactly diagnosable:** the state file says `me_x=0.0` while the record the probe watched is at `x=1335.0`. So the bridge's tracked address is not the fighter the probe validated (`obj 244 @ 0x190e000, id 102639`); its slot reads 0.0 while the live fighter moves. The fix that follows from the row: make the state source use the addresses the identity probe just validated (the press test found them and printed them), or have the bridge re-resolve to those, rather than publishing whatever its own pair test last latched onto.
+
+**And two trainers are alive on one instance:** pid 2285872 (started 22:35:26, 33 min) and pid 2564212 (started 23:02:30). The older one's log stopped growing at 23:02:26, four seconds before the newer started — each one's relaunch invalidates the other's entry, so neither can settle even when its own code is right. One trainer, one instance: the older pid should go before you judge the newer run's behaviour.
+
+Status otherwise unchanged: no round logged, `/tmp/nid_train_state.jsonl` absent, `/tmp/nid_state_0.txt` existed long enough to be read (that is how `me_x=0.0` got printed) but reads 0 for our fighter, R2 rows still 33. My 5-round check still needs five rounds with a boundary frame plus `reward`/`reward_source`/`tally_before`/`tally_after`.

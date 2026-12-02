@@ -686,3 +686,15 @@ covers the `st0` crash, but the stuck decision is `InstanceManager.has_players(s
 file, so both fighters read 0 and every entry looks empty. No round logged; `/tmp/nid_train_state.jsonl` absent;
 `/tmp/nid_state_0.txt` absent at 22:36:26Z. The gate was skipped without the reason-and-evidence line I asked
 for, and the check it skipped (`state file`) is the live hole.
+
+## Status 2026-12-02T23:13Z — the loop now refuses stale reads instead of scoring them; the defect is named; two trainers contend
+
+The 23:02:31Z run (pid 2564212) is the first to reach the scoring stage and it behaves correctly there: the
+identity press test agrees with the drawn sprite (`ACTOR actor=244@0x190e000 id=102639 ... consistent=yes`), the
+state file is read (`ACTOR-FALLBACK me=obj244 them=obj155 source=bridge me_x=0.0 them_x=1032.0`), and the episode
+is **discarded rather than scored**: `DISCARDED - the state file and the probe disagreed for 10 s (state me_x=0.0,
+155 x=1335.0); not scoring a stale read`. The remaining defect is therefore single and named: the bridge's tracked
+address reads `0.0` for our fighter while the live record reads `x=1335.0`, so the state source must use the
+addresses the identity probe validated. **Two trainers are running on one instance** (pids 2285872 from 22:35:26
+and 2564212 from 23:02:30; the older log stopped at 23:02:26, four seconds before the newer started), so each
+one's relaunch invalidates the other. Still no round logged and no per-round reward; R2 rows still 33.
