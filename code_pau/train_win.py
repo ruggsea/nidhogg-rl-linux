@@ -296,7 +296,7 @@ def read_state(iid):
     try:
         v = open(TS.STATE.format(iid)).read().split()
         if len(v) < 6:
-            return None
+            return read_state_direct(iid)      # empty or short file: same fallback as a missing one
         # File order: p2_x p2_y p1_x p1_y p2_alive p1_alive, and since 2026-11-30 (L76)
         # p1 = object 155 (ours, the drawn yellow) and p2 = object 244 (the opponent).
         p2x, p2y, p1x, p1y, h1, h2 = (float(x) for x in v[:6])
@@ -324,6 +324,54 @@ def read_state(iid):
         return {"them_x": p2x, "them_y": p2y, "me_x": p1x, "me_y": p1y,
                 "have154": int(h1), "have242": int(h2)}
     except (OSError, ValueError):
+        pass
+    return read_state_direct(iid)
+
+
+def read_state_direct(iid):
+    """The same dict from the records themselves, for a build that writes no state file.
+
+    MEASURED 2026-12-02T21:55Z (BLOCKED line in logs/train_win_20261202T213959Z.log): on this Linux
+    build the bridge never publishes - tools/nid_state_bridge.py only calls n.track after its
+    type-word pair test succeeds (nid_state_bridge.py:118-146), /tmp/nid_state_0.txt was never
+    created, read_state() returned None, and every episode died at train_win.py:1288 with
+    `'NoneType' object has no attribute 'get'`, which InstanceManager reported as a stuck instance.
+    The room, the keys and the command channel all worked; only this file was missing.
+
+    What the R2 probes already do and measure: read the fighter records straight from memory. The
+    census is `rig_gate.plausible` (type word 155/244, instance id 90000..200000, floor band y
+    170..260), and the record our keys drive is decided by a press test (produced_win_probe.round_live),
+    which is the only measurement on this build that has held still across rounds. The dict shape is
+    exactly read_state's, so no caller changes: `me` is the record our keys drive, `them` the opposite
+    type word, and the two existence flags are 1 because a census record that reads is a fighter that
+    is there.
+    """
+    try:
+        import nidlinux as _n
+        from tools.rig_gate import plausible
+        gp = _n._game_pid(iid)
+        if not (gp and os.path.exists(f"/proc/{gp}")):
+            return None
+        recs = plausible(gp)
+        if not recs:
+            return None
+        ours = _MEASURED_TYPE or 155
+        me = next((r for r in recs if r["type"] == ours), None)
+        them = next((r for r in recs if r["type"] != ours), None)
+        if me is None:
+            me = recs[0]
+        if them is None and len(recs) > 1:
+            them = recs[1]
+        if me is None:
+            return None
+        them_x = them["x"] if them else 0.0
+        them_y = them["y"] if them else 0.0
+        if me["x"] <= 1.0 and them_x <= 1.0:
+            return None
+        return {"them_x": them_x, "them_y": them_y,
+                "me_x": me["x"], "me_y": me["y"],
+                "have154": 1 if them else 0, "have242": 1}
+    except Exception:
         return None
 
 
