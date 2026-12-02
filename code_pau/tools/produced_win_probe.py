@@ -960,14 +960,14 @@ def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
     rather than when the fighter was actually stopped.
 
     Two changes from 2026-12-02, both this project's, both about not trusting one binding:
-      * `d` is pressed with **Pau's own key path**, `n.key(IID, "d", hold=0.12)`, re-sent every
-        0.3 s. `nidstate.held` presses with exactly `hold=0.12` and never leaves a key down, and a
-        held key has never been shown to keep driving here (a 1.2 s press moved the record 87-158 px
-        while one `spy_keydown` left down moved it 0.0 px over 10 s). **The first argument is the
-        INSTANCE INDEX, not a pid** - measured 2026-12-02T19:2xZ: `n.key(pid, "d", hold=0.4)` moved
-        the fighter 0.0 px and `n.key(0, "d", hold=0.4)` moved it 40.0 px in the same round, because
-        `nidlinux._env(i)` builds DISPLAY from the index and xdotool then cannot open it. Passing the
-        pid is silent: no exception, no key, no movement.
+      * `d` is re-sent every 0.3 s with the SPY press, `n.spy_key(pid, "d", ms=300)`, which is the
+        path this round was measured with: in `tools/defect_checks.py --only keys`, one 1.0 s interval
+        of key presses moved the fighter **+128 px** for a spy hold, **+130 px** for `n.key` hold 1.0 s,
+        **+112 px** for three spy presses of 300 ms, and only **+14 px** for three `n.key` presses of
+        0.12 s - and Pau's `nidstate.held` is the last of those. `n.key` also takes the INSTANCE
+        INDEX, not a pid: `n.key(pid, ...)` builds DISPLAY from a pid and xdotool then cannot open it,
+        so it sends nothing, silently (measured: 0.0 px against 40.0 px for the same press). The spy
+        press takes the pid and is what rows 31 and 33 drove with.
       * the fighter address is **re-resolved during the run** (`actor_stale` + `resolve_pair`,
         Pau's `find_players_by_input`), because the address `identify()` binds before the window can
         go stale inside it: rows 31 and 33 then recorded a constant x while the drawn sprite moved.
@@ -976,8 +976,8 @@ def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
     keys = [k.strip() for k in jump_keys.split(",") if k.strip()] or ["g"]
     t0 = time.time()
     actor_cur, addresses, resolves = actor, [hex(actor)], 0
-    n.key(IID, "d", hold=0.12)
-    held["keys"] = "d (Pau's key path, hold 0.12 s, re-sent every 0.3 s)"
+    n.spy_key(pid, "d", ms=300)
+    held["keys"] = "d (spy press 300 ms, re-sent every 0.3 s)"
     next_press = time.time() + 0.3
     last_resolve = time.time()
     xs, jumps, stalls = [], 0, 0
@@ -985,7 +985,7 @@ def goal_recipe(pid: int, actor: int, seconds: float, held: dict,
     while time.time() - t0 < seconds:
         now = time.time()
         if now >= next_press:
-            n.key(IID, "d", hold=0.12)
+            n.spy_key(pid, "d", ms=300)
             next_press = now + 0.3
         f = fields(pid, actor_cur)
         x = None
