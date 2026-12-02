@@ -179,3 +179,31 @@ one that is measured: the probe could not see the fighter it was steering by, so
 keys were driving anyone. (2) The hold test's `VERDICT HOLDS_WORK` is a **false positive** and must not be
 quoted: `sane()` (`p1_impact_probe.py:37`) accepts the degenerate `(0.0, 0.0)` read, so a dropped record becomes
 `-1025.0 px` of motion. See `docs/reviews/R2-holdtest-20261202.md`.
+
+## Amendment 4, 2026-12-02T16:55Z — final checkpoint state: 33 rows, row 33 is the closest attempt yet and it failed on the instrument
+
+Row 33 arrived after amendment 3: `r2_attempt3c_20261202T161309Z`, t_start 2026-12-02T16:16:55Z, `mode goal`,
+120.1 s, and **`n_samples: 1`** — `anchor: score-only`, `measured: false`, reason "fewer than 60 samples in the
+window". Unlike rows 30 and 31, this run's own reading moved: the identity press test passed
+(`IDENT actor=0x190d800 id=102642 type=155 key_d=+18.0 drawn_yellow=+8.8 consistent=True`) and the plan recorded
+`x_start 699.0 -> x_max 742.0 -> x_end 742.0` with `drawn_dx 21.8` against `record_dx 43.0`, `consistent: true`.
+So the fighter was drivable and the drawn sprite followed it — and the room still held **29** for the window.
+
+It is not measured, so it is not evidence: the score-only spy anchor published once and froze. Note what that
+means for the handshake: `_publishing` accepts an anchor after **two** different `seq`, and the code's own comment
+records that the score-only configuration "freezes after one write", so two `seq` can be seen before the freeze.
+The handshake needs a continuing publisher (for example ten distinct `seq` inside 0.5 s) rather than two.
+
+**Counters at the checkpoint, final:**
+
+- **Judged attempts: 0 of  where every completed window is either not measured or void.** No window has yet been
+  opened in a round where the probe could see the fighter it was steering by *and* the instrument was clean.
+- **Free-row counter: 2 of 3** (row 31 void, row 33 one sample). Row 30 was the third of the previous trio and
+  spent the first attempt (§9.1), so **1 of §4's three attempts is spent**.
+- **Void rows logged: 2** (row 29, no opponent; row 31, actor address stale).
+- Row 32 (`keytest_153238Z`) is a key test, charged nothing, not an attempt.
+
+**The verdict is unchanged and final for this checkpoint: option 2 closes as NOT PRODUCED.** 33 rows, and the set
+of rows containing any change of the room value is still **empty** — checked again at the source at 16:55Z over
+all 33 rows. What has changed across the day is only where the failure sits: first the instrument, then the
+opponent check, then the gate, and now the actor address inside the window.

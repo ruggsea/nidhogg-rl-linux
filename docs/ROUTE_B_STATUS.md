@@ -601,3 +601,12 @@ the actor's x is 1016.1 at the start, the maximum and the end, the drawn yellow 
 178 jumps were sent and the tick advanced 10,751 times, so the world was not simulating (`PREREG` §10). Verdict
 unchanged: **NOT PRODUCED**, and still no window in a live, simulating round. Counters: free-row counter **3 of
 3 → one attempt spent** (rows 25, 29, 30); new pair **1 of 3** (row 31); void rows 2; judged attempts 0.
+
+## Status 2026-12-02T16:56Z — R2 checkpoint final: 33 rows, NOT PRODUCED, closest attempt failed on the score-only anchor
+
+Row 33 (16:16:55Z, `mode goal`, 120 s) is the closest attempt of the day: its own readings show a live fighter
+(`IDENT actor=0x190d800 type=155 key_d=+18.0 drawn_yellow=+8.8 consistent=True`, plan `699.0 → 742.0`,
+`drawn_dx 21.8` vs `record_dx 43.0`) and the room held 29 — but `n_samples: 1`, the score-only anchor published
+once and froze, so it is not measured and not evidence. Counters: judged attempts **0** (no clean instrument in a
+round the probe could see), free-row counter **2 of 3** (row 30 spent the first attempt), void rows **2**.
+Verdict final: **NOT PRODUCED**, and across all 33 rows the set with any room change is empty.

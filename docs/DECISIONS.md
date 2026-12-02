@@ -167,3 +167,20 @@ run, charged nothing; it does show that with the `Rooms` fallback (`spy-20ms`) a
 word 244 is withdrawn as a general claim — at 15:11:35Z the record that answered `a` was type **155** and the
 other **244**, so that word is state-local. What stands is the method: identify our fighter by pressing our own
 key, the opponent by pressing a P2 arrow.
+
+## 2026-12-02T16:56Z — Row 33: the closest attempt so far, failed on the score-only anchor; counter at 2 of 3
+
+Row 33 (`r2_attempt3c_20261202T161309Z`, 16:16:55Z, `mode goal`, 120.1 s) is the first attempt whose own
+readings show a live fighter: `IDENT actor=0x190d800 id=102642 type=155 key_d=+18.0 drawn_yellow=+8.8
+consistent=True`, plan `x_start 699.0 -> x_max 742.0 -> x_end 742.0`, `drawn_dx 21.8` against `record_dx 43.0`.
+It is **not measured**: `n_samples: 1`, the score-only spy anchor published once and froze (`anchor: score-only`).
+The room held 29. So it is a free row, not evidence either way.
+
+Note for the gate's handshake: `_publishing` accepts an anchor after **two** distinct `seq`, and the code's own
+comment records that p1=p2=0 "freezes after one write", so two `seq` can be observed before the freeze. Requiring
+a continuing publisher (ten distinct `seq` within 0.5 s) closes that.
+
+**Counters at the checkpoint:** judged attempts **0**; free-row counter **2 of 3** (row 31 void, row 33 one
+sample) after row 30 spent the first attempt as the third of its trio; void rows **2**; row 32 charged nothing as
+a key test. Verdict unchanged and final: **option 2 NOT PRODUCED**, 33 rows, and the set of rows with any change
+of the room value is **empty**.
