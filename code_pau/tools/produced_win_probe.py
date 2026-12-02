@@ -1174,19 +1174,41 @@ def round_live(iid: int = IID, verbose: bool = True):
         return out
 
     def answers(addr: int, keys) -> float:
-        """Best |dx| from pressing each key in turn on one record. 0.0 when it never answers."""
+        """Best |dx| from pressing each key in turn on one record. 0.0 when it never answers.
+
+        The keys are tried INWARD first (in the direction of the arena centre for the record's
+        current x). The outward press is what broke the 14:51Z gate: our fighter answered `d` by
+        walking 30 px into the L109 ledge at x=1262 (y 192 -> 180) and then answered nothing at all,
+        so the second gate 30 s later read it frozen and refused a round that had just been live.
+        """
+        x_now = (fields(pid, addr) or {}).get("x")
+        inward = "a" if (x_now or 0.0) > 1000.0 else "d"
+        if keys[0] in ("a", "d"):
+            # `g` (jump) is in the list because the L109 ledge at x=1262/y=180 answers neither walk
+            # key: a fighter standing on the ledge is live and needs a timed jump to leave it
+            # (L113: "the wall at 1262 cleared with one g"), and a gate that reads only x would call
+            # that round frozen when nothing is wrong with it.
+            keys = (inward,) + tuple(k for k in keys if k != inward) + ("g", "f")
+        else:
+            keys = (("Left",) + tuple(k for k in keys if k != "Left")) if (x_now or 0.0) > 1000.0 \
+                else (("Right",) + tuple(k for k in keys if k != "Right"))
+            keys = keys + ("Up", "Down")
         best = 0.0
         for key in keys:
-            x0 = (fields(pid, addr) or {}).get("x")
+            f0 = fields(pid, addr) or {}
             n.spy_key(pid, key, ms=1200)
             time.sleep(0.5)
-            x1 = (fields(pid, addr) or {}).get("x")
-            dx = None if x0 is None or x1 is None else round(x1 - x0, 1)
-            out["trace"][f"{addr:#x}:{key}"] = dx
+            f1 = fields(pid, addr) or {}
+            if "x" not in f0 or "x" not in f1:
+                continue
+            dx = round(f1["x"] - f0["x"], 1)
+            dy = round(f1["y"] - f0["y"], 1)
+            out["trace"][f"{addr:#x}:{key}"] = dx if abs(dx) >= abs(dy) else dy
             if verbose:
-                print(f"GATE press {key} on {addr:#x}: {x0} -> {x1} (dx={dx})", flush=True)
-            if dx is not None and abs(dx) > abs(best):
-                best = dx
+                print(f"GATE press {key} on {addr:#x}: x {f0['x']} -> {f1['x']} (dx={dx}, "
+                      f"dy={dy})", flush=True)
+            if max(abs(dx), abs(dy)) > abs(best):
+                best = dx if abs(dx) >= abs(dy) else dy
             if abs(best) >= 5.0:
                 break
         return best

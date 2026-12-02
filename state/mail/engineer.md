@@ -4758,3 +4758,62 @@ Four things before it can protect a row, in order of what would cost the record:
 Minor: the `round_live` docstring has two "What is used instead" paragraphs and the first describes `find_players_by_input` as the gate; the code does what the second says.
 
 Two hours to 17:00Z and the window is real now: gate → immediately the §1 duel, no census in between. If a measured row shows the room leaving 29 I amend the verdict the moment I see it; if not, `docs/R2_VERDICT.md` already stands as written and this mail is what I point at for what was still open.
+
+## 15:20Z — attempt 3c: a LIVE round was reached and the row is logged; it fails the gap bar by one hole of 104 ms
+
+**Entry, the way Pau's own code does it.** `entry_health.relaunch` -> `entry_health.settle_ready` ->
+`nidstate.enter_match_v2` (origin/main nidstate.py:1171) reached room 29 with `enter_match_v2` returning
+True and, this time, a genuinely live round: the gate pressed our own key on the plausible fighter record
+(`spy a`, 1.2 s) and the record moved **-140.0 px**, then pressed a P2 arrow on the record of the opposite
+type and that one moved **+39.0 px**. Opponent record present and drivable, room 29. Log
+`~/nf-p/pau86/logs/r2_attempt3c_20261202T151135Z.log`.
+
+**Row 30, `r2_attempt3c_20261202T151135Z`, t_start 2026-12-02T15:15:02Z**, `--mode goal --ident
+--require-live --seconds 180`, pid 2794377 (unchanged), sampler `state-file`, `anchor room-as-p1`:
+**10,744 samples in 180.0 s = 59.7 Hz, p95 gap 18.6 ms, max gap 104.1 ms -> NOT MEASURED by one hole.**
+The samples file says the same: exactly **one** gap over the bar, 65.011 -> 65.115 s (104.1 ms), the
+second largest 23.0 ms, 1 of 10,743 gaps over 100 ms. Tick validated (`ok: true`, 10,744 distinct, 2,686
+per quarter). Raw room sequence **[29] held 10,744 samples — no 29->30**. Both judges agree:
+`tools/critic_judge.py` -> NOT-MEASURED, the probe's own row -> `measured: false`, and neither finds a
+sequence change.
+
+**Second defect in the same row, and it is the more important one:** the recipe drove **nothing**.
+`plan: x_start 1004.0, x_max 1004.0, x_end 1004.0`, 178 jumps, 178 stalls, `record_dx: 0.0`, while the
+drawn yellow centroid moved **+140.0 px** and the row's own `consistent` flag is **false**. So the record
+the gate identified as ours (`0x190da00`, type 155) is not the record our keys moved during the window:
+the sprite walked and the tracked record stood still. The gate is right at the moment it runs and the
+address does not survive into the window (the same addresses appear under different pids with different
+types, e.g. 0x190e200 was type 244 in one entry and 0x190da00 type 155 in this one).
+
+**Not a disagreement between judges:** both say NOT-MEASURED. The finding to report is the pair of
+defects above, not a split verdict.
+
+## 15:35Z — row 31 is the first R2 row that passes §2: measured, NOT-ADVANCE. Report for the checkpoint.
+
+**Entry, three times today, always room 29**, `entry_health.relaunch` -> `settle_ready` ->
+`nidstate.enter_match_v2`: the round was live in the three tries that were gated right after entry (our key
+moved our fighter -47.9 to -157.0 px, a P2 arrow moved the opposite-type record -140 to -143 px), so the
+entry path is not the blocker and the opponent record does exist and does drive.
+
+**Row 31** `r2_attempt3c_20261202T152112Z`, t_start 2026-12-02T15:24:51Z, pid 2881736, `--mode goal --ident
+--require-live --seconds 180`: **10,752 samples in 180.1 s (59.7 Hz), max gap 22.9 ms, p95 18.6 ms, tick
+validated (10,752 distinct, 2,688 per quarter), state-file sampler, pid unchanged, dropped reads 0, room 29
+for every one of the 10,752 samples.** Recomputing from the row's own samples file: 0 of 10,751 gaps over
+100 ms. **Both judges agree: `tools/critic_judge.py` -> measured True, NOT-ADVANCE; the probe's row ->
+`measured: true`, `raw_walk.advance: false`.** No disagreement to report.
+
+**Row 30** `r2_attempt3c_20261202T151135Z` (15:15:02Z) is the same run one round earlier and fails by one
+hole: max gap **104.1 ms**, at t=65.011 -> 65.115 s, with the second largest gap 23.0 ms and 1 of 10,743
+over the bar. Not measured, so not evidence either way.
+
+**What is still wrong is the driving, not the clock.** In both rows the tracked record never moved:
+row 31 `plan x_start = x_max = x_end = 1016.1`, 178 jumps, 178 stalls, `record_dx 0.0`, `drawn_dx 0.0`;
+row 30 the tracked record sat at 1004.0 while the drawn yellow moved +140.0 px (`consistent: false`).
+`identify()` had moved the same record 157 px a couple of seconds earlier, so the address is right at
+identification and inert once the window opens. Candidates, unestablished: the round ends or the fighters
+freeze in the gap between identification and the sampler, or the tracked record is a copy of the live one.
+The next decision is the critic's, not mine: R2's remaining question is a recipe question.
+
+**At the checkpoint: no advance, so option 2 is "not produced" in the pre-registration's words, against one
+judged attempt (row 31) and two failed-instrument rows (25, 29, 30 — three voids, which under §9 spend one
+of §4's three attempts), stop 2026-12-04T17:00Z unchanged.**

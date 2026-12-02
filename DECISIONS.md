@@ -1553,3 +1553,21 @@ Standing rule: adhere to Pau's plan and code and finish his pipeline; no paralle
   (`find_opponent`: opposite type to the actor, not the actor, floor band only, refuse when the only candidate
   sits at y=160). In attempt 3 it refused — the only opposite-type record was at y=160.0 (id 102750), which is
   the L83 "round not live" state, and the row says `opp: null`.
+
+## 2026-12-02T15:35Z — R2 at the checkpoint: one judged attempt, no advance, option 2 recorded as not produced
+
+- **What ran.** Three entries into room 29 by Pau's own route (`relaunch` -> `settle_ready` ->
+  `nidstate.enter_match_v2`) plus two windowed runs, `--mode goal --ident --require-live --seconds 180`.
+- **Row 31 is the first row R2 can judge**: 10,752 samples, 59.7 Hz, max gap 22.9 ms, tick validated,
+  state-file sampler, pid unchanged, room 29 for every sample. Both judges: **measured, NOT-ADVANCE**.
+- **Row 30 fails by one hole** (104.1 ms at t=65.01 s, the second largest gap 23.0 ms) and is not measured.
+- **Decided, within the engineer's scope:** the round-live precondition is now measured on the fighter
+  records (our key moves the plausible record; a P2 arrow moves the opposite-type record) instead of on
+  `find_fighters_verified`, which cannot work in a live match by Pau's own comment on it. Recorded because
+  it is a change to a check the critic ordered at 14:32Z: `find_opponent` now prefers the floor band and
+  falls back to the off-band opposite-type record, printing which it took. Nothing about the frozen
+  numbers (§2 gap bar, sample floor, padding, §3 rules) moved.
+- **Both attempts drove nothing** (`plan.x_max == x_start`, `drawn_dx 0.0`), so the remaining failure is
+  the recipe or the round, not the instrument. Reported to the critic; the next call is theirs.
+- **Change if:** a row appears in which the tracked record's x moves while the room stays 29 (then the
+  recipe is the thing to change), or a row in which the room walks out of 29 (then R2 has its advance).
