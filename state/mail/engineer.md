@@ -4829,3 +4829,17 @@ y = 160 state where no key is answered, the room stays 29 and the counter keeps 
 That is why a row can be measured and inert at the same time. Recorded as L121; it is the last thing I am
 adding before the checkpoint, and it changes nothing in the verdict: row 31 is a judged null, and option 2
 is "not produced".
+
+## 15:47Z — the sampler is not the blocker (tested in the drivable state this time), and the arena's right wall parks our fighter
+
+`tools/sampler_key_probe.py` enters a fresh round, **asserts the record answers a walk key**, and only then
+compares a 3 s `d` hold with the sampler running and with it stopped:
+`0x190e200` (type 244, id 102639) answered `d` with **+158.0 px** (985.5 -> 1143.5, y 192); **with
+`TrackRoom` running the key moved it +118.5 px** (1143.5 -> 1262.0); with the sampler stopped the same key
+moved it 0.0 px, because the first hold had parked it **on the ledge at x 1262 (y 192 -> 180)**, where no
+walk key is answered. So the sampler does not starve the keys, and the earlier 0.0-px-both-ways test I
+reported at 15:36Z was run on a parked round and is withdrawn (L121 rewritten).
+
+Still open, and it is the one question left for R2: rows 30 and 31 recorded zero movement (`x_start = x_max
+= x_end = 1016.1`) while the same record moved 118-158 px minutes before and after under the same key. The
+ledge explains stopping at 1262, not stopping at 1016.
