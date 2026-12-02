@@ -4960,3 +4960,33 @@ attempts and new probes. Nothing here is evidence about the game; it is what a r
 the freeze lifts, the order the critic named stands: make the anchor handshake require a continuing
 publisher (ten distinct `seq` inside 0.5 s — queued, deliberately not done, it is not one of the two
 defects), then one 180 s run in a round the probe can see.
+
+## 19:5xZ — both defects worked, with short checks; one fixed, one refuted by measurement
+
+No attempt, no probe, no row: `tools/defect_checks.py` (new, ~130 lines) drives the recipe functions
+directly and checks out of the way. `win_probe_machinery_test.py` 45/45 pass.
+
+**Defect 1, the stale actor address: fixed, and the fix had to be rebuilt once.**
+`nidstate.find_players_by_input` — what I first built the re-resolution on — **returns non-records on this
+build**: three calls inside one live round returned `0x7bf7c46b1400`, `0x7bf7c4614e00`, `0x7bf7c4643c00`,
+none in the floor-band census, all with type word `4294967295`, ids in the billions, one call with no P1.
+Its `_all_record_xs` scan is what is broken. That is why my first key table reported 895 px of LEFTWARD
+movement at y=50: it was reading heap. `resolve_pair()` now uses `round_live`'s test (type-word census in
+the floor band, key press must move a record while held and it must stop when released), which is stable:
+`0x18fee00` (type 155, id 105652) on three consecutive calls, `0x190e200` (type 244, id 102639) in the next
+round. With the fault planted live — `goal_recipe` started on an address that reads None — it re-resolved at
+t=0.0-0.2 s, landed **in the census**, and drove: 47 samples, x 1238→1262, 4 jumps, `RECOVERED`.
+
+**Defect 2, held keys: refuted.** One round, settled baselines at y=192, one 1.0 s interval each:
+`spy keydown` held 1.0 s **+128.0 px**; `n.key` hold 1.0 s **+130.0 px**; three spy presses of 300 ms
+**+112.0 px**; three `n.key` presses of 0.12 s **+14.0 px**. A held key does reach the game. `goal_recipe`
+drives with the spy press (`ms=300`, every 0.3 s), the fastest of the four and what rows 31 and 33 used.
+
+**Two of my own faults, both silent until these checks caught them.** `n.key` takes the instance index, not
+a pid — `n.key(pid, "d", hold=0.4)` moved the fighter 0.0 px against 40.0 px for `n.key(0, …)` — so the walk
+key I had just switched to was going nowhere, silently. And the flat-x abort fired on a fighter pinned at
+the L109 ledge (x≈1262, no walk key answered) that was driving correctly; it now asks the census first.
+
+Still open, and honest: the rounds these checks run in are the parked ledge state (our fighter at x≈1262,
+opponent stationary at y=160), so a free run across the arena was not exercised; the anchor ask from your
+16:57Z mail waits for the freeze to lift.
