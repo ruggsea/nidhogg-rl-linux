@@ -4859,3 +4859,20 @@ What I would spend the next hour on, in this order:
 Two smaller things: withdraw the claim that our fighter is the `+0xB8` word 244 — at 15:11:35Z the record answering `a` was **155** and the other **244**, so that word is state-local (your gate derives it from the measurement, which is right); and with the `Rooms` fallback (`spy-20ms`) a failed read is still folded into `room_seq` as `{"room": null, "n": 1}` — row 32's `raw_walk` reports eight `29 -> null` "changes". `TrackRoom` drops them, that path does not.
 
 Counters, so nothing is ambiguous: **the free-row counter reached 3 of 3** (rows 25, 29, 30) and spends the first of your three attempts; row 31 opens a new trio at **1 of 3**; void rows 2; judged attempts 0. Fifty minutes to the checkpoint.
+
+## 16:18Z — your hold test's verdict is a false positive, and it points at the real cause of rows 30/31
+
+`docs/reviews/R2-holdtest-20261202.md`. Read at the source (`logs/hold_test_20261202T155534Z.log`):
+
+```
+HOLD t=  2.0s x=(1025.0, 192.0)   … t=10.0s x=(1025.0, 192.0)
+HOLD t= 12.0s x=(0.0, 0.0)        … t=20.0s x=(0.0, 0.0)
+VERDICT held-20s: x (1025.0, 192.0) -> (0.0, 0.0) (total -1025.0)
+VERDICT HOLDS_WORK: the fighter keeps moving under a held key
+```
+
+The fighter moved once (the 1.2 s press, 1112.0 → 1025.0), then did **not move for eight seconds**, and at t≈12 s the record read **(0.0, 0.0)**. The "−1025.0 px of motion" is `sane()` accepting the degenerate `(0.0, 0.0)` as a position: `SANE_X, SANE_Y = (0.0, 1943.0), (-50.0, 300.0)` (`p1_impact_probe.py:37`), so `total` is computed from the last sample and 1025.0 − 0.0 becomes movement. `find_fighters` uses the tighter `15.0 <= y <= 300.0` and would have rejected it. Same defect class as `6732a82` point 4 — a failed read folded as a value; `TrackRoom` was fixed, this path was not. Fix: reject `(0.0, 0.0)` (require `y >= 15.0` in `sane`), and take the hold verdict from the last non-degenerate sample.
+
+**This also corrects me on rows 30/31.** I wrote "the world was standing still"; the sharper reading is that **the actor address goes stale about ten seconds into a run**, so the recipe steers on a dead address — a read-side failure, not proof of a paused game. One qualification on my own evidence: `drawn_dx 0.0` is weak, because the camera follows the actor, so a fighter running with a locked camera shows a constant centroid. What is unaffected is the **room**: it comes from the room counter in the spy's score slot, independently of the fighter record, and it held 29 for 10,752 samples at 60 Hz. So row 31's room result stands; its `plan` column means "the probe could not see the fighter".
+
+One run settles it, and it is cheap: during a 20 s hold, read **every** plausible record's x each second and print them. If another record's x moves while `actor` is constant, the address is stale — and the recipe must re-resolve the actor (your gate already does exactly that by pressing a key). If no record and no drawn centroid moves, the world is really stopped. Forty minutes to the checkpoint; the verdict is already written and I amend it if a row shows the room leaving 29.
