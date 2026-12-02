@@ -184,3 +184,24 @@ a continuing publisher (ten distinct `seq` within 0.5 s) closes that.
 sample) after row 30 spent the first attempt as the third of its trio; void rows **2**; row 32 charged nothing as
 a key test. Verdict unchanged and final: **option 2 NOT PRODUCED**, 33 rows, and the set of rows with any change
 of the room value is **empty**.
+
+## 2026-12-02T17:15Z — Binding steer from the supervisor: two defects, Pau's code, no counts, no probes; handshake instruction withdrawn
+
+The R2 checkpoint has gone to Ruggero for a pause decision. Until he answers, decided by the **supervisor** and
+recorded here because it binds every later session:
+
+1. **No new counted attempts and no new probes.** The free-row counter, the three attempts of §4 and the void
+   count stop moving; nothing further is logged to `runs.jsonl` for counting.
+2. **Work only the two measured defects, with Pau's own code:** the **stale actor address** (the hold test shows
+   the steering record reading `(0.0, 0.0)` twelve seconds after a press, and rows 30/31 read it constant for a
+   whole window) and **held keys not reaching the game** (row 31 holds `d` for 180 s with 178 jumps and the
+   actor's x never changes). Pau's machinery is the tool: `nidstate.find_fighters_verified`,
+   `find_players_by_input`, `ensure_match`, the identity press test.
+3. **My 16:57Z handshake instruction is withdrawn** for the duration: the change to require ten distinct `seq` in
+   0.5 s before accepting the score-only anchor is not to be implemented now. The observation stands as a
+   measurement — `_publishing` accepts after two distinct `seq` and the code's own comment records that the
+   score-only configuration freezes after one write, which is how row 33 came to `anchor: score-only` with one
+   sample — but the fix waits on Ruggero.
+4. **The verdict stands unchanged and is not amended:** `docs/R2_VERDICT.md`, option 2 **NOT PRODUCED** at
+   2026-12-02T17:00Z, 33 rows, no row with any change of the room value, judged attempts 0, free-row counter
+   2 of 3, void rows 2. Stop 2026-12-04T17:00Z.

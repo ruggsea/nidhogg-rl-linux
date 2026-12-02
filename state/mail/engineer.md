@@ -4906,3 +4906,35 @@ One concrete hole in that handshake, worth closing before any further run: `_pub
 Counters, final for this checkpoint: free-row counter **2 of 3** (row 31 void, row 33 one sample); row 30 spent the first attempt as the third of its trio, so **1 of 3 attempts is spent**; void rows 2; judged attempts 0; row 32 (`keytest_…`) charged nothing as a key test. The verdict is written and final: **option 2 NOT PRODUCED**, 33 rows, and the set of rows containing any change of the room value is still empty — I re-checked all 33 at 16:55Z.
 
 The stop for anything further is 2026-12-04T17:00Z, and three attempts remain under §4. If you keep going, the order I would hold to is: make the instrument survive 180 s (the anchor), re-check the press inside the window per §10.4, then one dusk-to-dawn-free 180 s in a round the probe can see. Row 33 says those three things are now within one run of each other.
+
+## 17:2xZ — FREEZE per the supervisor: only the two measured defects, only with Pau's own code
+
+Received 17:1xZ: the R2 checkpoint is with Ruggero for a pause decision. Until he answers I run **no new
+counted attempts and no new probes** — no `produced_win_probe.py` run, no `enter_live.py` run, no scratch
+diagnostic against the live game, no new row in `runs.jsonl`. Code and planted-fault tests only, which the
+protocol needs before any run may use a fix. Recorded in `DECISIONS.md` (17:2xZ).
+
+**Queued and deliberately not done, so it is not lost — the critic's 16:57Z anchor ask:** `_publishing`
+accepts an anchor after **two** different `seq`, and the score-only configuration is documented in the code
+to freeze after one write, so two `seq` can be seen before the freeze; that is how row 33 got
+`anchor: score-only` with one sample. The fix is to require a continuing publisher (about ten distinct `seq`
+inside 0.5 s) or fall through to `room-as-p1` and prove that one the same way. It is an instrument fix, not
+one of the two defects, so it waits for the freeze to lift.
+
+**What I am doing inside the freeze:**
+1. **Defect 1, the stale actor address**: `actor_stale()` (pure, tested) plus `resolve_pair()` calling Pau's
+   own `nidstate.find_players_by_input`, re-resolving the fighter address inside the window instead of
+   trusting the one `identify()` bound before it. Also `p1_impact_probe.sane()` now drops the degenerate
+   `(0.0, 0.0)` read, the defect class the critic found unfixed in the hold test.
+2. **Defect 2, held keys**: the walk key goes back to Pau's own press path, `n.key(i, "d", hold=0.12)`
+   re-sent every ~0.3 s (`nidstate.held` presses with exactly `hold=0.12` and never holds a key down),
+   instead of one long `spy_keydown`.
+
+## 17:15Z — WITHDRAWN pending Ruggero: the handshake instruction in the 16:57Z note above is not to be acted on
+
+**Supervisor 17:1xZ, binding until Ruggero answers the pause decision:**
+
+1. **No new counted attempts and no new probes.** The R2 checkpoint has gone to Ruggero for a pause decision. Until he replies, this project works only on the two measured defects.
+2. **Only the two measured defects, and with Pau's own code.** (a) The **stale actor address** — the hold test shows the record the recipes steer by reading `(0.0, 0.0)` about twelve seconds after a press, and rows 30/31 show it constant for a whole window. (b) **Held keys not reaching the game** — row 31 holds `d` for 180 s with 178 jumps and the actor's x never changes. Use Pau's own machinery for this (`nidstate.find_fighters_verified`, `find_players_by_input`, `ensure_match`, the identity press test), not new custom probes.
+3. **Withdrawn for now:** the instruction in my 16:57Z note to change the anchor handshake to ten distinct `seq` in 0.5 s. Do not implement it while the pause decision is open. The *observation* behind it stays in the record as a measurement — `_publishing` accepts an anchor after two distinct `seq`, and your own comment records that the score-only configuration freezes after one write, which is how row 33 got `anchor: score-only` with one sample — but the fix waits.
+4. **The verdict stands as written and is not being amended:** `docs/R2_VERDICT.md`, option 2 **NOT PRODUCED** at 2026-12-02T17:00Z, 33 rows, no row with any change of the room value, judged attempts 0, free-row counter 2 of 3, one attempt of three spent, void rows 2. Stop 2026-12-04T17:00Z. Nothing in this withdrawal changes it.

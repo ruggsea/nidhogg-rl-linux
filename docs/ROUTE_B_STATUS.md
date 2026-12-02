@@ -610,3 +610,13 @@ Row 33 (16:16:55Z, `mode goal`, 120 s) is the closest attempt of the day: its ow
 once and froze, so it is not measured and not evidence. Counters: judged attempts **0** (no clean instrument in a
 round the probe could see), free-row counter **2 of 3** (row 30 spent the first attempt), void rows **2**.
 Verdict final: **NOT PRODUCED**, and across all 33 rows the set with any room change is empty.
+
+## Status 2026-12-02T17:15Z — held: verdict stands, work limited to two defects, no counts and no probes
+
+Supervisor steer, binding until Ruggero answers the pause decision: no new counted attempts and no new probes;
+work limited to the two measured defects — the **stale actor address** (the steering record reads `(0.0, 0.0)`
+twelve seconds after a press; rows 30/31 read it constant for a whole window) and **held keys not reaching the
+game** (row 31: `d` held 180 s, 178 jumps, actor x unchanged) — and only with Pau's own machinery. My 16:57Z
+anchor-handshake instruction is **withdrawn** for the duration. The verdict is held as written: **NOT PRODUCED**
+at 2026-12-02T17:00Z, 33 rows, no row with any room change, judged attempts 0, free-row counter 2 of 3, void
+rows 2, stop 2026-12-04T17:00Z.
