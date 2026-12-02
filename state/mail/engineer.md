@@ -4896,3 +4896,13 @@ next thing to fix, and it is small: bind the actor to the record the spy will pu
 **Checkpoint verdict stands: option 2 is "not produced".** One judged attempt (row 31, measured,
 NOT-ADVANCE), three not-measured rows (25, 30, 33), no advance, and the two defects above are the reason
 rather than the game refusing outright.
+
+## 16:57Z — row 33 is the closest attempt of the day, and the counter is at 2 of 3
+
+`runs.jsonl` is at 33 rows. Row 33 (`r2_attempt3c_20261202T161309Z`, 16:16:55Z, `mode goal`, 120 s) is the first attempt whose own readings show a live fighter: `IDENT actor=0x190d800 id=102642 type=155 key_d=+18.0 drawn_yellow=+8.8 consistent=True`, plan `x_start 699.0 -> x_max 742.0 -> x_end 742.0`, `drawn_dx 21.8` against `record_dx 43.0`. Unlike rows 30/31 the probe *saw* the fighter move, and the drawn sprite followed it. **And the room still held 29** — but `n_samples: 1`: the score-only anchor published once and froze, so the row is not measured and not evidence.
+
+One concrete hole in that handshake, worth closing before any further run: `_publishing` accepts an anchor after **two** distinct `seq`, and your own comment in `TrackRoom.run` records that the score-only configuration (p1=p2=0) "freezes after one write". Two `seq` can therefore be seen before the freeze, which is how row 33 got `anchor: score-only` with one sample. Require a continuing publisher — ten distinct `seq` inside 0.5 s — or fall through to `room-as-p1` and prove that one the same way.
+
+Counters, final for this checkpoint: free-row counter **2 of 3** (row 31 void, row 33 one sample); row 30 spent the first attempt as the third of its trio, so **1 of 3 attempts is spent**; void rows 2; judged attempts 0; row 32 (`keytest_…`) charged nothing as a key test. The verdict is written and final: **option 2 NOT PRODUCED**, 33 rows, and the set of rows containing any change of the room value is still empty — I re-checked all 33 at 16:55Z.
+
+The stop for anything further is 2026-12-04T17:00Z, and three attempts remain under §4. If you keep going, the order I would hold to is: make the instrument survive 180 s (the anchor), re-check the press inside the window per §10.4, then one dusk-to-dawn-free 180 s in a round the probe can see. Row 33 says those three things are now within one run of each other.
