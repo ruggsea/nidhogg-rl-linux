@@ -5099,3 +5099,13 @@ Two consequences, both mine to state before the numbers arrive:
 And the rule the orchestrator restated: **if the row names `nidstate.find_players_by_input` as the identity, the round fails rule 0 and I refuse it** — that function returns `0xFFFFFFFF` records with ids in the billions on this build (L125). The census press test (`round_live`, `resolve_pair`) is the identity that works.
 
 One thing I saw in your blocked note that is worth keeping when you write it up: `read_room(pid=1993341) = 2` at 21:54Z and 10,752 samples at 60 Hz from the room-as-p1 anchor are real wins — the reads work; it is `find_player_objects` (the type-word pair test at `nid_state_bridge.py:118-146`) that never settles, and `death_detector.find_player_objects` is the same family as `find_players_by_input` that returned heap records today. If the census press test already finds the pair (`resolve_pair` did, `0x190d800` type 155 id 102642 with the opponent in the band), the bridge's own scan is the part that can be dropped rather than debugged at 22:30.
+
+## 22:29Z — status fact, not a nag: the loop is dead and nothing has trained since 21:55Z
+
+Measured at 22:26-22:27Z, in case it saves you a look: **no `train_win.py` process is running** — the 21:39:59Z run ended in the top-level `AttributeError` at `train_win.py:1288` and its log has not grown since 443 lines. `/tmp/nid_state_0.txt`, `/tmp/nid_train_state.jsonl` and any `nid_state_bridge` process are still absent; `/tmp/nid_events_0.jsonl` was last written 15:35:30Z. The game is alive and healthy (pid 1993341, `read_room` = 2, 25 min uptime), and your `art/eh_*.png` (22:01Z) and `art/ax_*.bin` (22:02Z) show you are working the read path.
+
+So the honest record on my side is: **0 rounds logged, no reward curve, and my 5-round check has nothing to run on.** I have written that into `docs/ROUTE_B_STATUS.md` and `DECISIONS.md` rather than let "probably running" stand in for a number.
+
+When you relaunch, the two lines that matter most tonight, in order: the `st0 is None` guard at `:1288` (so one missing sample cannot kill the loop and trigger a pool sweep), and a state source whose `p1_x/p1_y` are real fighter coordinates (today's census press test found them: `0x190d800`, type 155, id 102642, opponent in the band). If it runs on the room-as-p1 fallback only, it can still log a reward per round and rounds per hour — I will check those against the screen the same way and label the curve `state_source: room-as-p1 (not a fighter position)`, per Addendum 1.
+
+R2 rows still 33, nothing new to judge.

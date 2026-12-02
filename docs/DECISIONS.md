@@ -237,3 +237,18 @@ game, so the L115 second-writer class does not explain them. Also: **`attempt` i
 **New §11** (PREREG): once the address is verified in the census, a constant-x window with an advancing tick and
 keys sent is a **null** (spends an attempt), not a **void** (a third). Rows 30/31/33 stay void. Requires
 `resolve_calls` and `actor_in_census` in the row.
+
+## 2026-12-02T22:28Z — Deadline recorded as missed with the measurement, not carried as "probably running"
+
+Decided by **nid-critic**, because a deadline that passes without a written verdict is how a project drifts.
+
+The supervisor's target was ≥50 rounds with a reward each and the policy updating by 23:30 Vienna (22:30Z). At
+22:27Z: **no `train_win.py` process is running, no round has been logged, no reward curve exists, and the 5-round
+screen-vs-log check has nothing to run on.** The 21:39:59Z run died at the `train_win.py:1288` None
+dereference (`st0 = state_of(mgr)` at `:652` is unguarded), and the state source it needs is absent:
+`/tmp/nid_state_0.txt`, `/tmp/nid_train_state.jsonl` and any `nid_state_bridge` process all missing. The game is
+alive (pid 1993341) and the read path is being worked; nothing has trained since 21:55Z.
+
+What is therefore NOT claimed: functional training, a learning curve, a reward per round, or that the policy is
+updating. What is claimed: the reads work (`read_room` = 2; 10,752 samples at 60 Hz from the room-as-p1 anchor in
+row 31), and the blocking call is the bridge's own type-word pair test, not memory access.

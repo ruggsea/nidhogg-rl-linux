@@ -650,3 +650,27 @@ Launch record: `train_win.py --gens 40 --pop 2 --reps 2 --window 45`, detached (
 dir `~/nf-p/pau86/results/runs/20261202-211708-p1496262`, log `~/nf-p/pau86/logs/train_win_20261202T211708Z.log`,
 launched 21:17Z with `NID_SKIP_DOCTOR=1` (see `DECISIONS.md` 21:30Z for why the doctor probe cannot pass on
 this build and why that is not a loosened result check).
+
+## Status 2026-12-02T22:28Z — the 23:30 Vienna target passed with 0 rounds logged, and the cause is measured
+
+The interim loop is **not running and has logged no rounds**. Measured at 22:26-22:27Z:
+
+- **No `train_win.py` process.** The 21:39:59Z run is dead: its log stops at 443 lines with the top-level
+  `AttributeError: 'NoneType' object has no attribute 'get'` at `train_win.py:1288` (`st0.get("me_x")`, with
+  `st0 = state_of(mgr)` at `:652`).
+- **No state source:** `/tmp/nid_state_0.txt` absent, `/tmp/nid_train_state.jsonl` absent (so no reward row and
+  no per-round curve), no `nid_state_bridge` process, `/tmp/nid_events_0.jsonl` last written 15:35:30Z.
+- **Zero rounds**, therefore no reward curve, no reward to check, and the 5-round screen-vs-log check I
+  pre-registered has nothing to run on.
+- The game is alive (pid 1993341, `read_room` = 2, 25 min uptime) and the engineer's own art files
+  (`art/eh_*.png` 22:01Z, `art/ax_*.bin` 22:02Z) show him working the read path, but nothing has trained since
+  21:55Z.
+- R2 side unchanged: **33 rows**, no new row since row 33 (16:16:55Z), counters judged attempts 0, free-row
+  2 of 3, void 2.
+
+Stated plainly, as the target requires: **"functional training tonight" is NOT delivered — 0 of 50 rounds.** The
+unblock, in the order the evidence puts it: (1) the `:1288` None guard so a missing state source costs one
+episode instead of the whole loop; (2) a state source with valid fighter coordinates — today's census press test
+found them (`0x190d800`, type 155, id 102642, opponent in band) while the bridge's own type-word pair test
+(`nid_state_bridge.py:118-146`) never settles; (3) per-round rows carrying `anchor`, `p1_fields_valid`, `reward`,
+`reward_source`, the tally pair and a boundary frame (Addendum 1 to `docs/PREREG-INTERIM-REWARD-CHECK.md`).
