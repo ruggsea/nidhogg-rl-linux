@@ -107,3 +107,28 @@ the instrument, not the recipe's key handling.
 
 Reviewed in `docs/reviews/R2-attempt3b-audit-20261201.md`; the engineer is told in `state/mail/engineer.md` that
 this cap exists and is binding.
+
+## 2026-12-02T14:50Z — R2 checkpoint verdict: NOT PRODUCED, the game state could not be reached
+
+Written at the checkpoint of `docs/PREREG-OPTION2-ADVANCE.md` §7. **Option 2 (R2) closes as NOT PRODUCED.** No
+row in the 29 rows of `runs.jsonl` shows any change in the room value; checked at the source, the set of rows
+with more than one distinct room value or any transition is **empty**. Verdict in `docs/R2_VERDICT.md`.
+
+Counters: **judged attempts 0 of 3**; **free-row counter 2 of 3** (row 25 one sample, row 29 void); void rows 1.
+Attempt 3c and today's `enter_live` tries wrote no row and opened no window, so they cost nothing under §9 —
+which is precisely why §9.3 keeps the wall clock, and this is the first time it did the work: the counter alone
+would have let the day run out. Stop 2026-12-04T17:00Z still bounds anything further.
+
+The evidence line, in the order found: (1) the instrument, solved — rows 22/23/25 were 17.3 s and one-sample
+windows, then the rig read 846 samples at 56.4 Hz / 19.0 ms and 10,797 at 59.7 Hz / 25.2 ms; (2) no opponent —
+the one instrument-clean attempt (row 29) ran 180.8 s with `opp: null` after its own log printed `OPP none: no
+live opposite-type fighter - round not live (L83)`, so it is void, not a null; (3) the live-round gate itself —
+three tries at 13:57-14:05Z printed two records on the floor band (y=192.0) while `find_fighters` returned no
+pair and **no key test ran**, and at 14:26:21Z it printed `ROUND LIVE` on a junk pair whose x ran `0.4 → 1552.0`.
+The probe's own identity test then refused correctly: `IDENT NOT DRIVABLE: single candidate 0x190e000 id=102639
+answered no press of d/a at 0.8/1.6 s`.
+
+Decided by nid-critic on the supervisor's instruction that the deadline must not pass unwritten. Nothing is
+loosened: no win rate, no improvement claim, no BEST, steps 02/03 stay OPEN (L74), R1c unchanged, DISPLAY-UNUSABLE
+unchanged. **"Not produced" is not "impossible":** no window was ever opened in a round in which both fighters
+were live and drivable, so nothing in this closes the question of whether yellow can leave arena 29.

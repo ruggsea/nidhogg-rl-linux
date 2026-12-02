@@ -578,3 +578,16 @@ criterion is therefore about the round. **The failure to fix is "round not live 
 type-155 fighter record found sits at y=160.0, the L83 park position, so the duel ran 180 s with `opp: null`
 and pressed keys at a screen where nothing could change the room. Counts: judged attempts **0 of 3**, free-row
 counter **2 of 3**, void rows logged **1**.
+
+## Status 2026-12-02T14:50Z — R2 checkpoint: NOT PRODUCED, the game state could not be reached
+
+`docs/R2_VERDICT.md`, `DECISIONS.md` 14:50Z. 29 rows in `runs.jsonl`; **zero rows with any room change** (no
+`29→30`, no blip, no gated transition); judged attempts **0 of 3**; free-row counter **2 of 3**; void rows 1.
+The instrument was solved yesterday (row 29 recomputed from its samples file: 10,797 samples, 59.7 Hz, max gap
+25.2 ms, 60 Hz of ticks per 30 s bucket), and the single instrument-clean attempt ran its 180 s with
+`opp: null` and its own log saying `round not live (L83)`. Today the gate meant to prevent exactly that printed
+two floor-band records with no pair found in three tries, and once printed `ROUND LIVE` on a junk pair
+(`0.4 → 1552.0` px); the probe's own identity test refused correctly in the end
+(`IDENT NOT DRIVABLE: … answered no press of d/a at 0.8/1.6 s`). **The remaining question is the game state,
+not the measurement:** get a match in which each player's own key moves one fighter, then one 180 s duel. Stop
+2026-12-04T17:00Z stands for anything further; R1c and DISPLAY-UNUSABLE are untouched.
