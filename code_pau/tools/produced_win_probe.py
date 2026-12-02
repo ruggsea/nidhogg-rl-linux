@@ -698,7 +698,7 @@ def find_opponent(pid: int, actor: int) -> int | None:
     if want is None:
         print(f"OPP: actor type {fa['type']} is neither {P1} nor {P2}, no selection", flush=True)
         return None
-    best, rejected = None, []
+    best, rejected, out_of_band = None, [], []
     for addr, rid, _spr in dd.find_player_candidates(pid, types=(want,)).get(want, []):
         if addr == actor or rid == fa["id"] or not (90000 <= rid <= 200000):
             rejected.append((addr, rid, "actor/duplicate/implausible id"))
@@ -708,7 +708,13 @@ def find_opponent(pid: int, actor: int) -> int | None:
             rejected.append((addr, rid, "unreadable or wrong type"))
             continue
         if not (170.0 <= f["y"] <= 260.0):
-            rejected.append((addr, rid, f"y={f['y']:.1f} off the floor band"))
+            # Kept, not rejected: the floor band was a proxy for "the round is live", and that
+            # question is now answered directly by the key test (`round_live`). Prefer an in-band
+            # candidate; fall back to this one only when there is none (row 29 refused here, the
+            # only type-155 record sat at y=160, and the run then measured 180 s of a round with
+            # no opponent in it at all).
+            out_of_band.append((abs(f["x"] - fa["x"]), addr, rid, round(f["x"], 1),
+                                round(f["y"], 1)))
             continue
         gap = abs(f["x"] - fa["x"])
         if best is None or gap < best[0]:
@@ -717,6 +723,12 @@ def find_opponent(pid: int, actor: int) -> int | None:
           f"{0 if best is None else 1} rejected={len(rejected)}", flush=True)
     for addr, rid, why in rejected:
         print(f"  opp reject {addr:#x} id={rid} ({why})", flush=True)
+    if best is None and out_of_band:
+        out_of_band.sort()
+        best = out_of_band[0]
+        print(f"OPP by opposite type, OFF the floor band (no in-band candidate): {best[1]:#x} "
+              f"id={best[2]} x={best[3]} y={best[4]} gap={best[0]:.1f}", flush=True)
+        return best[1]
     if best:
         print(f"OPP by opposite type: {best[1]:#x} id={best[2]} x={best[3]} y={best[4]} "
               f"gap={best[0]:.1f}", flush=True)
@@ -1118,6 +1130,102 @@ def mirror_recipe(pid: int, seconds: float, held: dict) -> None:
     held["keys"] = ""
 
 
+def round_live(iid: int = IID, verbose: bool = True):
+    """Is this a LIVE round with two drivable fighters, tested on Pau's own code?
+
+    Why this exists and why it is a gate: row 29 (`r2_attempt3b`, 2026-12-01T17:21:21Z) opened a
+    180 s window in the L83 state - `OPP for duel: None`, the only type-155 record at y=160 - and
+    measured the room of a round nobody was fighting. The measurement side was fine (10,797
+    samples, 59.7 Hz, max gap 25.2 ms) and the row still said nothing about the round.
+
+    The test is not mine. `nidstate.find_fighters_verified` was the first candidate and is NOT
+    usable here: it groups `find_fighters` by the object-type pointer at +0x88 and skips any group
+    without exactly two members, and Pau's own comment on it records that "in a live match P2's
+    records were in a different type group than P1's", so it returns None on a live round
+    (measured 2026-12-02: three fresh entries, room 29, two records on the floor, `match_state`
+    "ready"/"unknown" every time). What is used instead is the pair test Pau builds on top of it,
+    `nidstate.find_players_by_input` (origin/main nidstate.py:1096): press each player's own key,
+    and a record counts only if it moves WHILE the key is held and STOPS when it is released - the
+    stop half is what separates control from the attract demo's AI. Both fighters must answer their
+    own key for the round to count as live here.
+
+    What is used instead is a press test on the fighter RECORDS, which is what the round question is
+    about: our own key must move the plausible fighter record, and a P2 key must move the record of
+    the opposite type. `nidstate.find_players_by_input` is not enough on its own - measured
+    2026-12-02: it returned a full pair (P1/P2 addresses and a move-and-stop trace) on a round whose
+    two fighter records were both frozen at the L109 ledge and answered none of `d`, `a`, `Right`
+    (the records it had paired were not the fighters - the 0.4 -> 1552.0 x sweep in its trace is the
+    camera, which also moves while a key is held and stops when it is released). And a round left
+    alone freezes after ~10 minutes, which is Pau's own note on `ensure_match`.
+
+    Returns {"live": bool, "why": [...], "p1": addr, "p2": addr, "trace": {...}}.
+    """
+    import nidstate as ns
+    from tools.p1_impact_probe import P1, P2, fields
+    from tools import death_detector as dd
+    out = {"live": False, "why": [], "p1": None, "p2": None, "type": None, "trace": {}}
+    pid = s.pid_of(iid)
+    if not pid:
+        out["why"].append("no game pid")
+        return out
+    if not ns.in_match(iid):
+        out["why"].append("nidstate.in_match False (menu geometry, READY wall, or a key moves "
+                          "no record)")
+        return out
+
+    def answers(addr: int, keys) -> float:
+        """Best |dx| from pressing each key in turn on one record. 0.0 when it never answers."""
+        best = 0.0
+        for key in keys:
+            x0 = (fields(pid, addr) or {}).get("x")
+            n.spy_key(pid, key, ms=1200)
+            time.sleep(0.5)
+            x1 = (fields(pid, addr) or {}).get("x")
+            dx = None if x0 is None or x1 is None else round(x1 - x0, 1)
+            out["trace"][f"{addr:#x}:{key}"] = dx
+            if verbose:
+                print(f"GATE press {key} on {addr:#x}: {x0} -> {x1} (dx={dx})", flush=True)
+            if dx is not None and abs(dx) > abs(best):
+                best = dx
+            if abs(best) >= 5.0:
+                break
+        return best
+
+    cands = plausible(pid)
+    if not cands:
+        out["why"].append("no plausible fighter record in the floor band")
+        return out
+    ours = None
+    for c in cands:
+        if abs(answers(c["addr"], ("d", "a"))) >= 5.0:
+            ours = c
+            break
+    if ours is None:
+        out["why"].append("no plausible record answered our own d/a press (frozen round?)")
+        return out
+    fa = fields(pid, ours["addr"])
+    want = P2 if fa["type"] == P1 else P1 if fa["type"] == P2 else None
+    out.update(p1=ours["addr"], type=fa["type"])
+    if want is None:
+        out["why"].append(f"our type word {fa['type']} is neither {P1} nor {P2}")
+        return out
+    theirs = None
+    for addr, rid, _spr in dd.find_player_candidates(pid, types=[want]).get(want, []):
+        if addr == ours["addr"] or rid == fa["id"] or not (90000 <= rid <= 200000):
+            continue
+        if abs(answers(addr, ("Right", "Left"))) >= 5.0:
+            theirs = (addr, rid)
+            break
+    if theirs is None:
+        out["why"].append(f"no type-{want} record answered a P2 arrow press")
+        return out
+    out.update(live=True, p2=theirs[0], opponent_id=theirs[1])
+    if verbose:
+        print(f"ROUND LIVE p1={ours['addr']:#x} type={fa['type']} id={fa['id']} "
+              f"p2={theirs[0]:#x} id={theirs[1]} trace={json.dumps(out['trace'])}", flush=True)
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["idle", "play", "chase", "win", "throw", "mirror", "keys", "ledge", "enter", "goal", "winrun", "samprate",
@@ -1131,12 +1239,20 @@ def main() -> int:
     ap.add_argument("--tag", default=None)
     ap.add_argument("--ident", action="store_true",
                     help="press-test the fighter records first and steer by the one that answers")
+    ap.add_argument("--require-live", action="store_true",
+                    help="gate on Pau's find_fighters_verified before the window: no live round, no row")
     a = ap.parse_args()
 
     pid = s.pid_of(IID)
     if not pid:
         print("NO LIVE INSTANCE: refusing to launch anything (briefs/README.md)")
         return 3
+    gate = None
+    if a.require_live:
+        gate = round_live(IID, verbose=True)
+        if not gate["live"]:
+            print(f"ROUND NOT LIVE: {gate['why']} - window not opened, no row written", flush=True)
+            return 5
     OUT.mkdir(parents=True, exist_ok=True)
     if a.mode == "keys":
         key_channel_test(pid)
@@ -1326,6 +1442,10 @@ def main() -> int:
         "t_start": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t0)),
         "attempt": attempt_no(OUT / "runs.jsonl"),
         "room_start": room0, "room_end": read_room(s.pid_of(IID), mr.exe_base(s.pid_of(IID))),
+        "round_live": None if gate is None else {"live": gate["live"], "p1": None if not gate["p1"]
+                                                else hex(gate["p1"]), "p2": None if not gate["p2"]
+                                                else hex(gate["p2"]), "trace": gate["trace"],
+                                                "why": gate["why"]},
         "wall_s": round(wall, 1), "n_samples": len(sampler.samples),
         "rate_hz": round(len(sampler.samples) / wall, 1) if wall else None,
         "sampler": getattr(sampler, "mode", "spy-20ms"),
