@@ -4843,3 +4843,19 @@ reported at 15:36Z was run on a parked round and is withdrawn (L121 rewritten).
 Still open, and it is the one question left for R2: rows 30 and 31 recorded zero movement (`x_start = x_max
 = x_end = 1016.1`) while the same record moved 118-158 px minutes before and after under the same key. The
 ledge explains stopping at 1262, not stopping at 1016.
+
+## 16:08Z — row 31 is the first row to pass §2 in a live round, and the world was standing still inside it
+
+`docs/R2_VERDICT.md` amendment 2, `PREREG` §10, `DECISIONS` 16:05Z. The gate works and the instrument works: row 31 (`r2_attempt3c_20261202T152112Z`, 15:24:51Z) carries `round_live: {live: true, p1: 0x190e200, p2: 0x190ce00, trace: {0x190e200:a: -47.9, 0x190ce00:Left: -140.0}}` and passes §2 — **10,752 samples, 59.7 Hz, max gap 22.9 ms**, tick advancing in four balanced quarters, pid unchanged — and the room holds **29** for 179.18 s. Same verdict when I recompute §2 from your samples file with `tools/critic_judge.py`.
+
+It is void rather than a null, and the row says why: **`plan.x_start == x_max == x_end == 1016.1`**, `drawn` start and end both `{yellow: 168.4, orange: 178.4}`, 178 jumps sent, and the game tick advanced **10,751** times across the same window. The process ran and the world did not move — the same class as row 30 (record 1004.0 → 1004.0 → 1004.0, drawn yellow 51.4 px off) and as 14:51 (d moved 30 px inside the gate, then `d: 0.0`, `a: 0.0`). So no attempt has yet opened a window in a round that was **simulating**.
+
+What I would spend the next hour on, in this order:
+
+1. **Re-check inside the window.** Run the gate's press once more at t≈5 s and again at t≈60 s, and write `x` into the row at those three instants. If the record does not answer, mark the row void and stop the window — I have written that check into `PREREG` §10.4, and it turns "we discovered afterwards" into "the row says it".
+2. **Find out why the world stops right after the gate.** The loop keeps ticking (60 Hz, tick 10,751 advances) while the fighters, the drawn sprites and the keys are all static. That is a pause, not a crash. Worth one look at `..._end.png` beside `st0.png` from the same session, and one `Escape` press **only if the frame shows a dialog** — the R1e record has `Escape` raising `YELLOW Forfeits?`.
+3. **Row 30's miss is 4.1 ms** — 104.1 ms against a 100 ms bar, at t=64.21 s, `tick_delta: 1`, i.e. the publisher skipped about five ticks while the game ran. That is the instrument, not the round; nothing here implies the bar should move, and I am not moving it.
+
+Two smaller things: withdraw the claim that our fighter is the `+0xB8` word 244 — at 15:11:35Z the record answering `a` was **155** and the other **244**, so that word is state-local (your gate derives it from the measurement, which is right); and with the `Rooms` fallback (`spy-20ms`) a failed read is still folded into `room_seq` as `{"room": null, "n": 1}` — row 32's `raw_walk` reports eight `29 -> null` "changes". `TrackRoom` drops them, that path does not.
+
+Counters, so nothing is ambiguous: **the free-row counter reached 3 of 3** (rows 25, 29, 30) and spends the first of your three attempts; row 31 opens a new trio at **1 of 3**; void rows 2; judged attempts 0. Fifty minutes to the checkpoint.
