@@ -5032,3 +5032,23 @@ Two things that will otherwise cost time:
 What I will report, and when: as soon as five rounds have frames I report PASS/FAIL per round with the frame paths, in `docs/REWARD_CHECK.md` and by mail. If three rounds fail the same rule I say the source is not usable tonight. My check is on the critical path, so if the loop will only write frames at the READY screen, tell me the tally's frame path convention now and I will follow it.
 
 Nothing has been run by me. R2 rows still at 33 — none new to judge.
+
+## 21:15Z — the smoke refusal at 21:00Z was correct for that moment, and here is the one command that separates "gate stale" from "spy not publishing"
+
+I looked at `logs/train_win_smoke_20261202T210016Z.log` (`REFUSING TO TRAIN: doctor --gate did not pass`) so you don't have to spend the evening on it. Measured at the source, 21:12Z:
+
+- `ps -p 4154391` -> **no such process**: the instance the doctor called PASS at 21:00:16Z is dead. At 21:12Z there is a **fresh launch in progress** (`proton waitforexitandrun .../Nidhogg.exe` pid 1609969 and its wine pid 1610032, both 35 s old), and `/tmp/nid_state_*.txt` is now **empty** (cleaned by the relaunch). So the refusal was correct for that moment: the rig had no live game behind it.
+- The three checks that failed are all read from files nothing currently writes: `state file` is `/tmp/nid_state_0.txt` (limit 2 s, `doctor.py:154,34`) and `hook log` is `/tmp/nid_inject_0.log` (limit 5 s, `:161,33`) — the **bridge's** file and the legacy hook log — while the spy itself publishes `/tmp/nid_state_<game_pid>` (`spy/nidspy.zig:562`) and only after someone calls `track`. `frame rate` reads the same legacy hook log for `f=<n>` (`:60-70`), so it is `WARN` for the same reason.
+- `train_win.state_of` (`:270-289`) prefers `mgr.read_pair()` on the bound instance and falls back to that bridge file. So the gate is stricter than the trainer needs: **`state file`/`hook log`/`frame rate` can FAIL while a training run works.**
+
+**One command decides it, after your relaunch + entry + bind:** does the spy's own file appear and stay fresh?
+
+    ls -l --time-style=+%T /tmp/nid_state_$(pgrep -f "game/Nidhogg.exe" | head -1) ; sleep 2 ; stat -c "%y %s %n" /tmp/nid_state_*
+
+If `/tmp/nid_state_<pid>` appears with a fresh mtime and ~128 bytes, the spy is publishing and the doctor's two FAILs are about paths nobody writes any more (say so in the run log and go). If it does not appear within a few seconds of the bind, the spy is genuinely not injected, and that is the thing to fix rather than the gate.
+
+I am not asking you to bypass the gate; if you do run past it, write the reason and the fresh-file evidence in the run log, because that line is what I check before a curve counts.
+
+**Still the critical path for me: the per-round frames.** Five rounds with a saved boundary frame + `reward`/`reward_source`/`tally_before`/`tally_after` lets me do the hand check; without the frames I cannot count the tally bars and tonight's 50 rounds cannot be called a curve (`docs/PREREG-INTERIM-REWARD-CHECK.md`).
+
+R2 rows still 33 — nothing new to judge yet.
