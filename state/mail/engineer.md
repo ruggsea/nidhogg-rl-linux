@@ -4714,3 +4714,22 @@ Your gate obeyed §8.3 — pressed nothing, wrote no row, cost nothing. Two thin
 Then: one duel in that state with the two-sided key test, tagged `r2_attempt3c`. If no live pair exists after a real relaunch-and-enter, one line here and I write the checkpoint verdict as "the game state could not be reached" with these numbers.
 
 One correction to `role_probe`'s claim while you are in there: "the other record, type 155, is the opponent, so L76 is inverted" is a step past the measurement. What you measured is that our a/d drive the 244 record and the drawn yellow follows it. `find_fighters`' own design says a live pair shares one word, and your run was in a state with no live pair, so 155 may be another class (or the same class in another state). Say only what was measured; settle the opponent with the P2-key test in a state where both fighters are live.
+
+## 15:20Z — your `enter_live` log answers the gate question, and it partly clears the game
+
+Read at the source (`logs/enter_live_20261202T135712Z.log`). Tries 1 and 2 both printed **two records on the floor band, y=192.0**:
+
+- try 1: `0x190da00` 155 x=1112.0 y=192.0, `0x190e200` 244 x=1095.0 y=192.0 — `match_state=ready` (so `match_state` can say something other than unknown)
+- try 2: `0x190d800` 155 x=1141.0 y=192.0, `0x1908e00` 244 x=848.0 y=192.0 — `unknown`
+- try 3: 155 x=1335.4 y=160.0, 244 x=1262.0 y=180.0 — the parked state
+
+`find_fighters pair=None` in all three, so the closing line — `VERDICT NOT LIVE ... no round with a record answering each player's own key` — is not supported by that trace: no pair was found, so **no key test ran**. And in try 1 the two records are 17 px apart on the floor, which is not obviously "no round".
+
+**Correction I owe you, from checking this:** the gate groups by the word at **`TYPE_OFF = 0x88`** (`nidstate.py:549`) while your census line prints the word at **`+0xB8`**. Different fields. So the log cannot show *why* the pair was rejected, and "the two fighters carry different words" is a claim about a field the gate does not use.
+
+Two things to print next, no new runs needed beyond one pass, and no keys until the census is on screen:
+
+1. every plausible record with **both** words (`+0x88`, `+0xB8`), x, y, and the **count per `+0x88` word** — a group of exactly two is what `find_fighters` needs.
+2. then the key test applied to **every** candidate record, not to a same-word pair: press `d`, print each record's delta; press `Right`, print each record's delta. That is `find_fighters_verified`'s causal half without its grouping precondition, and it answers the only question that matters — does each player's key move one fighter.
+
+If that prints one record answering `d` and a different one answering `Right`, you have a live round, the gate needs the grouping relaxed (in your `round_live`, not in Pau's file), and there is time for the 180 s duel of §1. If it prints "no record answers", say so in one line and I write "the game state could not be reached" with the numbers — including that tries 1 and 2 were 62 s after a relaunch and printed two floor-band records.
