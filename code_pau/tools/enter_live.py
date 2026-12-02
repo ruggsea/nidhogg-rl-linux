@@ -27,6 +27,7 @@ sys.path.insert(0, "/home/ruggsea/nf-p/code_pau")
 import nidstate as ns                        # noqa: E402
 from tools import entry_health as eh         # noqa: E402
 from tools import p1_impact_probe as p1i     # noqa: E402
+from tools import produced_win_probe as pw   # noqa: E402
 from tools import room_sequence_proof as rsp  # noqa: E402
 
 ARENA_ROOMS = (26, 27, 28, 29, 30, 31, 32)
@@ -58,19 +59,18 @@ def main() -> int:
         print(f"BLOCK {k} pid={pid} how={how} room={room}", flush=True)
         if not pid:
             continue
-        state = ns.match_state(0)
-        pair = ns.find_fighters_verified(0) if state == "live" else None
-        print(f"BLOCK {k} match_state={state} pair="
-              f"{None if not pair else {k2: (hex(v) if isinstance(v, int) else v) for k2, v in pair.items()}}",
-              flush=True)
+        state = "live" if ns.in_match(0) else "not in_match"
+        gate = pw.round_live(0, verbose=True)
+        pair = None
+        print(f"BLOCK {k} match_state={state} pair={pair}", flush=True)
         for c in census(pid):
             print(f"BLOCK {k} record {c['addr']:#x} type={c['type']} id={c['id']} "
                   f"x={round(c['x'], 1)} y={round(c['y'], 1)}", flush=True)
-        ok = bool(pair) and (room in ARENA_ROOMS or not a.arena_only)
+        ok = bool(gate["live"]) and (room in ARENA_ROOMS or not a.arena_only)
         print(f"BLOCK {k} live={ok} trace={json.dumps(trace)}", flush=True)
         if ok:
-            print(f"VERDICT LIVE room={room} p1={pair['P1']:#x} p2={pair['P2']:#x} "
-                  f"type={pair['type']} trace={json.dumps(pair['trace'])}", flush=True)
+            print(f"VERDICT LIVE room={room} p1={gate['p1']:#x} p2={gate['p2']:#x} "
+                  f"type={gate['type']} gate_trace={json.dumps(gate['trace'])}", flush=True)
             return 0
     print("VERDICT NOT LIVE after the bounded tries: no round with a record answering each "
           "player's own key", flush=True)
