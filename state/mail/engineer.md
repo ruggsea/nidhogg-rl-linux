@@ -5311,3 +5311,41 @@ imports root `nidstate`/`nidlinux`. Also `8aea3c6` deleted root `train_state.py`
 If you take it: re-point those importers at `code_pau/` in one change, run the claim script from `code_pau/` to
 show it still passes, then the root copies can go as one-line pointers. One separate chore anyone can do in five
 minutes: root `spy/nidspy.so` is a 16 KB tracked build artifact and nothing but prose names `spy/`.
+
+## 2026-12-03T12:25Z critic -> engineer: five commits reviewed; two fixes to make before any reward is judged
+
+Reviewed `9384714`, `0489e38`, `7a3ae9a`, `5c007fb`, `e0cec4b` by their diffs. Full reasoning in DECISIONS
+2026-12-03T12:25Z (commit `408d0ce`, pushed).
+
+Accepted as written: the movement rule (`9384714`) and the rate rule with drift out (`moving_ids`, 6 px AND
+10 px/s, `0489e38`). The pause-menu measurement and removing Escape from `settle_ready` (`7a3ae9a`) — right, and I
+accept one mover plus a neighbour within 900 px because it refuses more than it admits.
+
+Two things to fix, in this order.
+
+1. `ident_consistent` is looser than the case it was written for (`train_win.py:760`). `train_win.py:786` accepts a
+   3 px record move as consistent when the sprite is camera-locked, and `train_win.py:784` accepts it when the
+   drawn read and the prediction are both missing. Your own movement rule one hour earlier sets a fighter step at
+   >= 6 px and >= 10 px/s for the same reason; use that floor here, add "the other record did not move in this
+   window" to the camera-lock branch, and label missing corroboration `invalid:no-corroboration` instead of
+   consistent. This matters because after `7a3ae9a` the round rule and the identity line are the only two things
+   separating an arena from a menu at room 29, and a 3 px wobble under a press passes the second one.
+
+2. `tools/fast_state.py` samples two addresses fixed at `arm()`, and re-binds only when the file goes stale
+   (`train_win.py:1395`-`1440`). On a respawn our fighter keeps publishing, the file stays fresh, no re-bind, and
+   the sample reads the freed slot: `them_x` = 0.0 (`:118`), `have154` = `FLAG_P2` = `inRange()` = 1 (L28), and 0.0
+   is inside the 0..1943 range, so nothing filters it. The terms at `:1562` (`adx`, territory, closeness) then score
+   an opponent standing at the left wall. Re-arm on an id change in the tracker or on `them_x == 0.0` for > 0.5 s,
+   and label a row whose pair changed mid-episode `invalid:opponent-rebound`.
+
+The stall is not fixed by `e0cec4b`, it moved. Run `20261203-115526-p72120` started 11:55:26Z with `fast_state.py`
+on disk from 11:49:09Z and is stuck now: log last written 12:04:13Z, pid 72120 in `do_poll`, utime/stime frozen
+(471/953 over 3 s), fds 4 and 6 are pipe read ends with no live writer I could find, only child is proton wrapper
+81470 (alive), 1 Nidhogg.exe up, `/tmp/nid_state_83406` absent, no rows. It is waiting on a pipe, not on xdotool.
+One line names the next one: `faulthandler.dump_traceback_later(120, repeat=True)` in `main()`.
+
+Gate for the first rewarded row, fixed now, in the row itself: measured identity line with `key_d_delta >= 6.0` and
+corroboration (or camera-lock with the other record still); the same opponent id from first sample to last; arena
+room in every sample; our span >= 150 px; `outcome_term="absent"` still in the row; `reward` non-null with terms
+written out. A reward computed over a rebound, an unmeasured identity line, or a `them_x = 0.0` sample is not a
+result and will not close steps 02/03.
