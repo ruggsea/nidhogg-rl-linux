@@ -658,7 +658,7 @@ def _acquire_episode(mgr, log=print):
             if _me_r is not None:
                 # the entry measurement names our fighter (the record the press moved) - the in-episode
                 # identity test is the weaker one and no longer clears this when it measures nothing
-                global _MEASURED_ACTOR, _MEASURED_TYPE
+                global _OUR_KEY, _MEASURED_ACTOR, _MEASURED_TYPE
                 _MEASURED_ACTOR = {"type": _me_r["type"], "id": _me_r["id"]}
                 _MEASURED_TYPE = _me_r["type"]
                 _p0 = _n._game_pid(_iid0)
@@ -986,6 +986,24 @@ def round_now(iid, min_move=10.0):
     b = _census(gp)
     me, them, why = round_pick(a, b, min_move=min_move)
     if me is None:
+        # FIRST THE UNMISTAKABLE TEST (supervisor 2026-12-03T14:4xZ): a jump moves a fighter tens of px
+        # in Y in half a second, while the parked sprite drifts ~5 px/s in X and not at all in Y. The
+        # x-rate test below is marginal by comparison (ours steps ~15 px against a 5 px/s drift) and the
+        # census is sampled through the push file at ~60 Hz, so the move is seen over many frames.
+        try:
+            from tools import fast_state as _fsj
+            _mj, _tj, _evj = _fsj.ident_by_jump(iid, gp, log=print)
+            if _mj is not None:
+                global _MEASURED_ACTOR, _MEASURED_TYPE
+                _OUR_KEY = _evj["chosen"]["key"]
+                _MEASURED_TYPE, _MEASURED_ACTOR = _mj["type"], {"type": _mj["type"], "id": _mj["id"]}
+                why = (f"identity by jump: id {_mj['id']} type {_mj['type']} moved "
+                       f"{_evj['chosen']['y_span']} px in y on {_evj['chosen']['key']}")
+                return _mj, _tj, why
+            print(f"  jump rule: {_evj.get('why') or 'no record moved >= 10 px in y'}")
+        except Exception as _e:
+            print(f"  jump rule failed: {_e!r}")
+    if me is None:
         # our key set may be the arrows on this launch (measured 2026-12-03T07:0xZ: `d` moved nothing
         # while `Right` moved a record by +15 px, with the spy answering and the window focused)
         _n.spy_key(gp, "Right", ms=300)
@@ -993,7 +1011,6 @@ def round_now(iid, min_move=10.0):
         c = _census(gp)
         me, them, why2 = round_pick(b, c, min_move=min_move)
         if me is not None:
-            global _OUR_KEY
             _OUR_KEY = "Right"
             why = why2 + " (arrows drive this launch)"
         b = c

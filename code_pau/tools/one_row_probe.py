@@ -80,12 +80,16 @@ def rule(pid, key, hold_ms=300, gap_s=0.7):
     return me, them, ev
 
 
+from tools.fast_state import ident_by_jump   # noqa: E402  (the rule lives with the push file)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seconds", type=float, default=30.0)
     ap.add_argument("--out", default="results/probe_rows.jsonl")
     ap.add_argument("--iid", type=int, default=0)
     ap.add_argument("--tag", default="probe0")
+    ap.add_argument("--no-jump", action="store_true", help="skip the jump rule (x-rate only)")
     a = ap.parse_args()
 
     pid = n._game_pid(a.iid)
@@ -99,7 +103,12 @@ def main() -> int:
     print(f"game pid {pid}, spy {ok}")
 
     me = them = None
-    for key in ("d", "Right"):
+    if not a.no_jump:
+        me, them, evj = ident_by_jump(a.iid, pid, log=print)
+        print("JUMP RULE: " + json.dumps(evj))
+        if me is None:
+            print("  the jump rule found no record with a y move >= 10 px: falling back to the x rule")
+    for key in ("d", "Right") if me is None else ():
         me, them, ev = rule(pid, key)
         print(json.dumps(ev, indent=None))
         if me is not None:

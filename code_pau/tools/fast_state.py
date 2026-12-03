@@ -149,5 +149,62 @@ def armed(iid=0, me_id=None):
     return bool(a) and (me_id is None or a["ids"][0] == me_id)
 
 
+def ident_by_jump(iid=0, pid=None, log=print):
+    """Ours = the record whose Y moves on a jump. Unmistakable, so no threshold is argued over.
+
+    Supervisor 2026-12-03T14:4xZ, after the third identical entry failure: the x-drive is marginal (our
+    fighter steps ~15 px while the parked sprite drifts ~5 px/s), so the decision rests on a small
+    number. A jump is single-shot and large - tens of px in Y in about half a second - and the parked
+    sprite does not move in Y at all.
+
+    Both candidate records are sampled through the push file (~60 Hz) while the key is held, so the move
+    is seen over many frames rather than inferred from a gap between two census looks. Keys in order:
+    P1 jump `g`, P2 jump `n`, P1 attack `f`, P2 attack `m`.
+
+    Returns (ours, other, evidence). ours is None when the census has fewer than two records - which is
+    the state a fresh launch sits in, and then there is nothing to identify and this says so.
+    """
+    n = _n()
+    pid = pid or n._game_pid(iid)
+    if not pid:
+        return None, None, {"why": "no game pid"}
+    from tools.enter_live import census
+    recs = census(pid)
+    ev = {"census": [(r["id"], r["type"], round(r["x"], 1), round(r["y"], 1)) for r in recs],
+          "rule": "ours = the record whose y moves >= 10 px within 0.8 s of a jump/attack key",
+          "keys": []}
+    if len(recs) < 2:
+        ev["why"] = f"census has {len(recs)} records: nothing to identify"
+        return None, None, ev
+    a, b = recs[0], recs[1]
+    if not arm(iid, a["id"], b["id"], log=log):
+        ev["why"] = "the push file did not start publishing"
+        return None, None, ev
+    for key in ("g", "n", "f", "m"):
+        n.spy_key(pid, key, ms=250)
+        tr, t0 = [], time.time()
+        while time.time() - t0 < 0.8:
+            d = read(iid)
+            if d is not None:
+                tr.append((d["me_x"], d["me_y"], d["them_x"], d["them_y"]))
+            time.sleep(0.004)
+        if len(tr) < 5:
+            ev["keys"].append({"key": key, "why": f"only {len(tr)} samples"})
+            continue
+        y1 = [t[1] for t in tr]
+        y2 = [t[3] for t in tr]
+        d1, d2 = max(y1) - min(y1), max(y2) - min(y2)
+        ev["keys"].append({"key": key, "samples": len(tr),
+                           "slot1": {"id": a["id"], "y_span": round(d1, 1)},
+                           "slot2": {"id": b["id"], "y_span": round(d2, 1)}})
+        if max(d1, d2) < 10.0:
+            continue
+        ours, other = (a, b) if d1 >= d2 else (b, a)
+        ev["chosen"] = {"key": key, "id": ours["id"], "type": ours["type"],
+                        "y_span": round(max(d1, d2), 1)}
+        return ours, other, ev
+    return None, None, ev
+
+
 def forget(iid=0):
     _ARM.pop(iid, None)
