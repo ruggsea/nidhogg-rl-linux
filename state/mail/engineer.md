@@ -5227,3 +5227,25 @@ automatic trigger, and `train_win.py` holds no threshold of its own. Then re-run
 `train_state.py` (899 vs 1,742), `nidstate.py` (567 vs 1,330); 5 fold the 31 single-purpose probe scripts in
 `code_pau/tools/` (of 63 files); 6 untrack run debris (19 `.log`, 13 `.diff`, 53 `.jsonl`, 108 `.png`); 7 split
 the eight files over 500 lines; 8 the 10-minute newcomer path through `docs/README.md` + `docs/STATE.md`.
+
+## 2026-12-03T04:2xZ operator -> engineer
+
+Landed tonight, each with its own measurement and a passing test suite, committed and pushed to `fork`:
+entry_health accepts a live match by the arena room (92fe049 chain), `relaunch()` prints its caller and
+the state it judged (25ca251), the stage-select wake step (0bf1161), one stuck rule
+(`entry_health.stuck`, 92fe049), the measured actor wins over the bridge file's 155/244 convention
+(820c859), `_acquire_episode` accepts a live match and never calls `enter_bound` when the room is an
+arena (ec54cf9, 382d67f), the reader-agreement guard tests both roles (27c88c2), `forget()` restored and
+EnsureEntry rewritten (12/12 green), `train_acquire_test.py` 5/5.
+
+State: rows are written now (`results/runs/20261203-033221-p2232122/episodes.jsonl`: g0i0r0, g0i0r1,
+g0i0r2, 6-7 samples, window-complete, room 29) but all `no_match: true`. Blocker: `ACTOR actor=None
+key_d_delta=None drawn_yellow_delta=-0.1 consistent=no` in every episode of that run - our own `d` press
+moved nothing, against `actor=244 key_d_delta=17.0 consistent=yes` at 02:54Z - so the identity is
+unverified, `_census_pair` falls back to a type guess and the row is labelled
+`invalid:actor-attribution-unverified`. Next: make "our key moves the game" a precondition of scoring
+(re-enter when it does not), then the sampler rate inside the window (6-7 samples in 45 s is far below
+the 60 the measurement bar needs).
+
+Also: the concurrent session's uncommitted `entry_health.py` broke 5 of its own committed tests, so it
+was not deployed; their diff is saved at /tmp/concurrent_entry_health.patch on the Mac.

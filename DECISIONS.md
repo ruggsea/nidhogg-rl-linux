@@ -1644,3 +1644,30 @@ immediate signature), which is exactly the failure this item removes.
 automatic relaunch (`train_win.py:730` "no record answered d", `:1590`) must first ask the rule and, if it answers
 **live**, not relaunch. Patch handed to the engineer in `state/mail/engineer.md` `## Critic plan`; it lands
 between runs only, since the 00:58Z run uses `code_pau/train_win.py`.
+
+## 2026-12-03T04:2xZ — the entry path no longer relaunches live matches; rows land, the reward does not
+
+Chosen: `_acquire_episode` accepts a live match on the room counter alone, before `enter_bound` is
+called at all; the reader-agreement guard tests both roles; `ensure_entry` accepts an arena room;
+`entry_health.forget()` exists again. Alternative rejected: keeping the relaunch-on-failure logic in
+`enter_bound` (room_sequence_proof.py:79), which is what threw away live matches all night because its
+binding step goes through `find_players_by_input`, a function measured to return non-records on this
+build. Decided by: supervisor 03:25Z and the collected measurements below.
+
+Evidence, each from a log on pippi:
+- `logs/train_win_20261203T0205*.log` — RELAUNCH with the caller trace printed: `play` ->
+  `_acquire_episode` -> `room_sequence_proof.py`, i.e. `enter_bound`'s second attempt, not a stuck rule.
+- `logs/train_win_20261203T025404Z.log` — `acquire: already live and drivable (room=29): not calling
+  enter_bound, not relaunching`; no relaunch after it.
+- `logs/train_win_20261203T033221Z.log` — three rows written (`g0i0r0`, `g0i0r1`, `g0i0r2`, 6-7 samples,
+  `exit=window-complete`, room 29), all `no_match: true`.
+
+What still blocks a reward, from the same log: every episode's identity step reads
+`ACTOR actor=None id=None key_d_delta=None drawn_yellow_delta=-0.1 consistent=no` (the earlier 02:54Z
+run measured `actor=244 key_d_delta=17.0 consistent=yes`), so our own `d` press produced no movement in
+these episodes; the census then holds six records (two parked per type at y=160 plus one live per type
+at y=192) and `_census_pair` falls back to a type guess that can invert me/them — `me=[1112..1112]`
+constant while the opponent's span was 24 px. A row whose identity is unverified is labelled
+`invalid:actor-attribution-unverified`, so nothing was scored.
+Change if: a future run shows a measured actor (`consistent=yes`) whose record is the one the row calls
+me, in which case the remaining defect is elsewhere and this note must be corrected.
