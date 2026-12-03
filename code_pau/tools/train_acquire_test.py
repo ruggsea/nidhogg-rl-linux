@@ -30,7 +30,10 @@ class _Mgr:
 
 
 class _RspNone:
+    called = 0
+
     def enter_bound(self, iid=0, relaunch=True, verbose=True):
+        type(self).called += 1
         return None, None, []
 
 
@@ -42,6 +45,9 @@ class _RspPid:
 class AcquireLiveAccept(unittest.TestCase):
     def setUp(self):
         self._rsp, self._gp = TW._rsp, nidlinux._game_pid
+        self._drv = eh.drivable_now
+        eh.drivable_now = staticmethod(lambda iid=0: False)
+        _RspNone.called = 0
         TW._rsp = _RspNone()
         nidlinux._game_pid = staticmethod(lambda iid=0: 4242)
         eh.read_xy = lambda iid=0: (1058.0, 1112.0)
@@ -49,6 +55,7 @@ class AcquireLiveAccept(unittest.TestCase):
 
     def tearDown(self):
         TW._rsp, nidlinux._game_pid = self._rsp, self._gp
+        eh.drivable_now = self._drv
 
     def test_live_arena_without_bind_is_accepted(self):
         """fv False, room 29: the exact state the relaunch fired on. Must accept, not refuse."""
@@ -62,6 +69,15 @@ class AcquireLiveAccept(unittest.TestCase):
         eh.snapshot = lambda tag, iid=0: {"tag": tag, "fv": True, "room": None,
                                           "wall": None, "yel": 0, "ready": True}
         self.assertEqual(TW._acquire_episode(self.mgr), 4242)
+
+    def test_already_live_is_never_entered_or_relaunched(self):
+        """Room 29 and a drivable fighter: enter_bound must not run, so its second attempt cannot
+        call relaunch (room_sequence_proof.py:79) - the relaunch at 2026-12-03T02:4xZ."""
+        eh.snapshot = lambda tag, iid=0: {"tag": tag, "fv": False, "room": 29,
+                                          "wall": None, "yel": 0, "ready": False}
+        eh.drivable_now = staticmethod(lambda iid=0: True)
+        self.assertEqual(TW._acquire_episode(self.mgr), 4242)
+        self.assertEqual(_RspNone.called, 0)
 
     def test_menu_room_is_refused(self):
         """room 20 is rMatchStats and fv False: not a live match, so still no episode."""

@@ -516,12 +516,34 @@ def _acquire_episode(mgr, log=print):
     """
     if _rsp is None:
         return None
+    _iid0 = getattr(mgr, "iid", 0)
+    pid, how, trace = None, None, []
+    # NEVER RELAUNCH A LIVE MATCH, AND CHECK BEFORE enter_bound. enter_bound's second attempt calls
+    # eh.relaunch unconditionally (room_sequence_proof.py:79) and it reaches that attempt because its
+    # binding step goes through sm.bind -> find_players_by_input, which returns non-records on this
+    # build (measured 2026-12-01). Measured 2026-12-03T02:4xZ: the relaunch trace was train_win.py:746
+    # in play -> train_win.py:520 in _acquire_episode -> room_sequence_proof.py, and the relaunch's own
+    # snapshot judged "room 29 is an arena" (the entry_health verdict printed right above it). So when
+    # the match is already live and drivable, use it: enter_bound is not called at all.
     try:
-        pid, how, trace = _rsp.enter_bound(iid=getattr(mgr, "iid", 0),
-                                           relaunch=True, verbose=True)
+        import nidlinux as _n
+        from tools import entry_health as _eh
+        _snap0 = _eh.snapshot("acq_pre", _iid0)
+        if _eh.live_room(_snap0) and _eh.drivable_now(_iid0):
+            _p0 = _n._game_pid(_iid0)
+            if _p0:
+                pid, how = _p0, "already-live"
+                log(f"  acquire: already live and drivable (room={_snap0.get('room')}): "
+                    f"not calling enter_bound, not relaunching")
     except Exception as e:
         log(f"  acquire error: {e}")
         return None
+    if not pid:
+        try:
+            pid, how, trace = _rsp.enter_bound(iid=_iid0, relaunch=True, verbose=True)
+        except Exception as e:
+            log(f"  acquire error: {e}")
+            return None
     # (the repointing for either route runs once at the end of this function)
     if not pid:
         # ACCEPT A LIVE MATCH WHEN NOTHING BINDS (supervisor 2026-12-02T03:2xZ). enter_bound's binding
@@ -535,14 +557,14 @@ def _acquire_episode(mgr, log=print):
         try:
             import nidlinux as _n
             from tools import entry_health as _eh
-            _snap = _eh.snapshot("acq_accept", getattr(mgr, "iid", 0))
-            _xy = _eh.read_xy(getattr(mgr, "iid", 0))
+            _snap = _eh.snapshot("acq_accept", _iid0)
+            _xy = _eh.read_xy(_iid0)
             _live = bool(_eh.live_room(_snap) or _snap.get("fv"))
             log(f"  acquire: nothing bound; fv={_snap.get('fv')} room={_snap.get('room')} "
                 f"wall={_snap.get('wall')} yel={_snap.get('yel')} direct_xy={_xy} -> "
                 f"{'ACCEPT' if _live else 'refuse'}")
             if _live:
-                _p = _n._game_pid(getattr(mgr, "iid", 0))
+                _p = _n._game_pid(_iid0)
                 if _p:
                     pid, how = _p, "live-accept"
                     log(f"  acquire: accepted a live match without a bind "
