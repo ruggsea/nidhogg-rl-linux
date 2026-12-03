@@ -282,6 +282,32 @@ def drivable_now(iid):
         return False
 
 
+FLOOR_Y = 170.0          # at or above this a record is a fighter on the round floor, not a menu sprite
+
+
+def fighter_on_floor(iid=IID):
+    """Is any census record a fighter standing on the round floor? (y >= FLOOR_Y)
+
+    MEASURED 2026-12-03T04:4xZ. `fv` and `wall` are NOT usable as live tests on this build: on the
+    select screen inside an arena room the snapshot read `fv=True` and `wall=159.5`, and the census held
+    SEVEN records, two per type, every one at y<=160 - a roster layout -
+    [(102864,155,1566,160), (103952,155,1103,136), (104619,155,987,96), (104713,155,202,128),
+     (103949,244,817,136), (104616,244,936,74), (104710,244,118,128)]
+    while `d` and `a` moved nothing (a menu ignores in-round keys), which is also why the identity press
+    measurement returned None. A round has a fighter on the floor at y~192; the trainer accepted that
+    screen on `fv` alone and played episodes on menu coordinates. The room counter is necessary but not
+    sufficient: both readers agreed on room 4/29 while this screen was up.
+    """
+    try:
+        from tools.enter_live import census
+        p = pid(iid)
+        if not p:
+            return False
+        return any(r["y"] >= FLOOR_Y for r in census(p))
+    except Exception:
+        return False
+
+
 def ensure_entry(iid=IID):
     """Health gate, then enter Match_v2. True only for a verified live match.
 

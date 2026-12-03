@@ -47,6 +47,8 @@ class AcquireLiveAccept(unittest.TestCase):
         self._rsp, self._gp = TW._rsp, nidlinux._game_pid
         self._drv = eh.drivable_now
         eh.drivable_now = staticmethod(lambda iid=0: False)
+        self._flr = eh.fighter_on_floor
+        eh.fighter_on_floor = staticmethod(lambda iid=0: True)
         _RspNone.called = 0
         TW._rsp = _RspNone()
         nidlinux._game_pid = staticmethod(lambda iid=0: 4242)
@@ -56,6 +58,7 @@ class AcquireLiveAccept(unittest.TestCase):
     def tearDown(self):
         TW._rsp, nidlinux._game_pid = self._rsp, self._gp
         eh.drivable_now = self._drv
+        eh.fighter_on_floor = self._flr
 
     def test_live_arena_without_bind_is_accepted(self):
         """fv False, room 29: the exact state the relaunch fired on. Must accept, not refuse."""
@@ -65,10 +68,18 @@ class AcquireLiveAccept(unittest.TestCase):
         self.assertIsNotNone(self.mgr.proc)
         self.assertIsNone(self.mgr.bound_inst)
 
-    def test_fv_true_without_room_is_accepted(self):
+    def test_fv_true_without_room_is_refused(self):
+        """fv is a documented false positive on this build (the select screen read fv=True with a
+        roster census), so fv alone is no longer an accept."""
         eh.snapshot = lambda tag, iid=0: {"tag": tag, "fv": True, "room": None,
                                           "wall": None, "yel": 0, "ready": True}
+        self.assertIsNone(TW._acquire_episode(self.mgr))
+
+    def test_room_with_a_fighter_on_the_floor_is_accepted(self):
+        eh.snapshot = lambda tag, iid=0: {"tag": tag, "fv": False, "room": 29,
+                                          "wall": None, "yel": 0, "ready": False}
         self.assertEqual(TW._acquire_episode(self.mgr), 4242)
+        self.assertEqual(_RspNone.called, 0)
 
     def test_already_live_is_never_entered_or_relaunched(self):
         """Room 29 and a drivable fighter: enter_bound must not run, so its second attempt cannot
@@ -78,6 +89,15 @@ class AcquireLiveAccept(unittest.TestCase):
         eh.drivable_now = staticmethod(lambda iid=0: True)
         self.assertEqual(TW._acquire_episode(self.mgr), 4242)
         self.assertEqual(_RspNone.called, 0)
+
+    def test_menu_census_inside_an_arena_room_is_refused(self):
+        """The 04:4xZ measurement: room 29 and fv True with a roster census (no fighter on the floor)
+        must NOT be accepted - seven episodes were played on that screen and all came out
+        invalid:not-live."""
+        eh.fighter_on_floor = staticmethod(lambda iid=0: False)
+        eh.snapshot = lambda tag, iid=0: {"tag": tag, "fv": True, "room": 29,
+                                          "wall": 159.5, "yel": 0, "ready": True}
+        self.assertIsNone(TW._acquire_episode(self.mgr))
 
     def test_menu_room_is_refused(self):
         """room 20 is rMatchStats and fv False: not a live match, so still no episode."""

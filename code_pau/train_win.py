@@ -537,7 +537,13 @@ def _acquire_episode(mgr, log=print):
         # is the signal that holds (R2 row 31: room 29 for 10,752 samples at 60 Hz), so it decides;
         # drivability is measured and printed, never gating.
         _drv = None
-        if _eh.live_room(_snap0) or _snap0.get("fv"):
+        # A FIGHTER ON THE FLOOR, NOT fv. Measured 2026-12-03T04:4xZ: on the select screen inside an
+        # arena room, snapshot read fv=True and wall=159.5 while the census held seven records, two per
+        # type, all at y<=160 (a roster), and `d`/`a` moved nothing - so every episode was played on
+        # menu coordinates and came out invalid:not-live, 7 of them in one run
+        # (logs/train_win_20261203T033221Z.log). fv is a documented false positive on this build, so
+        # the accept needs a fighter on the round floor (entry_health.FLOOR_Y) in addition to the room.
+        if _eh.live_room(_snap0) and _eh.fighter_on_floor(_iid0):
             _drv = _eh.drivable_now(_iid0)
             _p0 = _n._game_pid(_iid0)
             if _p0:
@@ -568,7 +574,7 @@ def _acquire_episode(mgr, log=print):
             from tools import entry_health as _eh
             _snap = _eh.snapshot("acq_accept", _iid0)
             _xy = _eh.read_xy(_iid0)
-            _live = bool(_eh.live_room(_snap) or _snap.get("fv"))
+            _live = bool(_eh.live_room(_snap) and _eh.fighter_on_floor(_iid0))
             log(f"  acquire: nothing bound; fv={_snap.get('fv')} room={_snap.get('room')} "
                 f"wall={_snap.get('wall')} yel={_snap.get('yel')} direct_xy={_xy} -> "
                 f"{'ACCEPT' if _live else 'refuse'}")
