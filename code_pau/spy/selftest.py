@@ -36,40 +36,56 @@ def main():
 
     assert "pong" in n.ping(pid), "ping"
 
-    # PUSHED STATE (the protocol nidlinux and tools/fast_state use today): track two float slots, then
-    # read them back from /tmp/nid_state_<pid>. The old block here used n.watch/n.wait_watch, an API
-    # nidlinux no longer has (measured 2026-12-03T17:2xZ: AttributeError: module 'nidlinux' has no
-    # attribute 'watch'), so this self-test had been unable to say anything about the spy at all.
+    # PUSHED STATE (the protocol nidlinux and tools/fast_state use today). The tracked address is a
+    # RECORD BASE, not the value: nidspy.zig reads off_x=0xEC and off_y=0xF0 from it (nidspy.zig:42-43,
+    # 349-350). Passing the address of the float itself - which is what this self-test did first, and what
+    # made it report `4.35e-41, 0.0` as if the spy were broken - reads whatever happens to live 0xEC bytes
+    # further on. So: two fake 0x200 records with known floats at those offsets.
+    X_OFF, Y_OFF, REC = 0xEC, 0xF0, 0x200
+    r1 = ctypes.create_string_buffer(REC)
+    r2 = ctypes.create_string_buffer(REC)
     f1 = ctypes.c_float(1.5)
     f2 = ctypes.c_float(-2.5)
-    n.track(pid, ctypes.addressof(f1), ctypes.addressof(f2), 0, 0)
+    g1 = ctypes.c_float(3.25)
+    g2 = ctypes.c_float(-4.75)
+    ctypes.memmove(ctypes.addressof(r1) + X_OFF, ctypes.byref(f1), 4)
+    ctypes.memmove(ctypes.addressof(r1) + Y_OFF, ctypes.byref(f2), 4)
+    ctypes.memmove(ctypes.addressof(r2) + X_OFF, ctypes.byref(g1), 4)
+    ctypes.memmove(ctypes.addressof(r2) + Y_OFF, ctypes.byref(g2), 4)
+    n.track(pid, ctypes.addressof(r1), ctypes.addressof(r2), 0, 0)
     st = None
     t0 = time.time()
     while time.time() - t0 < 2.0:
         st = n.state(pid)
-        if st is not None and st.p1_x == 1.5 and st.p2_x == -2.5:
+        if st is not None and st.p1_x == 1.5 and st.p1_y == -2.5 and st.p2_x == 3.25:
             break
         time.sleep(0.02)
     assert st is not None, "track/state published nothing within 2 s"
-    assert (st.p1_x, st.p2_x) == (1.5, -2.5), f"tracked values {st.p1_x}, {st.p2_x}"
-    f2.value = -7.25
+    assert (st.p1_x, st.p1_y, st.p2_x, st.p2_y) == (1.5, -2.5, 3.25, -4.75), \
+        f"tracked values {st.p1_x}, {st.p1_y}, {st.p2_x}, {st.p2_y}"
+    f1.value = 9.5
+    ctypes.memmove(ctypes.addressof(r1) + X_OFF, ctypes.byref(f1), 4)
     t0 = time.time()
     while time.time() - t0 < 2.0:
         st = n.state(pid)
-        if st is not None and st.p2_x == -7.25:
+        if st is not None and st.p1_x == 9.5:
             break
         time.sleep(0.02)
-    assert st is not None and st.p2_x == -7.25, f"track did not follow the value: {st}"
+    assert st is not None and st.p1_x == 9.5, f"track did not follow the record: {st}"
     seqs = []
     for _ in range(5):
         st2 = n.wait_state(pid, st.seq if st else 0, timeout=0.5)
         assert st2 is not None, "state stream stopped (no new sample in 0.5 s)"
         seqs.append(st2.seq)
         st = st2
-    n.watch(pid, [0x8])                      # unmapped: skipped, must not crash
-    time.sleep(0.05)
-    assert n.watched(pid).count == 0, "unmapped watch address was accepted"
-    n.unwatch(pid)
+    # The unmapped-address case, on today's API: tracking an address the spy cannot map must be
+    # refused (or skipped) without crashing the spy. `watch/unwatched/unwatch` no longer exist
+    # (measured 2026-12-03T17:5xZ: this line was the second stale-API failure in this file), so the
+    # check is: a bogus track must leave the spy answering.
+    n.track(pid, 0x8, 0, 0, 0)
+    time.sleep(0.2)
+    assert "pong" in n.ping(pid), "the spy stopped answering after a track of an unmapped address"
+    n.track(pid, 0, 0, 0, 0)                 # all zeros = stop publishing
 
 
     # dump: a known buffer must come back byte-identical

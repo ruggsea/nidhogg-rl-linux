@@ -2208,3 +2208,26 @@ the push file, then follow a change and five new seqs). First result on pippi, b
 So: both builds load and answer outside the game; the in-game failure ("mapped but not answering") is
 specific to the game process, and the value layout is a separate code defect the repaired selftest has now
 made visible. Neither is fixed yet; both are named.
+
+## 2026-12-03T18:0xZ — the spy is functional; the "wrong values" were the selftest's own bug; the gate now checks a value
+
+Repaired `spy/selftest.py` (it had two stale-API blocks: `n.watch`/`n.watched`/`n.unwatch`, which
+nidlinux no longer has). First run said the tracked values came back as `4.35e-41, 0.0` where `1.5, -2.5`
+were tracked, and I read that as a broken spy or a layout mismatch. It was neither: **a tracked address is
+a RECORD BASE, not the address of the value** — `nidspy.zig:42-43` sets `off_x = 0xEC`, `off_y = 0xF0` and
+lines 349-350 read `p1_x = loadF32(p, off_x)` from the tracked address. The selftest had passed the address
+of the float itself, so the spy read whatever lives 0xEC bytes further on — a denormal. `Snapshot`
+(nidspy.zig:56-75) is f32 fields at exactly the offsets in `nidlinux.STATE_FMT` (`<IIQQIIfffIfffIII56s`,
+128 bytes), so the reader and writer agree; nothing needed rebuilding.
+
+With two fake 0x200 records carrying known floats at 0xEC/0xF0, the repaired selftest PASSES on both
+builds — code_pau's 197,880 (md5 f9040751…) and the other trees' 177,704 (md5 ae0bde04…):
+`round trip: p50=2.11 ms p99=2.17 ms (474 pulls/s)`, `selftest OK`. So the spy is functional, and the
+in-game silence is a property of the game process, not of the library.
+
+Chosen for the launch gate: it no longer just pings. It pings (≤2 s), then makes the spy sample a KNOWN
+number — the room counter at `exe_base + ROOM_OFF`, put in the score slot with
+`n.track(pid, 0, 0, room_addr, 0)` — and requires the published `score_orange` to equal a direct read of
+the same address exactly, with the value in 0..81. Refusal prints the two numbers. Verified refusing in
+2.0 s with no game. The write-a-known-pair form is what the selftest does in our own process, where we can
+allocate; in the game we cannot write into the process, so the known number is one already there.

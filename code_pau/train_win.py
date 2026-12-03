@@ -2200,21 +2200,54 @@ def deadline(seconds, name):
 
 
 def _spy_gate(iid=0, budget=2.0, wait=0.25):
-    """(ok, pid, seconds) - is the in-game spy answering on this instance's game pid?
+    """(ok, pid, seconds) - does the in-game spy ANSWER WITH A CORRECT VALUE on this game pid?
 
-    Two seconds, at launch, before any run work: see the refusal text in main().
+    A ping is not enough (supervisor 2026-12-03T17:5xZ): a spy that answers with garbage would pass it.
+    So the gate makes the spy sample a KNOWN number and compares it with what this process reads at the
+    same address - the room counter (exe_base + ROOM_OFF, read by nidmem's own path). Exact match
+    required, value must be a plausible room index.
+
+    Round trip: `n.track(pid, 0, 0, room_addr, 0)` puts the room counter in the score slot the spy
+    publishes; `n.state(pid).score_orange` must equal `struct.unpack("<i", n.memory(pid, room_addr, 4))`.
+    The write-a-known-pair form of this check is what spy/selftest.py does, where we can allocate; in the
+    game we cannot write into the process, so the known number is one that is already there.
     """
+    import struct as _struct
     t0 = time.time()
     pid = None
-    while time.time() - t0 < budget:
+    while time.time() - t0 < budget:                       # phase 1: does it answer at all?
         try:
             pid = n._game_pid(iid) or pid
             if pid and n.ping(pid):
-                return True, pid, time.time() - t0
+                break
         except Exception:
             pass
         time.sleep(wait)
-    return False, pid, time.time() - t0
+    else:
+        return False, pid, time.time() - t0
+    if not pid:
+        return False, pid, time.time() - t0
+    try:                                                    # phase 2: is the value right?
+        from nidmem import ROOM_OFF, exe_base
+        room_addr = exe_base(pid) + ROOM_OFF
+        raw = n.memory(pid, room_addr, 4, "/tmp/tw_spy_gate_room.bin")
+        truth = _struct.unpack("<i", raw)[0] if raw else None
+        if truth is None or not (0 <= truth < 82):
+            return False, pid, time.time() - t0
+        n.track(pid, 0, 0, room_addr, 0)
+        t1 = time.time()
+        while time.time() - t1 < 2.0:
+            st = n.state(pid)
+            if st is not None and (st.flags & n.FLAG_SCORE) and st.score_orange == truth:
+                return True, pid, time.time() - t0
+            time.sleep(0.05)
+        got = None if st is None else getattr(st, "score_orange", None)
+        print(f"  spy gate: answer but wrong value: score_orange={got} vs room={truth} "
+              f"at {room_addr:#x}", flush=True)
+        return False, pid, time.time() - t0
+    except Exception as e:
+        print(f"  spy gate: value check failed ({e!r})", flush=True)
+        return False, pid, time.time() - t0
 
 
 def start_watchdog():
