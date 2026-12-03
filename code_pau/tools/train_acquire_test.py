@@ -96,10 +96,11 @@ class AcquireLiveAccept(unittest.TestCase):
         self.assertEqual(_RspNone.called, 0)
 
     def test_menu_census_inside_an_arena_room_is_refused(self):
-        """The 04:4xZ measurement: room 29 and fv True with a roster census (no fighter on the floor)
-        must NOT be accepted - seven episodes were played on that screen and all came out
-        invalid:not-live."""
-        eh.fighter_on_floor = staticmethod(lambda iid=0: False)
+        """The 04:4xZ measurement: room 29 and fv True with a roster census (no fighter moves) must NOT
+        be accepted - seven episodes were played on that screen and all came out invalid:not-live. The
+        refusal now comes from the round rule (movement), not from a height."""
+        TW.round_now = staticmethod(lambda iid=0, min_move=10.0: (
+            None, None, "0 fighters moved >= 10 px (best 0.4; 5 records in the band)"))
         eh.snapshot = lambda tag, iid=0: {"tag": tag, "fv": True, "room": 29,
                                           "wall": 159.5, "yel": 0, "ready": True}
         self.assertIsNone(TW._acquire_episode(self.mgr))
@@ -191,41 +192,55 @@ class RoundPick(unittest.TestCase):
               {"id": 103158, "type": 244, "x": 301.0, "y": 127.0},
               {"id": 102698, "type": 244, "x": 1922.0, "y": 96.0}]
 
-    def _after(self, dx_me=18.0, dx_them=0.0):
-        out = [dict(r) for r in self.BEFORE]
+    # The rule is MOVEMENT, not height (supervisor 2026-12-03T07:18Z): our actor 103457 at y=192 and
+    # the opponent 103568 at y=160, both moving, are a round; a fixed y>=170 cut the opponent.
+    LOGGED_BEFORE = [{"id": 103457, "type": 244, "x": 1156.0, "y": 192.0},
+                     {"id": 103568, "type": 155, "x": 1338.0, "y": 160.0},
+                     {"id": 102833, "type": 155, "x": 1889.0, "y": 96.0},
+                     {"id": 102698, "type": 244, "x": 1922.0, "y": 96.0}]
+
+    def _logged_after(self, dx_me=18.0, dx_them=44.0):
+        out = [dict(r) for r in self.LOGGED_BEFORE]
         for r in out:
             if r["id"] == 103457:
                 r["x"] += dx_me
-            if r["id"] == 103460:
+            if r["id"] == 103568:
                 r["x"] += dx_them
         return out
 
-    def test_a_real_round_names_the_record_our_press_moved(self):
-        me, them, why = TW.round_pick(self.BEFORE, self._after(18.0))
-        self.assertEqual((me["id"], them["id"], why), (103457, 103460, "ok"))
+    def test_the_logged_rows_are_a_round_of_two_movers(self):
+        """040624Z census: me=103457 (y=192) and the opponent 103568 (y=160) both moved."""
+        me, them, why = TW.round_pick(self.LOGGED_BEFORE, self._logged_after())
+        self.assertEqual(why, "ok")
+        self.assertEqual({me["id"], them["id"]}, {103457, 103568})
 
-    def test_overlay_sprites_are_not_fighters(self):
-        me, them, why = TW.round_pick(self.BEFORE, self._after(18.0))
-        self.assertGreaterEqual(me["y"], 170.0)
-        self.assertGreaterEqual(them["y"], 170.0)
-
-    def test_one_fighter_on_the_floor_is_not_a_round(self):
-        before = [self.BEFORE[1], self.BEFORE[2], self.BEFORE[3]]
-        me, them, why = TW.round_pick(before, before)
+    def test_a_lower_floor_height_is_not_a_round_by_itself(self):
+        """One mover only: not a round, whatever the heights are."""
+        after = self._logged_after(dx_them=0.0)
+        me, them, why = TW.round_pick(self.LOGGED_BEFORE, after)
         self.assertIsNone(me)
-        self.assertIn("need 2", why)
+        self.assertIn("moved >=", why)
 
-    def test_a_three_pixel_wobble_is_not_a_drive(self):
-        me, them, why = TW.round_pick(self.BEFORE, self._after(3.0))
+    def test_a_three_pixel_wobble_is_not_a_fighter(self):
+        after = self._logged_after(dx_me=3.0, dx_them=3.0)
+        me, them, why = TW.round_pick(self.LOGGED_BEFORE, after)
         self.assertIsNone(me)
-        self.assertIn("moved nothing", why)
+        self.assertIn("moved >=", why)
+
+    def test_title_overlay_sprites_at_y_96_are_not_fighters(self):
+        before = [{"id": 1, "type": 155, "x": 1889.0, "y": 96.0},
+                  {"id": 2, "type": 244, "x": 1922.0, "y": 96.0}]
+        after = [{"id": 1, "type": 155, "x": 1990.0, "y": 96.0},
+                 {"id": 2, "type": 244, "x": 2020.0, "y": 96.0}]
+        me, them, why = TW.round_pick(before, after)
+        self.assertIsNone(me)
 
     def test_opponent_far_away_is_not_a_round(self):
-        after = self._after(18.0)
+        after = self._logged_after()
         for r in after:
-            if r["id"] == 103460:
-                r["x"] = 3000.0
-        me, them, why = TW.round_pick(self.BEFORE, after)
+            if r["id"] == 103568:
+                r["x"] = 4000.0
+        me, them, why = TW.round_pick(self.LOGGED_BEFORE, after)
         self.assertIsNone(me)
         self.assertIn("within", why)
 

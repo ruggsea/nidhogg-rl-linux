@@ -162,10 +162,9 @@ _MEASURED_ACTOR = None
 # ids of census records that changed x in the last couple of seconds (set by the probe's re-arm loop,
 # the only place with history). None until something has been observed.
 _MOVING_IDS = None
-try:                       # the round floor: y >= 170 is a fighter on the ground, y <= 160 is an overlay
-    from tools.entry_health import FLOOR_Y as _FLOOR_Y
-except Exception:          # pragma: no cover - standalone import
-    _FLOOR_Y = 170.0
+_Y_MIN = 100.0
+FLOOR_MIN_Y = 170.0        # only used for the probe's log line; the round rule is movement (round_pick)
+_OUR_KEY = "d"             # the key that drives our fighter this launch (see round_now)             # a fighter record's y band; overlays sit at y=74..96 (see round_pick)
 
 
 def _roles(d):
@@ -603,7 +602,9 @@ def _acquire_episode(mgr, log=print):
         # menu coordinates and came out invalid:not-live, 7 of them in one run
         # (logs/train_win_20261203T033221Z.log). fv is a documented false positive on this build, so
         # the accept needs a fighter on the round floor (entry_health.FLOOR_Y) in addition to the room.
-        if _eh.live_room(_snap0) and _eh.fighter_on_floor(_iid0):
+        # The round check itself decides whether there are fighters (movement, not a fixed height),
+        # so only the room is tested here (supervisor 2026-12-03T07:18Z).
+        if _eh.live_room(_snap0):
             _me_r, _them_r, _why = round_now(_iid0)
             if _me_r is None:
                 # DRIVE THE ROUND ON. The state is an arena room with a fighter on the floor but not a
@@ -664,7 +665,11 @@ def _acquire_episode(mgr, log=print):
             from tools import entry_health as _eh
             _snap = _eh.snapshot("acq_accept", _iid0)
             _xy = _eh.read_xy(_iid0)
-            _live = bool(_eh.live_room(_snap) and _eh.fighter_on_floor(_iid0))
+            # the round rule, not a height: two records that MOVE within a few hundred px of each
+            # other (supervisor 2026-12-03T07:18Z). fighter_on_floor at a fixed y is what let a menu
+            # census through (room 29, fv True, nothing moving, seven episodes invalid:not-live).
+            _me_l, _them_l, _w_l = round_now(_iid0)
+            _live = bool(_me_l is not None and _eh.live_room(_snap))
             log(f"  acquire: nothing bound; fv={_snap.get('fv')} room={_snap.get('room')} "
                 f"wall={_snap.get('wall')} yel={_snap.get('yel')} direct_xy={_xy} -> "
                 f"{'ACCEPT' if _live else 'refuse'}")
@@ -742,14 +747,14 @@ def ident_measure(pid, log=print, tag="?"):
     time.sleep(2.0)                                      # idle baseline: span_idle
     a1 = {"drawn": _drawn(), "recs": _recs(pid)}
     try:
-        _n.key(0, "d", hold=0.30)
+        _n.key(0, _OUR_KEY, hold=0.30)
     except Exception as _e:                              # pragma: no cover
         log(f"  {tag}: identity press failed ({_e})")
         return None
     time.sleep(IDENT_SETTLE)
     a2 = {"drawn": _drawn(), "recs": _recs(pid)}
     try:
-        _n.key(0, "a", hold=0.30)
+        _n.key(0, ("Left" if _OUR_KEY == "Right" else "a"), hold=0.30)
     except Exception:
         pass
     time.sleep(IDENT_SETTLE)
@@ -859,33 +864,32 @@ def _tag_ids(tag):
         return None, None, None
 
 
-def round_pick(before, after, min_move=10.0, max_gap=700.0):
-    """(me, them, why) from two census reads around ONE press: is this a round, and which is ours?
+def round_pick(before, after, min_move=10.0, max_gap=900.0):
+    """(me, them, why) from two census reads: is this a round, and which record is ours?
 
-    Guards, both measured 2026-12-03T06:2xZ in room 29 (census `[(103460,155,1112,192),
-    (103457,244,1058,192), (102833,155,1889,96), (103276,155,468,127), (103158,244,301,127),
-    (102698,244,1922,96)]`):
-      1. TWO records on the round floor (y >= 170) and within max_gap px of each other - a round, not
-         the one-fighter state the 04:59Z run scored (one y=192 record, the rest overlay sprites at
-         y=96..127);
-      2. the press moved one of them by at least min_move px: a real drive on this build is 15-18 px
-         (`actor=244 id=103457 key_d_delta=18.0`), while the in-episode identity accepted a 3 px wobble
-         as consistent=yes.
+    A FIGHTER IS A RECORD THAT MOVES, NOT A RECORD AT A FIXED HEIGHT. Supervisor 2026-12-03T07:18Z: the
+    arena floor is not y=192 everywhere - in the live round measured 2026-12-03T04:06Z our actor 103457
+    stood at y=192 (x 1156->1201) while the opponent 103568 (type 155) stood at y=160 and also moved
+    (x 1338->1382), and a fresh entry leaves both fighters at y=160 (note of 2026-12-02T23:0xZ). A fixed
+    `y >= 170` therefore cut the opponent and the round was never accepted
+    (`train_win_20261203T052933Z.log`: "1 fighters on the floor (need 2)", three passes, no row).
 
-    Returns (me, them, why), me/them None when it is not a round.
+    So: a fighter is a record whose x changed by at least min_move px (a real drive or a real step is
+    15-18 px on this build; reader noise is 0-1 px), the two of them within max_gap px of each other and
+    on the arena's own y band (y >= 100, which keeps the title/menu overlays at y=74..96 out while the
+    READY pads at y=128 and the grounds at y=160/192 both count). Returns (me, them, why) - `me` is the
+    record that answered OUR press when the caller pressed one, otherwise the larger mover.
     """
-    b = {r["id"]: r for r in before if r.get("y", 0.0) >= _FLOOR_Y}
-    a = {r["id"]: r for r in after if r.get("y", 0.0) >= _FLOOR_Y}
-    if len(a) < 2:
-        return None, None, f"{len(a)} fighters on the floor (need 2)"
-    moved = [(abs(a[i]["x"] - b[i]["x"]), i) for i in a if i in b]
-    moved = [m for m in moved if m[0] >= min_move]
-    if not moved:
-        best = max((abs(a[i]["x"] - b[i]["x"]) for i in a if i in b), default=0.0)
-        return None, None, f"our press moved nothing >= {min_move:.0f} px (best {best:.1f})"
-    _, mid = max(moved)
-    me = a[mid]
-    others = [r for i, r in a.items() if i != mid and abs(r["x"] - me["x"]) <= max_gap]
+    b = {r["id"]: r for r in before if r.get("y", 0.0) >= _Y_MIN}
+    a = {r["id"]: r for r in after if r.get("y", 0.0) >= _Y_MIN}
+    moved = sorted(((abs(a[i]["x"] - b[i]["x"]), i) for i in a if i in b), reverse=True)
+    movers = [m for m in moved if m[0] >= min_move]
+    if len(movers) < 2:
+        best = moved[0][0] if moved else 0.0
+        return None, None, (f"{len(movers)} fighters moved >= {min_move:.0f} px "
+                            f"(best {best:.1f}; {len(a)} records in the band)")
+    me = a[movers[0][1]]
+    others = [r for i, r in a.items() if i != movers[0][1] and abs(r["x"] - me["x"]) <= max_gap]
     if not others:
         return None, None, "no second fighter within %d px" % int(max_gap)
     them = min(others, key=lambda r: abs(r["x"] - me["x"]))
@@ -893,18 +897,44 @@ def round_pick(before, after, min_move=10.0, max_gap=700.0):
 
 
 def round_now(iid, min_move=10.0):
-    """One census read, one press of our own `d`, one read: round_pick's two guards in one call.
+    """Three census reads and one press: is this a round, which record is ours, which is the opponent?
 
     Module level so a test can replace it without a game (the acquire tests do exactly that).
+    Read A -> press OUR key -> read B: a record that moved >= min_move px answered us (the press test,
+    15-18 px when it works). Read C after another 1.2 s: a second record that moved (the opponent
+    stepping on its own) is the opponent. Falls back to "the nearest other record" so a still opponent
+    does not by itself fail the round.
     """
     import nidlinux as _n
     from tools.enter_live import census as _census
     gp = _n._game_pid(iid)
-    before = _census(gp) if gp else []
-    if gp:
-        _n.spy_key(gp, "d", ms=300)
+    if not gp:
+        return None, None, "no game pid"
+    a = _census(gp)
+    _n.spy_key(gp, "d", ms=300)
     time.sleep(0.7)
-    return round_pick(before, _census(gp) if gp else [], min_move=min_move)
+    b = _census(gp)
+    me, them, why = round_pick(a, b, min_move=min_move)
+    if me is None:
+        # our key set may be the arrows on this launch (measured 2026-12-03T07:0xZ: `d` moved nothing
+        # while `Right` moved a record by +15 px, with the spy answering and the window focused)
+        _n.spy_key(gp, "Right", ms=300)
+        time.sleep(0.7)
+        c = _census(gp)
+        me, them, why2 = round_pick(b, c, min_move=min_move)
+        if me is not None:
+            global _OUR_KEY
+            _OUR_KEY = "Right"
+            why = why2 + " (arrows drive this launch)"
+        b = c
+    if me is None:
+        return None, None, why
+    time.sleep(1.2)
+    d = _census(gp)
+    me2, them2, _w2 = round_pick(b, d, min_move=min_move)
+    if me2 is not None and me2["id"] != me["id"]:
+        them = me2                       # the other mover is the opponent
+    return me, them or {"id": None, "type": None, "x": 0.0, "y": 0.0}, "ok"
 
 
 def _probe_watch_addrs(me, them):
@@ -1095,10 +1125,10 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                 _recs_g = _census(_pid) if _pid else []
                 _mid = (_MEASURED_ACTOR or {}).get("id")
                 _has_actor = bool(_mid is not None and any(r["id"] == _mid for r in _recs_g))
-                _on_floor = any(r["y"] >= _eh.FLOOR_Y for r in _recs_g)
-                if not (_has_actor and _on_floor):
+                _on_floor = any(r["y"] >= FLOOR_MIN_Y for r in _recs_g)   # printed, never gating
+                if not _has_actor:
                     log(f"  {tag}: probe not started (actor {_mid} in census={_has_actor}, "
-                        f"fighter_on_floor={_on_floor}, records={len(_recs_g)})")
+                        f"records={len(_recs_g)})")
                     _objs = None
             except Exception as _e:
                 log(f"  {tag}: probe gate skipped ({_e!r})")
