@@ -529,12 +529,21 @@ def _acquire_episode(mgr, log=print):
         import nidlinux as _n
         from tools import entry_health as _eh
         _snap0 = _eh.snapshot("acq_pre", _iid0)
-        if _eh.live_room(_snap0) and _eh.drivable_now(_iid0):
+        # LIVE ROOM ALONE IS ENOUGH. Requiring drivable_now here put the relaunch straight back:
+        # in a round where our own press moves the record less than 3 px (a wall, a settle, a
+        # pinned fighter) the test read "not drivable", so enter_bound ran and its second attempt
+        # relaunched a live match - measured 2026-12-03T03:0xZ, "stuck verdict live (room 47 is
+        # an arena)" followed by the relaunch trace through _acquire_episode:543. The room counter
+        # is the signal that holds (R2 row 31: room 29 for 10,752 samples at 60 Hz), so it decides;
+        # drivability is measured and printed, never gating.
+        _drv = None
+        if _eh.live_room(_snap0) or _snap0.get("fv"):
+            _drv = _eh.drivable_now(_iid0)
             _p0 = _n._game_pid(_iid0)
             if _p0:
                 pid, how = _p0, "already-live"
-                log(f"  acquire: already live and drivable (room={_snap0.get('room')}): "
-                    f"not calling enter_bound, not relaunching")
+                log(f"  acquire: already live (room={_snap0.get('room')}, fv={_snap0.get('fv')}, "
+                    f"drivable={_drv}): not calling enter_bound, not relaunching")
     except Exception as e:
         log(f"  acquire error: {e}")
         return None
@@ -981,6 +990,8 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     min_abs_dx = None
     _stuck_announced = False    # prints the one rule's reason once per episode
     _stuck_checked = 0.0        # the rule reads the screen, so ask it at most every 2 s
+    from tools import entry_health as _eh   # the ONE stuck rule (DECISIONS 2026-12-03T01:25Z)
+    _eh.forget(mgr.iid)                     # a new episode starts from a fresh observation
     # ONE STUCK RULE (Ruggero 2026-12-03T02:20 Vienna "Cleanup and refactoring"; ruling in
     # DECISIONS 2026-12-03T01:25Z). This loop no longer holds a threshold of its own: it asks
     # `entry_health.stuck`, which decides on the game's own room counter plus the direct read
@@ -993,7 +1004,6 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         # full window to produce nothing. Only the rule's positive "stuck" ends the episode.
         if real_samples == 0 and time.time() - _stuck_checked > 2.0:
             _stuck_checked = time.time()
-            from tools import entry_health as _eh      # the ONE stuck rule
             _verdict, _why = _eh.stuck(mgr.iid)
             if _verdict == "stuck":
                 exit_reason = "stuck"
