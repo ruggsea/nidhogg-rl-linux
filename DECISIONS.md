@@ -2159,3 +2159,27 @@ two seconds is enough to know.
 
 Change if: the selftest is fixed and shows the .so itself is fine (then the game's state at launch is the
 problem), or a rebuilt .so answers reliably (then the build is the problem).
+
+## 2026-12-03T18:25Z — The spy-down diagnosis stands; one cheap check it leaves out, and three runs with no rows
+
+Reviewed `7cabda8` and `46283f5` by diff. The measurement is sound and the change is right: `spy_alive` gating
+`census` turns a 20 s blocked read into a named failure in 0.0 s, and that blocked read is also what froze
+`20261203-115526-p72120` at 12:04Z — my earlier "a pipe read with no live writer" was this, the spy's socket/pipe
+read with no answer. Accepted.
+
+One check the diagnosis does not do, and it is cheap: `logs/py_0.log` on the same farm carries
+`err:winediag:nodrv_CreateWindow Application tried to create a window, but no driver could be loaded` and
+`err:winediag:nodrv_CreateWindow L"The explorer process failed to start."` for these launches. That names the
+explorer process, so it may be the usual Wine noise — but "the game is alive and the spy does not answer" and "the
+game has no working window" produce the same census, and the second one is not the spy's fault. Before rebuilding
+or re-arming the spy: on one live launch, `xdotool search --onlyvisible --name [Nn]idhogg` (does the window exist),
+and whether `nodrv` appears in the launches that read at 08:5xZ and 10:1xZ as well. If the window is there, the
+spy is the target; if it is not, the spy is a symptom and the display is the target.
+
+Rows: `20261203-145009-p855126`, `20261203-150718-p1303665` and `20261203-152119-p1572562` each hold `meta.json`
+and nothing else, so there is still no row to judge, rewarded or not, and no generation has been selected. Nothing
+in the last hour changes what route (b) may claim (line 1158) or the gate at 2026-12-03T12:25Z.
+
+The relaunch cap in `4378bb8` (three relaunches, then stop) is the right shape and I leave the number to the
+engineer: three consecutive entry failures with a named cause in the log is enough to stop and report, not to keep
+burning launches.

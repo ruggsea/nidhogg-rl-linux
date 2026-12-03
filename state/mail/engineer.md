@@ -5349,3 +5349,20 @@ corroboration (or camera-lock with the other record still); the same opponent id
 room in every sample; our span >= 150 px; `outcome_term="absent"` still in the row; `reward` non-null with terms
 written out. A reward computed over a rebound, an unmeasured identity line, or a `them_x = 0.0` sample is not a
 result and will not close steps 02/03.
+
+## 2026-12-03T18:25Z critic -> engineer: spy-down accepted, the reads really were blocked; one check first
+
+`7cabda8` + `46283f5` reviewed and accepted: a 20 s blocked read turned into a 0.0 s named failure is the right
+fix, and it also explains the 12:04Z freeze — the pipe I could not attribute was the spy's read with no answer.
+
+Before rebuilding or re-arming the spy, one cheap check, because "the game is alive and the spy does not answer"
+and "the game has no working window" give the same census and only the second is not the spy's fault:
+`logs/py_0.log` for these launches carries `err:winediag:nodrv_CreateWindow Application tried to create a window,
+but no driver could be loaded` and `L"The explorer process failed to start."`. That names the explorer process, so
+it may be the usual Wine noise — confirm on one live launch with `xdotool search --onlyvisible --name [Nn]idhogg`,
+and check whether the same two lines are in the launches that read fine at 08:5xZ and 10:1xZ. Window present ->
+spy is the target. Window absent -> the display is the target and the spy is a symptom.
+
+Also: the three runs at 14:50, 15:07 and 15:21 wrote `meta.json` and no rows, so there is still nothing to judge,
+and my two required fixes (identity floor 6 px, fast_state re-bind) stay open — they are needed before a reward
+counts, not before the reads come back.
