@@ -56,9 +56,13 @@ def _ensure_display(disp, size="640x480x24"):
     if subprocess.run(["pgrep", "-f", f"Xvfb {disp} "], capture_output=True).returncode == 0:
         return
     # an Xtigervnc (or any) server may already be serving this display: never fight it
-    if subprocess.run(["xdotool", "getdisplaygeometry"],
-                      env=dict(os.environ, DISPLAY=disp),
-                      capture_output=True).returncode == 0:
+    try:
+        _r = subprocess.run(["xdotool", "getdisplaygeometry"],
+                            env=dict(os.environ, DISPLAY=disp),
+                            capture_output=True, timeout=XDO_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError):
+        _r = _EMPTY
+    if _r.returncode == 0:
         return
     subprocess.Popen(["Xvfb", disp, "-screen", "0", size, "-nolisten", "tcp"],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -234,16 +238,34 @@ def _env(i):
     return dict(os.environ, DISPLAY=_display_of(i))
 
 
+# EVERY xdotool CALL GETS A DEADLINE. Measured 2026-12-03T11:38Z: run 20261203-104839-p4152024 sat
+# for 1 h 45 min with no rows because one child, `xdotool search --onlyvisible --name [Nn]idhogg`
+# (pid 4159327), never returned - the Python parent was in do_poll on its pipe and the game process
+# was alive the whole time. A wedged X server must cost seconds, not the run.
+XDO_TIMEOUT = 5.0
+
+
+def _xdo(args, i, timeout=None, text=False):
+    """One xdotool call, or None when it fails or runs past the deadline."""
+    try:
+        return subprocess.run(["xdotool"] + list(args), env=_env(i), capture_output=True,
+                              text=text, timeout=XDO_TIMEOUT if timeout is None else timeout)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+
+
 def window(i):
-    w = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "[Nn]idhogg"],
-                       env=_env(i), capture_output=True, text=True).stdout.split()
+    r = _xdo(["search", "--onlyvisible", "--name", "[Nn]idhogg"], i, text=True)
+    if r is None:
+        return None
+    w = (r.stdout or "").split()
     return w[0] if w else None
 
 
 def _focus(i):
     w = window(i)
     if w:
-        subprocess.run(["xdotool", "windowfocus", w], env=_env(i), capture_output=True)
+        _xdo(["windowfocus", w], i)
     return w
 
 
@@ -251,12 +273,11 @@ def key(i, keysym, hold=0.0):
     """One key press, or keydown+keyup held for `hold` seconds."""
     _focus(i)
     if hold:
-        subprocess.run(["xdotool", "keydown", keysym], env=_env(i), capture_output=True)
+        _xdo(["keydown", keysym], i)
         time.sleep(hold)
-        subprocess.run(["xdotool", "keyup", keysym], env=_env(i), capture_output=True)
+        _xdo(["keyup", keysym], i)
     else:
-        subprocess.run(["xdotool", "key", "--clearmodifiers", keysym],
-                       env=_env(i), capture_output=True)
+        _xdo(["key", "--clearmodifiers", keysym], i)
 
 
 def spy_key(pid, keysym, ms=120):
@@ -280,11 +301,11 @@ def spy_keyup(pid, keysym):
 
 def keydown(i, keysym):
     _focus(i)
-    subprocess.run(["xdotool", "keydown", keysym], env=_env(i), capture_output=True)
+    _xdo(["keydown", keysym], i)
 
 
 def keyup(i, keysym):
-    subprocess.run(["xdotool", "keyup", keysym], env=_env(i), capture_output=True)
+    _xdo(["keyup", keysym], i)
 
 
 # ---------------------------------------------------------------- eyes
@@ -307,8 +328,8 @@ def _geometry(i):
     w = window(i)
     if not w:
         return None
-    out = subprocess.run(["xdotool", "getwindowgeometry", "--shell", w],
-                         env=_env(i), capture_output=True, text=True).stdout
+    r = _xdo(["getwindowgeometry", "--shell", w], i, text=True) or _EMPTY
+    out = r.stdout or ""
     vals = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
     try:
         return (int(vals["X"]), int(vals["Y"]), int(vals["WIDTH"]), int(vals["HEIGHT"]))
@@ -510,6 +531,15 @@ STATE_FMT = "<IIQQIIfffIfffIII56s"      # magic version seq t_ns tick flags | p1
 STATE_SIZE = 128
 STATE_MAGIC = 0x4E494431
 FLAG_P1, FLAG_P2, FLAG_SCORE, FLAG_TICK = 1, 2, 4, 8
+
+
+class _Empty:
+    returncode = 1
+    stdout = ""
+    stderr = ""
+
+
+_EMPTY = _Empty()
 
 
 class NidState(NamedTuple):

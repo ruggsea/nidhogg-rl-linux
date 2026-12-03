@@ -208,7 +208,14 @@ REWARD_TERMS = {
 
 
 def read_room_now(iid=0):
-    """Current room index: Mac hook publish, else Linux nidmem.ROOM_OFF. None if unread."""
+    """Current room index: Mac hook publish, else the pushed sample, else Linux nidmem.ROOM_OFF."""
+    try:
+        from tools import fast_state as _fs
+        r = _fs.room(iid)
+        if r is not None:
+            return int(r)
+    except Exception:
+        pass
     try:
         return int(open(f"/tmp/nid_room_now_{iid}.txt").read().strip())
     except (OSError, ValueError):
@@ -373,6 +380,18 @@ def read_state_direct(iid):
     type word, and the two existence flags are 1 because a census record that reads is a fighter that
     is there.
     """
+    # THE PUSHED FILE FIRST (Pau Phase 5, tools/fast_state.py): the spy samples the two tracked
+    # records itself and publishes one sample per game tick; reading it is one open+read. MEASURED
+    # 2026-12-03T10:5xZ: the census walk this function falls back to costs 1.4 s per sample
+    # (`census reads: 2 in 3.0 s`), so a 45 s window carried 5-8 samples and no_match (>= 20) was
+    # unreachable.
+    try:
+        from tools import fast_state as _fs
+        d = _fs.read(iid)
+        if d is not None:
+            return d
+    except Exception:
+        pass
     me, them, _diag = _census_pair(iid)
     if me is None:
         return None
@@ -509,6 +528,14 @@ def read_raw(iid):
     ids must be the ones `round_live` reports live (e.g. P1 102642 / P2 102639).
     """
     try:
+        from tools import fast_state as _fs
+        d = _fs.read(iid)
+        if d is not None:
+            return (d["them_x"], d["them_y"], d["me_x"], d["me_y"],
+                    1.0 if d["have154"] else 0.0, 1.0 if d["have242"] else 0.0)
+    except Exception:
+        pass
+    try:
         v = open(TS.STATE.format(iid)).read().split()
         if len(v) >= 6:
             return (float(v[0]), float(v[1]), float(v[2]), float(v[3]),
@@ -639,6 +666,14 @@ def _acquire_episode(mgr, log=print):
                     log(f"  acquire: ROUND LIVE (room={_snap0.get('room')}): me=obj{_me_r['type']} "
                         f"id {_me_r['id']} x={_me_r['x']:.0f}, them=obj{_them_r['type']} "
                         f"id {_them_r['id']} x={_them_r['x']:.0f}; not calling enter_bound")
+                    # PAU'S PUSHED STATE FILE (tools/fast_state.py): program the spy with these two
+                    # records now, while their addresses are in hand, and every later sample is one
+                    # open+read instead of a 1.4 s census walk.
+                    try:
+                        from tools import fast_state as _fs
+                        _fs.arm(_iid0, _me_r["id"], _them_r["id"], log=log)
+                    except Exception as _e:
+                        log(f"  fast_state arm failed: {_e}")
             else:
                 log(f"  acquire: no round after the drive sequence ({_why})")
     except Exception as e:
@@ -1355,7 +1390,13 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             # 2026-11-30 idle control: 155 went 0x190da00 -> 0x1902400 with a new id while
             # the old slot read 0), so a fixed-address watch goes stale exactly when a death
             # happens. Re-resolve inside a 128 KB window around the pair, 3 Hz, one small read.
-            if time.time() - id_probe["resolve_t"] > 0.33:
+            _fs_stale = True
+            try:
+                from tools import fast_state as _fs
+                _fs_stale = _fs.stale(mgr.iid, 2.0)
+            except Exception:
+                pass
+            if _fs_stale and time.time() - id_probe["resolve_t"] > 0.33:
                 id_probe["resolve_t"] = time.time()
                 try:
                     _me_n, _them_n, _ = _census_pair(mgr.iid)
@@ -1385,9 +1426,17 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                 # from _census_pair again (the record that answered our own `d`, then the nearest
                 # floor other) and re-arms set_watch. Throttled to once a second: the census read is
                 # cheap, but the loop runs at sample rate.
-                if time.time() - id_probe.get("rearm_t", 0.0) > 1.0:
+                if _fs_stale and time.time() - id_probe.get("rearm_t", 0.0) > 1.0:
                     id_probe["rearm_t"] = time.time()
                     _probe_rearm(mgr, id_probe, tag, log)
+                    try:
+                        from tools import fast_state as _fs
+                        _me_f, _them_f, _ = _census_pair(mgr.iid)
+                        if _me_f is not None:
+                            _fs.arm(mgr.iid, _me_f["id"],
+                                    (_them_f or {}).get("id"), log=log)
+                    except Exception:
+                        pass
                 _w = _dd.watch_file(id_probe["pid"])
                 if _w and len(_w[1]) >= 6:
                     # Critic 2026-11-30T02:25Z: an id replace is a death only with a
