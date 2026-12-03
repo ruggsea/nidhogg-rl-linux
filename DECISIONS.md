@@ -2124,3 +2124,38 @@ whose spy does not answer; `n.ping -> None`; room counter still readable at 29.
 Change if: a probe shows the spy alive across an episode (then the identity rule and the entry path are the
 thing to fix again), or shows the spy dies exactly when `fast_state.arm` runs (then arm itself is the bug
 and it gets a guard or a different address source).
+
+## 2026-12-03T17:1xZ — the spy: loaded but not answering, and a launch gate so it costs 2 s
+
+Probes, all on pippi: `results/match_present_20261203T155430Z.txt` (the 30 s census+room probe: four reads,
+four `BLOCKED > 20s`, `spy=None`, room 29) and the mapping check `grep nidspy /proc/<pid>/maps` (the .so IS
+mapped in the live process) plus `spy/selftest.py`.
+
+Facts:
+- `code_pau/spy/nidspy.so` = 197,880 bytes, Nov 12 01:48, md5 `f904075124c44f4614c7e06c1b095abf`. Every other
+  tree (code_dbg, code_fix, code_multi, code_pause) holds 177,704 bytes, Nov 15 17:42, md5
+  `ae0bde042df75fa72625280e2c68581b`. code_pau is the tree the pau86 launcher runs, so code_pau's build is
+  the one in play; it is also the OLDER of the two.
+- The spy IS loaded: `/home/ruggsea/nf-p/code_pau/spy/nidspy.so` appears in the maps of the live process
+  (`LD_PRELOAD` at launch, nidlinux.py:142), so this is "loaded but not answering", not "missing".
+- It answered earlier in the same session (`ping pong 1691179` at 15:52Z, dead by 15:54Z) and it answered
+  during the Nov 24/26 campaign: `spy ping pong <pid>` appears in `logs/pi_engineer_ready.log` and
+  `logs/pi_engineer_boot.log` (2026-11-26 13:2x) and `logs/boot_entry_fix.log` (2026-11-26 16:43), so a
+  working configuration existed in this tree.
+- `spy/selftest.py` cannot separate "the .so is broken" from "the game never reaches the state where it
+  answers": it dies at line 44 with `AttributeError: module 'nidlinux' has no attribute 'watch'`, i.e. it
+  targets an older nidlinux API. Fixing that selftest is the next cheap step; until then the two causes are
+  NOT separated and I will not claim which it is.
+- Stale-copy trap found while doing this: `~/nf-p/pau86/train_win.py` (Nov 26 12:44) shadows the real
+  module for any probe run with the farm root in `sys.path`. The campaign launcher uses the absolute path
+  `~/nf-p/code_pau/train_win.py`, so the campaign is unaffected.
+
+Chosen: `train_win._spy_gate(iid=0, budget=2.0)` at launch, after the game pid is found and before any run
+work, and the run REFUSES to start when the spy does not answer, printing the refusal and exiting 5;
+`run_train.sh` breaks on rc=5 like rc=4. Measured against the live game with the dead spy:
+`_spy_gate(0) -> (False, None, 2.0)`. Alternative considered: let the run start and fail later in the entry
+as it does today. Why not: a dead spy costs a whole run cycle today (blocked census reads at 20 s each), and
+two seconds is enough to know.
+
+Change if: the selftest is fixed and shows the .so itself is fine (then the game's state at launch is the
+problem), or a rebuilt .so answers reliably (then the build is the problem).

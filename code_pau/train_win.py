@@ -2178,6 +2178,24 @@ def deadline(seconds, name):
         _arm(STALL_S)
 
 
+def _spy_gate(iid=0, budget=2.0, wait=0.25):
+    """(ok, pid, seconds) - is the in-game spy answering on this instance's game pid?
+
+    Two seconds, at launch, before any run work: see the refusal text in main().
+    """
+    t0 = time.time()
+    pid = None
+    while time.time() - t0 < budget:
+        try:
+            pid = n._game_pid(iid) or pid
+            if pid and n.ping(pid):
+                return True, pid, time.time() - t0
+        except Exception:
+            pass
+        time.sleep(wait)
+    return False, pid, time.time() - t0
+
+
 def start_watchdog():
     sys.stdout = _Beat(sys.stdout)
     sys.stderr = _Beat(sys.stderr)
@@ -2282,6 +2300,20 @@ def main():
     with deadline(300, "main: wait_for_match"):
         for m in mgrs:
             m.wait_for_match()
+    # SPY GATE AT LAUNCH (supervisor 2026-12-03T17:0xZ): two seconds, and the run refuses to start.
+    # A dead spy costs two seconds here instead of a whole run cycle - the same class of fix as the
+    # watchdog. Measured 2026-12-03T15:54Z: game pid 1691179 alive, spy/nidspy.so mapped in the process,
+    # `n.ping` -> None, and every census read blocked at a 20 s deadline (four of four). Nothing
+    # downstream of here can read the game, so there is no point starting.
+    _sp_ok, _sp_pid, _sp_s = _spy_gate(0)
+    if not _sp_ok:
+        print(f"LAUNCH REFUSED: the in-game spy does not answer on pid {_sp_pid} after {_sp_s:.1f} s. "
+              f"spy/nidspy.so is preloaded at launch (nidlinux.py:142, LD_PRELOAD), so this is 'loaded "
+              f"but not answering', not 'missing': the census and read_state_direct both go through it "
+              f"and will block or return nothing. Not starting the run. Exit 5; the launcher does not "
+              f"restart on 5.", flush=True)
+        raise SystemExit(5)
+    stage(f"spy gate: pong from pid {_sp_pid} after {_sp_s:.2f} s")
     stage("main: first episode window")
     # 600 is the measured sweet spot: 226 fps in game, vs 124 at 1200 and 154 at 2000
     for m in mgrs:
