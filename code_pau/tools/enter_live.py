@@ -36,7 +36,7 @@ from tools import room_sequence_proof as rsp  # noqa: E402
 ARENA_ROOMS = (26, 27, 28, 29, 30, 31, 32)
 
 
-def spy_alive(pid: int, log=None):
+def spy_alive(pid: int, log=None, tries=3, wait=0.4):
     """True when the in-game spy answers. Cheap, and it gates the census.
 
     Measured 2026-12-03T15:54Z with `tools/match_present_probe.py` on game pid 1691179 (alive 15 min,
@@ -45,10 +45,21 @@ def spy_alive(pid: int, log=None):
     deadline each. The census needs the spy (it reads and scans through `spy/nidspy.so`); without it the
     call waits out its timeouts and says nothing. So: ask first, and report the reason instead of blocking.
     """
-    try:
-        ok = bool(n.ping(pid))
-    except Exception:
-        ok = False
+    # RETRIES, BECAUSE "BUSY" IS NOT "DEAD" (measured 2026-12-03T19:5xZ on live game pid 2548571: a
+    # single ping returned None and this function then made census report 0 records in 0.00 s, while the
+    # very next ping in the same state answered `pong 2548571`; the spy serves one command at a time and
+    # the running trainer keeps it busy). A false "dead spy" silently produced "no fighters", which is a
+    # worse failure than the block it replaced.
+    import time as _t
+    ok = False
+    for _k in range(tries):
+        try:
+            ok = bool(n.ping(pid))
+        except Exception:
+            ok = False
+        if ok:
+            break
+        _t.sleep(wait)
     if not ok and log is not None:
         log(f"  spy not answering on pid {pid}: the census needs the in-game spy "
             f"(spy/nidspy.so); every scan through it will block, so this read is skipped")

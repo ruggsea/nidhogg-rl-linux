@@ -677,12 +677,15 @@ def _acquire_episode(mgr, log=print):
                     try:
                         from tools import fast_state as _fs
                         _fs.arm(_iid0, _me_r["id"], _them_r["id"], log=log)
+                        relaunch_cap_reset(log=log)  # a live round: the failed-entry chain is over
                     except Exception as _e:
                         log(f"  fast_state arm failed: {_e}")
             else:
                 log(f"  acquire: no round after the drive sequence ({_why})")
+                relaunch_cap("acquire: no round after the drive sequence")   # exits 15 at the cap
     except Exception as e:
         log(f"  acquire error: {e}")
+        relaunch_cap("acquire: exception in the entry path")     # exits 15 at the cap
         return None
     if not pid:
         stage("entry: enter_bound (relaunch + settle_ready + enter_match_v2)")
@@ -2199,6 +2202,49 @@ def deadline(seconds, name):
         _arm(STALL_S)
 
 
+# THE RUN-DIRECTORY RELAUNCH CAP (supervisor 2026-12-03T17:00Z and 19:5xZ). The cap in
+# entry_health.relaunch only covers the relaunches that go through that function; the ones that cycle the
+# runs come from train_state (`RELAUNCH stuck instance 0 caller=train_win.py ... main <- train_state.py:1390`),
+# so the count has to live where the run can see it and it has to be keyed to the run, not to a process:
+# RUN_DIR/relaunch_count. Three failed entry attempts with no episode row is the cap (a run that cannot
+# verify a match three times will not verify it on the fourth, and each cycle costs a game launch and a
+# display). Exit 15; run_train.sh breaks on 15 and starts no fresh wine, no fresh display, no fresh log.
+RELAUNCH_CAP_RUN = int(os.environ.get("NID_RELAUNCH_CAP", "3"))
+
+
+def relaunch_cap(stage_name, run_dir=None, cap=None, log=print):
+    """Count a failed entry/relaunch attempt in the run dir. Raises SystemExit(15) at the cap."""
+    cap = RELAUNCH_CAP_RUN if cap is None else cap
+    path = os.path.join(run_dir or RUN_DIR or "results", "relaunch_count")
+    try:
+        n_now = int(open(path).read().strip()) + 1
+    except Exception:
+        n_now = 1
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(str(n_now))
+    except OSError:
+        pass
+    log(f"RELAUNCH-CAP count {n_now}/{cap} (stage={stage_name})")
+    if n_now >= cap:
+        log(f"RELAUNCH-CAP reached {n_now} (stage={stage_name}) - not relaunching again: "
+            f"no fresh wine, no fresh display, no fresh log. Exit 15.")
+        sys.stdout.flush()
+        raise SystemExit(15)
+    return n_now
+
+
+def relaunch_cap_reset(run_dir=None, log=print):
+    """An episode row was produced: the failed-entry chain is over."""
+    path = os.path.join(run_dir or RUN_DIR or "results", "relaunch_count")
+    try:
+        with open(path, "w") as fh:
+            fh.write("0")
+    except OSError:
+        pass
+
+
 def _spy_gate(iid=0, budget=2.0, wait=0.25):
     """(ok, pid, seconds) - does the in-game spy ANSWER WITH A CORRECT VALUE on this game pid?
 
@@ -2385,6 +2431,7 @@ def main():
         # drifted above 2x our instances, sweep everything and let ensure_match
         # relaunch cleanly (it is designed to).
         if any(m.needs_reset for m in mgrs):
+            relaunch_cap("main: needs_reset -> reset_all")   # exits 15 at the cap
             reset_all(mgrs)
             for m in mgrs:
                 m.needs_reset = False
