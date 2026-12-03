@@ -214,18 +214,18 @@ class RoundPick(unittest.TestCase):
         self.assertEqual(why, "ok")
         self.assertEqual({me["id"], them["id"]}, {103457, 103568})
 
-    def test_a_lower_floor_height_is_not_a_round_by_itself(self):
-        """One mover only: not a round, whatever the heights are."""
+    def test_one_mover_plus_a_nearby_second_record_is_a_round(self):
+        """Measured 11:0xZ: our press moved 102639 by 29 px while the opponent stood still."""
         after = self._logged_after(dx_them=0.0)
         me, them, why = TW.round_pick(self.LOGGED_BEFORE, after)
-        self.assertIsNone(me)
-        self.assertIn("moved >=", why)
+        self.assertEqual(me["id"], 103457)
+        self.assertEqual(them["id"], 103568)
 
     def test_a_three_pixel_wobble_is_not_a_fighter(self):
         after = self._logged_after(dx_me=3.0, dx_them=3.0)
         me, them, why = TW.round_pick(self.LOGGED_BEFORE, after)
         self.assertIsNone(me)
-        self.assertIn("moved >=", why)
+        self.assertIn("no fighter moved", why)
 
     def test_title_overlay_sprites_at_y_96_are_not_fighters(self):
         before = [{"id": 1, "type": 155, "x": 1889.0, "y": 96.0},

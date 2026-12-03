@@ -884,9 +884,14 @@ def round_pick(before, after, min_move=10.0, max_gap=900.0):
     a = {r["id"]: r for r in after if r.get("y", 0.0) >= _Y_MIN}
     moved = sorted(((abs(a[i]["x"] - b[i]["x"]), i) for i in a if i in b), reverse=True)
     movers = [m for m in moved if m[0] >= min_move]
-    if len(movers) < 2:
+    # ONE mover is enough, and it must be OUR press: at entry the opponent is idle until the policy
+    # drives it (the P2 mirror in play()), so demanding two movers here refused every live round.
+    # Measured 2026-12-03T11:0xZ: `after d x2: {102639: 29}` - our fighter stepped 29 px while the
+    # opponent 102642 (fifty px away, same height) stayed put. The second record is checked by distance,
+    # and round_now's third read upgrades it to a mover when it does move.
+    if not movers:
         best = moved[0][0] if moved else 0.0
-        return None, None, (f"{len(movers)} fighters moved >= {min_move:.0f} px "
+        return None, None, (f"no fighter moved >= {min_move:.0f} px "
                             f"(best {best:.1f}; {len(a)} records in the band)")
     me = a[movers[0][1]]
     others = [r for i, r in a.items() if i != movers[0][1] and abs(r["x"] - me["x"]) <= max_gap]
@@ -926,6 +931,23 @@ def round_now(iid, min_move=10.0):
             global _OUR_KEY
             _OUR_KEY = "Right"
             why = why2 + " (arrows drive this launch)"
+        b = c
+    if me is None:
+        # THE PAUSE MENU (supervisor 2026-12-03T11:00Z, measured): Escape inside an arena opens it and
+        # the room stays 29 while everything freezes - `after d x2: {102639: 29}` then `after Escape+d:
+        # {102639: 0}`, with Return alone, space, m, n and Escape alone all leaving `d` dead; Escape +
+        # Return resumed (`me_x 1141 -> 1156`). So: unpause once, then re-test both key sets.
+        from tools import entry_health as _eh
+        _eh.unpause(iid)
+        for _k in (_OUR_KEY, "Right", "d"):
+            _n.spy_key(gp, _k, ms=300)
+            time.sleep(0.7)
+            c = _census(gp)
+            me, them, why3 = round_pick(b, c, min_move=min_move)
+            if me is not None:
+                _OUR_KEY = _k
+                why = why3 + f" (unpaused; {_k} drives)"
+                break
         b = c
     if me is None:
         return None, None, why

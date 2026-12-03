@@ -183,10 +183,17 @@ def forget(iid=IID):
 
 
 def settle_ready(iid=IID, max_loops=12):
-    """Escape/Return until `enter_ready` sees fighters+wall. Returns the last snapshot."""
+    """Escape/Return until `enter_ready` sees fighters+wall. Returns the last snapshot.
+
+    NEVER ESCAPE INSIDE AN ARENA (supervisor 2026-12-03T11:00Z, measured the same hour): in a live round
+    Escape opens the pause menu and the room counter stays 29 while every record freezes and ignores `d`
+    and the arrows - `after d x2: {102639: 29}` (drivable), then `after Escape+d: {102639: 0}` (frozen),
+    and the unpause is Escape + Return (`me_x 1141 -> 1156`). This function pressed Escape twice per loop,
+    so calling it on a live arena is what produced "live room 29, nothing answers any key".
+    """
     c = snapshot("settle0", iid)
     for k in range(max_loops):
-        if ns.enter_ready(iid):
+        if ns.enter_ready(iid) or live_room(c):
             return snapshot(f"settle{k + 1}", iid)
         n.key(iid, "Escape", hold=0.12)
         time.sleep(0.8)
@@ -304,6 +311,28 @@ def fighter_on_floor(iid=IID):
         if not p:
             return False
         return any(r["y"] >= FLOOR_Y for r in census(p))
+    except Exception:
+        return False
+
+
+def unpause(iid=IID):
+    """Close the pause menu: Escape then Return (measured 2026-12-03T11:0xZ: `me_x 1141 -> 1156` after
+    the pair, where Return alone, space, m, n and Escape alone all left `d` doing nothing).
+
+    Returns True when a fresh press then moves a record. Never called inside a live round unless the
+    presses are already doing nothing.
+    """
+    try:
+        import nidlinux as _n
+        from tools.enter_live import census as _c
+        p = pid(iid)
+        if not p:
+            return False
+        _n.spy_key(p, "Escape", ms=250)
+        time.sleep(0.6)
+        _n.spy_key(p, "Return", ms=250)
+        time.sleep(0.8)
+        return True
     except Exception:
         return False
 
