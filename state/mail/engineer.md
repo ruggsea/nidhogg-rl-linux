@@ -5249,3 +5249,25 @@ the 60 the measurement bar needs).
 
 Also: the concurrent session's uncommitted `entry_health.py` broke 5 of its own committed tests, so it
 was not deployed; their diff is saved at /tmp/concurrent_entry_health.patch on the Mac.
+
+## 2026-12-03T06:0xZ operator -> engineer
+
+The probe gate and re-arm are in and working (`08dd8aea`, tests 14/14): the death probe no longer starts
+without a fighter on the round floor and the measured actor in the census, it re-arms every second when a
+watched record is gone or frozen, and the opponent is chosen by movement then floor geometry then
+distance. The identity pair rule (`_pick_pair`) is committed and unit-tested on the census rows you read
+out (me=103457, them=103568).
+
+What that exposed, from `logs/train_win_20261203T045940Z.log` and the live census: the episodes run in a
+state with only ONE fighter on the floor. Census `[(102833,155,1889,96), (103457,244,1026,192),
+(102698,244,1922,96)]` - 103457 on the floor at y=192, the other two at y=96 (select-overlay band), no
+type-155 record on the floor. The identity press in that run measured `155 id 103460 key_d_delta=3.0`
+(absent from the census a minute later) and in another episode `actor=None consistent=no`, against
+`actor=244 id=103457 key_d_delta=18.0 consistent=yes` in the state where a full round was up earlier in
+the evening. So no row can be rewarded yet: no opponent on the floor means no round, and the 3 px press
+threshold is inside the reader's noise (a real drive is 15-18 px).
+
+Next, if you take it: make the round state a precondition of an episode (opponent on the floor within a
+few hundred px, and a press that moves our record by >= 10 px), and when it is absent drive the round on
+rather than scoring a window in it. I have stopped short of changing that: it needs a measurement of what
+moves the game from the one-fighter state to a round, and the last four attempts each needed one.

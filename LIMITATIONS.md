@@ -385,3 +385,26 @@ Found while waiting, in the code we would actually run experiments on. Each line
     - **Defect 2, held keys — refuted, and the path I had switched to is the slowest of four.** One round, settled floor baselines at y=192, one 1.0 s interval each: **spy `keydown` held 1.0 s +128.0 px; `n.key` hold 1.0 s +130.0 px; three spy presses of 300 ms +112.0 px; three `n.key` presses of 0.12 s +14.0 px.** A held key reaches the game and moves the fighter, so L124's correction was right and the claim as worded is dead. `goal_recipe` now re-sends `n.spy_key(pid, "d", ms=300)` every 0.3 s, the path measured fastest of those and the one rows 31 and 33 drove with.
     - **Two faults of my own, both found by these checks, both silent in production.** (1) `n.key` takes the **instance index**, not a pid: `n.key(pid, "d", hold=0.4)` moved the fighter **0.0 px** while `n.key(0, "d", hold=0.4)` moved it **40.0 px** in the same round, because `nidlinux._env(i)` builds DISPLAY from the index — no exception, no key, no movement. (2) `goal_recipe`'s flat-x guard aborted a run that was driving correctly, because the fighter was pinned at the L109 ledge at x=1262 where no walk key is answered; the guard now asks the census whether the address is still a floor-band fighter record and continues jumping if it is (`FLAT at the wall, census still owns 0x190e200: jumping, not aborting`).
     - **What is still not known:** the rounds available for these checks are in the L109/L121 state (our fighter on the ledge at x≈1262, the opponent stationary at y=160), so a free run across the arena was not exercised; the keys table was taken in a round where the fighter walked freely at y=192; and `find_players_by_input` being broken says nothing yet about `nidstate.in_match`, which uses it.
+
+## 2026-12-03T06:0xZ — the episodes are run in a state with no opponent on the floor
+
+Size: every episode of the 04:59Z run (`logs/train_win_20261203T045940Z.log`,
+`results/runs/20261203-045940-p*/episodes.jsonl`, row `g0i0r0`: 6 samples, `no_match: true`,
+`validity: invalid:not-live`, reward null).
+
+Evidence, three measurements from the same run and the same game process:
+- the census at the end of the run reads `[(102833,155,1889,96), (103457,244,1026,192),
+  (102698,244,1922,96)]`: ONE record on the round floor (103457, y=192), the other two at y=96, which is
+  the select overlay's band, and no type-155 record on the floor at all;
+- the identity press measured `actor=155@0x18e9200 id=103460 key_d_delta=3.0 ... consistent=yes`, and
+  that id is absent from the census a minute later; a second episode measured `actor=None
+  key_d_delta=None consistent=no`;
+- earlier the same evening, in the state where a full round was up, the same test measured
+  `actor=244 id=103457 key_d_delta=18.0 consistent=yes` with the opponent 103568 moving 1338->1382.
+
+Consequence: with no opponent on the floor there is no round to fight and no reward to compute, and the
+pair falls back to the type word, which puts an overlay sprite in `me` (`me=[1112..1112]`, 24 px span in
+the row). The press threshold (`>= 3.0` px accepted, `consistent=yes`) is also too loose: the real drive
+measured 15-18 px on this build and 3 px is within the reader's noise.
+
+Sentence for the paper: not used; this is a server-side limitation of the training loop, not a result.
