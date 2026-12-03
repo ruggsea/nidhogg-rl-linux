@@ -592,6 +592,7 @@ class _ProcStub:
 
 
 def _acquire_episode(mgr, log=print):
+    stage("acquire: census pair + drive sequence")
     """Proved acquisition envelope (critic 2026-11-29T15:32Z).
 
     The trainer's own `ensure_match` accepts the menu/title screen (L52 accept-live
@@ -680,6 +681,7 @@ def _acquire_episode(mgr, log=print):
         log(f"  acquire error: {e}")
         return None
     if not pid:
+        stage("entry: enter_bound (relaunch + settle_ready + enter_match_v2)")
         try:
             pid, how, trace = _rsp.enter_bound(iid=_iid0, relaunch=True, verbose=True)
         except Exception as e:
@@ -2051,6 +2053,85 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     return rec
 
 
+# ---------------------------------------------------------------- stall watchdog
+#
+# A RUN THAT STOPS LOGGING MUST DIE, NOT SIT. Measured 2026-12-03: run 20261203-104839-p4152024 wrote
+# nothing for 1 h 45 min because one `xdotool search` never returned, and run 20261203-115526-p72120 died
+# silently inside ensure_entry after `game pid None` - both were found by a human reading `ps`.
+#
+# N: no new log line for STALL_S seconds -> write the last stage and exit 3, so the relaunch loop starts a
+# fresh process. STALL_S = 420 s (7 min), chosen from the measured slow stages: the game-pid wait is 72 s
+# (`game_pid_after 83406 wait_s 72`), the drive sequence is three Returns plus a walk (~30 s), and the
+# entry path with a relaunch, settle_ready and a second enter_match_v2 can take ~2-3 min. 420 s is 5.8x
+# the longest measured single wait and above the longest whole stage, so a healthy run never trips it.
+STALL_S = 420.0
+_LAST_OUT = [time.time()]
+_STAGE = ["start"]
+
+
+def stage(name):
+    """Name the stage we are in, in the log. The last line before a stall says where it died."""
+    _STAGE[0] = name
+    try:
+        _ORIG_OUT[0].write(f"  [stage] {name} t={time.strftime('%H:%M:%S')}\n")
+        _ORIG_OUT[0].flush()
+    except Exception:
+        pass
+
+
+class _Beat:
+    """Every write to stdout/stderr counts as activity: the log file IS this stream."""
+
+    def __init__(self, stream):
+        self._s = stream
+
+    def write(self, data):
+        _LAST_OUT[0] = time.time()
+        return self._s.write(data)
+
+    def flush(self):
+        return self._s.flush()
+
+    def __getattr__(self, name):
+        return getattr(self._s, name)
+
+
+_ORIG_OUT = [sys.stdout]
+
+
+def _watchdog(stall_s=STALL_S, every=5.0):
+    while True:
+        time.sleep(every)
+        age = time.time() - _LAST_OUT[0]
+        if age > stall_s:
+            try:
+                _ORIG_OUT[0].write(
+                    f"\nSTALL stage={_STAGE[0]} no output for {age:.0f}s "
+                    f"(limit {stall_s:.0f}s) - exiting 3 so the relaunch loop starts a fresh process\n")
+                _ORIG_OUT[0].flush()
+            finally:
+                os._exit(3)
+
+
+def start_watchdog():
+    sys.stdout = _Beat(sys.stdout)
+    sys.stderr = _Beat(sys.stderr)
+    threading.Thread(target=_watchdog, daemon=True).start()
+    stage("started (watchdog armed, STALL_S=%.0f s)" % STALL_S)
+
+
+def _stage_around(name, body):
+    """Run `body` with the watchdog name set, printing the name before and after."""
+    stage(name)
+    try:
+        r = body()
+    except Exception:
+        stage(name + " (raised)")
+        raise
+    stage(name + " - done")
+    return r
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--instances", type=int, default=4)
@@ -2122,14 +2203,18 @@ def main():
                 print(f"warm start from previous best (fitness {json.load(open(seed_path)).get('fitness')})", flush=True)
         except Exception as exc:
             print("warm start skipped:", exc, flush=True)
+    start_watchdog()
+    stage("main: launch the game instance")
     mgrs = [TS.InstanceManager(iid=i) for i in range(args.instances)]
     for m in mgrs:
         m.launch()
+    stage("main: game-pid wait (measured 72 s; 420 s limit is 5.8x this)")
     time.sleep(TS.BOOT_WAIT)
     for m in mgrs:
         m.run_entry()
     for m in mgrs:
         m.wait_for_match()
+    stage("main: first episode window")
     # 600 is the measured sweet spot: 226 fps in game, vs 124 at 1200 and 154 at 2000
     for m in mgrs:
         try:

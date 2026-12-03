@@ -337,59 +337,81 @@ def unpause(iid=IID):
         return False
 
 
-def ensure_entry(iid=IID):
+def ensure_entry(iid=IID, log=None):
     """Health gate, then enter Match_v2. True only for a verified live match.
 
     Called by the train loop instead of the old menu walk: if the stuck signature is present
     the instance is relaunched and settled to READY, then `nidstate.enter_match_v2`. An
     already-live match is accepted by enter_match_v2.
+
+    EVERY STEP NAMES ITSELF (supervisor 2026-12-03T13:25Z): the run of 11:55 died inside this
+    function after `game pid None` with nothing in the log to say where, which is why the next stall
+    must say which step it died in. `log` is the caller's stage function (train_win.stage), so a stall
+    watchdog sees the same names.
     """
+    log = log or (lambda m: print(m, flush=True))
+    def _st(name):
+        log(f"  ensure_entry step: {name}")
+    _st("snapshot before")
     before = snapshot("ee_before", iid)
+    _st("stuck verdict")
     verdict, why = stuck(iid)                    # ONE stuck rule; nothing else may relaunch
-    print("ensure_entry: stuck verdict %s (%s)" % (verdict, why), flush=True)
+    log("ensure_entry: stuck verdict %s (%s)" % (verdict, why))
     if verdict == "stuck":
+        _st("relaunch (stuck)")
         relaunch(iid)
+        _st("settle_ready after relaunch")
         settle_ready(iid)
+    _st("enter_match_v2 call")
+    _t_emv = time.time()
     entered = bool(ns.enter_match_v2(iid, verbose=True))
+    _st(f"enter_match_v2 returned {entered} after {time.time() - _t_emv:.1f} s")
     if not entered:
         # enter_match_v2 polls in_match for 7.5s after Return; spawn can take longer
         # (measured: fighters visible at room=29 after it gave up). Poll fighters 20s.
+        _st("poll 20 s for a live match")
         t0 = time.time()
         while time.time() - t0 < 20:
             time.sleep(1.0)
             _snap = snapshot("ee_poll", iid)
             if _snap.get("fv") or live_room(_snap):
                 entered = True
-                print(f"ensure_entry: live match seen after enter_match_v2 gave up "
-                      f"(fv={_snap.get('fv')}, room={_snap.get('room')})", flush=True)
+                log(f"ensure_entry: live match seen after enter_match_v2 gave up "
+                    f"(fv={_snap.get('fv')}, room={_snap.get('room')})")
                 break
     if not entered:
         # Still nothing: one fresh process, then retry.
-        print("ensure_entry: no verified match -> relaunch and retry", flush=True)
+        log("ensure_entry: no verified match -> relaunch and retry")
+        _st("relaunch (no match)")
         relaunch(iid)
+        _st("settle_ready (no match)")
         settle_ready(iid)
+        _st("enter_match_v2 retry")
         entered = bool(ns.enter_match_v2(iid, verbose=True))
+        _st(f"enter_match_v2 retry returned {entered}")
     if entered:
         # WAKE THE MATCH OUT OF THE PARK/STAGE-SELECT SCREEN (see drivable_now for the measurement).
         # Up to three Returns, one every 1.5 s, and stop the moment a record above the menu band
         # answers our own key. Costs ~2 s per press and only runs when the match is not yet drivable.
         try:
+            _st("wake step (drivable check, up to 3 Returns)")
             for _k in range(3):
                 if drivable_now(iid):
                     break
                 n.key(iid, "Return", hold=0.15)
                 time.sleep(1.5)
             else:
-                print("ensure_entry: still not drivable after 3 Returns", flush=True)
+                log("ensure_entry: still not drivable after 3 Returns")
         except Exception as _e:
-            print(f"ensure_entry: wake step skipped ({_e!r})", flush=True)
+            log(f"ensure_entry: wake step skipped ({_e!r})")
+    _st("final settle 2 s, then the accept snapshot")
     time.sleep(2)
     after = snapshot("ee_after", iid)
     # fv OR the arena room, never fv alone: see live_room's docstring for the measurement.
     ok = bool(entered and (after.get("fv") or live_room(after)))
     if entered and not ok:
-        print(f"ensure_entry: entered but not accepted (fv={after.get('fv')}, "
-              f"room={after.get('room')})", flush=True)
+        log(f"ensure_entry: entered but not accepted (fv={after.get('fv')}, "
+            f"room={after.get('room')})")
     return ok
 
 
