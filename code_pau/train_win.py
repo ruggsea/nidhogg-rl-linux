@@ -159,6 +159,9 @@ _MEASURED_TYPE = None
 # {"type","id"} of the record that answered our own `d` in this episode, or None. The id is what
 # names OUR fighter when the type word does not (see _pick_pair).
 _MEASURED_ACTOR = None
+# ids of census records that changed x in the last couple of seconds (set by the probe's re-arm loop,
+# the only place with history). None until something has been observed.
+_MOVING_IDS = None
 
 
 def _roles(d):
@@ -378,7 +381,7 @@ def read_state_direct(iid):
             "roles_set": True}          # _pick_pair already put OUR record in me: do not swap again
 
 
-def _pick_pair(recs, measured_id=None, measured_type=None):
+def _pick_pair(recs, measured_id=None, measured_type=None, moving_ids=None):
     """(me, them) from the records: the record that ANSWERED our key wins, then the type word.
 
     MEASURED 2026-12-03T04:1x-04:4xZ. In a live round the type word does not name the fighter:
@@ -399,13 +402,20 @@ def _pick_pair(recs, measured_id=None, measured_type=None):
             others = [r for r in recs if r is not hit]
             if not others:
                 return hit, None
-            # THE OPPONENT STANDS ON THE SAME FLOOR as we do (y~192); the roster sprites of the select
-            # overlay sit at y=96..160 and can be nearer in x (measured: me 106118 at (1239,192),
-            # opponent 106121 at (1025,192), roster sprite 105937 at (1097,136) which is 198 away
-            # against the opponent's 214). Prefer floor records, then the nearest.
-            from tools.entry_health import FLOOR_Y as _FLOOR_Y
-            floor = [r for r in others if r["y"] >= _FLOOR_Y]
-            pool = floor or others
+            # THE OPPONENT IS A RECORD THAT MOVES WITH THE GAME. Measured 2026-12-03T05:4xZ
+            # (supervisor): the opponent 103568 stood at y=160 while we stood at y=192, so a floor test
+            # alone cannot find it, and a roster sprite can be nearer in x (sprite 999001 at (1210,136)
+            # is 65 px from us against the opponent's 213). So: prefer records seen moving, then records
+            # on the round floor over the select overlay's sprites (y=96..160), then the nearest.
+            pool = [r for r in others if r["id"] in moving_ids] if moving_ids else []
+            if not pool:
+                pool = others
+            try:
+                from tools.entry_health import FLOOR_Y as _FLOOR_Y
+                floor = [r for r in pool if r["y"] >= _FLOOR_Y]
+            except Exception:
+                floor = []
+            pool = floor or pool
             them = min(pool, key=lambda r: abs(r["x"] - hit["x"]) + abs(r["y"] - hit["y"]))
             return hit, them
     by_type = {}
@@ -454,7 +464,7 @@ def _census_pair(iid):
         # and within a few hundred px of each other; the nearest cross-type pair is that pair.
         me, them = _pick_pair(recs,
                               measured_id=(_MEASURED_ACTOR or {}).get("id"),
-                              measured_type=_MEASURED_TYPE)
+                              measured_type=_MEASURED_TYPE, moving_ids=_MOVING_IDS)
         diag = {"pid": gp, "ids": [(r["id"], r["type"], round(r["x"]), round(r["y"]))
                                   for r in recs]}
         return me, them, diag
@@ -739,6 +749,8 @@ def ident_measure(pid, log=print, tag="?"):
         _MEASURED_TYPE = None
     # The record that answered our own `d`, by id. Cleared when this episode measured none, so a
     # dead process's id is never carried into the next one.
+    global _MOVING_IDS
+    _MOVING_IDS = None                       # the re-arm loop fills this in during the episode
     _MEASURED_ACTOR = ({"type": _MEASURED_TYPE, "id": rec.get("id")}
                        if (actor and rec.get("id") is not None) else None)
     out = {"actor": actor, "actor_type": typ, "actor_id": rec.get("id"),
@@ -809,6 +821,60 @@ def _tag_ids(tag):
         return int(g[1:]), int(iid), int(rep)
     except Exception:
         return None, None, None
+
+
+def _probe_watch_addrs(me, them):
+    """The six addresses the spy watches: id and sprite for both records, then x for both."""
+    addrs = []
+    for r in (me, them):
+        addrs += [r["addr"] + 0xB4, r["addr"] + 0xBC]
+    for r in (me, them):
+        addrs.append(r["addr"] + 0xEC)
+    return addrs
+
+
+def _probe_rearm(mgr, id_probe, tag="", log=print, stale_s=2.0):
+    """Re-bind the probe to the measured pair when what it watches is gone from the census or frozen.
+
+    MEASURED 2026-12-03T05:4xZ (supervisor): the pair was picked ONCE at bind, before the record that
+    answered our own `d` was in the census, so the probe watched roster sprites - 155 id 102833 at
+    x=1889, y=96, which never moves - and a 244 id 102698 that was not in the census at all. Every read
+    then said "no usable sample yet" and no row could be rewarded. Returns True when it re-armed.
+    """
+    try:
+        from tools.enter_live import census
+        gp = id_probe["pid"]
+        recs = census(gp)
+        by_id = {r["id"]: r for r in recs}
+        now = time.time()
+        seen = id_probe.setdefault("seen", {})
+        for r in recs:                       # remember x and when it last changed by more than a px
+            prev = seen.get(r["id"])
+            if prev is None or abs(prev[0] - r["x"]) > 1.0:
+                seen[r["id"]] = (r["x"], now)
+            else:
+                seen.setdefault(r["id"], (r["x"], now))
+        global _MOVING_IDS
+        _MOVING_IDS = {rid for rid, (_x, _t) in seen.items() if (now - _t) <= stale_s}
+        for rid in (id_probe.get("ids") or []):
+            if rid not in by_id or (now - seen.get(rid, (0.0, now))[1]) > stale_s:
+                break
+        else:
+            return False                     # both watched records are present and moving: nothing to do
+        me, them = _pick_pair(recs, measured_id=(_MEASURED_ACTOR or {}).get("id"),
+                              measured_type=_MEASURED_TYPE, moving_ids=_MOVING_IDS)
+        if not (me and them):
+            return False
+        if _dd.set_watch(gp, _probe_watch_addrs(me, them)):
+            id_probe["ids"] = [me["id"], them["id"]]
+            id_probe["pair"] = (me["addr"], them["addr"])
+            id_probe["resolve_t"] = now
+            log(f"  {tag}: probe re-armed on me=obj{me['type']} id {me['id']} "
+                f"them=obj{them['type']} id {them['id']}")
+            return True
+    except Exception as e:
+        log(f"  {tag}: probe re-arm skipped ({e!r})")
+    return False
 
 
 def row_validity(ident, live, no_match):
@@ -934,6 +1000,24 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             # x with a different record's x, and every window was DISCARDED as "the state file and the
             # probe disagreed" with no episode and no reward. The census pair is the same source
             # read_state/read_raw use, so the two readers can actually agree.
+            # DO NOT START THE PROBE UNTIL THERE IS A ROUND TO WATCH AND THE MEASURED ACTOR IS IN
+            # THE CENSUS (supervisor 2026-12-03T05:50Z, from logs/train_win_20261203T040624Z.log):
+            # identity was measured (actor=244 id 103457, on the floor at y=192, x 1156->1201) while
+            # the probe watched 155 id 102833 (a parked sprite, x=1889, y=96) and 244 id 102698 (not
+            # in the census at all), so every read said "no usable sample yet" and no row scored.
+            try:
+                from tools import entry_health as _eh
+                from tools.enter_live import census as _census
+                _recs_g = _census(_pid) if _pid else []
+                _mid = (_MEASURED_ACTOR or {}).get("id")
+                _has_actor = bool(_mid is not None and any(r["id"] == _mid for r in _recs_g))
+                _on_floor = any(r["y"] >= _eh.FLOOR_Y for r in _recs_g)
+                if not (_has_actor and _on_floor):
+                    log(f"  {tag}: probe not started (actor {_mid} in census={_has_actor}, "
+                        f"fighter_on_floor={_on_floor}, records={len(_recs_g)})")
+                    _objs = None
+            except Exception as _e:
+                log(f"  {tag}: probe gate skipped ({_e!r})")
             _me_c, _them_c, _diag_c = _census_pair(mgr.iid)
             if _me_c and _them_c:
                 _by = {_me_c["type"]: (_me_c["addr"], _me_c["id"]),
@@ -950,7 +1034,8 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     _addrs.append(_objs[_o][0] + 0xEC)
                 if _dd.set_watch(_pid, _addrs):
                     id_probe = {"pid": _pid, "tracker": _IDTracker(), "p1x": [], "me_x": [],
-                                "prev_anim": None,
+                                "prev_anim": None, "ids": [_objs[155][1], _objs[244][1]],
+                                "seen": {},
                                 "pair": (_objs[155][0], _objs[244][0]),
                                 "resolve_t": time.time(),
                                 "collapse": {"P1": [], "P2": []}}
@@ -971,6 +1056,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         _ok = False
         _d = None
         for _ in range(40):
+            _probe_rearm(mgr, id_probe, tag, log)     # watches gone or frozen -> rebind to the pair
             _w = _dd.watch_file(id_probe["pid"])
             _st = state_of(mgr)
             _x1 = _f32u(_w[1][4]) if (_w and len(_w[1]) >= 6) else None
@@ -1104,6 +1190,14 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                 except Exception:
                     pass
             try:
+                # EVERY READ CAN RE-BIND THE PROBE (supervisor 2026-12-03T05:50Z): if either watched
+                # record has left the census or has not moved for 2 s, _probe_rearm takes the pair
+                # from _census_pair again (the record that answered our own `d`, then the nearest
+                # floor other) and re-arms set_watch. Throttled to once a second: the census read is
+                # cheap, but the loop runs at sample rate.
+                if time.time() - id_probe.get("rearm_t", 0.0) > 1.0:
+                    id_probe["rearm_t"] = time.time()
+                    _probe_rearm(mgr, id_probe, tag, log)
                 _w = _dd.watch_file(id_probe["pid"])
                 if _w and len(_w[1]) >= 6:
                     # Critic 2026-11-30T02:25Z: an id replace is a death only with a

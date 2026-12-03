@@ -113,8 +113,6 @@ class AcquireLiveAccept(unittest.TestCase):
         self.assertEqual(TW._acquire_episode(self.mgr), 9999)
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 class PickPair(unittest.TestCase):
@@ -151,3 +149,32 @@ class PickPair(unittest.TestCase):
     def test_unknown_measured_id_falls_back(self):
         me, them = TW._pick_pair(self.RECS, measured_id=999999, measured_type=244)
         self.assertEqual(me["type"], 244)
+
+
+class PickPairOnTheLoggedCensus(unittest.TestCase):
+    """The census rows the supervisor read out of logs/train_win_20261203T040624Z.log.
+
+    Identity was measured (actor=244 id 103457, on the floor at y=192, x 1156->1201) with the opponent
+    103568 (type 155, y=160) moving 1338->1382, while the probe watched 155 id 102833 (a parked sprite
+    at x=1889, y=96) and 244 id 102698 (absent from the census). Expected pair: me=103457, them=103568.
+    """
+
+    def test_logged_rows(self):
+        recs = [{"id": 103457, "type": 244, "x": 1201.0, "y": 192.0},
+                {"id": 103568, "type": 155, "x": 1382.0, "y": 160.0}]
+        me, them = TW._pick_pair(recs, measured_id=103457, measured_type=244,
+                                 moving_ids={103457, 103568})
+        self.assertEqual((me["id"], them["id"]), (103457, 103568))
+
+    def test_logged_rows_with_a_nearer_roster_sprite(self):
+        """A sprite nearer in x than the opponent must not become `them` when we are on the floor."""
+        recs = [{"id": 103457, "type": 244, "x": 1201.0, "y": 192.0},
+                {"id": 103568, "type": 155, "x": 1382.0, "y": 160.0},
+                {"id": 999001, "type": 155, "x": 1210.0, "y": 136.0}]
+        me, them = TW._pick_pair(recs, measured_id=103457, measured_type=244,
+                                 moving_ids={103457, 103568})     # the sprite is not moving
+        self.assertEqual(them["id"], 103568)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
