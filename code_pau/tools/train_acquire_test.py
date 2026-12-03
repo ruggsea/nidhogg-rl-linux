@@ -1,0 +1,81 @@
+"""Unit tests for the acquire path's live-match acceptance (supervisor 2026-12-02T03:2xZ).
+
+Measured defect: `_acquire_episode` bound the fighter pair through `room_sequence_proof.enter_bound`
+-> `sm.bind` -> `find_players_by_input`, which on this build returns non-records (type word
+4294967295, ids in the billions), so a plainly live match (fv=True room=29 wall=None yel=0, judged by
+entry_health.snapshot) was refused and the next acquisition relaunched it - every RELAUNCH in
+logs/train_win_20261203T0205*.log, zero episodes.
+
+Run:  ~/nf-p/venv/bin/python3 tools/train_acquire_test.py     (from ~/nf-p/code_pau)
+"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import nidlinux                                                    # noqa: E402
+import train_win as TW                                             # noqa: E402
+from tools import entry_health as eh                               # noqa: E402
+
+
+class _Mgr:
+    iid = 0
+    proc = None
+    started_at = None
+    bound_inst = 1
+
+    def __init__(self):
+        type(self).proc = None
+
+
+class _RspNone:
+    def enter_bound(self, iid=0, relaunch=True, verbose=True):
+        return None, None, []
+
+
+class _RspPid:
+    def enter_bound(self, iid=0, relaunch=True, verbose=True):
+        return 9999, "bound", []
+
+
+class AcquireLiveAccept(unittest.TestCase):
+    def setUp(self):
+        self._rsp, self._gp = TW._rsp, nidlinux._game_pid
+        TW._rsp = _RspNone()
+        nidlinux._game_pid = staticmethod(lambda iid=0: 4242)
+        eh.read_xy = lambda iid=0: (1058.0, 1112.0)
+        self.mgr = _Mgr()
+
+    def tearDown(self):
+        TW._rsp, nidlinux._game_pid = self._rsp, self._gp
+
+    def test_live_arena_without_bind_is_accepted(self):
+        """fv False, room 29: the exact state the relaunch fired on. Must accept, not refuse."""
+        eh.snapshot = lambda tag, iid=0: {"tag": tag, "fv": False, "room": 29,
+                                          "wall": None, "yel": 0, "ready": False}
+        self.assertEqual(TW._acquire_episode(self.mgr), 4242)
+        self.assertIsNotNone(self.mgr.proc)
+        self.assertIsNone(self.mgr.bound_inst)
+
+    def test_fv_true_without_room_is_accepted(self):
+        eh.snapshot = lambda tag, iid=0: {"tag": tag, "fv": True, "room": None,
+                                          "wall": None, "yel": 0, "ready": True}
+        self.assertEqual(TW._acquire_episode(self.mgr), 4242)
+
+    def test_menu_room_is_refused(self):
+        """room 20 is rMatchStats and fv False: not a live match, so still no episode."""
+        eh.snapshot = lambda tag, iid=0: {"tag": tag, "fv": False, "room": 20,
+                                          "wall": None, "yel": 0, "ready": False}
+        self.assertIsNone(TW._acquire_episode(self.mgr))
+
+    def test_bound_pid_is_unchanged(self):
+        """The existing route must keep working: a bound pid still wins and is returned as-is."""
+        TW._rsp = _RspPid()
+        eh.snapshot = lambda tag, iid=0: {"tag": tag, "fv": False, "room": None,
+                                          "wall": None, "yel": 0, "ready": False}
+        self.assertEqual(TW._acquire_episode(self.mgr), 9999)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

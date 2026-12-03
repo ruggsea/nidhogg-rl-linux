@@ -522,14 +522,41 @@ def _acquire_episode(mgr, log=print):
     except Exception as e:
         log(f"  acquire error: {e}")
         return None
+    # (the repointing for either route runs once at the end of this function)
+    if not pid:
+        # ACCEPT A LIVE MATCH WHEN NOTHING BINDS (supervisor 2026-12-02T03:2xZ). enter_bound's binding
+        # step goes through sm.bind -> find_players_by_input, which on this build returns non-records
+        # (measured 2026-12-01: type word 4294967295, ids in the billions, one call with no P1), so a
+        # match that is plainly playing is refused and the NEXT acquisition relaunches it: that is
+        # every RELAUNCH in logs/train_win_20261203T0205*.log, judged fv=True room=29 wall=None yel=0 -
+        # a live match by the project's own two measures. The room counter and the direct read are the
+        # measures that hold (R2 row 31: room 29 for 10,752 samples at 60 Hz), so accept on them the
+        # same way ensure_entry does (0777475), and print every field so the next refusal is readable.
+        try:
+            import nidlinux as _n
+            from tools import entry_health as _eh
+            _snap = _eh.snapshot("acq_accept", getattr(mgr, "iid", 0))
+            _xy = _eh.read_xy(getattr(mgr, "iid", 0))
+            _live = bool(_eh.live_room(_snap) or _snap.get("fv"))
+            log(f"  acquire: nothing bound; fv={_snap.get('fv')} room={_snap.get('room')} "
+                f"wall={_snap.get('wall')} yel={_snap.get('yel')} direct_xy={_xy} -> "
+                f"{'ACCEPT' if _live else 'refuse'}")
+            if _live:
+                _p = _n._game_pid(getattr(mgr, "iid", 0))
+                if _p:
+                    pid, how = _p, "live-accept"
+                    log(f"  acquire: accepted a live match without a bind "
+                        f"(pid={_p}, room={_snap.get('room')})")
+        except Exception as e:
+            log(f"  acquire: live-accept skipped ({e!r})")
     if pid:
-        # enter_bound relaunched the game: repoint the manager at the live process so
-        # close()/alive() do not act on the dead one.
+        # Repoint the manager at the LIVE process, whichever route produced the pid - enter_bound's
+        # bind, or the live-accept above - so close()/alive() never act on the process that just died.
         mgr.proc = _ProcStub(pid)
         mgr.started_at = time.time()
-        # CLEAR THE BINDING: it belongs to the process that just died (train_state.py:1342
-        # sets it once and never clears it), so a stale value would attribute the new
-        # process's fighters to the wrong instance (L61 secondary break).
+        # CLEAR THE BINDING: it belongs to the process that just died (train_state.py:1342 sets it
+        # once and never clears it), so a stale value would attribute the new process's fighters to
+        # the wrong instance (L61 secondary break).
         mgr.bound_inst = None
         if TRACE_ACQUIRE:
             log(f"  acquired pid={pid} how={how} trace={trace}")
