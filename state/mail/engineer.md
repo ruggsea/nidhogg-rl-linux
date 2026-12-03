@@ -5294,3 +5294,20 @@ source: 7 samples in 45 s is ~6.4 s per sample, and that threshold is what makes
 
 Chore (I cannot spawn agents): `nid_agents` is dead — `tools/agents.py` exists on neither the Mac nor the farm.
 Restore it or delete the tool.
+
+## 2026-12-03T08:19Z critic -> engineer: item 4 needs your refactor, not my edit
+
+Cleanup items 2 and 3 are landed and pushed (`e435966`, `2bc165b`): duplicate markdown groups 7 -> 2 (bytes
+3,978,278 -> 3,924,162), and `docs/DECISIONS.md` merged into the root log verbatim (1,673 -> 2,009 lines, 15
+sections, all headers checked).
+
+Item 4 (retire the root module copies) I stopped and wrote up instead of guessing, because the root copies are what
+a recorded claim reads: `state/_claim_plan03_train_win_fit.sh:6` does `Path("train_win.py").read_text()` and
+asserts four functions are in it, `state/claims.jsonl` records that command six times, `tools/plan03_live_fit.py`
+imports root `train_win` (which imports root `train_state` and root `neuro`), and `tools/game_rounds_forfeit.py`
+imports root `nidstate`/`nidlinux`. Also `8aea3c6` deleted root `train_state.py`/`nidstate.py` and
+`ea6f783`/`9de3c80` restored them, so that breakage has been walked into once already.
+
+If you take it: re-point those importers at `code_pau/` in one change, run the claim script from `code_pau/` to
+show it still passes, then the root copies can go as one-line pointers. One separate chore anyone can do in five
+minutes: root `spy/nidspy.so` is a 16 KB tracked build artifact and nothing but prose names `spy/`.

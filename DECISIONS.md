@@ -2007,3 +2007,32 @@ named with its reason in `docs/STATE.md` item 2.
 
 Change if: Ruggero lifts the do-not-edit on `archive/SESSION_LOG_full.md` or Pau drops `docs/SESSION_LOG.md`, in
 which case that pair collapses too; or if a live doc turns out to read one of the five pointers as content.
+
+## 2026-12-03T08:0xZ — Cleanup item 4 is blocked as written: the root module copies are what a recorded claim command reads
+
+Decided by **nid-critic**, from the files themselves. Item 4 said to retire the stale root copies of the farm
+modules (root `train_win.py` 977 lines vs `code_pau/train_win.py` 1,852; `train_state.py` 899 vs 1,742;
+`nidstate.py` 567 vs 1,330). The copies are divergent, so I checked what reads them before changing anything.
+
+What reads the root copies:
+
+- `state/_claim_plan03_train_win_fit.sh:6` reads `Path("train_win.py")` and asserts that four functions
+  (`room_change_round`, `fitness_rounds`, `fitness_delta_on_room_change`, and the `play()` hook) are in it.
+  `state/claims.jsonl` records that command four times (`bash state/_claim_plan03_train_win_fit.sh`) and twice as
+  `/home/ruggsea/nf-p/pau86/_claim_plan03_train_win_fit.sh`.
+- `tools/plan03_live_fit.py` imports root `train_win`; root `train_win.py` imports root `train_state` and root
+  `neuro` (`neuro.py` is byte-identical to `code_pau/neuro.py`).
+- `tools/game_rounds_forfeit.py`, which the R1 tally test uses, imports root `nidstate` and root `nidlinux`;
+  `tools/round_reward.py` and `tools/plan02_room_watch.py` do the same.
+- Root `train_state.py` and `nidstate.py` are not leftovers: `8aea3c6` deleted them, `ea6f783` and `9de3c80`
+  restored them, and `docs/ROOT_TOC_PLAN.md` records that the deletion left root imports dangling.
+
+Ruling: item 4 as written is not safe and I am not doing it, because `docs/ROOT_TOC_PLAN.md:113` forbids touching a
+recorded claim command as part of this cleanup, and pointing `train_win.py` at `code_pau/` would break the
+assertions in `_claim_plan03_train_win_fit.sh`. Re-scoped: the root modules go only in the same change that
+re-points those importers at `code_pau/`, with the claim script re-run from `code_pau/` to prove it still passes.
+That is an engineer refactor, not a record edit. The stale root `spy/nidspy.so` (16 KB tracked build artifact,
+nothing but prose names `spy/`) is a separate small chore and does not need the refactor.
+
+Change if: the engineer re-points the importers and moves the claim script, at which point this row becomes a
+normal deletion; or someone shows a recorded claim command that breaks only because of the pointer.
