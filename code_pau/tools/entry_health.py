@@ -19,6 +19,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -232,22 +233,43 @@ def settle_ready(iid=IID, max_loops=12):
 # `note_live` clears it, so a healthy run that relaunches once between episodes is unaffected. Exit 4 and
 # the launcher must not restart on 4.
 RELAUNCH_CAP = 3
+# THE COUNT MUST SURVIVE THE PROCESS (supervisor 2026-12-03T20:0xZ: the cap never fired because every
+# cycle is a fresh process with a fresh in-memory counter, and the run directories went 31 -> 35 while the
+# counter was always 1). It is a file now, at a path that outlives a run; the relaunch loop restarts the
+# process but not the machine, so the chain is counted across cycles. NID_RELAUNCH_FILE overrides it.
 _RELAUNCH_N = {}
+RELAUNCH_FILE = Path(os.environ.get("NID_RELAUNCH_FILE")
+                     or (Path.home() / "nf-p" / "pau86" / "relaunch_count"))
+
+
+def _relaunch_read():
+    try:
+        return int(RELAUNCH_FILE.read_text().strip())
+    except (OSError, ValueError):
+        return 0
+
+
+def _relaunch_write(n):
+    try:
+        RELAUNCH_FILE.parent.mkdir(parents=True, exist_ok=True)
+        RELAUNCH_FILE.write_text(str(int(n)))
+    except OSError:
+        pass
 
 
 def relaunch_count(iid=IID):
-    return _RELAUNCH_N.get(iid, 0)
+    return _relaunch_read()
 
 
 def at_relaunch_cap(iid=IID):
-    """True when the NEXT relaunch would exceed the cap. Pure counter logic, so it can be tested without
-    a game (os._exit cannot be caught)."""
-    return (_RELAUNCH_N.get(iid, 0) + 1) > RELAUNCH_CAP
+    """True when the NEXT relaunch would exceed the cap."""
+    return (_relaunch_read() + 1) > RELAUNCH_CAP
 
 
 def note_live(iid=IID):
     """A live match was accepted: the relaunch chain is over."""
     _RELAUNCH_N[iid] = 0
+    _relaunch_write(0)
 
 
 def relaunch(iid=IID):
@@ -265,20 +287,18 @@ def relaunch(iid=IID):
         _caller = " <- ".join(f.strip().splitlines()[0] for f in _frames[-4:-1])
     except Exception:
         _caller = "?"
-    _RELAUNCH_N[iid] = _RELAUNCH_N.get(iid, 0) + 1
-    if _RELAUNCH_N[iid] > RELAUNCH_CAP:
-        import os as _os
+    _RELAUNCH_N[iid] = _relaunch_read() + 1
+    _relaunch_write(_RELAUNCH_N[iid])
+    print(f"RELAUNCH-CAP count {_RELAUNCH_N[iid]}/{RELAUNCH_CAP} (stage=relaunch) "
+          f"file={RELAUNCH_FILE}", flush=True)
+    if _RELAUNCH_N[iid] >= RELAUNCH_CAP:
         import sys as _sys
-        _msg = (f"STALL stage=relaunch-cap - {_RELAUNCH_N[iid] - 1} consecutive relaunches for "
-                f"instance {iid} without a live match (cap {RELAUNCH_CAP}); will not retry the entry "
-                f"in this run - exiting 4")
         try:
-            print(f"RELAUNCH CAP reached (count {_RELAUNCH_N[iid] - 1}, cap {RELAUNCH_CAP}): the entry path "
-                  f"has not produced a live match; I will not retry it in this run.", flush=True)
-            print(_msg, flush=True)
+            print(f"RELAUNCH-CAP reached {_RELAUNCH_N[iid]} (stage=relaunch) - not relaunching again: no "
+                  f"fresh wine, no fresh display, no fresh log. Exit 15.", flush=True)
             _sys.stdout.flush()
         finally:
-            _os._exit(4)
+            os._exit(15)
     try:
         _c = snapshot("relaunch_why", iid)
         _judged = (f"fv={_c.get('fv')} room={_c.get('room')} wall={_c.get('wall')} "

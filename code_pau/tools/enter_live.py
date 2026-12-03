@@ -27,6 +27,7 @@ import sys
 import time
 
 sys.path.insert(0, "/home/ruggsea/nf-p/code_pau")
+import nidlinux as n                         # noqa: E402  (spy_alive/census go through it)
 import nidstate as ns                        # noqa: E402
 from tools import entry_health as eh         # noqa: E402
 from tools import p1_impact_probe as p1i     # noqa: E402
@@ -55,6 +56,10 @@ def spy_alive(pid: int, log=None, tries=3, wait=0.4):
     for _k in range(tries):
         try:
             ok = bool(n.ping(pid))
+        except NameError:
+            raise                    # a programming error, not a dead spy: this is how the gate was
+                                     # permanently false from 2026-12-03T17:0xZ (enter_live never imported
+                                     # nidlinux as n, so every ping raised NameError and was swallowed)
         except Exception:
             ok = False
         if ok:
