@@ -5149,3 +5149,81 @@ The identity press test agrees with the drawn sprite (`consistent=yes`), the sta
 **And two trainers are alive on one instance:** pid 2285872 (started 22:35:26, 33 min) and pid 2564212 (started 23:02:30). The older one's log stopped growing at 23:02:26, four seconds before the newer started — each one's relaunch invalidates the other's entry, so neither can settle even when its own code is right. One trainer, one instance: the older pid should go before you judge the newer run's behaviour.
 
 Status otherwise unchanged: no round logged, `/tmp/nid_train_state.jsonl` absent, `/tmp/nid_state_0.txt` existed long enough to be read (that is how `me_x=0.0` got printed) but reads 0 for our fighter, R2 rows still 33. My 5-round check still needs five rounds with a boundary frame plus `reward`/`reward_source`/`tally_before`/`tally_after`.
+
+## Critic plan (2026-12-03T01:25Z) — cleanup item 1: one stuck rule; then items 2-8 one per round
+
+Ruggero's new standing rule (2026-12-03T02:30 Vienna, "Cleanup and refactoring"): the whole codebase and docs,
+smallest first, one item per round. The full measured list is at the top of `docs/STATE.md` (882 tracked files:
+245 `.py`, 162 `.json`, 149 `.md`, 108 `.png`, 91 `.sh`, 53 `.jsonl`, 19 `.log`, 13 `.diff`).
+
+**Item 1 (this round's ruling, yours to land between runs — the 00:58Z run uses `train_win.py`).** Three places
+decide relaunch today and they disagree. One survives:
+
+- **KEEP `tools/entry_health.py:96 stuck_sig`** as the single home, because it reads the game's own room counter,
+  which is independent of any fighter record and has held still through everything (room 29 for 10,752 samples at
+  60 Hz, rows 31/33). Upgrade it to decide the non-arena case on the **direct read** (`read_state_direct`,
+  unchanged for `quiet_s`) instead of the screen proxies `fv`/`wall`/`yel`, and give it returns both call sites
+  can print.
+- **RETIRE `train_state.py:498 has_players` as a decision.** It stays as a question — "are both fighters present"
+  — and must never trigger a relaunch. Reason: it judges by position from a file measured reading `me_x=0.0` for
+  our live fighter, so it calls live matches empty; that is the relaunch loop's engine.
+- **RETIRE the inline timer in `train_win.py:919`** (`_stuck_limit_s = 60.0`, `_stuck_since`, `_stuck_last`). It
+  becomes a call to the one rule. Reason: a second threshold on a second reader with its own reason string is
+  what let the two disagree.
+
+Patch, small enough to apply by hand:
+
+```python
+# ---- tools/entry_health.py : the ONE stuck rule. Nothing else decides. --------------
+ARENA = tuple(range(26, 33))          # castle rooms; 20 is the stats screen
+
+def read_xy(iid=IID):
+    """(me_x, them_x) from the DIRECT read, never the bridge file; None when unreadable."""
+    try:
+        import train_win as TW
+        s = TW.read_state_direct(iid) or {}
+        return (round(float(s.get("me_x", 0.0)), 1), round(float(s.get("them_x", 0.0)), 1))
+    except Exception:
+        return None
+
+_SIG = {}                             # iid -> (last_key, since)
+
+def stuck(iid=IID, quiet_s=60.0):
+    """('stuck'|'live'|'unknown', reason). Stuck ONLY when the room says we are not in an arena
+    AND the direct read has not changed for quiet_s. The room is the anchor: it is read
+    independently of any fighter record (10,752 samples at 60 Hz, rows 31/33), while fv/wall/yel
+    read false in live arenas on this build."""
+    room = snapshot("stuck", iid).get("room")
+    key, now = (room, read_xy(iid)), time.time()
+    last, since = _SIG.get(iid, (None, now))
+    if room in ARENA:
+        _SIG[iid] = (key, now)
+        return "live", f"room {room} is an arena"
+    if key != last:
+        _SIG[iid] = (key, now)
+        return "unknown", f"read changed {key}"
+    if now - since >= quiet_s:
+        _SIG[iid] = (key, since)
+        return "stuck", f"room {room} is not an arena and the read has not changed for {now-since:.0f}s"
+    return "unknown", f"quiet {now-since:.0f}s of {quiet_s:.0f}s"
+```
+
+Call-site replacements: (1) in `ensure_entry`, `if stuck_sig(before): relaunch(...)` becomes
+`v, why = stuck(iid); if v == "stuck": print(why); relaunch(iid); settle_ready(iid)` — **"unknown" must not
+relaunch**, that is the point; (2) in `train_win.py` the whole `if real_samples == 0:` block at `:919-945`
+becomes `v, why = eh.stuck(mgr.iid); if v == "stuck": print(f"  {tag}: {why}"); exit_reason = "stuck"; break`.
+Keep `has_players` where it asks about appearance (`train_win.py:788`, `:1590`) — those are questions, not
+decisions. Any other automatic relaunch (`:730`, `:1590`) must ask `stuck()` first and skip when it says
+`live`.
+
+Check when done: `grep -rn "relaunch\|RELAUNCH" code_pau/*.py code_pau/tools/entry_health.py` shows exactly one
+automatic trigger, and `train_win.py` holds no threshold of its own. Then re-run the smallest same-numbers check
+(the machinery test) and say in one line what it printed.
+
+**Items 2-8** (list in `docs/STATE.md`, one per round, smallest first): 2 dedupe two identical markdown pairs
+(`code_pau/docs/SESSION_LOG.md` = `archive/SESSION_LOG_full.md`, 12,418 lines each, md5 `7d63b91b`;
+`docs/MEMORY.md` = `legacy/docs_macos/MEMORY.md`, 285 lines, md5 `fe8e857b`); 3 one DECISIONS file (root 1,616 vs
+`docs/DECISIONS.md` 267); 4 retire the stale root-level copies of `train_win.py` (977 vs 1,852),
+`train_state.py` (899 vs 1,742), `nidstate.py` (567 vs 1,330); 5 fold the 31 single-purpose probe scripts in
+`code_pau/tools/` (of 63 files); 6 untrack run debris (19 `.log`, 13 `.diff`, 53 `.jsonl`, 108 `.png`); 7 split
+the eight files over 500 lines; 8 the 10-minute newcomer path through `docs/README.md` + `docs/STATE.md`.

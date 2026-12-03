@@ -1,3 +1,25 @@
+# Nidhogg cleanup list (Ruggero 2026-12-03T02:30Vienna: "Cleanup and refactoring" — one item per round, smallest first)
+
+Written by nid-critic 2026-12-03T01:2xZ from a measured inventory of the tracked tree: **882 files** (245 `.py`,
+162 `.json`, 149 `.md`, 108 `.png`, 91 `.sh`, 53 `.jsonl`, 19 `.log`, 13 `.diff`). Sizes below are line counts
+read from the tree, not estimates. **One item per round. Never a file a live run uses** — check `pgrep -af
+train_win.py` before landing anything that touches `code_pau/train_win.py`, `code_pau/train_state.py`,
+`code_pau/nidstate.py`, `code_pau/nidlinux.py`, `code_pau/tools/{entry_health,doctor,rig_gate}.py`.
+
+| # | item | measured size | how we know it is done |
+|---|---|---|---|
+| **1** | **One stuck rule.** Three places decide relaunch today and they disagree: `train_win.py:919` (inline 60 s timer on `read_state_direct`), `tools/entry_health.py:96 stuck_sig` (room 26..32 override + screen proxies), `train_state.py:498 has_players` (presence by position). Ruling + patch: `DECISIONS.md` 2026-12-03T01:2xZ and the `## Critic plan` in `state/mail/engineer.md` | 3 sites, 1 ruling | `grep -rn "relaunch" code_pau/*.py code_pau/tools/entry_health.py` shows exactly one automatic trigger, `entry_health.stuck`, and `train_win.py` no longer holds a threshold of its own |
+| **2** | **Two identical markdown duplicates** -> keep one, move the other to `docs/history/` | `code_pau/docs/SESSION_LOG.md` = `archive/SESSION_LOG_full.md` (12,418 lines each, md5 `7d63b91b`); `docs/MEMORY.md` = `legacy/docs_macos/MEMORY.md` (285 lines, md5 `fe8e857b`) | `md5 -q` over `**/*.md` reports no duplicate pair |
+| **3** | **Two DECISIONS files** -> one place per decision | root `DECISIONS.md` 1,616 lines; `docs/DECISIONS.md` 267 | `docs/DECISIONS.md` no longer exists; every ruling is in `DECISIONS.md` |
+| **4** | **Retire the stale root-level copies of the farm modules** — divergent copies of the same modules, and a newcomer cannot tell which is live | root `train_win.py` 977 vs `code_pau/train_win.py` 1,852; `train_state.py` 899 vs 1,742; `nidstate.py` 567 vs 1,330 (md5 differ) | the root copies are gone or are one-line pointers to `code_pau/` |
+| **5** | **One-off probe scripts: fold the families, delete the rest** | `code_pau/tools/*.py` = 63 files, of which 31 are single-purpose probes: `score_*` 8, `gml_*` 3, `pair_*` 5, `round_*` 5, `p2_*` 4, `death_*` 3, `x_*` 3 | the surviving tools are the ones a run or a check calls; a `docs/TOOLS.md` one-liner per survivor; deleted ones are in git history |
+| **6** | **Tracked run debris** — logs, dumps and patches that belong on the farm or in history, not in the repo | 19 `.log`, 13 `.diff` (`state/i1_*_v5*.diff` 11 of them), 53 `.jsonl`, 108 `.png` | `git ls-files '*.diff'` is empty; images and logs live under `results/` with a README pointer |
+| **7** | **Split the files over ~500 lines** | `code_pau/train_win.py` 1,852; `train_state.py` 1,742; `tools/produced_win_probe.py` 1,615; `nidstate.py` 1,330; root copies 977/899; `nidlinux.py` 646; `tools/i1_fighter_identity.py` 606; `state/nidenv_cm.py` 557 | every file under ~500 lines, split by responsibility (entry / state read / reward / identity), same behaviour re-checked with the smallest same-numbers check |
+| **8** | **A 10-minute newcomer path** | 149 `.md`: 33 top-level in `docs/`, 36 in `code_pau/docs/`, `NOTES.md` 5,087, `loop/PI_TICKLOG.md` 871, `state/mail/engineer.md` 5,151 | `docs/README.md` + `docs/STATE.md` alone take a newcomer from "what is this" to "run one experiment by hand"; everything superseded is under `docs/history/` with a date |
+
+Order is by cost, not by importance: 1-4 are an evening, 5 and 6 are an afternoon each, 7 is a week of care, 8 is
+the one that keeps paying. Item 1 is the one with a measured cost attached (a whole night of zero episodes).
+
 # Verified state, and what is not verified
 
 > **2026-11-30T19:13Z — the first valid route (b) row exists, and no generation has completed.** `results/runs/20261130-184535-p1515834` `g0i0r0`: `actor=155@0x190da00 id=102642 key_d_delta=18.0 drawn_yellow_delta=8.1 predicted_yellow_delta=8.9 consistent=yes span_idle=0.0`, our span 329 px, room 29, `no_match=false`, `fitness=14.39`, `outcome_term="absent"`, `validity="valid:infra-soak"` — the measured line passes the corrected criterion. One row is not a generation: no route (b) run has a `== gen` line, so no selection and no training. The newest run `20261130-185526-p1560771` has two rows with a consistent measured line but our span 120.0/120.3 px, both `invalid:not-live`; the log discarded them earlier with `coordinates say MAIN SCREEN (them_x=1382.4)` because `screen_kind` calls `max|x| > 1200` a menu while the arena is **0..1943** (L91) and room is 29 — a false positive, mailed. LIMITATIONS 95-98 are owed (per-launch roles; measurement inside the window; 150 px floor on episodes; passive opponent under route (b)). Steps 02/03 **OPEN**.

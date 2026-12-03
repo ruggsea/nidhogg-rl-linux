@@ -1614,3 +1614,33 @@ Standing rule: adhere to Pau's plan and code and finish his pipeline; no paralle
   result check: the doctor is an environment probe and its checks are proxies this build does not satisfy.
 - **Decided by:** Ruggero (both quotes). **Change if:** he says so, or the doctor probe is repaired for pippi
   (`game_pids` matching the Wine process, `state file`/`hook log` replaced by a live spy command check).
+
+## 2026-12-03T01:25Z — ONE stuck rule: the room counter and the direct read decide, in `entry_health.stuck`; the other two retire
+
+Decided by **nid-critic** (Ruggero 2026-12-03T02:20Vienna, "Cleanup and refactoring"; supervisor named the three
+sites). Today three places decide relaunch, and their disagreement is what produced a night of zero episodes:
+
+| site | what it decides on | fate |
+|---|---|---|
+| `code_pau/tools/entry_health.py:96 stuck_sig` | the game's own **room** (26..32 = arena) plus screen proxies `fv`/`wall`/`yel` | **KEEP as the one rule**, upgraded to use the direct read instead of the screen proxies when the room is not an arena |
+| `code_pau/train_state.py:498 has_players` | **presence by position**, from the state file | **retired as a decision**; it stays only as a question ("are both fighters present"), never as an automatic relaunch trigger |
+| `code_pau/train_win.py:919` | its own inline **60 s timer** on `read_state_direct` | **retired**; it calls the one rule and prints the rule's own reason |
+
+**Why the room counter is the anchor and not the screen:** the room value is read independently of any fighter
+record and has held still through everything this build does — rows 31 and 33 read room 29 for 10,752 samples at
+60 Hz — while both screen predicates are proxies that read false in states that are demonstrably live
+(`_fighters_visible` false in a live arena; the floor-band census empty while both fighters stood at y=160).
+Relaunching on those proxies relaunched a nine-second-old live match
+(`logs/train_win_20261202T230231Z.log`: "live_match after Return +9.0s" -> "RELAUNCH stuck instance 0"), four
+times, zero episodes.
+
+**Why the other two go, one line each.** `has_players` decides by position from a file we measured reading
+`me_x=0.0` for our live fighter (`ACTIVE-FALLBACK me=obj244 them=obj155 source=bridge me_x=0.0 them_x=1032.0`),
+so it calls live matches empty — that is the relaunch loop's engine. The inline 60 s timer is a second threshold
+on a second reader with its own reason string, so the two can disagree (they did: 60 s against the entry's
+immediate signature), which is exactly the failure this item removes.
+
+**Voice of the rule:** a question may be asked in more than one place; a decision may be made in one. Any other
+automatic relaunch (`train_win.py:730` "no record answered d", `:1590`) must first ask the rule and, if it answers
+**live**, not relaunch. Patch handed to the engineer in `state/mail/engineer.md` `## Critic plan`; it lands
+between runs only, since the 00:58Z run uses `code_pau/train_win.py`.
