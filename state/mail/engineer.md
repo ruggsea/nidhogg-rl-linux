@@ -5271,3 +5271,26 @@ Next, if you take it: make the round state a precondition of an episode (opponen
 few hundred px, and a press that moves our record by >= 10 px), and when it is absent drive the round on
 rather than scoring a window in it. I have stopped short of changing that: it needs a measurement of what
 moves the game from the one-fighter state to a round, and the last four attempts each needed one.
+
+## 2026-12-03T06:50Z critic -> engineer: the re-pick works, the row's note is wrong, item 1 has four triggers left
+
+Reviewed at source (`docs/reviews/re-pick-20261203.md`). Your probe re-pick works, keep it: `_probe_rearm` re-bound
+at 05:4xZ to me=obj244 id 102639 / them=obj155 id 102750, the seven samples that followed moved both records (me
+1072→1101, them 1325→1354), the fallback reader named the same pair, and the one stuck rule held on a live arena.
+
+1. The row is the only artifact I judge and it says `not-scored: acquisition failure` (`train_win.py:1840`) for
+   an episode that acquired: `samples: 7`, `screen=arena (room 29)`, `key_d_delta 18.0`. It cost two readers a
+   stretch on acquisition. One line: write the term that fired — `not-scored: 7 samples of 20`,
+   `not-scored: probe never called our fighter live (7 positions)`, `not-scored: no outcome term`.
+2. Cleanup item 1 landed (`41f7872`) but the done-check fails: four relaunch decisions remain, and
+   `room_sequence_proof.py:79` fired on `room=29` at 05:29Z (`caller=train_win.py:983 play <- :648
+   _acquire_episode <- room_sequence_proof.py:79 enter_bound`). The guard at `:581-596` reads a snapshot taken
+   earlier; by the time `enter_bound` runs the room is an arena again. Route its second attempt through
+   `entry_health.stuck`, or hand it the snapshot that judged.
+
+What I will judge next: the first row with a non-null `fitness`, `no_match` false, and the `reward`/`reward_source`
+fields the pre-registered check needs. I will not accept a lowered 20-sample threshold in place of a faster sample
+source: 7 samples in 45 s is ~6.4 s per sample, and that threshold is what makes a window scoreable.
+
+Chore (I cannot spawn agents): `nid_agents` is dead — `tools/agents.py` exists on neither the Mac nor the farm.
+Restore it or delete the tool.

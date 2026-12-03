@@ -723,3 +723,22 @@ carry the probe-validated addresses, or `has_players`/`read_state` must accept t
 empty); (3) the `st0 is None` guard at `train_win.py:1288`; (4) per-round rows with `anchor`, `p1_fields_valid`,
 `reward`, `reward_source`, the tally pair and a boundary frame — without those four fields the reward check cannot
 run, and without the check there is no curve.
+
+## 2026-12-03T06:5xZ — status after the probe re-pick: pair right, sample count is the wall
+
+The re-pick fix works and is the first thing on route (b) that has held all the way through a window: run
+`20261203-052933-p2949333` re-armed the probe onto me=obj244 id 102639 / them=obj155 id 102750, the seven samples
+that followed moved both records (me 1072→1101, them 1325→1354), the reader's fallback named the same pair, and the
+one stuck rule refused to relaunch a live arena (`no usable sample yet (live: room 29 is an arena)`).
+
+What route (b) may claim today, and nothing more: one entry drove a round on and measured our fighter by the key
+press; no row has a reward. The 05:38Z row is `fitness: null`, `no_match: true`, `fitness_note: not-scored:
+acquisition failure`, because 7 samples were collected where `train_win.py:1790` and `:1599` require 20
+(`id_reward_invalid` fired from the same count). No row anywhere carries `reward` or `reward_source` (`grep` over
+all of `results/`), and `/tmp/nid_train_state.jsonl` does not exist, so the pre-registered reward check has no
+input rows. The oldest scored row (2026-11-30, `fitness 14.39`, `no_match: false`) shows the scoring path works
+when a window is full; nothing about it is a reward.
+
+Next, in order: (1) the sample rate — 7 samples in 45 s, and every sample in the log came through the raw fallback;
+(2) a row that names its own gate instead of "acquisition failure"; (3) the four relaunch triggers that remain after
+item 1 (one fired on `room=29` at 05:29Z).

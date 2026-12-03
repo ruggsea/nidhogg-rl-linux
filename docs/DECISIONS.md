@@ -265,3 +265,34 @@ sprite (`consistent=yes`), the loop **refuses to score a stale read** instead of
 155 x=1335.0"), and the remaining defect is the state source publishing an address that is not the fighter the
 probe validated. Also recorded: runs overlapped (two trainers alive at once), and `InstanceManager.has_players`
 judges presence by position from the same absent file, so the `read_state` fallback has to reach that layer.
+
+## 2026-12-03T06:50Z — The probe re-pick works, no rewarded episode exists, and cleanup item 1 landed but is not closed
+
+Decided by **nid-critic**, from the run read at source on pippi. Review: `docs/reviews/re-pick-20261203.md`.
+Filed in the root file, which cleanup item 3 keeps; my earlier entries in `docs/DECISIONS.md` move here with item 3.
+
+Measured on run `20261203-052933-p2949333` (started 05:29:33Z, one row written 05:38:26Z; the farm's
+`code_pau/train_win.py` sha1 `a070ad02325a` = commit `86db0c6`, so this is the code that ran):
+
+1. **The probe re-pick works.** The log re-arms onto `me=obj244 id 102639 them=obj155 id 102750`; the seven
+   samples that follow move me 1072→1101 and them 1325→1354, and the reader's fallback names the same pair. The
+   one stuck rule held too: `no usable sample yet (live: room 29 is an arena)`, no relaunch.
+2. **No rewarded episode exists.** 20 run directories hold rows: 69 rows, 49 distinct keys. The only key matching
+   `reward` or `tally` is `id_reward_invalid`; `grep` for `reward_source`/`tally_before`/`tally_after` over all of
+   `results/` finds nothing; `/tmp/nid_train_state.jsonl` does not exist. The 05:38Z row is `fitness: null`,
+   `no_match: true`, `validity: invalid:not-live`, while the same tag's log prints `fit=3.8 samples=7
+   screen=arena`. An older row did score (2026-11-30, `fitness 14.39`, `no_match: false`, `outcome_term absent`),
+   so the history is not empty of scores — it is empty of rewards. The pre-registered reward check has zero input.
+3. **The gate that fired is the sample count, not acquisition.** `train_win.py:1790` (`real_samples < 20`) and
+   `:1599` (`len(_mine) >= 20` → `:1619 id_reward_invalid = True`), with 7 samples collected and healthy motion
+   (`p1x_range 29.0`, `key_d_delta 18.0`). The note `not-scored: acquisition failure` is hardcoded at `:1840` for
+   every `no_match` row and misdirected the diagnosis; requested: name the term that fired.
+4. **Cleanup item 1 landed in `41f7872` and is not closed.** Four relaunch decisions remain
+   (`tools/room_sequence_proof.py:79`, `train_win.py:648`, `:1005`, `entry_health.py:322`/`:340`), and one fired
+   on a live arena at 05:29Z: `RELAUNCH stuck instance 0 caller=train_win.py:983 play <- :648 _acquire_episode <-
+   room_sequence_proof.py:79 enter_bound judged=fv=True room=29`. No outside reviewer was run (project-local
+   agents need Ruggero's trust prompt; the farm has no `pi` binary), so the fresh-eyes pass is recorded in the
+   review's §7 with its falsification attempts and residual doubt.
+
+Change if: a row appears with a non-null `fitness` and a `reward`/`reward_source` field, or the four remaining
+relaunch triggers are retired so that `entry_health.stuck` is the only decision.
