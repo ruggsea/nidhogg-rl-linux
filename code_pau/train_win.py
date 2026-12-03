@@ -346,31 +346,63 @@ def read_state_direct(iid):
     type word, and the two existence flags are 1 because a census record that reads is a fighter that
     is there.
     """
+    me, them, _diag = _census_pair(iid)
+    if me is None:
+        return None
+    if me["x"] <= 1.0 and (them is None or them["x"] <= 1.0):
+        return None
+    return {"them_x": them["x"] if them else 0.0, "them_y": them["y"] if them else 0.0,
+            "me_x": me["x"], "me_y": me["y"],
+            "have154": 1 if them else 0, "have242": 1}
+
+
+def _census_pair(iid):
+    """(me, them, diag) from the records themselves: the one read both state helpers fall back to.
+
+    `me` is the record whose type word this launch measured for us (`_MEASURED_TYPE`, the press-test
+    result) and `them` the other one. The census is the UNFILTERED type-word list (tools/enter_live
+    .census), not rig_gate.plausible's floor-band list: measured 2026-12-02T23:0xZ, a fresh entry
+    leaves both fighters at y=160 and the band (170..260) hides them, which is how an empty census kept
+    a live match looking stuck.
+    """
     try:
         import nidlinux as _n
-        from tools.rig_gate import plausible
         gp = _n._game_pid(iid)
         if not (gp and os.path.exists(f"/proc/{gp}")):
-            return None
-        recs = plausible(gp)
+            return None, None, {"pid": gp, "ids": []}
+        from tools.enter_live import census
+        recs = census(gp)
         if not recs:
-            return None
-        ours = _MEASURED_TYPE or 155
-        me = next((r for r in recs if r["type"] == ours), None)
-        them = next((r for r in recs if r["type"] != ours), None)
-        if me is None:
-            me = recs[0]
-        if them is None and len(recs) > 1:
-            them = recs[1]
-        if me is None:
-            return None
-        them_x = them["x"] if them else 0.0
-        them_y = them["y"] if them else 0.0
-        if me["x"] <= 1.0 and them_x <= 1.0:
-            return None
-        return {"them_x": them_x, "them_y": them_y,
-                "me_x": me["x"], "me_y": me["y"],
-                "have154": 1 if them else 0, "have242": 1}
+            return None, None, {"pid": gp, "ids": []}
+        # THE FIGHTER PAIR IS THE CLOSEST CROSS-TYPE PAIR, NOT THE FIRST OF EACH TYPE. Measured
+        # 2026-12-02T00:2xZ, the census holds three records: 102750 type155 x1336 y160 (a parked
+        # statue), 102642 type155 x1025 y192 (us) and 102639 type244 x1032 y192 (the opponent).
+        # "first of each type" paired us with the statue, so them_x stayed at 1112 for a whole
+        # episode, inert_opponent=true, no_match=true, reward_invalid=true - there was no match
+        # because the read was watching a statue. Two fighters in a round stand at the same height
+        # and within a few hundred px of each other; the nearest cross-type pair is that pair.
+        by_type = {}
+        for r in recs:
+            by_type.setdefault(r["type"], []).append(r)
+        best = None
+        for a in by_type.get(155, []):
+            for b in by_type.get(244, []):
+                d = abs(a["x"] - b["x"]) + abs(a["y"] - b["y"])
+                if best is None or d < best[0]:
+                    best = (d, a, b)
+        if best is not None:
+            a, b = best[1], best[2]
+            ours = _MEASURED_TYPE if _MEASURED_TYPE in (155, 244) else 155
+            me, them = ((a, b) if a["type"] == ours else (b, a))
+        else:                                   # only one type word present: keep the old rule
+            ours = _MEASURED_TYPE or 155
+            me = next((r for r in recs if r["type"] == ours), None) or recs[0]
+            them = next((r for r in recs if r["type"] != me["type"]), None)
+        diag = {"pid": gp, "ids": [(r["id"], r["type"], round(r["x"]), round(r["y"]))
+                                  for r in recs]}
+        return me, them, diag
+    except Exception as exc:
+        return None, None, {"pid": None, "ids": [], "err": repr(exc)}
     except Exception:
         return None
 
@@ -392,16 +424,40 @@ def _at_edge(x):
     return x is not None and (x < 60.0 or x > 400.0)
 
 
+_RAW_DIAG_T = [0.0]
+
+
 def read_raw(iid):
-    """Raw published state, flags included: (o_x, o_y, y_x, y_y, have_o, have_y)."""
+    """Raw published state, flags included: (o_x, o_y, y_x, y_y, have_o, have_y).
+
+    FALLS BACK TO THE RECORDS THEMSELVES when no state file exists. Measured 2026-12-02T23:4xZ: on this
+    build the file is never written, so this returned None on every tick, `raw=None` appeared at every
+    second of every episode, and the row came out with no_match=true, reward_invalid=true and 34 samples
+    - the same defect seen twice, because the in-episode flags (and the liveness gate built on them) are
+    read through here. The fallback prints, once a second, the pid it read, the ids the census actually
+    holds and the pair it chose, because a silent None is what hid the mismatch for a whole night: the
+    ids must be the ones `round_live` reports live (e.g. P1 102642 / P2 102639).
+    """
     try:
         v = open(TS.STATE.format(iid)).read().split()
-        if len(v) < 6:
-            return None
-        return (float(v[0]), float(v[1]), float(v[2]), float(v[3]),
-                float(v[4]), float(v[5]))
+        if len(v) >= 6:
+            return (float(v[0]), float(v[1]), float(v[2]), float(v[3]),
+                    float(v[4]), float(v[5]))
     except (OSError, ValueError):
+        pass
+    me, them, diag = _census_pair(iid)
+    if me is None:
         return None
+    if time.time() - _RAW_DIAG_T[0] > 1.0:
+        _RAW_DIAG_T[0] = time.time()
+        print(f"  RAW-FALLBACK pid={diag.get('pid')} census={diag.get('ids')} "
+              f"chose me={me['id']}@{me['addr']:#x} them="
+              f"{'none' if them is None else str(them['id']) + '@' + hex(them['addr'])}", flush=True)
+    # Order matches the state file: p2 (them) first, then p1 (me), then the two existence flags.
+    # The flags are 1 because a census record that reads is a fighter that is there; a build where
+    # the flags carry real death information still writes the file, which wins above.
+    return (them["x"] if them else 0.0, them["y"] if them else 0.0,
+            me["x"], me["y"], 1.0 if them else 0.0, 1.0)
 
 
 class _ProcStub:
