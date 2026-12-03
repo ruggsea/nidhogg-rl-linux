@@ -437,3 +437,36 @@ that accepts our key set is per launch, so a row cannot be valid until the episo
 drive our fighter and sends the policy's actions through that set.
 
 Sentence for the paper: not used; server-side limitation of the training loop.
+
+## 2026-12-03T15:5xZ — the census reads nothing because the in-game spy is dead, not because no match is on screen
+
+Question (supervisor): does the game ever present a match to read, or is it sitting in a lobby/pause state,
+and which of the two — with one cheap probe. Probe: `tools/match_present_probe.py` (30 s passive + two
+Returns + 10 s), file `results/match_present_20261203T155430Z.txt` on pippi, verbatim:
+
+```
+# match_present_probe 2026-12-03T15:54:30Z game_pid=1691179 spy=None phase=passive seconds=30.0
+t= 20.0s room=29 census=None  read_s=20.0 BLOCKED > 20s
+t= 40.0s room=29 census=None  read_s=20.0 BLOCKED > 20s
+# passive: 2 reads in 30s, 0 with records
+after Return 1: room=29 census=None  read_s=20.0 BLOCKED > 20s
+after Return 2: room=29 census=None  read_s=20.0 BLOCKED > 20s
+```
+
+So: neither. The third possibility is the true one — the read path itself is unavailable. The game process
+is alive (15:16 elapsed, wine cmdline Z:/home/ruggsea/nf-p/game/Nidhogg.exe) and a direct memory read still
+returns the room counter (29), but `n.ping(pid)` is None: the in-game spy `spy/nidspy.so` is not answering.
+The census scans *through* the spy, so every census call waits out its timeouts (4 of 4 blocked at the 20 s
+deadline in this probe) and reports nothing. Every earlier "census 0 records" in this state therefore means
+"no answer", not "no fighters"; whether a match is on screen cannot be told while the spy is down.
+
+Accepted limit: the identity rule (press test, then jump) cannot be exercised, and the rows cannot be
+written, while the spy is not answering. Cheap fix applied: `enter_live.spy_alive(pid)` gates `census`, so
+the same read now returns [] in 0.0 s with the reason printed instead of blocking for minutes, which lets a
+relaunch happen in seconds rather than after a chain of blocked reads.
+
+Open, for the next round or for Ruggero: why the spy dies. It answered on this pid at 15:52Z (menu-walk
+probe) and was gone by 15:54Z. Hypothesis worth one probe: `fast_state.arm` sends `track p1 p2 room tick`
+and the spy samples those addresses every tick, so a stale or unmapped address could kill it — test by
+pinging every 5 s across an arming. If the spy dies without our arming, that is the spy's stability under
+proot/wine on this rootfs, which is an environment question and not ours to fix.

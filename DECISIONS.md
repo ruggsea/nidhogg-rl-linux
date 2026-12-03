@@ -2111,3 +2111,16 @@ Nothing in these five commits moves that, and the row ceiling is still one: entr
 generation selected.
 
 **Standing answer on probes: no.** The three-failure rule fired on 2026-11-30; nothing here reopens it.
+
+## 2026-12-03T16:0xZ — stop tuning identity; the reads are unavailable (spy down)
+
+Chosen: gate every census read on `enter_live.spy_alive(pid)` and report "spy not answering" instead of
+blocking; treat a dead spy as a fast, named failure that justifies an instance relaunch.
+Alternative considered: keep tuning the identity rule (the jump drive) and the entry drive sequence.
+Why not: the probe shows the reads never complete while the spy is down, so nothing about identity or the
+drive sequence can be measured, and each blocked read burns 20 s to minutes inside the entry budget.
+Evidence: `results/match_present_20261203T155430Z.txt`, 4 of 4 reads blocked at 20 s on a live game pid
+whose spy does not answer; `n.ping -> None`; room counter still readable at 29.
+Change if: a probe shows the spy alive across an episode (then the identity rule and the entry path are the
+thing to fix again), or shows the spy dies exactly when `fast_state.arm` runs (then arm itself is the bug
+and it gets a guard or a different address source).

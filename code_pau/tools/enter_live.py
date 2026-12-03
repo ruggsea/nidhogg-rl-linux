@@ -36,8 +36,29 @@ from tools import room_sequence_proof as rsp  # noqa: E402
 ARENA_ROOMS = (26, 27, 28, 29, 30, 31, 32)
 
 
+def spy_alive(pid: int, log=None):
+    """True when the in-game spy answers. Cheap, and it gates the census.
+
+    Measured 2026-12-03T15:54Z with `tools/match_present_probe.py` on game pid 1691179 (alive 15 min,
+    wine cmdline Z:/home/ruggsea/nf-p/game/Nidhogg.exe): `n.ping(pid)` -> None while a direct memory read
+    returned the room counter, and every census read then BLOCKED, four out of four, killed at a 20 s
+    deadline each. The census needs the spy (it reads and scans through `spy/nidspy.so`); without it the
+    call waits out its timeouts and says nothing. So: ask first, and report the reason instead of blocking.
+    """
+    try:
+        ok = bool(n.ping(pid))
+    except Exception:
+        ok = False
+    if not ok and log is not None:
+        log(f"  spy not answering on pid {pid}: the census needs the in-game spy "
+            f"(spy/nidspy.so); every scan through it will block, so this read is skipped")
+    return ok
+
+
 def census(pid: int, types=(155, 244)):
     """Every plausible fighter record, no floor-band filter (the band hides the y=160 record)."""
+    if not spy_alive(pid):
+        return []
     from tools import death_detector as dd
     out = []
     for t in types:
