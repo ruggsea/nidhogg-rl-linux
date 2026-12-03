@@ -2231,3 +2231,14 @@ number — the room counter at `exe_base + ROOM_OFF`, put in the score slot with
 the same address exactly, with the value in 0..81. Refusal prints the two numbers. Verified refusing in
 2.0 s with no game. The write-a-known-pair form is what the selftest does in our own process, where we can
 allocate; in the game we cannot write into the process, so the known number is one already there.
+
+## 2026-12-03T23:1xZ — the census now says 0 records in the run log, with a spy that answers
+
+Added the per-look line (`census look: N records [(id, type, x, y), ...]` in `_census_pair`) so the census
+answer is in the run log and no probe process is needed. One deliberate manual run (23:01:10Z, counter reset
+to 0 first): the two looks at entry read `census look: 0 records []` each, non-blocking; then
+`enter_match_v2 returned False after 200.7 s`; no episode row, so no reward. So with a spy that answers
+(ping `pong <pid>` five in a row, `spy_alive: True`), the census scan finds nothing while the direct room
+read says 29. Per the supervisor's rule this puts the READ PATH back as the target, and the next test is one
+that reads the game the way the census does (spy read vs /proc read at one known address; then the census
+scan vs a manual scan for the 155/244 record signature) rather than the way the selftest does.
