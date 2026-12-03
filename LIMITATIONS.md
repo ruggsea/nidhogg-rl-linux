@@ -408,3 +408,32 @@ the row). The press threshold (`>= 3.0` px accepted, `consistent=yes`) is also t
 measured 15-18 px on this build and 3 px is within the reader's noise.
 
 Sentence for the paper: not used; this is a server-side limitation of the training loop, not a result.
+
+## 2026-12-03T06:5xZ — cut after three: `round_now`'s press-movement guard
+
+One line: the probe read the census around one `d` press and required a floor record to move >= 10 px;
+it measured "our press moved nothing >= 10 px (best 0.0)" on at least three passes, before and after the
+Return/walk drive sequence, in the same run that Pau's own `enter_match_v2` turned from an empty room 1
+into a room 29 round with two floor fighters - so the measurement cannot separate the two causes it
+faces: an arena screen the game will not leave (no input accepted at all), versus a game that is
+drivable but never receives our key (the spy's input path or the window's focus). Cutting it after three
+passes per standing rule; the next measurement must separate input landing from screen content rather
+than infer both from the same census read.
+
+## 2026-12-03T07:0xZ — input lands; our key set is what does not drive (measured, both proofs)
+
+The discriminator, run once in room 29 with two floor fighters (pid 3016530, `:88`), separating the input
+path from the screen:
+- spy alive: `n.ping(3016530)` -> `pong 3016530`;
+- window focus: `xdotool getwindowfocus getwindowname` -> `Nidhogg (2026-10-30 18:20)`;
+- `spy_key d` -> drawn yellow xc 470.6 -> 470.6, records 0.0 px; `n.key(0,"d",hold=0.4)` -> the same 0.0;
+- `spy_key Right` -> record `244@0x190e200` id 102639 x 997.0 -> 1012.0 (+15.0 px) **and the rendered
+  orange sprite moved 357.4 -> 372.5 (+15.1 px)**.
+
+So the cause is neither an arena screen the game will not leave nor a deaf window: input reaches the game
+and moves a fighter, but not for the keys our policy presses. In this launch the arrows drive the fighter
+and `d`/`a` drive nothing; at 02:54Z the same test measured `key_d_delta=17.0` for `d`. The player slot
+that accepts our key set is per launch, so a row cannot be valid until the episode discovers which keys
+drive our fighter and sends the policy's actions through that set.
+
+Sentence for the paper: not used; server-side limitation of the training loop.
