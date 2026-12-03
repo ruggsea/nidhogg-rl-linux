@@ -16,6 +16,8 @@ directional shaping only, not outcomes.
 """
 import argparse
 import struct
+import contextlib
+import signal
 import sys
 import json
 import os
@@ -633,7 +635,9 @@ def _acquire_episode(mgr, log=print):
         # The round check itself decides whether there are fighters (movement, not a fixed height),
         # so only the room is tested here (supervisor 2026-12-03T07:18Z).
         if _eh.live_room(_snap0):
-            _me_r, _them_r, _why = round_now(_iid0)
+            stage("acquire: identity test (jump, then x-rate)")
+            with deadline(180, "acquire: identity test (jump, then x-rate)"):
+                _me_r, _them_r, _why = round_now(_iid0)
             if _me_r is None:
                 # DRIVE THE ROUND ON. The state is an arena room with a fighter on the floor but not a
                 # round (measured 2026-12-03T04:59Z: one y=192 record, the rest overlay sprites), and
@@ -683,7 +687,8 @@ def _acquire_episode(mgr, log=print):
     if not pid:
         stage("entry: enter_bound (relaunch + settle_ready + enter_match_v2)")
         try:
-            pid, how, trace = _rsp.enter_bound(iid=_iid0, relaunch=True, verbose=True)
+            with deadline(240, "entry: enter_bound (relaunch + settle + enter_match_v2)"):
+                pid, how, trace = _rsp.enter_bound(iid=_iid0, relaunch=True, verbose=True)
         except Exception as e:
             log(f"  acquire error: {e}")
             return None
@@ -2081,7 +2086,19 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
 # (`game_pid_after 83406 wait_s 72`), the drive sequence is three Returns plus a walk (~30 s), and the
 # entry path with a relaunch, settle_ready and a second enter_match_v2 can take ~2-3 min. 420 s is 5.8x
 # the longest measured single wait and above the longest whole stage, so a healthy run never trips it.
-STALL_S = 420.0
+# SIGNAL, NOT A THREAD (supervisor 2026-12-03T15:0xZ). The first version started a Python thread that
+# checked the clock every 5 s; run 20261203T145009Z then sat 58 minutes with the last line at 14:51:47
+# and the watchdog never fired, because the main thread was blocked inside one C call (the entry waits for
+# READY or for a window) and a Python thread is only scheduled at interpreter checkpoints. A SIGALRM is
+# delivered by the kernel into the blocked syscall itself, so the handler runs whatever the main thread is
+# doing. Every log line re-arms the timer, so "no output for N seconds" is exactly "the run is stuck".
+STALL_S = float(os.environ.get("NID_STALL_S", "420"))
+
+
+class StageTimeout(Exception):
+    """Raised by the alarm handler: the stage named in the STALL line is where the run died."""
+
+
 _LAST_OUT = [time.time()]
 _STAGE = ["start"]
 
@@ -2104,6 +2121,11 @@ class _Beat:
 
     def write(self, data):
         _LAST_OUT[0] = time.time()
+        # any log line is progress: give the run another full stall window
+        try:
+            signal.setitimer(signal.ITIMER_REAL, _LIMIT[0])
+        except Exception:
+            pass
         return self._s.write(data)
 
     def flush(self):
@@ -2116,25 +2138,52 @@ class _Beat:
 _ORIG_OUT = [sys.stdout]
 
 
-def _watchdog(stall_s=STALL_S, every=5.0):
-    while True:
-        time.sleep(every)
-        age = time.time() - _LAST_OUT[0]
-        if age > stall_s:
-            try:
-                _ORIG_OUT[0].write(
-                    f"\nSTALL stage={_STAGE[0]} no output for {age:.0f}s "
-                    f"(limit {stall_s:.0f}s) - exiting 3 so the relaunch loop starts a fresh process\n")
-                _ORIG_OUT[0].flush()
-            finally:
-                os._exit(3)
+def _alarm(signum, frame):
+    """The stall/deadline handler: name the stage, write the line, exit non-zero."""
+    age = time.time() - _LAST_OUT[0]
+    try:
+        _ORIG_OUT[0].write(
+            f"\nSTALL stage={_STAGE[0]} no output for {age:.0f}s "
+            f"(limit {_LIMIT[0]:.0f}s) - exiting 3 so the relaunch loop starts a fresh process\n")
+        _ORIG_OUT[0].flush()
+    finally:
+        os._exit(3)
+
+
+_LIMIT = [STALL_S]
+
+
+def _arm(seconds, name=None):
+    """Arm the alarm for `seconds` (the process dies if nothing is logged before then)."""
+    if name is not None:
+        _STAGE[0] = name
+    _LIMIT[0] = seconds
+    try:
+        signal.setitimer(signal.ITIMER_REAL, seconds)
+    except Exception:
+        pass
+
+
+@contextlib.contextmanager
+def deadline(seconds, name):
+    """EVERY WAIT WE OWN GETS A HARD DEADLINE (supervisor 13:30Z + 15:0xZ), shorter than the stall timer.
+
+    A stage that blocks past its deadline dies with its own name in the STALL line, instead of leaving
+    the run silent for as long as the stall limit or forever.
+    """
+    _arm(seconds, name)
+    try:
+        yield
+    finally:
+        _arm(STALL_S)
 
 
 def start_watchdog():
     sys.stdout = _Beat(sys.stdout)
     sys.stderr = _Beat(sys.stderr)
-    threading.Thread(target=_watchdog, daemon=True).start()
-    stage("started (watchdog armed, STALL_S=%.0f s)" % STALL_S)
+    signal.signal(signal.SIGALRM, _alarm)
+    _arm(STALL_S)
+    stage("started (SIGALRM watchdog armed, STALL_S=%.0f s)" % STALL_S)
 
 
 def _stage_around(name, body):
@@ -2223,14 +2272,16 @@ def main():
     start_watchdog()
     stage("main: launch the game instance")
     mgrs = [TS.InstanceManager(iid=i) for i in range(args.instances)]
-    for m in mgrs:
-        m.launch()
-    stage("main: game-pid wait (measured 72 s; 420 s limit is 5.8x this)")
-    time.sleep(TS.BOOT_WAIT)
-    for m in mgrs:
-        m.run_entry()
-    for m in mgrs:
-        m.wait_for_match()
+    with deadline(240, "main: launch (game-pid wait; measured 72 s, deadline 240 s)"):
+        for m in mgrs:
+            m.launch()
+        time.sleep(TS.BOOT_WAIT)
+    with deadline(300, "main: run_entry"):
+        for m in mgrs:
+            m.run_entry()
+    with deadline(300, "main: wait_for_match"):
+        for m in mgrs:
+            m.wait_for_match()
     stage("main: first episode window")
     # 600 is the measured sweet spot: 226 fps in game, vs 124 at 1200 and 154 at 2000
     for m in mgrs:
