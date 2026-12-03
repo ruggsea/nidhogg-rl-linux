@@ -156,6 +156,9 @@ ME_TYPE, THEM_TYPE = 244, 155
 # exactly the kind of declaration the critic refused. _MEASURED_TYPE is set from the identity
 # measurement at the top of every episode and drives _roles() for that episode.
 _MEASURED_TYPE = None
+# {"type","id"} of the record that answered our own `d` in this episode, or None. The id is what
+# names OUR fighter when the type word does not (see _pick_pair).
+_MEASURED_ACTOR = None
 
 
 def _roles(d):
@@ -166,6 +169,13 @@ def _roles(d):
     historical default) and the row's consistent=no/consistent=null says so.
     """
     if not d:
+        return d
+    # ONE ROLE DECISION, NOT TWO. `read_state_direct` assigns me/them from the record that answered
+    # our key (_pick_pair) and marks the dict; swapping it again here by the measured TYPE inverted
+    # every row - measured 2026-12-03T04:1xZ, `g0i0r1 me=[1323..1362]` was the arrows-driven record
+    # while our own fighter (which moved +68 px on `d`) was `them`. The file and read_pair sources
+    # still carry object 155 in the p1 field, so they still come through here.
+    if d.get("roles_set"):
         return d
     if _MEASURED_TYPE == 155:
         return d
@@ -364,7 +374,57 @@ def read_state_direct(iid):
         return None
     return {"them_x": them["x"] if them else 0.0, "them_y": them["y"] if them else 0.0,
             "me_x": me["x"], "me_y": me["y"],
-            "have154": 1 if them else 0, "have242": 1}
+            "have154": 1 if them else 0, "have242": 1,
+            "roles_set": True}          # _pick_pair already put OUR record in me: do not swap again
+
+
+def _pick_pair(recs, measured_id=None, measured_type=None):
+    """(me, them) from the records: the record that ANSWERED our key wins, then the type word.
+
+    MEASURED 2026-12-03T04:1x-04:4xZ. In a live round the type word does not name the fighter:
+    pressing `d` moved record 106118 (type 244, x=1122->1190, y=192) by +68 px while the arrows moved
+    106229 (type 155, y=160), and one snapshot of the same room held two records with the SAME word
+    (both 244). So:
+      1. measured_id present in the census -> me is that record, them the nearest other record (two
+         fighters in a round are the closest pair; the nearest other record is the opponent, not a
+         roster sprite several hundred px away);
+      2. else the type word, with the closest cross-type pair as before;
+      3. else the first record of that type, or the first record at all.
+    """
+    if not recs:
+        return None, None
+    if measured_id is not None:
+        hit = next((r for r in recs if r.get("id") == measured_id), None)
+        if hit is not None:
+            others = [r for r in recs if r is not hit]
+            if not others:
+                return hit, None
+            # THE OPPONENT STANDS ON THE SAME FLOOR as we do (y~192); the roster sprites of the select
+            # overlay sit at y=96..160 and can be nearer in x (measured: me 106118 at (1239,192),
+            # opponent 106121 at (1025,192), roster sprite 105937 at (1097,136) which is 198 away
+            # against the opponent's 214). Prefer floor records, then the nearest.
+            from tools.entry_health import FLOOR_Y as _FLOOR_Y
+            floor = [r for r in others if r["y"] >= _FLOOR_Y]
+            pool = floor or others
+            them = min(pool, key=lambda r: abs(r["x"] - hit["x"]) + abs(r["y"] - hit["y"]))
+            return hit, them
+    by_type = {}
+    for r in recs:
+        by_type.setdefault(r["type"], []).append(r)
+    best = None
+    for a in by_type.get(155, []):
+        for b in by_type.get(244, []):
+            d = abs(a["x"] - b["x"]) + abs(a["y"] - b["y"])
+            if best is None or d < best[0]:
+                best = (d, a, b)
+    if best is not None:
+        a, b = best[1], best[2]
+        ours = measured_type if measured_type in (155, 244) else 155
+        return ((a, b) if a["type"] == ours else (b, a))
+    ours = measured_type or 155
+    me = next((r for r in recs if r["type"] == ours), None) or recs[0]
+    them = next((r for r in recs if r["type"] != me["type"]), None)
+    return me, them
 
 
 def _census_pair(iid):
@@ -392,23 +452,9 @@ def _census_pair(iid):
         # episode, inert_opponent=true, no_match=true, reward_invalid=true - there was no match
         # because the read was watching a statue. Two fighters in a round stand at the same height
         # and within a few hundred px of each other; the nearest cross-type pair is that pair.
-        by_type = {}
-        for r in recs:
-            by_type.setdefault(r["type"], []).append(r)
-        best = None
-        for a in by_type.get(155, []):
-            for b in by_type.get(244, []):
-                d = abs(a["x"] - b["x"]) + abs(a["y"] - b["y"])
-                if best is None or d < best[0]:
-                    best = (d, a, b)
-        if best is not None:
-            a, b = best[1], best[2]
-            ours = _MEASURED_TYPE if _MEASURED_TYPE in (155, 244) else 155
-            me, them = ((a, b) if a["type"] == ours else (b, a))
-        else:                                   # only one type word present: keep the old rule
-            ours = _MEASURED_TYPE or 155
-            me = next((r for r in recs if r["type"] == ours), None) or recs[0]
-            them = next((r for r in recs if r["type"] != me["type"]), None)
+        me, them = _pick_pair(recs,
+                              measured_id=(_MEASURED_ACTOR or {}).get("id"),
+                              measured_type=_MEASURED_TYPE)
         diag = {"pid": gp, "ids": [(r["id"], r["type"], round(r["x"]), round(r["y"]))
                                   for r in recs]}
         return me, them, diag
@@ -686,11 +732,15 @@ def ident_measure(pid, log=print, tag="?"):
     idle_rec = abs((a1["recs"].get(actor, {}).get("x", 0.0)
                     - a0["recs"].get(actor, {}).get("x", 0.0))) if actor else None
     span_a = abs(backed.get(actor)) if actor in backed else None
-    global _MEASURED_TYPE
+    global _MEASURED_TYPE, _MEASURED_ACTOR
     try:
         _MEASURED_TYPE = int(typ) if typ in ("155", "244") else None
     except Exception:
         _MEASURED_TYPE = None
+    # The record that answered our own `d`, by id. Cleared when this episode measured none, so a
+    # dead process's id is never carried into the next one.
+    _MEASURED_ACTOR = ({"type": _MEASURED_TYPE, "id": rec.get("id")}
+                       if (actor and rec.get("id") is not None) else None)
     out = {"actor": actor, "actor_type": typ, "actor_id": rec.get("id"),
            "settle_ms": int(IDENT_SETTLE * 1000),
            "key_d_delta": kd, "drawn_yellow_delta": y,

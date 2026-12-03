@@ -115,3 +115,39 @@ class AcquireLiveAccept(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class PickPair(unittest.TestCase):
+    """The pair rule on the census measured 2026-12-03T04:1xZ, where the type word does not name us.
+
+    Pressing `d` moved record 106118 (type 244, x 1122 -> 1190, y=192) by +68 px; the arrow keys moved
+    106229 (type 155, y=160). The row's `me` was the arrows-driven record under the type-word rule.
+    """
+
+    RECS = [{"id": 106229, "type": 155, "x": 1323.0, "y": 160.0},
+            {"id": 106121, "type": 155, "x": 1025.0, "y": 192.0},
+            {"id": 105937, "type": 155, "x": 1097.0, "y": 136.0},
+            {"id": 105934, "type": 244, "x": 885.0, "y": 136.0},
+            {"id": 106118, "type": 244, "x": 1239.0, "y": 192.0}]
+
+    def test_measured_id_wins_over_the_type_word(self):
+        me, them = TW._pick_pair(self.RECS, measured_id=106118, measured_type=244)
+        self.assertEqual(me["id"], 106118)
+
+    def test_opponent_is_the_nearest_floor_record_not_a_roster_sprite(self):
+        me, them = TW._pick_pair(self.RECS, measured_id=106118, measured_type=244)
+        self.assertEqual(them["id"], 106121)          # (1025,192), not 105937 at (1097,136)
+
+    def test_two_records_of_the_same_type_word(self):
+        recs = [{"id": 1, "type": 244, "x": 800.0, "y": 192.0},
+                {"id": 2, "type": 244, "x": 900.0, "y": 192.0}]
+        me, them = TW._pick_pair(recs, measured_id=1, measured_type=244)
+        self.assertEqual((me["id"], them["id"]), (1, 2))
+
+    def test_type_word_still_used_when_nothing_was_measured(self):
+        me, them = TW._pick_pair(self.RECS, measured_id=None, measured_type=155)
+        self.assertEqual(me["type"], 155)
+
+    def test_unknown_measured_id_falls_back(self):
+        me, them = TW._pick_pair(self.RECS, measured_id=999999, measured_type=244)
+        self.assertEqual(me["type"], 244)
