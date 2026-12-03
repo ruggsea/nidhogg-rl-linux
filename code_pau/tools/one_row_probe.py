@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import nidlinux as n                                    # noqa: E402
 from tools import fast_state as fs                      # noqa: E402
+import train_win as TW                                  # noqa: E402
 from tools.enter_live import census                     # noqa: E402
 
 MOVE_MIN_PX = 6.0
@@ -90,6 +91,10 @@ def main() -> int:
     ap.add_argument("--iid", type=int, default=0)
     ap.add_argument("--tag", default="probe0")
     ap.add_argument("--no-jump", action="store_true", help="skip the jump rule (x-rate only)")
+    ap.add_argument("--menu-walk", type=int, default=0,
+                    help="first press Return up to N times, printing the room and the census count "
+                         "after each press: this is how a live match is reached from a fresh launch, "
+                         "and it says which screen the game is on when nothing can be driven")
     a = ap.parse_args()
 
     pid = n._game_pid(a.iid)
@@ -101,6 +106,17 @@ def main() -> int:
     except Exception as e:
         ok = f"ping failed: {e}"
     print(f"game pid {pid}, spy {ok}")
+
+    if a.menu_walk:
+        print("MENU WALK: pressing Return and watching room + census "
+              "(a fresh launch holds 0 records until a match exists)")
+        for k in range(a.menu_walk):
+            print(f"  step {k}: room={TW.read_room_now(a.iid)} records={len(census(pid))}", flush=True)
+            if not TW.read_room_now(a.iid) in (None,) and len(census(pid)) >= 2:
+                break
+            n.spy_key(pid, "Return", ms=250)
+            time.sleep(2.5)
+        print(f"  after: room={TW.read_room_now(a.iid)} records={len(census(pid))}", flush=True)
 
     me = them = None
     if not a.no_jump:

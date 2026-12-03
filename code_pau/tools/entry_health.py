@@ -226,6 +226,30 @@ def settle_ready(iid=IID, max_loops=12):
     return c
 
 
+# THREE RELAUNCHES, THEN STOP (supervisor 2026-12-03T15:3xZ). An unattended loop that relaunches every
+# seven minutes is worse than a stopped run: 28 run directories and zero rewards in one day, and each
+# cycle buries the evidence under a fresh log. The counter is CONSECUTIVE relaunches without a live match;
+# `note_live` clears it, so a healthy run that relaunches once between episodes is unaffected. Exit 4 and
+# the launcher must not restart on 4.
+RELAUNCH_CAP = 3
+_RELAUNCH_N = {}
+
+
+def relaunch_count(iid=IID):
+    return _RELAUNCH_N.get(iid, 0)
+
+
+def at_relaunch_cap(iid=IID):
+    """True when the NEXT relaunch would exceed the cap. Pure counter logic, so it can be tested without
+    a game (os._exit cannot be caught)."""
+    return (_RELAUNCH_N.get(iid, 0) + 1) > RELAUNCH_CAP
+
+
+def note_live(iid=IID):
+    """A live match was accepted: the relaunch chain is over."""
+    _RELAUNCH_N[iid] = 0
+
+
 def relaunch(iid=IID):
     """Kill and restart one instance. PRINTS WHY, before it acts.
 
@@ -241,6 +265,20 @@ def relaunch(iid=IID):
         _caller = " <- ".join(f.strip().splitlines()[0] for f in _frames[-4:-1])
     except Exception:
         _caller = "?"
+    _RELAUNCH_N[iid] = _RELAUNCH_N.get(iid, 0) + 1
+    if _RELAUNCH_N[iid] > RELAUNCH_CAP:
+        import os as _os
+        import sys as _sys
+        _msg = (f"STALL stage=relaunch-cap - {_RELAUNCH_N[iid] - 1} consecutive relaunches for "
+                f"instance {iid} without a live match (cap {RELAUNCH_CAP}); will not retry the entry "
+                f"in this run - exiting 4")
+        try:
+            print(f"RELAUNCH CAP reached (count {_RELAUNCH_N[iid] - 1}, cap {RELAUNCH_CAP}): the entry path "
+                  f"has not produced a live match; I will not retry it in this run.", flush=True)
+            print(_msg, flush=True)
+            _sys.stdout.flush()
+        finally:
+            _os._exit(4)
     try:
         _c = snapshot("relaunch_why", iid)
         _judged = (f"fv={_c.get('fv')} room={_c.get('room')} wall={_c.get('wall')} "
@@ -431,6 +469,8 @@ def ensure_entry(iid=IID, log=None):
     after = snapshot("ee_after", iid)
     # fv OR the arena room, never fv alone: see live_room's docstring for the measurement.
     ok = bool(entered and (after.get("fv") or live_room(after)))
+    if ok:
+        note_live(iid)              # the relaunch chain is over: the counter is CONSECUTIVE failures
     if entered and not ok:
         log(f"ensure_entry: entered but not accepted (fv={after.get('fv')}, "
             f"room={after.get('room')})")
