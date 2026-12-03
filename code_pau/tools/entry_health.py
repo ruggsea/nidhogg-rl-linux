@@ -127,7 +127,27 @@ def settle_ready(iid=IID, max_loops=12):
 
 
 def relaunch(iid=IID):
-    print("RELAUNCH stuck instance", iid, flush=True)
+    """Kill and restart one instance. PRINTS WHY, before it acts.
+
+    Supervisor 2026-12-02T02:52Z: two relaunch paths had already been fixed and a live match was still
+    being thrown away ("live_match after Return +9.8s" -> "RELAUNCH stuck instance 0", 0 episodes), so
+    the relaunch itself must say which caller decided it and on what state. The caller is
+    traceback.format_stack()[-3] and the state is a fresh snapshot of the same four fields the stuck
+    rule reads, so the next RELAUNCH line can be read instead of guessed at.
+    """
+    try:
+        import traceback as _tb
+        _frames = _tb.format_stack()
+        _caller = " <- ".join(f.strip().splitlines()[0] for f in _frames[-4:-1])
+    except Exception:
+        _caller = "?"
+    try:
+        _c = snapshot("relaunch_why", iid)
+        _judged = (f"fv={_c.get('fv')} room={_c.get('room')} wall={_c.get('wall')} "
+                   f"yel={_c.get('yel')}")
+    except Exception as _e:
+        _judged = f"snapshot failed ({_e!r})"
+    print(f"RELAUNCH stuck instance {iid} caller={_caller} judged={_judged}", flush=True)
     try:
         n.stop_id(iid)
     except Exception as e:
