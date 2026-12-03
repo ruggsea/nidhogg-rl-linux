@@ -62,71 +62,79 @@ class StuckSig(unittest.TestCase):
 
 
 class EnsureEntry(unittest.TestCase):
+    """ensure_entry under the ONE STUCK RULE (entry_health.stuck).
+
+    An entry is a fresh decision point: the rule's memory is cleared between tests, the direct read
+    is stubbed (never the real game), and the wake step is stubbed so no key is pressed. Snapshots
+    are keyed by tag, not popped from a list, so the assertions do not depend on call order.
+    """
+
     def setUp(self):
+        eh._STUCK_MEM.clear()        # per-instance memory must not leak between cases
         eh.time = FakeTime()
         self.calls = []
+        self.xy = (100.0, 200.0)
         eh.relaunch = lambda iid=0: self.calls.append("relaunch")
         eh.settle_ready = lambda iid=0, max_loops=12: {}
+        eh.read_xy = lambda iid=0: self.xy
+        eh.drivable_now = staticmethod(lambda iid=0: True)     # wake step becomes a no-op
 
-    def test_stuck_relaunches_then_enters(self):
-        seq = [{"fv": False, "wall": None, "yel": 0}, {"fv": True}]
-        eh.snapshot = lambda tag, iid=0: seq.pop(0)
-        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or True
+    def _stub(self, entered=True, **by_tag):
+        by_tag.setdefault("default", {"fv": False, "wall": None, "yel": 0})
+        eh.snapshot = lambda tag, iid=0: by_tag.get(tag, by_tag["default"])
+        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or entered
+
+    def _make_stuck(self):
+        """Seed the rule's memory: the same read, 120 s ago, no arena room -> verdict 'stuck'."""
+        eh._STUCK_MEM[0] = ((None, self.xy), eh.time.time() - 120.0)
+
+    def test_first_empty_look_does_not_relaunch(self):
+        """THE NIGHT'S BUG: one empty look is not a verdict. It enters; the retry (a failed entry)
+        is the only relaunch, and it is not charged to the stuck rule."""
+        self._stub(entered=False)
+        self.assertFalse(eh.ensure_entry(0))
+        self.assertEqual(self.calls, ["enter", "relaunch", "enter"])
+
+    def test_stuck_memory_relaunches_then_enters(self):
+        self._make_stuck()
+        self._stub(entered=True, ee_after={"fv": True})
         self.assertTrue(eh.ensure_entry(0))
         self.assertEqual(self.calls, ["relaunch", "enter"])
 
-    def test_live_skips_relaunch(self):
-        eh.snapshot = lambda tag, iid=0: {"fv": True, "wall": None, "yel": 2980}
-        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or True
+    def test_live_room_is_accepted(self):
+        """The audition that mattered: enter_match_v2 succeeds and the final snapshot reads fv False
+        in an arena room, which used to return False and relaunch a live match all night."""
+        self._stub(entered=True, default={"fv": False, "wall": None, "yel": 0, "room": 29})
         self.assertTrue(eh.ensure_entry(0))
         self.assertEqual(self.calls, ["enter"])
 
     def test_poll_accepts_late_spawn(self):
-        snaps = [{"fv": True, "wall": None, "yel": 2980}, {"fv": False},
-                 {"fv": True}, {"fv": True}]
-        eh.snapshot = lambda tag, iid=0: snaps.pop(0)
-        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or False
-        self.assertTrue(eh.ensure_entry(0))
-        self.assertEqual(self.calls, ["enter"])
-
-    def test_gives_up_after_one_retry(self):
-        eh.snapshot = lambda tag, iid=0: {"fv": False, "wall": None, "yel": 0}
-        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or False
-        self.assertFalse(eh.ensure_entry(0))
-        self.assertEqual(self.calls, ["relaunch", "enter", "relaunch", "enter"])
-
-    def test_live_room_without_fighters_accepts(self):
-        """The audition that mattered, 2026-12-02: a live match with fv False must be taken.
-
-        Measured: enter_match_v2 succeeded ("live_match after Return +9.3s"), the final snapshot
-        read fv False in an arena room, ensure_entry returned False, run_entry failed and the next
-        call relaunched a live match - the loop that produced zero episodes all night.
-        """
-        eh.snapshot = lambda tag, iid=0: {"fv": False, "wall": None, "yel": 0, "room": 29}
-        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or True
+        self._stub(entered=False, ee_poll={"fv": True, "wall": None, "yel": 2980},
+                   ee_after={"fv": True})
         self.assertTrue(eh.ensure_entry(0))
         self.assertEqual(self.calls, ["enter"])
 
     def test_poll_accepts_live_room(self):
-        snaps = [{"fv": False, "wall": None, "yel": 0, "room": 29},
-                 {"fv": False, "wall": None, "yel": 0, "room": 29},
-                 {"fv": False, "wall": None, "yel": 0, "room": 29}]
-        eh.snapshot = lambda tag, iid=0: snaps.pop(0) if snaps else {"fv": False, "room": 29}
-        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or False
+        self._stub(entered=False, ee_poll={"fv": False, "wall": None, "yel": 0, "room": 29},
+                   ee_after={"fv": False, "room": 29})
         self.assertTrue(eh.ensure_entry(0))
+        self.assertEqual(self.calls, ["enter"])
+
+    def test_gives_up_after_one_retry(self):
+        self._make_stuck()
+        self._stub(entered=False)
+        self.assertFalse(eh.ensure_entry(0))
+        self.assertEqual(self.calls, ["relaunch", "enter", "relaunch", "enter"])
+
+    def test_entered_but_no_fighters_is_false(self):
+        self._stub(entered=True)
+        self.assertFalse(eh.ensure_entry(0))
         self.assertEqual(self.calls, ["enter"])
 
     def test_non_arena_room_does_not_accept(self):
         """room 20 is rMatchStats, not an arena: the override must not swallow a real failure."""
-        eh.snapshot = lambda tag, iid=0: {"fv": False, "wall": None, "yel": 0, "room": 20}
-        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or True
+        self._stub(entered=True, default={"fv": False, "wall": None, "yel": 0, "room": 20})
         self.assertFalse(eh.ensure_entry(0))
-
-    def test_entered_but_no_fighters_is_false(self):
-        eh.snapshot = lambda tag, iid=0: {"fv": False, "wall": None, "yel": 0}
-        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or True
-        self.assertFalse(eh.ensure_entry(0))
-        self.assertEqual(self.calls, ["relaunch", "enter"])
 
 
 if __name__ == "__main__":

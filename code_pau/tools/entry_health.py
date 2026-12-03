@@ -173,6 +173,15 @@ def stuck(iid=IID, quiet_s=60.0):
     return verdict, why
 
 
+def forget(iid=IID):
+    """Drop the remembered stuck observation. Call at episode start.
+
+    train_win.play() calls this before each episode: the rule remembers the last (room, xy) look, and
+    an episode that ends in a frozen screen must not be charged to the next one.
+    """
+    _STUCK_MEM.pop(iid, None)
+
+
 def settle_ready(iid=IID, max_loops=12):
     """Escape/Return until `enter_ready` sees fighters+wall. Returns the last snapshot."""
     c = snapshot("settle0", iid)
