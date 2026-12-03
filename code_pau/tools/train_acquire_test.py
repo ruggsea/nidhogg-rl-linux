@@ -268,5 +268,29 @@ class MovingIds(unittest.TestCase):
         self.assertEqual(TW.moving_ids({}, recs, 1000.0), set())
 
 
+class IdentConsistent(unittest.TestCase):
+    """The identity rule: screen agreement, or a camera-locked sprite (2026-12-03T10:1xZ)."""
+
+    def test_camera_locked_sprite_is_consistent(self):
+        """Measured row: record +14.0 px, drawn yellow 0.0, predicted 6.9."""
+        self.assertTrue(TW.ident_consistent(14.0, 0.0, 6.9, max_move=25.0))
+
+    def test_screen_agreement_is_consistent(self):
+        self.assertTrue(TW.ident_consistent(18.0, 8.9, 8.9, max_move=25.0))
+
+    def test_sign_mismatch_is_not_consistent(self):
+        self.assertFalse(TW.ident_consistent(18.0, -8.9, 8.9, max_move=25.0))
+
+    def test_screen_move_far_from_prediction_is_not_consistent(self):
+        self.assertFalse(TW.ident_consistent(18.0, 20.0, 8.9, max_move=25.0))
+
+    def test_a_record_that_did_not_move_is_not_consistent(self):
+        self.assertFalse(TW.ident_consistent(1.0, 0.0, 0.5, max_move=25.0))
+        self.assertFalse(TW.ident_consistent(None, 0.0, None))
+
+    def test_a_screen_scroll_is_not_a_fighter(self):
+        self.assertFalse(TW.ident_consistent(300.0, 148.0, 148.2, max_move=25.0))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

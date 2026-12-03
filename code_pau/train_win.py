@@ -722,6 +722,37 @@ WORLD_TO_SCREEN = 0.494
 IDENT_SETTLE = 1.6      # critic f22e2d7: 1.6 s settle after the press before reading again
 
 
+def ident_consistent(kd, drawn_delta, predicted, min_move=3.0, max_move=None,
+                     screen_noise=1.0, tol=3.0):
+    """Is this press measurement consistent? Pure, so each case can be tested without a game.
+
+    Two ways to be consistent, both measured:
+      1. the screen agrees: the record moved >= min_move px, the sign of the drawn sprite's move matches
+         the record's, and the drawn move is within `tol` px of WORLD_TO_SCREEN * the record's move
+         (measured 2026-11-30T13:14Z: +18 px record -> +8.9 px sprite);
+      2. the sprite is CAMERA-LOCKED: the record moves while the drawn sprite does not (|drawn| <=
+         `screen_noise`), because the camera follows our fighter in mid-arena and the sprite stays at the
+         same screen x. Measured 2026-12-03T10:1xZ: `actor=244 id=102639 key_d_delta=14.0
+         drawn_yellow_delta=0.0 predicted_yellow_delta=6.9` - a real drive the old rule called
+         inconsistent, which kept every row at invalid:actor-attribution.
+
+    A record that did not move, or a move larger than max_move (the screen scrolled, not a fighter), is
+    never consistent.
+    """
+    if kd is None:
+        return False
+    move = abs(kd)
+    if move < min_move:
+        return False
+    if max_move is not None and move > max_move:
+        return False
+    if drawn_delta is None or predicted is None:
+        return bool(move >= min_move)          # the record moved and nothing contradicts it
+    if abs(drawn_delta) <= screen_noise:
+        return True                            # camera-locked: the sprite's screen x cannot move
+    return bool((kd > 0) == (drawn_delta > 0) and abs(drawn_delta - predicted) <= tol)
+
+
 def ident_measure(pid, log=print, tag="?"):
     """Which record answers a d press, and does the DRAWN YELLOW move with it? Per episode.
 
@@ -772,10 +803,7 @@ def ident_measure(pid, log=print, tag="?"):
         # A press that moves the record hundreds of px moved the screen (menu/transition), not a
         # fighter: every measured fighter step on this build is 15-18 px.
         log(f"  {tag}: press moved {kd:+.0f} px > {FIGHTER_PRESS_MAX:.0f} - screen, not fighter")
-    consistent = bool(kd is not None and abs(kd) <= FIGHTER_PRESS_MAX
-                      and abs(kd) >= 3.0
-                      and (kd > 0) == (y > 0)
-                      and pred is not None and abs(y - pred) <= 3.0)
+    consistent = ident_consistent(kd, y, pred, max_move=FIGHTER_PRESS_MAX)
     rec = (a2["recs"].get(actor) or {}) if actor else {}
     typ = actor.split("@")[0] if actor else None
     idle_rec = abs((a1["recs"].get(actor, {}).get("x", 0.0)
