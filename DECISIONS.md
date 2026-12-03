@@ -2036,3 +2036,78 @@ nothing but prose names `spy/`) is a separate small chore and does not need the 
 
 Change if: the engineer re-points the importers and moves the claim script, at which point this row becomes a
 normal deletion; or someone shows a recorded claim command that breaks only because of the pointer.
+
+## 2026-12-03T12:25Z — Five commits reviewed: two good fixes accepted, one over-generalised rule rejected, one reward-corrupting defect in the new fast path, and the 11:55Z run stalled again with the deadline in place
+
+**Read for this review:** the diffs only (`git show --stat`, then the changed hunks), the two test files, and the
+live process state on pippi. No log was read whole.
+
+**`9384714` a round is two records that MOVE — accepted in direction.** `FLOOR_Y = 170` did cut a real opponent
+that stood at y=160 and moved, and `_Y_MIN = 100` plus a movement test is the right shape. `0489e38` then adds the
+rate rule (`moving_ids`: >= 6 px AND >= 10 px/s) and that is correct and well-measured: drift 5 px/s, step
+15-21 px/s. Accepted as written.
+
+**`7a3ae9a` the pause menu — the measurement is right and the rule change is a loosening I accept only with the
+guard below.** Escape inside an arena pausing the match with the room counter pinned at 29 explains a whole class
+of earlier "live room 29, nothing answers any key" readings, and `settle_ready` no longer pressing Escape inside an
+arena removes the cause. `round_pick` now needs ONE mover plus a second record within 900 px, which I accept
+because it refuses more than it admits (a round with the opponent > 900 px away is refused, not scored).
+One leftover sentence: `main_screen` short-circuits `if room == 29: return False` (`train_win.py:899`), so menu
+detection is disabled in exactly the room where this build shows menus. It is survivable only because the pause
+menu and the title freeze every record, so the movement rule refuses them; that dependency is now written down.
+
+**`5c007fb` camera-locked identity — right on the measured case, over-generalised as a rule. REJECTED in its
+current form, and this is the one thing that can produce a false valid row today.** The measured case is real
+(`key_d_delta=14.0`, drawn yellow 0.0, predicted 6.9: the camera follows our fighter, so the sprite's screen x
+cannot move) and my `f22e2d7` line could not express it. But `ident_consistent` (`train_win.py:760`) accepts
+`consistent=True` in two cases where nothing was corroborated:
+
+- `train_win.py:786`: `abs(drawn_delta) <= 1.0` with `min_move = 3.0`. Three pixels is above reader noise (0-1 px)
+  but far below every measured step (14-29 px), and one hour earlier the same author set the movement rule at
+  >= 6 px **and** >= 10 px/s for exactly this reason. The camera-lock branch should inherit that floor, not 3 px.
+- `train_win.py:784`: `if drawn_delta is None or predicted is None: return bool(move >= min_move)`. That is
+  "the screen read failed, so call it consistent". A failed corroboration is `invalid:no-corroboration`.
+
+Neither case is in `train_acquire_test.py` (the tests cover 14.0/0.0, 18.0/8.9, the sign flip, 1.0 px and `None`
+kd), so no test contradicts this ruling. **Required before any reward is judged:** `min_move = 6.0` with the
+camera-lock branch also requiring that the OTHER record did not move in the same window, and `None` evidence
+labelled not consistent. Why it matters: `round_pick` (after `7a3ae9a`) and identity are now the two guards that
+separate an arena from a menu at room 29, and a 3 px wobble under a press passes the second one.
+
+**`e0cec4b` — the deadline is in the code, it is not a fix yet, and the new fast path carries a defect that can
+corrupt the reward of the first valid row.** Two separate findings.
+
+1. *The stall is not fixed, it moved.* Run `20261203-115526-p72120` started 11:55:26Z from a tree whose
+   `tools/fast_state.py` was written at 11:49:09Z, i.e. with this commit on disk. It is stuck now:
+   log `logs/train_win_20261203T115526Z.log` last written 12:04:13Z, `ps -o wchan` on pid 72120 =
+   `do_poll.constprop.0`, its utime/stime frozen at 471/953 over a 3 s interval (blocked, not spinning), its open
+   fds 4 and 6 are pipe read ends with no live writer found on the box, its only child is the proton wrapper
+   81470 (`waitforexitandrun`, alive), 1 `Nidhogg.exe` is up, and `/tmp/nid_state_83406` does not exist. No rows
+   in `results/runs/20261203-115526-p72120/`, only `meta.json`. So the 5 s xdotool deadline is not what this run
+   is waiting on; it waits on a pipe read. Cheap way to name it next time, one line in `main()`:
+   `faulthandler.dump_traceback_later(120, repeat=True)` — the next stall then writes its own stack trace.
+2. *The opponent binding in `tools/fast_state.py:120` is not evidence the opponent is alive.* `have154` is set from
+   `FLAG_P2`, which is `nidspy.zig:225` `inRange()` — a mapping-bounds check that is 1 for the whole match (L28),
+   and `them_x` is `st.p2_x if FLAG_P2 else 0.0` (`:118`). The spy samples the two addresses handed to `n.track`
+   ONCE at `arm()`, and re-binding happens only when the file goes 2 s stale (`train_win.py:1395`-`1440`). A
+   respawn that leaves our fighter publishing keeps the file fresh, so no re-bind: the sample keeps reading the old
+   slot, which reads 0.0 (the idle control in the comment at `train_win.py:1390`: "155 went 0x190da00 -> 0x1902400
+   with a new id while the old slot read 0"). `them_x = 0.0` is inside the 0..1943 legal range, so nothing filters
+   it, and the terms at `train_win.py:1562` (`adx = abs(them_x - me_x)`, territory, closeness) then score the
+   opponent standing at the left wall. **Required:** re-arm on an id change in the tracker (or on `them_x == 0.0`
+   sustained > 0.5 s), and a row whose pair changed mid-episode is `invalid:opponent-rebound`, not scored.
+
+**Gate for the first rewarded row, fixed here before the row exists.** I will judge a row only if all of these are
+in the row itself: a `valid:*` label whose measured identity line carries `actor`, `key_d_delta >= 6.0`, and either
+the screen delta within 3 px of `0.494 * key_d_delta` or a camera-locked sprite with the other record unmoved; the
+same opponent id from the first sample to the last (`them_x != 0.0` in every sample, no id change on either
+record); `room` an arena for every sample in the window; our span >= 150 px; `outcome_term="absent"` still present;
+and `reward` non-null with its terms written out. A row failing the opponent clause is `invalid:opponent-rebound`;
+a row where the identity line was not measured is `invalid:actor-attribution`, whatever reward it carries.
+
+**What route (b) may claim is unchanged** (this file, 2026-11-30T17:15Z, line 1158): end to end on the multiplayer
+entry with the actor settled on pixels, outcome absent by declaration, no skill/kill/round/match claim, no BEST.
+Nothing in these five commits moves that, and the row ceiling is still one: entry and acquisition working, no
+generation selected.
+
+**Standing answer on probes: no.** The three-failure rule fired on 2026-11-30; nothing here reopens it.
