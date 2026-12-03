@@ -293,6 +293,17 @@ def state_of(mgr):
 
 
 def read_state(iid):
+    # THE MEASURED ACTOR WINS OVER THE FILE'S CONVENTION. Measured 2026-12-02T01:5xZ: the bridge's file
+    # is written with p1=object 155, p2=object 244 (nid_state_bridge.py:8), while this build's ACTOR line
+    # measured our fighter as object 244 (actor=244 id 102639 consistent=yes). Reading the file then
+    # reported me/them swapped - the row carried me=[1042..1058] them=[1112..1112] against a census that
+    # puts 102642 at 1112 and 102639 at 1058 - and every row came out
+    # validity='invalid:actor-attribution', reward_invalid=True and no_match=True. So when the press test
+    # has named our object, the direct read is the source and the file is the fallback, not the reverse.
+    if _MEASURED_TYPE in (155, 244):
+        direct = read_state_direct(iid)
+        if direct is not None:
+            return direct
     try:
         v = open(TS.STATE.format(iid)).read().split()
         if len(v) < 6:
