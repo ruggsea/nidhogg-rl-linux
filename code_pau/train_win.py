@@ -918,44 +918,30 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     exit_reason = "window-complete"
     sum_me = 0.0
     min_abs_dx = None
-    _stuck_since = None
-    _stuck_last = None          # last (me_x, them_x) read while no sample was usable
-    _stuck_announced = False
-    # WIDENED from 15 s to 60 s, 2026-12-02T22:52Z, on the orchestrator's instruction and a measured
-    # reason: a fresh match takes ~10 s to reach after Return, so the 15 s test condemned a live match
-    # that had not had time to produce a sample and relaunched it away (logs/train_win_20221202T22*.log,
-    # "stage select during park" -> "live_match after Return +10.0s" -> "RELAUNCH stuck instance 0",
-    # four times, zero episodes). The verdict now needs 60 s with the DIRECT READ ITSELF unchanged:
-    # a fighter on the screen moves, a game that is really stuck does not.
-    _stuck_limit_s = 60.0
+    _stuck_announced = False    # prints the one rule's reason once per episode
+    _stuck_checked = 0.0        # the rule reads the screen, so ask it at most every 2 s
+    # ONE STUCK RULE (Ruggero 2026-12-03T02:20 Vienna "Cleanup and refactoring"; ruling in
+    # DECISIONS 2026-12-03T01:25Z). This loop no longer holds a threshold of its own: it asks
+    # `entry_health.stuck`, which decides on the game's own room counter plus the direct read
+    # being unchanged, and prints that rule's reason. The old inline timer here and
+    # `train_state.has_players` (presence by position from a file that reads me_x=0.0 for our
+    # live fighter) were the two other rules, and their disagreement relaunched live matches.
     while time.time() - t0 < seconds:
-        # EARLY ABORT ON A STUCK GAME, with its reason printed. Measured originally: states occur where
-        # both fighters sit at a live height but the flags are 0 and no key (P, Esc, Enter) changes
-        # anything, so the episode burns a full window to produce nothing. The verdict is only safe when
-        # the reading is not merely missing but UNCHANGING, so that is what is tested and printed now.
-        if real_samples == 0:
-            _now_xy = None
-            try:
-                _s = read_state_direct(mgr.iid)
-                if _s:
-                    _now_xy = (round(_s["me_x"], 1), round(_s["them_x"], 1))
-            except Exception:
-                pass
-            if _stuck_last is None or _now_xy is None or _now_xy != _stuck_last:
-                _stuck_last, _stuck_since = _now_xy, time.time()
-            _w = time.time() - _stuck_since
-            if _w > 15.0 and not _stuck_announced:
-                _stuck_announced = True
-                print(f"  {tag}: stuck-window open no_sample_s={_w:.1f} read={_now_xy} "
-                      f"(verdict only after {_stuck_limit_s:.0f}s with an unchanged read)", flush=True)
-            if _w > _stuck_limit_s:
-                exit_reason = "stuck-read-unchanged"
-                print(f"  {tag}: aborting - no usable samples for {_w:.1f}s and the direct read "
-                      f"unchanged at {_now_xy}, letting the caller re-enter", flush=True)
+        # EARLY ABORT ON A STUCK GAME, with the rule's own reason printed. Measured: states occur
+        # where both fighters sit at a live height but nothing changes, so the episode burns a
+        # full window to produce nothing. Only the rule's positive "stuck" ends the episode.
+        if real_samples == 0 and time.time() - _stuck_checked > 2.0:
+            _stuck_checked = time.time()
+            from tools import entry_health as _eh      # the ONE stuck rule
+            _verdict, _why = _eh.stuck(mgr.iid)
+            if _verdict == "stuck":
+                exit_reason = "stuck"
+                print(f"  {tag}: {_why} - letting the caller re-enter", flush=True)
                 break
-        else:
-            _stuck_since = None
-            _stuck_last = None
+            if not _stuck_announced:
+                _stuck_announced = True
+                print(f"  {tag}: no usable sample yet ({_verdict}: {_why})", flush=True)
+        elif real_samples:
             _stuck_announced = False
         # DEATH = the fighter's existence flag drops. read_state() deliberately
         # returns None when a flag is 0, so this check MUST run before that gate -

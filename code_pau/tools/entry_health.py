@@ -96,6 +96,9 @@ def snapshot(tag, iid=IID):
 def stuck_sig(c):
     """The critic's stuck signature: no fighters, no READY wall, no yellow.
 
+    A QUESTION, NOT THE DECISION. `stuck()` below is the only thing that may trigger a relaunch
+    (Ruggero 2026-12-03T02:20 Vienna, cleanup item 1; ruling in DECISIONS 2026-12-03T01:25Z).
+
     AN ARENA ROOM OVERRIDES IT (2026-12-02T23:0xZ). The room counter is a direct memory read that has
     held still all day (rows 31 and 33 read room 29 for 10,752 samples at 60 Hz), while the two screen
     predicates this signature is built from are proxies that read false in states that are demonstrably
@@ -104,9 +107,70 @@ def stuck_sig(c):
     (logs/train_win_20261202T230231Z.log: "live_match after Return +9.0s" -> "RELAUNCH stuck instance
     0"), which is how a whole night produced zero episodes. Room 26..32 is the arena.
     """
-    if c.get("room") in tuple(range(26, 33)):
+    if c.get("room") in ARENA_ROOMS:
         return False
     return (not c.get("fv")) and (c.get("wall") is None) and ((c.get("yel") or 0) == 0)
+
+
+try:                                     # one arena set for the whole tree, named in outcome_events
+    from tools.outcome_events import ARENA_ROOMS
+    _ARENA_FROM = "tools.outcome_events"
+except Exception:                       # standalone run of this file
+    ARENA_ROOMS = frozenset(range(26, 78)) - {69, 78}
+    _ARENA_FROM = "literal (must match tools/outcome_events.py:24)"
+
+
+def read_xy(iid=IID):
+    """(me_x, them_x) from the DIRECT read, never the bridge file alone. None when unreadable."""
+    try:
+        import train_win as TW
+        s = TW.read_state_direct(iid) or {}
+        return (round(float(s.get("me_x", 0.0)), 1), round(float(s.get("them_x", 0.0)), 1))
+    except Exception:
+        return None
+
+
+def stuck_verdict(room, xy, prev, now, quiet_s=60.0):
+    """THE stuck rule, pure so it can be planted-tested case by case without a game.
+
+    Returns (verdict, reason, new_prev) with verdict in {"live", "unknown", "stuck"}. Rules in order:
+      1. room in ARENA_ROOMS -> live. The room counter is read independently of every fighter record
+         -- row 31 read room 29 for 10,752 samples at 60 Hz -- while the screen proxies fv/wall/yel
+         read false in a live arena and relaunched a nine-second-old live match, four times, zero
+         episodes for a night (logs/train_win_20261202T230231Z.log).
+      2. first look, or the read changed -> unknown. Never stuck on one observation.
+      3. read unchanged for quiet_s and the room is not an arena -> stuck.
+      4. otherwise unknown.
+
+    Under-triggering is deliberate: a false relaunch cost a whole night, a missed one costs a timeout.
+    """
+    key = (room, xy)
+    if room in ARENA_ROOMS:
+        return "live", "room %s is an arena" % (room,), (key, now)
+    if prev is None:
+        return "unknown", "first look %r" % (key,), (key, now)
+    if prev[0] != key:
+        return "unknown", "read changed %r" % (key,), (key, now)
+    if now - prev[1] >= quiet_s:
+        return ("stuck",
+                "room %s is not an arena and the direct read has not changed for %.0fs"
+                % (room, now - prev[1]), prev)
+    return "unknown", "quiet %.0fs of %.0fs" % (now - prev[1], quiet_s), prev
+
+
+_STUCK_MEM = {}                          # iid -> (key, since)
+
+
+def stuck(iid=IID, quiet_s=60.0):
+    """The ONLY function that decides relaunch. -> ("live"|"unknown"|"stuck", reason).
+
+    Reads the room counter and the direct read and remembers the last observation per instance.
+    Callers relaunch on "stuck" and do nothing on "live"/"unknown".
+    """
+    room = snapshot("stuck", iid).get("room")
+    verdict, why, _STUCK_MEM[iid] = stuck_verdict(room, read_xy(iid), _STUCK_MEM.get(iid),
+                                                 time.time(), quiet_s)
+    return verdict, why
 
 
 def settle_ready(iid=IID, max_loops=12):
@@ -174,7 +238,7 @@ def live_room(c):
     the signal that holds: it read 29 for 10,752 samples at 60 Hz in R2 row 31.
     """
     try:
-        return int(c.get("room")) in range(26, 33)
+        return int(c.get("room")) in ARENA_ROOMS
     except (TypeError, ValueError):
         return False
 
@@ -217,7 +281,9 @@ def ensure_entry(iid=IID):
     already-live match is accepted by enter_match_v2.
     """
     before = snapshot("ee_before", iid)
-    if stuck_sig(before):
+    verdict, why = stuck(iid)                    # ONE stuck rule; nothing else may relaunch
+    print("ensure_entry: stuck verdict %s (%s)" % (verdict, why), flush=True)
+    if verdict == "stuck":
         relaunch(iid)
         settle_ready(iid)
     entered = bool(ns.enter_match_v2(iid, verbose=True))
@@ -267,10 +333,11 @@ def main():
     os.makedirs(RUN, exist_ok=True)
     pid0 = pid()
     before = snapshot("eh_before")
-    stuck_before = stuck_sig(before)
+    stuck_before, stuck_why = stuck()            # ONE stuck rule
+    stuck_before = stuck_before == "stuck"
     print("HEALTH_BEFORE", json.dumps({"pid": pid0, "wall": before.get("wall"),
           "fv": before.get("fv"), "yel": before.get("yel"), "ready": before.get("ready"),
-          "stuck": stuck_before}, default=str), flush=True)
+          "stuck": stuck_before, "stuck_why": stuck_why}, default=str), flush=True)
     relaunched = False
     after_relaunch = None
     if stuck_before:
@@ -291,7 +358,9 @@ def main():
         "before": {k: before.get(k) for k in FIELDS},
         "after": {k: after.get(k) for k in FIELDS},
         "after_relaunch": ({k: after_relaunch.get(k) for k in FIELDS} if after_relaunch else None),
-        "note": "stuck = fv false and wall null and yel 0 (in_match not trusted)",
+        "stuck_why": stuck_why,
+        "note": ("stuck = not an arena (ARENA_ROOMS from %s) and the direct read unchanged for 60 s; "
+                 "one rule, entry_health.stuck" % _ARENA_FROM),
     }
     path = "%s/entry_health_%s.json" % (RUN, STAMP)
     open(path, "w").write(json.dumps(out, indent=2) + "\n")
