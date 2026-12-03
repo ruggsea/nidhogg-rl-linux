@@ -802,6 +802,21 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         try:
             _pid = getattr(getattr(mgr, "proc", None), "pid", None)
             _objs = _dd.find_player_objects(_pid) if _pid else None
+            # WATCH THE PAIR THE READERS USE, NOT THE FIRST OF EACH TYPE. Measured
+            # 2026-12-02T00:5xZ: `find_player_objects` returns the first 155 it finds, which in this
+            # state is a parked statue (id 102750, x=1327, y=160) while our fighter is 102642 at
+            # x=1032 - so the probe watched a statue, the agreement test below compared the statue's
+            # x with a different record's x, and every window was DISCARDED as "the state file and the
+            # probe disagreed" with no episode and no reward. The census pair is the same source
+            # read_state/read_raw use, so the two readers can actually agree.
+            _me_c, _them_c, _diag_c = _census_pair(mgr.iid)
+            if _me_c and _them_c:
+                _by = {_me_c["type"]: (_me_c["addr"], _me_c["id"]),
+                       _them_c["type"]: (_them_c["addr"], _them_c["id"])}
+                if 155 in _by and 244 in _by:
+                    _objs = {155: _by[155], 244: _by[244]}
+                    log(f"  {tag}: id-change probe pair from census: 155 {_by[155][0]:#x} "
+                        f"id {_by[155][1]}, 244 {_by[244][0]:#x} id {_by[244][1]}")
             if _objs and 155 in _objs and 244 in _objs:
                 _addrs = []
                 for _o in (155, 244):
@@ -943,7 +958,13 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             if time.time() - id_probe["resolve_t"] > 0.33:
                 id_probe["resolve_t"] = time.time()
                 try:
-                    _p = _dd.find_player_pair_near(id_probe["pid"], id_probe["pair"][0])
+                    _me_n, _them_n, _ = _census_pair(mgr.iid)
+                    _p = None
+                    if _me_n and _them_n:
+                        _p = {_me_n["type"]: (_me_n["addr"], _me_n["id"]),
+                              _them_n["type"]: (_them_n["addr"], _them_n["id"])}
+                        if 155 not in _p or 244 not in _p:
+                            _p = None
                     if _p and (_p[155][0], _p[244][0]) != id_probe["pair"]:
                         _na = []
                         for _o in (155, 244):
