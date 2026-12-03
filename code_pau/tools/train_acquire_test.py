@@ -49,6 +49,10 @@ class AcquireLiveAccept(unittest.TestCase):
         eh.drivable_now = staticmethod(lambda iid=0: False)
         self._flr = eh.fighter_on_floor
         eh.fighter_on_floor = staticmethod(lambda iid=0: True)
+        self._round = TW.round_now
+        TW.round_now = staticmethod(lambda iid=0, min_move=10.0: (
+            {"id": 103457, "type": 244, "x": 1058.0, "y": 192.0, "addr": 0x1901400},
+            {"id": 103460, "type": 155, "x": 1112.0, "y": 192.0, "addr": 0x1901200}, "ok"))
         _RspNone.called = 0
         TW._rsp = _RspNone()
         nidlinux._game_pid = staticmethod(lambda iid=0: 4242)
@@ -59,6 +63,7 @@ class AcquireLiveAccept(unittest.TestCase):
         TW._rsp, nidlinux._game_pid = self._rsp, self._gp
         eh.drivable_now = self._drv
         eh.fighter_on_floor = self._flr
+        TW.round_now = self._round
 
     def test_live_arena_without_bind_is_accepted(self):
         """fv False, room 29: the exact state the relaunch fired on. Must accept, not refuse."""
@@ -174,6 +179,55 @@ class PickPairOnTheLoggedCensus(unittest.TestCase):
         me, them = TW._pick_pair(recs, measured_id=103457, measured_type=244,
                                  moving_ids={103457, 103568})     # the sprite is not moving
         self.assertEqual(them["id"], 103568)
+
+
+class RoundPick(unittest.TestCase):
+    """The two round guards, on the census measured 2026-12-03T06:2xZ (room 29)."""
+
+    BEFORE = [{"id": 103460, "type": 155, "x": 1112.0, "y": 192.0},
+              {"id": 103457, "type": 244, "x": 1058.0, "y": 192.0},
+              {"id": 102833, "type": 155, "x": 1889.0, "y": 96.0},
+              {"id": 103276, "type": 155, "x": 468.0, "y": 127.0},
+              {"id": 103158, "type": 244, "x": 301.0, "y": 127.0},
+              {"id": 102698, "type": 244, "x": 1922.0, "y": 96.0}]
+
+    def _after(self, dx_me=18.0, dx_them=0.0):
+        out = [dict(r) for r in self.BEFORE]
+        for r in out:
+            if r["id"] == 103457:
+                r["x"] += dx_me
+            if r["id"] == 103460:
+                r["x"] += dx_them
+        return out
+
+    def test_a_real_round_names_the_record_our_press_moved(self):
+        me, them, why = TW.round_pick(self.BEFORE, self._after(18.0))
+        self.assertEqual((me["id"], them["id"], why), (103457, 103460, "ok"))
+
+    def test_overlay_sprites_are_not_fighters(self):
+        me, them, why = TW.round_pick(self.BEFORE, self._after(18.0))
+        self.assertGreaterEqual(me["y"], 170.0)
+        self.assertGreaterEqual(them["y"], 170.0)
+
+    def test_one_fighter_on_the_floor_is_not_a_round(self):
+        before = [self.BEFORE[1], self.BEFORE[2], self.BEFORE[3]]
+        me, them, why = TW.round_pick(before, before)
+        self.assertIsNone(me)
+        self.assertIn("need 2", why)
+
+    def test_a_three_pixel_wobble_is_not_a_drive(self):
+        me, them, why = TW.round_pick(self.BEFORE, self._after(3.0))
+        self.assertIsNone(me)
+        self.assertIn("moved nothing", why)
+
+    def test_opponent_far_away_is_not_a_round(self):
+        after = self._after(18.0)
+        for r in after:
+            if r["id"] == 103460:
+                r["x"] = 3000.0
+        me, them, why = TW.round_pick(self.BEFORE, after)
+        self.assertIsNone(me)
+        self.assertIn("within", why)
 
 
 if __name__ == "__main__":

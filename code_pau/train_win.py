@@ -162,6 +162,10 @@ _MEASURED_ACTOR = None
 # ids of census records that changed x in the last couple of seconds (set by the probe's re-arm loop,
 # the only place with history). None until something has been observed.
 _MOVING_IDS = None
+try:                       # the round floor: y >= 170 is a fighter on the ground, y <= 160 is an overlay
+    from tools.entry_health import FLOOR_Y as _FLOOR_Y
+except Exception:          # pragma: no cover - standalone import
+    _FLOOR_Y = 170.0
 
 
 def _roles(d):
@@ -600,12 +604,42 @@ def _acquire_episode(mgr, log=print):
         # (logs/train_win_20261203T033221Z.log). fv is a documented false positive on this build, so
         # the accept needs a fighter on the round floor (entry_health.FLOOR_Y) in addition to the room.
         if _eh.live_room(_snap0) and _eh.fighter_on_floor(_iid0):
-            _drv = _eh.drivable_now(_iid0)
-            _p0 = _n._game_pid(_iid0)
-            if _p0:
-                pid, how = _p0, "already-live"
-                log(f"  acquire: already live (room={_snap0.get('room')}, fv={_snap0.get('fv')}, "
-                    f"drivable={_drv}): not calling enter_bound, not relaunching")
+            _me_r, _them_r, _why = round_now(_iid0)
+            if _me_r is None:
+                # DRIVE THE ROUND ON. The state is an arena room with a fighter on the floor but not a
+                # round (measured 2026-12-03T04:59Z: one y=192 record, the rest overlay sprites), and
+                # Pau's own recipe for this is the stage-select confirm: park both at the wall, wait for
+                # the stage select, then Return (nidstate.enter_match_v2, origin/main:1171). Bounded:
+                # Return x3, then walk our fighter to the right wall with six `d` presses and Return.
+                for _try in range(3):
+                    log(f"  acquire: not a round yet ({_why}); pressing Return (try {_try + 1})")
+                    _n.spy_key(_n._game_pid(_iid0), "Return", ms=300)
+                    time.sleep(3.0)
+                    _me_r, _them_r, _why = round_now(_iid0)
+                    if _me_r is not None:
+                        break
+                if _me_r is None:
+                    log(f"  acquire: still not a round ({_why}); walking to the wall (Pau's park step)")
+                    for _k in range(6):
+                        _n.spy_key(_n._game_pid(_iid0), "d", ms=300)
+                        time.sleep(0.25)
+                    _n.spy_key(_n._game_pid(_iid0), "Return", ms=300)
+                    time.sleep(3.0)
+                    _me_r, _them_r, _why = round_now(_iid0)
+            if _me_r is not None:
+                # the entry measurement names our fighter (the record the press moved) - the in-episode
+                # identity test is the weaker one and no longer clears this when it measures nothing
+                global _MEASURED_ACTOR, _MEASURED_TYPE
+                _MEASURED_ACTOR = {"type": _me_r["type"], "id": _me_r["id"]}
+                _MEASURED_TYPE = _me_r["type"]
+                _p0 = _n._game_pid(_iid0)
+                if _p0:
+                    pid, how = _p0, "already-live"
+                    log(f"  acquire: ROUND LIVE (room={_snap0.get('room')}): me=obj{_me_r['type']} "
+                        f"id {_me_r['id']} x={_me_r['x']:.0f}, them=obj{_them_r['type']} "
+                        f"id {_them_r['id']} x={_them_r['x']:.0f}; not calling enter_bound")
+            else:
+                log(f"  acquire: no round after the drive sequence ({_why})")
     except Exception as e:
         log(f"  acquire error: {e}")
         return None
@@ -751,8 +785,10 @@ def ident_measure(pid, log=print, tag="?"):
     # dead process's id is never carried into the next one.
     global _MOVING_IDS
     _MOVING_IDS = None                       # the re-arm loop fills this in during the episode
-    _MEASURED_ACTOR = ({"type": _MEASURED_TYPE, "id": rec.get("id")}
-                       if (actor and rec.get("id") is not None) else None)
+    if actor and rec.get("id") is not None:
+        # keep the entry's measurement when this episode measures nothing: the entry press test is the
+        # stronger one (it requires >= 10 px of movement on a floor record, see round_pick)
+        _MEASURED_ACTOR = {"type": _MEASURED_TYPE, "id": rec.get("id")}
     out = {"actor": actor, "actor_type": typ, "actor_id": rec.get("id"),
            "settle_ms": int(IDENT_SETTLE * 1000),
            "key_d_delta": kd, "drawn_yellow_delta": y,
@@ -821,6 +857,54 @@ def _tag_ids(tag):
         return int(g[1:]), int(iid), int(rep)
     except Exception:
         return None, None, None
+
+
+def round_pick(before, after, min_move=10.0, max_gap=700.0):
+    """(me, them, why) from two census reads around ONE press: is this a round, and which is ours?
+
+    Guards, both measured 2026-12-03T06:2xZ in room 29 (census `[(103460,155,1112,192),
+    (103457,244,1058,192), (102833,155,1889,96), (103276,155,468,127), (103158,244,301,127),
+    (102698,244,1922,96)]`):
+      1. TWO records on the round floor (y >= 170) and within max_gap px of each other - a round, not
+         the one-fighter state the 04:59Z run scored (one y=192 record, the rest overlay sprites at
+         y=96..127);
+      2. the press moved one of them by at least min_move px: a real drive on this build is 15-18 px
+         (`actor=244 id=103457 key_d_delta=18.0`), while the in-episode identity accepted a 3 px wobble
+         as consistent=yes.
+
+    Returns (me, them, why), me/them None when it is not a round.
+    """
+    b = {r["id"]: r for r in before if r.get("y", 0.0) >= _FLOOR_Y}
+    a = {r["id"]: r for r in after if r.get("y", 0.0) >= _FLOOR_Y}
+    if len(a) < 2:
+        return None, None, f"{len(a)} fighters on the floor (need 2)"
+    moved = [(abs(a[i]["x"] - b[i]["x"]), i) for i in a if i in b]
+    moved = [m for m in moved if m[0] >= min_move]
+    if not moved:
+        best = max((abs(a[i]["x"] - b[i]["x"]) for i in a if i in b), default=0.0)
+        return None, None, f"our press moved nothing >= {min_move:.0f} px (best {best:.1f})"
+    _, mid = max(moved)
+    me = a[mid]
+    others = [r for i, r in a.items() if i != mid and abs(r["x"] - me["x"]) <= max_gap]
+    if not others:
+        return None, None, "no second fighter within %d px" % int(max_gap)
+    them = min(others, key=lambda r: abs(r["x"] - me["x"]))
+    return me, them, "ok"
+
+
+def round_now(iid, min_move=10.0):
+    """One census read, one press of our own `d`, one read: round_pick's two guards in one call.
+
+    Module level so a test can replace it without a game (the acquire tests do exactly that).
+    """
+    import nidlinux as _n
+    from tools.enter_live import census as _census
+    gp = _n._game_pid(iid)
+    before = _census(gp) if gp else []
+    if gp:
+        _n.spy_key(gp, "d", ms=300)
+    time.sleep(0.7)
+    return round_pick(before, _census(gp) if gp else [], min_move=min_move)
 
 
 def _probe_watch_addrs(me, them):
