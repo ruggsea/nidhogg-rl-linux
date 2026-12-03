@@ -121,13 +121,33 @@ except Exception:                       # standalone run of this file
 
 
 def read_xy(iid=IID):
-    """(me_x, them_x) from the DIRECT read, never the bridge file alone. None when unreadable."""
+    """(me_x, them_x) from the DIRECT read, never the bridge file alone. None when unreadable.
+
+    NONE MEANS NONE (fixed 2026-12-03T15:2xZ, supervisor's question about `(0, (0.0, 0.0))`). This used
+    to write `TW.read_state_direct(iid) or {}` and then read both x values out of the empty dict, so a
+    direct read that returned None - no census record and no pushed sample, i.e. the game is not in a
+    match - came out as the pair (0.0, 0.0). That reads exactly like a live pair of fighters standing at
+    x=0 and made the stuck verdict's `first look (0, (0.0, 0.0))` look like data instead of an empty
+    input. Measured on run 20261203T145009Z: at that point the census held 0 records.
+    """
     try:
         import train_win as TW
-        s = TW.read_state_direct(iid) or {}
+        s = TW.read_state_direct(iid)
+        if s is None:
+            return None
         return (round(float(s.get("me_x", 0.0)), 1), round(float(s.get("them_x", 0.0)), 1))
     except Exception:
         return None
+
+
+def records_now(iid=IID):
+    """How many census records the direct read can see (0 = nothing to identify)."""
+    try:
+        import train_win as TW
+        me, them, diag = TW._census_pair(iid)
+        return 0 if me is None else (1 + (1 if them else 0)), diag.get("ids")
+    except Exception:
+        return None, None
 
 
 def stuck_verdict(room, xy, prev, now, quiet_s=60.0):
@@ -356,7 +376,9 @@ def ensure_entry(iid=IID, log=None):
     before = snapshot("ee_before", iid)
     _st("stuck verdict")
     verdict, why = stuck(iid)                    # ONE stuck rule; nothing else may relaunch
-    log("ensure_entry: stuck verdict %s (%s)" % (verdict, why))
+    _n, _ids = records_now(iid)
+    log("ensure_entry: stuck verdict %s (%s); census records=%s ids=%s"
+        % (verdict, why, _n, _ids))
     if verdict == "stuck":
         _st("relaunch (stuck)")
         relaunch(iid)
