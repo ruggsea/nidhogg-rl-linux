@@ -2183,3 +2183,28 @@ in the last hour changes what route (b) may claim (line 1158) or the gate at 202
 The relaunch cap in `4378bb8` (three relaunches, then stop) is the right shape and I leave the number to the
 engineer: three consecutive entry failures with a named cause in the log is enough to stop and report, not to keep
 burning launches.
+
+## 2026-12-03T17:4xZ — stage budget added, and the spy selftest repaired (first result)
+
+The 152119 run sat 119 min at `ensure_entry step: settle_ready (no match)` with STALL_S armed and no STALL
+line: the quiet rule alone cannot see a stage that loops without new output. `stage()` now arms the alarm
+with its own budget (`STAGE_MAX = 300 s`; the longest legitimate stage measured is `enter_match_v2` at
+200.8 s) and every log line extends only the quiet window, never past the stage budget. Verified on pippi:
+with `NID_STAGE_S=4` a stage that logs every 0.25 s dies at 4 s with
+`STALL stage=unit-stage-keeps-logging no output for 0s (quiet limit 600s; stage budget 4s, used 4s) - exiting 3`.
+The first version of this had a 5 s floor on the stage remainder, which let an endlessly logging stage
+extend the alarm forever (49 lines and no fire); removed.
+
+`spy/selftest.py` was broken against the current API (`nidlinux.watch` no longer exists), so it could say
+nothing about the spy. Repaired to the protocol in use today (`n.track` two float slots, read them back from
+the push file, then follow a change and five new seqs). First result on pippi, both builds:
+
+- code_pau/spy/nidspy.so (197,880, md5 f9040751…) and code_fix/spy/nidspy.so (177,704, md5 ae0bde04…):
+  the constructor runs, `ping` answers, `track`/`state` publishes a sample;
+- but the published VALUES are wrong: `tracked values 4.354534977889369e-41, 0.0` where 1.5 and -2.5 were
+  tracked (the other build: 4.5339011813229456e-41). A denormal like that is a layout/offset disagreement
+  between the .so's published Snapshot and `nidlinux.STATE_FMT`, not a dead .so.
+
+So: both builds load and answer outside the game; the in-game failure ("mapped but not answering") is
+specific to the game process, and the value layout is a separate code defect the repaired selftest has now
+made visible. Neither is fixed yet; both are named.

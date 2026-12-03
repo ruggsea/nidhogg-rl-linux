@@ -2093,6 +2093,14 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
 # delivered by the kernel into the blocked syscall itself, so the handler runs whatever the main thread is
 # doing. Every log line re-arms the timer, so "no output for N seconds" is exactly "the run is stuck".
 STALL_S = float(os.environ.get("NID_STALL_S", "420"))
+# A STAGE BUDGET BESIDES THE QUIET BUDGET (supervisor 2026-12-03T17:3xZ). Run 152119 sat 119 minutes at
+# `ensure_entry step: settle_ready (no match)` with STALL_S armed and no STALL line, so the timer was not
+# covering that path: a stage that loops and logs nothing new stays inside the quiet window without ever
+# being named. `stage()` now arms the alarm with its own budget, so a stage that overruns it dies with its
+# name whatever the log is doing, while the quiet rule still covers the spaces between stages.
+# Budget = 300 s: the longest legitimate stage measured is `enter_match_v2` at 200.8 s, so 300 s clears it
+# and still kills a stuck settle_ready in five minutes.
+STAGE_MAX = float(os.environ.get("NID_STAGE_S", "300"))
 
 
 class StageTimeout(Exception):
@@ -2101,11 +2109,13 @@ class StageTimeout(Exception):
 
 _LAST_OUT = [time.time()]
 _STAGE = ["start"]
+_STAGE_T = [time.time()]
 
 
 def stage(name):
     """Name the stage we are in, in the log. The last line before a stall says where it died."""
     _STAGE[0] = name
+    _STAGE_T[0] = time.time()
     try:
         _ORIG_OUT[0].write(f"  [stage] {name} t={time.strftime('%H:%M:%S')}\n")
         _ORIG_OUT[0].flush()
@@ -2121,9 +2131,9 @@ class _Beat:
 
     def write(self, data):
         _LAST_OUT[0] = time.time()
-        # any log line is progress: give the run another full stall window
+        # a log line extends the QUIET window, but never past this stage's own budget
         try:
-            signal.setitimer(signal.ITIMER_REAL, _LIMIT[0])
+            _arm_stage_remaining()
         except Exception:
             pass
         return self._s.write(data)
@@ -2143,8 +2153,9 @@ def _alarm(signum, frame):
     age = time.time() - _LAST_OUT[0]
     try:
         _ORIG_OUT[0].write(
-            f"\nSTALL stage={_STAGE[0]} no output for {age:.0f}s "
-            f"(limit {_LIMIT[0]:.0f}s) - exiting 3 so the relaunch loop starts a fresh process\n")
+            f"\nSTALL stage={_STAGE[0]} no output for {age:.0f}s (quiet limit {STALL_S:.0f}s; "
+            f"stage budget {STAGE_MAX:.0f}s, used {time.time() - _STAGE_T[0]:.0f}s) - exiting 3 so the "
+            f"relaunch loop starts a fresh process\n")
         _ORIG_OUT[0].flush()
     finally:
         os._exit(3)
@@ -2157,11 +2168,21 @@ def _arm(seconds, name=None):
     """Arm the alarm for `seconds` (the process dies if nothing is logged before then)."""
     if name is not None:
         _STAGE[0] = name
+        _STAGE_T[0] = time.time()
     _LIMIT[0] = seconds
     try:
         signal.setitimer(signal.ITIMER_REAL, seconds)
     except Exception:
         pass
+
+
+def _arm_stage_remaining():
+    """Re-arm with the SMALLER of the quiet budget and what is left of this stage's budget."""
+    left = _STAGE_T[0] + STAGE_MAX - time.time()
+    # NO FLOOR ON THE STAGE REMAINDER: a 5 s floor let a stage that logs every 0.25 s extend the alarm
+    # forever (measured 2026-12-03T17:38Z: a 4 s budget never fired, 49 log lines and counting).
+    _LIMIT[0] = STALL_S
+    _arm(left if left < STALL_S else STALL_S, None)
 
 
 @contextlib.contextmanager

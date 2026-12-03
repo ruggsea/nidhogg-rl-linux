@@ -36,28 +36,36 @@ def main():
 
     assert "pong" in n.ping(pid), "ping"
 
-    # watch: arbitrary slots, published on the same seam, values readable back.
-    # (The publisher emits on tick change, so drop the fake tick here or nothing flows —
-    #  that is the intended behaviour: a watch sample per game tick.)
-    w1 = ctypes.c_uint32(0x11223344)
-    w2 = ctypes.c_uint32(7)
-    n.watch(pid, [ctypes.addressof(w1), ctypes.addressof(w2)])
-    w = n.wait_watch(pid, 0, timeout=1.0)
-    assert w and w.count == 2, f"watch not published: {w}"
-    assert w.values == (0x11223344, 7), f"watch values {w.values}"
-    w2.value = 9
-    before = w.seq
-    for _ in range(20):
-        w = n.wait_watch(pid, before, timeout=0.3)
-        if w and w.values[1] == 9:
+    # PUSHED STATE (the protocol nidlinux and tools/fast_state use today): track two float slots, then
+    # read them back from /tmp/nid_state_<pid>. The old block here used n.watch/n.wait_watch, an API
+    # nidlinux no longer has (measured 2026-12-03T17:2xZ: AttributeError: module 'nidlinux' has no
+    # attribute 'watch'), so this self-test had been unable to say anything about the spy at all.
+    f1 = ctypes.c_float(1.5)
+    f2 = ctypes.c_float(-2.5)
+    n.track(pid, ctypes.addressof(f1), ctypes.addressof(f2), 0, 0)
+    st = None
+    t0 = time.time()
+    while time.time() - t0 < 2.0:
+        st = n.state(pid)
+        if st is not None and st.p1_x == 1.5 and st.p2_x == -2.5:
             break
-    assert w and w.values == (0x11223344, 9), f"watch did not track the change: {w}"
-    seqs = [w.seq]
-    for _ in range(3):
-        w = n.wait_watch(pid, seqs[-1], 0.3)
-        assert w, "watch stream stopped"
-        seqs.append(w.seq)
-    assert seqs == list(range(seqs[0], seqs[0] + len(seqs))), f"watch seq gap {seqs}"
+        time.sleep(0.02)
+    assert st is not None, "track/state published nothing within 2 s"
+    assert (st.p1_x, st.p2_x) == (1.5, -2.5), f"tracked values {st.p1_x}, {st.p2_x}"
+    f2.value = -7.25
+    t0 = time.time()
+    while time.time() - t0 < 2.0:
+        st = n.state(pid)
+        if st is not None and st.p2_x == -7.25:
+            break
+        time.sleep(0.02)
+    assert st is not None and st.p2_x == -7.25, f"track did not follow the value: {st}"
+    seqs = []
+    for _ in range(5):
+        st2 = n.wait_state(pid, st.seq if st else 0, timeout=0.5)
+        assert st2 is not None, "state stream stopped (no new sample in 0.5 s)"
+        seqs.append(st2.seq)
+        st = st2
     n.watch(pid, [0x8])                      # unmapped: skipped, must not crash
     time.sleep(0.05)
     assert n.watched(pid).count == 0, "unmapped watch address was accepted"
