@@ -2242,3 +2242,20 @@ to 0 first): the two looks at entry read `census look: 0 records []` each, non-b
 read says 29. Per the supervisor's rule this puts the READ PATH back as the target, and the next test is one
 that reads the game the way the census does (spy read vs /proc read at one known address; then the census
 scan vs a manual scan for the 155/244 record signature) rather than the way the selftest does.
+
+## 2026-12-03T23:4xZ — the census reads nothing because the process being read has an empty memory (or the wrong one)
+
+`tools/anchor_probe.py` (new) scans the game's own regions by hand with the criteria the 11-30 log shows were
+working, then tracks what it finds and compares with a direct read. Result on live game pid 2471325 (cmdline
+`Z:\home\ruggsea\nf-p\game\Nidhogg.exe`, spy answers `pong 2471325`): census 0 records in 0.22 s; the hand
+scan finds **0 type-word hits** in all 7 regions >= 1 MiB (11-30 found 2,164,682); the biggest region
+(0x769d0f900000-0x769d17e00000, 133 MiB) is 99.9996% zeros, 5066 non-zero bytes of 139,460,608; and the room
+counter at `exe_base + ROOM_OFF` reads **0** with `exe_base = 0x6ffffc170000` (a 64-bit loader address),
+where the working 11-30 config had records at `0x190ce00/0x190da00/0x190e200` in the 116 MiB region
+`016a0000-08200000 rw-p`, which today's region list does not contain.
+
+So the fault is not the scan's criteria or stride (unchanged and proven on 11-30) but the process/region the
+reader is pointed at: the pid `_game_pid` resolves has an essentially empty address space. Next: enumerate
+every process carrying a Nidhogg/wine cmdline and pick the one where `exe_base + ROOM_OFF` reads a plausible
+room index (0..82) and a type-word scan finds records; the census then works again. This also explains the
+spy being "loaded but silent": it is mapped in the process we can see, while the state we read is in another.
