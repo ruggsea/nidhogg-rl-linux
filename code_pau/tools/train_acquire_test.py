@@ -245,5 +245,28 @@ class RoundPick(unittest.TestCase):
         self.assertIn("within", why)
 
 
+class MovingIds(unittest.TestCase):
+    """The live round of 2026-12-03T08:5xZ: our fighter steps, the parked 155 drifts ~5 px/s."""
+
+    def test_a_drifting_sprite_is_not_moving(self):
+        prev = {102750: (1340.0, 1000.0)}
+        recs = [{"id": 102750, "type": 155, "x": 1345.0, "y": 160.0}]
+        self.assertEqual(TW.moving_ids(prev, recs, 1001.0), set())
+
+    def test_a_stepping_fighter_is_moving(self):
+        prev = {102639: (1075.0, 1000.0)}
+        recs = [{"id": 102639, "type": 244, "x": 1090.0, "y": 192.0}]
+        self.assertEqual(TW.moving_ids(prev, recs, 1001.0), {102639})
+
+    def test_one_pixel_jitter_is_not_moving(self):
+        prev = {7: (100.0, 1000.0)}
+        recs = [{"id": 7, "type": 244, "x": 101.0, "y": 192.0}]
+        self.assertEqual(TW.moving_ids(prev, recs, 1001.0), set())
+
+    def test_first_read_marks_nothing(self):
+        recs = [{"id": 7, "type": 244, "x": 100.0, "y": 192.0}]
+        self.assertEqual(TW.moving_ids({}, recs, 1000.0), set())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

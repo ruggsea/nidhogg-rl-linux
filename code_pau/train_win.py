@@ -937,6 +937,33 @@ def round_now(iid, min_move=10.0):
     return me, them or {"id": None, "type": None, "x": 0.0, "y": 0.0}, "ok"
 
 
+MOVE_MIN_PX = 6.0          # a step, not jitter: below this it is a 1 px wobble
+MOVE_MIN_RATE = 10.0       # px per second: our fighter steps at 15-21, the parked sprite drifts at ~5
+
+
+def moving_ids(prev, recs, now, min_px=MOVE_MIN_PX, min_rate=MOVE_MIN_RATE):
+    """Ids whose x moved at least `min_px` AND at least `min_rate` px/s since the previous read.
+
+    Pure, so the drift case can be tested without a game. MEASURED 2026-12-03T08:5xZ from the live
+    round: the parked 155 (id 102750) drifts x 1335 -> 1340 -> 1345 between reads, i.e. ~5 px/s, while
+    our fighter steps 15-21 px/s. The previous rule marked a record as moving when it changed by more
+    than ONE pixel since its last change, so the drifting sprite was permanently "moving" and the
+    movement rule swapped the opponent onto it (`probe re-armed on me=obj244 id 102639 them=obj155 id
+    102750`, while the real opponent 102642 sat at y=192 fifty px away). A rate keeps drift out and a
+    step in.
+    """
+    out = set()
+    for r in recs:
+        p = prev.get(r["id"])
+        if p is None:
+            continue
+        dt = max(now - p[1], 1e-3)
+        dx = abs(r["x"] - p[0])
+        if dx >= min_px and (dx / dt) >= min_rate:
+            out.add(r["id"])
+    return out
+
+
 def _probe_watch_addrs(me, them):
     """The six addresses the spy watches: id and sprite for both records, then x for both."""
     addrs = []
@@ -961,17 +988,16 @@ def _probe_rearm(mgr, id_probe, tag="", log=print, stale_s=2.0):
         recs = census(gp)
         by_id = {r["id"]: r for r in recs}
         now = time.time()
-        seen = id_probe.setdefault("seen", {})
-        for r in recs:                       # remember x and when it last changed by more than a px
-            prev = seen.get(r["id"])
-            if prev is None or abs(prev[0] - r["x"]) > 1.0:
-                seen[r["id"]] = (r["x"], now)
-            else:
-                seen.setdefault(r["id"], (r["x"], now))
+        seen = id_probe.setdefault("seen", {})          # id -> (x, t) at the previous read
         global _MOVING_IDS
-        _MOVING_IDS = {rid for rid, (_x, _t) in seen.items() if (now - _t) <= stale_s}
+        _MOVING_IDS = moving_ids(seen, recs, now) or None
+        last_move = id_probe.setdefault("last_move", {})
+        for r in recs:
+            if _MOVING_IDS and r["id"] in _MOVING_IDS:
+                last_move[r["id"]] = now
+            seen[r["id"]] = (r["x"], now)               # every read updates the baseline
         for rid in (id_probe.get("ids") or []):
-            if rid not in by_id or (now - seen.get(rid, (0.0, now))[1]) > stale_s:
+            if rid not in by_id or (now - last_move.get(rid, now)) > stale_s:
                 break
         else:
             return False                     # both watched records are present and moving: nothing to do
