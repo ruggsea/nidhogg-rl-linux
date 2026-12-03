@@ -143,6 +143,22 @@ def relaunch(iid=IID):
     time.sleep(8)
 
 
+def live_room(c):
+    """Is this snapshot inside an arena room (the counter that overrides the screen proxies)?
+
+    MEASURED 2026-12-02T22:5xZ-01:0xZ: on this build `snapshot()['fv']` is False while the game is
+    plainly in a live match, so `ensure_entry` returned False right after a successful
+    `enter_match_v2` ("live_match after Return +9.3s"), `train_state.run_entry` (train_state.py:1390)
+    failed, the next call saw `stuck_sig(before)` and relaunched, and that is the loop that produced
+    zero episodes for a night: "RELAUNCH stuck instance 0" after every live entry. The room counter is
+    the signal that holds: it read 29 for 10,752 samples at 60 Hz in R2 row 31.
+    """
+    try:
+        return int(c.get("room")) in range(26, 33)
+    except (TypeError, ValueError):
+        return False
+
+
 def ensure_entry(iid=IID):
     """Health gate, then enter Match_v2. True only for a verified live match.
 
@@ -161,9 +177,11 @@ def ensure_entry(iid=IID):
         t0 = time.time()
         while time.time() - t0 < 20:
             time.sleep(1.0)
-            if snapshot("ee_poll", iid).get("fv"):
+            _snap = snapshot("ee_poll", iid)
+            if _snap.get("fv") or live_room(_snap):
                 entered = True
-                print("ensure_entry: fighters appeared after enter_match_v2 gave up", flush=True)
+                print(f"ensure_entry: live match seen after enter_match_v2 gave up "
+                      f"(fv={_snap.get('fv')}, room={_snap.get('room')})", flush=True)
                 break
     if not entered:
         # Still nothing: one fresh process, then retry.
@@ -173,7 +191,12 @@ def ensure_entry(iid=IID):
         entered = bool(ns.enter_match_v2(iid, verbose=True))
     time.sleep(2)
     after = snapshot("ee_after", iid)
-    return bool(entered and after.get("fv"))
+    # fv OR the arena room, never fv alone: see live_room's docstring for the measurement.
+    ok = bool(entered and (after.get("fv") or live_room(after)))
+    if entered and not ok:
+        print(f"ensure_entry: entered but not accepted (fv={after.get('fv')}, "
+              f"room={after.get('room')})", flush=True)
+    return ok
 
 
 def main():
@@ -197,7 +220,7 @@ def main():
     pid_changed = bool(pid1 and pid0 and pid1 != pid0)
     out = {
         "probe": "entry_health_v1", "stamp": STAMP, "iid": IID,
-        "ok": bool(entered and after.get("fv")),
+        "ok": bool(entered and (after.get("fv") or live_room(after))),
         "stuck_before": stuck_before, "relaunched": relaunched,
         "game_pid_before": pid0, "game_pid_after": pid1, "pid_changed": pid_changed,
         "entry": "enter_match_v2", "entered": entered,

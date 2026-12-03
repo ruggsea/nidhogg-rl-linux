@@ -95,6 +95,33 @@ class EnsureEntry(unittest.TestCase):
         self.assertFalse(eh.ensure_entry(0))
         self.assertEqual(self.calls, ["relaunch", "enter", "relaunch", "enter"])
 
+    def test_live_room_without_fighters_accepts(self):
+        """The audition that mattered, 2026-12-02: a live match with fv False must be taken.
+
+        Measured: enter_match_v2 succeeded ("live_match after Return +9.3s"), the final snapshot
+        read fv False in an arena room, ensure_entry returned False, run_entry failed and the next
+        call relaunched a live match - the loop that produced zero episodes all night.
+        """
+        eh.snapshot = lambda tag, iid=0: {"fv": False, "wall": None, "yel": 0, "room": 29}
+        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or True
+        self.assertTrue(eh.ensure_entry(0))
+        self.assertEqual(self.calls, ["enter"])
+
+    def test_poll_accepts_live_room(self):
+        snaps = [{"fv": False, "wall": None, "yel": 0, "room": 29},
+                 {"fv": False, "wall": None, "yel": 0, "room": 29},
+                 {"fv": False, "wall": None, "yel": 0, "room": 29}]
+        eh.snapshot = lambda tag, iid=0: snaps.pop(0) if snaps else {"fv": False, "room": 29}
+        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or False
+        self.assertTrue(eh.ensure_entry(0))
+        self.assertEqual(self.calls, ["enter"])
+
+    def test_non_arena_room_does_not_accept(self):
+        """room 20 is rMatchStats, not an arena: the override must not swallow a real failure."""
+        eh.snapshot = lambda tag, iid=0: {"fv": False, "wall": None, "yel": 0, "room": 20}
+        eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or True
+        self.assertFalse(eh.ensure_entry(0))
+
     def test_entered_but_no_fighters_is_false(self):
         eh.snapshot = lambda tag, iid=0: {"fv": False, "wall": None, "yel": 0}
         eh.ns.enter_match_v2 = lambda i, verbose=True: self.calls.append("enter") or True
