@@ -477,6 +477,13 @@ def _census_pair(iid):
             return None, None, {"pid": gp, "ids": []}
         from tools.enter_live import census
         recs = census(gp)
+        # ONE LINE PER LOOK (supervisor 2026-12-03T21:0xZ): until now no log line in any run carried a
+        # census count, so "what does the census read" could not be answered by looking at a log - it took
+        # a separate probe process, which competes with the run for the one spy. Count plus the two
+        # coordinates the identity decision is based on, at the moment the decision is made.
+        print(f"census look: {len(recs)} records "
+              f"{[(r['id'], r['type'], round(r['x']), round(r['y'])) for r in recs]}",
+              flush=True)
         if not recs:
             return None, None, {"pid": gp, "ids": []}
         # THE FIGHTER PAIR IS THE CLOSEST CROSS-TYPE PAIR, NOT THE FIRST OF EACH TYPE. Measured
