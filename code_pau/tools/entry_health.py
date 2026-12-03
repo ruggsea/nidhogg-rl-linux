@@ -159,6 +159,36 @@ def live_room(c):
         return False
 
 
+def drivable_now(iid):
+    """Is there a live fighter: one record above the menu band that answers our own `d` press?
+
+    Measured 2026-12-02T01:4xZ: after a "successful" entry the game can be left on the stage-select
+    screen, where the only records read y=128 (the menu band), both of them answer the P2 arrows and
+    none answers `d`. The trainer's identity step then found nothing ("no record answered d" ->
+    relaunch) and no episode ever ran. After two Returns the same instance held 102639 (type 244) at
+    y=192 answering `d` with +37 px per press, which is a round. The band test is the code's own:
+    men/READY platforms sit at y 96-160 and live rounds at y~192 (train_win.py's platform_episode note).
+    """
+    try:
+        from tools.enter_live import census
+        from tools import p1_impact_probe as p1i
+        p = pid(iid)
+        if not p:
+            return False
+        for r in census(p):
+            if r["y"] < 170.0:
+                continue
+            x0 = r["x"]
+            n.spy_key(p, "d", ms=300)
+            time.sleep(0.6)
+            f = p1i.fields(p, r["addr"])
+            if f and f["x"] - x0 >= 3.0:
+                return True
+        return False
+    except Exception:
+        return False
+
+
 def ensure_entry(iid=IID):
     """Health gate, then enter Match_v2. True only for a verified live match.
 
@@ -189,6 +219,20 @@ def ensure_entry(iid=IID):
         relaunch(iid)
         settle_ready(iid)
         entered = bool(ns.enter_match_v2(iid, verbose=True))
+    if entered:
+        # WAKE THE MATCH OUT OF THE PARK/STAGE-SELECT SCREEN (see drivable_now for the measurement).
+        # Up to three Returns, one every 1.5 s, and stop the moment a record above the menu band
+        # answers our own key. Costs ~2 s per press and only runs when the match is not yet drivable.
+        try:
+            for _k in range(3):
+                if drivable_now(iid):
+                    break
+                n.key(iid, "Return", hold=0.15)
+                time.sleep(1.5)
+            else:
+                print("ensure_entry: still not drivable after 3 Returns", flush=True)
+        except Exception as _e:
+            print(f"ensure_entry: wake step skipped ({_e!r})", flush=True)
     time.sleep(2)
     after = snapshot("ee_after", iid)
     # fv OR the arena room, never fv alone: see live_room's docstring for the measurement.
