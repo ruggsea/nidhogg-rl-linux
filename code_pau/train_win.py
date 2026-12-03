@@ -904,18 +904,30 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     # within 3 px of 155+0xEC), and if it never comes, fail the episode instead of scoring it.
     if id_probe is not None:
         _ok = False
+        _d = None
         for _ in range(40):
             _w = _dd.watch_file(id_probe["pid"])
             _st = state_of(mgr)
             _x1 = _f32u(_w[1][4]) if (_w and len(_w[1]) >= 6) else None
-            # _x1 is the 155 record's x, and after the swap 155 is them, not me.
-            if _x1 is not None and _st is not None and abs(_x1 - _st["them_x"]) <= 3.0:
-                _ok = True
-                break
+            # THE WATCHED 155 RECORD IS *EITHER* ROLE, SO TEST BOTH. The probe watches the census
+            # pair (setup above) and the file publishes that pair's x; which of me/them the 155
+            # record is depends on a role mapping that has been measured both ways in one day, so
+            # naming one role discards windows in which the two readers agree exactly. Measured
+            # 2026-12-03T03:0xZ: "DISCARDED - the state file and the probe disagreed for 10 s
+            # (state me_x=1889.0, 155 x=1889.0)" - equal numbers called a disagreement, every
+            # episode, zero rows. Testing either role still catches what this guard was built for
+            # (2026-11-30: a stale file pointing at the OLD process, whose me_x and them_x both
+            # match neither the watched record nor the live one).
+            if _x1 is not None and _st is not None:
+                _d = min(abs(_x1 - _st["me_x"]), abs(_x1 - _st["them_x"]))
+                if _d <= 3.0:
+                    _ok = True
+                    break
             time.sleep(0.25)
         if not _ok:
             log(f"  {tag}: DISCARDED - the state file and the probe disagreed for 10 s "
-                f"(state me_x={(_st or {}).get('me_x')}, 155 x={_x1}); not scoring a stale read")
+                f"(state me_x={(_st or {}).get('me_x')} them_x={(_st or {}).get('them_x')}, "
+                f"155 x={_x1}, closest {_d}); not scoring a stale read")
             return {"fitness": -100.0, "rounds_won": 0, "rounds_lost": 0, "match_won": 0,
                     "trace": [], "tag": tag, "no_match": True, "readers_disagree": True}
 
