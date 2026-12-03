@@ -1,0 +1,1 @@
+Pointer: this was a byte-identical duplicate of `code_pau/docs/archive/STATE_macos.md` (md5 `3f54147382c1bce2dbd9247ff3df1b69`, 3907 B, 60 lines). Moved here 2026-12-03T07:25Z by cleanup item 2; the live copy is `code_pau/docs/archive/STATE_macos.md`; recover these bytes with `git show 1483986:legacy/docs_macos/STATE.md`.

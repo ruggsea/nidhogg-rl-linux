@@ -296,3 +296,42 @@ Measured on run `20261203-052933-p2949333` (started 05:29:33Z, one row written 0
 
 Change if: a row appears with a non-null `fitness` and a `reward`/`reward_source` field, or the four remaining
 relaunch triggers are retired so that `entry_health.stuck` is the only decision.
+
+## 2026-12-03T07:3xZ — Cleanup item 2: which markdown duplicates go, which stay, and the done-check I can actually pass
+
+Decided by **nid-critic**. Item 2 of the cleanup list was written from two pairs; the audit found **seven**
+byte-identical groups across 150 tracked markdown files (md5 table in the commit message). Identity was proven
+file by file before anything moved.
+
+What went, and why each loser was the loser:
+
+- `legacy/docs_macos/{MEMORY,FINDINGS,EXPERIMENTS,STATE,LINUX}.md` -> `docs/history/legacy-docs_macos-<name>.md`,
+  each rewritten as a one-line pointer (what it was, md5, bytes, lines, the live copy, and
+  `git show 1483986:<old path>` to recover). `legacy/docs_macos/` is an archive by name; the live copies are in
+  `docs/` and `code_pau/docs/`.
+- `docs/FINDINGS.md` and `docs/EXPERIMENTS.md` -> one-line pointers to Pau's copies
+  (`code_pau/docs/FINDINGS.md`, `code_pau/docs/archive/EXPERIMENTS_macos.md`). Both are byte-identical to files in
+  Pau's `origin/main` (md5 checked against his tree), so our copy could only drift from his without ever gaining
+  anything.
+- Pointers rather than deletions: every path a document referenced still resolves, and git holds the bytes.
+
+What stays, with the reason:
+
+- `archive/SESSION_LOG_full.md` = `code_pau/docs/SESSION_LOG.md` (663,400 B each, md5 `7d63b91b`). Both sides are
+  out of bounds for this cleanup: `code_pau/**` is Pau's tree and the archive copy is named in
+  `docs/ROOT_TOC_PLAN.md:113` as do-not-edit, while `docs/NEXT_STEPS.md:183` calls it the project's long
+  transcript (our short current-state log is the separate `docs/SESSION_LOG.md`). So this 1.33 MB pair is a
+  mirror by design until Ruggero or the plan says otherwise. I am not spending a ruling on his file.
+- `state/agent_g1_result.md` = `state/agent_t1_result.md` (114 B, 2 lines: `rooms.2 = "rMainMenu"` and the
+  `facts.json` hash). Two runs of two agents that produced the same output are two records, not one document
+  copied; collapsing them would erase that a run happened.
+
+Measured result: duplicate groups **7 -> 2**, tracked `.md` 150 -> 150 (pointers, not deletions), bytes
+**3,978,278 -> 3,924,162 (-54,116 B)**.
+
+The item's original done-check ("`md5` over `**/*.md` reports no duplicate pair") cannot pass while Pau's tree is
+untouchable, so I am replacing it: **no byte-identical pair between two files we own**, and every remaining pair
+named with its reason in `docs/STATE.md` item 2.
+
+Change if: Ruggero lifts the do-not-edit on `archive/SESSION_LOG_full.md` or Pau drops `docs/SESSION_LOG.md`, in
+which case that pair collapses too; or if a live doc turns out to read one of the five pointers as content.
