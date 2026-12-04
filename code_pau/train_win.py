@@ -390,6 +390,10 @@ def read_state_direct(iid):
     try:
         from tools import fast_state as _fs
         d = _fs.read(iid)
+        if d is None:
+            # THE PUSHED FILE IS SILENT ON THIS BUILD (n.state -> None while n.memory works), so read
+            # the two armed records directly: two reads instead of a 1.4 s census walk.
+            d = _fs.read_direct(iid)
         if d is not None:
             return d
     except Exception:

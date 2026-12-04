@@ -123,6 +123,51 @@ def read(iid=0):
             "seq": st.seq}
 
 
+def read_direct(iid=0):
+    """The same dict, read straight from the two armed records: two memory reads, no channel.
+
+    THE SNAPSHOT CHANNEL IS SILENT ON THIS BUILD. Measured 2026-12-04: on live game pids 103021,
+    135636 and 623395 `n.ping` answers `pong` and `n.memory` reads the room counter correctly (29),
+    while `n.state` returns None every time. `read()` needs `n.state`, so every sample fell back to
+    the 1.4 s census walk: 112 samples in a 45 s window (2.5/s), and 6 of 6 episodes in run
+    20261204-181916 were discarded for "our fighter moved only 0.0 px" even though the identity
+    press had moved that same record. Two reads per sample is ~1 ms, which is what the policy needs
+    to steer.
+    """
+    a = _ARM.get(iid)
+    if not a:
+        return None
+    n = _n()
+    me_addr, them_addr = a["addrs"]
+    if not me_addr:
+        return None
+    # p1i.fields reads x at +0xEC / y at +0xF0 from a record base; reuse it rather than re-deriving.
+    try:
+        from tools.p1_impact_probe import fields
+        f_me = fields(a["pid"], me_addr)
+        f_them = fields(a["pid"], them_addr) if them_addr else None
+    except Exception:
+        return None
+    if not f_me:
+        return None
+    room_v = room_now(a["pid"])
+    return {"me_x": f_me["x"], "me_y": f_me["y"],
+            "them_x": (f_them or {}).get("x", 0.0), "them_y": (f_them or {}).get("y", 0.0),
+            "have154": 1 if f_them else 0, "have242": 1,
+            "roles_set": True, "room": room_v, "tick": None, "t": time.time(), "seq": None}
+
+
+def room_now(pid):
+    """The room counter for `pid`, read directly (the snapshot channel is silent on this build)."""
+    try:
+        n = _n()
+        from nidmem import ROOM_OFF, exe_base
+        raw = n.memory(pid, exe_base(pid) + ROOM_OFF, 4, "/tmp/nid_fs_room.bin")
+        return struct.unpack("<i", raw)[0] if raw else None
+    except Exception:
+        return None
+
+
 def room(iid=0):
     """The room index published in the score slot, or None."""
     a = _ARM.get(iid)
