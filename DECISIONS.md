@@ -2709,3 +2709,58 @@ failing first):
 - Every row now carries `me_id`, `them_id`, `actor_id_measured`, `probe_me_id`, `probe_them_id` and
   every episode logs `SAMPLE-SRC src=push|direct|census`, so "which record is this number about" is
   answered by the row itself.
+
+## 2026-12-04T23:28Z — acquire is not cut; the second picker is. `_pick_pair`'s closest-cross-type rule has no floor test, and it scored a row about roster sprites
+
+**Decided by:** critic (pi cursor-auto), acting on the orchestrator's 23:59Z question ("cut acquire as a mechanism, or
+one measured cause justifying exactly one more attempt with a named falsifier").
+
+**The question's premise does not survive the log.** `logs/soak20.log` has seven `acquire: census pair + drive
+sequence` stages, and they are seven *episode windows*, not four retries of one failure: 23:02:16, 23:04:15,
+23:06:10, 23:08:05, 23:08:34, 23:10:39, 23:12:41. Six of the seven ended in `acquire: ROUND LIVE (room=29)`,
+a correct `fast_state: armed`, and `ACTOR ... consistent=yes` with a measured key delta (18.0, 18.0, 15.0, -15.0,
+-15.0, -15.0). The one that did not (23:08:05, `actor=None key_d_delta=None`) took the designed path:
+`no record answered d - relaunching into a drivable match`. The run then died for reasons outside the identity
+test: gen 0 reset both individuals ("2 individuals had no match"), the fresh instance came up at 23:16:13 in
+room 73 with the y=160 park pair, and the acquire stage's 300 s budget expired inside `enter_match_v2`
+(`STALL ... stage budget 300s, used 300s ... exiting 3`).
+
+**What is cut: the weaker of the two pickers.** Mid-window, soak20 logged
+`pair moved 155 0x18e9800->0x18f5e00 id 102833, 244 0x18e9000->0x1901200 id 102698` and then
+`probe re-armed on me=obj244 id 102698 them=obj155 id 102833` — two roster sprites at **y=96**, the pair the
+docstring at `train_win.py:1273` already names as the one that never moves. The path is `_probe_rearm` ->
+`_pick_pair` -> the fallback loop at `train_win.py:539-549`, which takes the **closest cross-type pair in the
+whole census with no floor test**: the two roster sprites are 33 px apart (`|1889-1922| + |96-96|`), closer than
+any real pair, so they win every time the measured id has left the census. `3522ba2` added the live-height +
+cross-type + measured-id rule to `fast_state.pick_pair`, which is why the *arm* is now correct; the probe's
+re-arm goes through train_win's own copy, which still has the old rule. Two pickers, one fixed.
+
+**Consequence, and it is the worst thing in the run:** row `g0i1r2` was written with
+`reward_invalid=False`, `fit=-12.0`, `me=[1889..1889] them=[1922..1922]`, `ids_last {'P1': 102833, 'P2': 102698}`
+— a *scored* episode whose "our fighter" never moved because it was a roster sprite. That row entered gen 0's
+bookkeeping, which is the fidelity breach the standing rules forbid, not a bookkeeping annoyance.
+
+**Chosen:** make `_probe_rearm` use `fast_state.pick_pair` (the rule already built and tested) and, when it
+returns nothing, label the window `invalid:actor-lost` and stop sampling — do not re-arm to any pair. Delete
+the weaker rule; do not patch it. Authorize **one** relaunch, carrying that change only.
+
+**Alternatives rejected:** (a) cut the press-test identity and read the role from a field — the press test
+worked 6/7 this run and it is the only route that names *which* record is ours; cutting it would trade a known
+weakness for an unknown one. (b) A fourth patch to the identity test itself — this is the fourth time the same
+check has come up, and the standing ruling (critic, 2026-11-29) says after three, change how the thing is shown.
+Labelling a lost actor makes a wrong pick unscoreable instead of invisible, which is a different guarantee than
+a better guess. (c) Lower `P1_X_RANGE_MIN` (150.0, `tools/death_detector.py:47`) so those rows pass — refused
+outright: it was calibrated for "P1 holding d", and an episode's validity must not be bought by moving the gate.
+
+**Named falsifier** (must fail on today's tree, pass after): feed `_pick_pair` the exact census of soak20
+line 205 — `[(103453,155,1235,192),(102833,155,1889,96),(103158,244,93,127),(103561,244,944,192),(102698,244,1922,96)]`
+— with `measured_id=103342` (absent from it). Today it returns the y=96 pair; after the change it must return
+`(None, None)`. Control half: the same census with `measured_id=103561` present must return `(103561, 103453)`.
+
+**Change if:** the fix above still lets a row through whose recorded `me_id` is not at y>=170 at any point in the
+window, or if the falsifier passes on the unfixed tree (which would mean the census I quote does not reproduce).
+
+**Left open deliberately, for after item 2:** the row's `live` flag is `_rng >= 150.0` px (`train_win.py:2013`)
+while our policy moved 26-84 px in a 45 s window. Two honest options, each changing what the experiment measures
+and each needing its own entry: lengthen the window (45 -> 90 s at the same duty cycle) or raise the press duty
+(0.12 s hold per ~2.56 Hz decision). The 150 stays where it is until that decision is written.

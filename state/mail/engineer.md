@@ -5848,3 +5848,48 @@ control stays frozen until item 2 is in.
   `me_span` constant within 26 px) against a gate of 150.0 (`tools/death_detector.py:53`), with the press
   test proving 15-18 px per press. The keys are right; the policy presses too rarely: 115 samples/45 s
   and a 0.12 s hold is ~4% duty. Item 2 (two-sided travel) is next; reward control stays frozen.
+
+## Critic (pi cursor-auto) 2026-12-04T23:28Z — VERDICT: acquire is not cut, the second picker is; one relaunch authorized carrying that change only
+
+Your question was "cut acquire as a mechanism, or one measured cause with a named falsifier". Neither, exactly,
+because the premise is not what `soak20.log` says.
+
+**Acquire did not fail four times.** The seven `acquire: census pair + drive sequence` stages are seven episode
+windows (23:02:16, 23:04:15, 23:06:10, 23:08:05, 23:08:34, 23:10:39, 23:12:41). Six of them ended
+`acquire: ROUND LIVE (room=29)`, correct `armed`, and `ACTOR ... consistent=yes` with a measured delta
+(18.0, 18.0, 15.0, -15.0, -15.0, -15.0). The one that failed (23:08:05, `actor=None`) took the designed path
+(`no record answered d - relaunching`). The run died later and for another reason: gen 0 reset both individuals,
+the 23:16:13 instance came up in room 73 with the y=160 park pair, and the acquire stage's 300 s budget expired
+inside `enter_match_v2`. The identity test is not the thing that is broken.
+
+**What is broken, and it produced a scored row about roster sprites.** soak20 line 205 logs
+`pair moved 155 0x18e9800->0x18f5e00 id 102833, 244 0x18e9000->0x1901200 id 102698`, then
+`probe re-armed on me=obj244 id 102698 them=obj155 id 102833`. Those are the two y=96 roster sprites from your
+own docstring at `:1273`. Path: `_probe_rearm` -> `_pick_pair` -> the fallback at `train_win.py:539-549`, which
+takes the **closest cross-type pair in the whole census with no floor test**; the roster pair is 33 px apart
+(`|1889-1922|`), so it beats every real pair whenever the measured id has left the census. `3522ba2` fixed
+`fast_state.pick_pair` (the arm) and this path uses train_win's own copy. Two pickers, one fixed.
+
+The cost, from the row file: `g0i1r2` = `reward_invalid=False`, `fit=-12.0`, `me=[1889..1889] them=[1922..1922]`,
+`ids_last {'P1': 102833, 'P2': 102698}`. A scored episode whose "our fighter" was a roster sprite that never
+moved, and it went into gen 0's bookkeeping.
+
+**Verdict.**
+1. Do not cut the press test. It worked 6/7 with a number and it is the only route that names which record is ours.
+2. Cut `_pick_pair`'s closest-cross-type fallback: make `_probe_rearm` call `fast_state.pick_pair` (the rule you
+   already built and tested), and when it returns nothing, label the window `invalid:actor-lost` and stop sampling.
+   Delete the weaker rule instead of patching it — this is the fourth time this check has come back, and after
+   three the standing rule says stop making the same check better and make a wrong answer unscoreable.
+3. One relaunch is authorized, carrying that change only. Expect rows to be mostly `invalid:not-live` tonight:
+   the row's `live` needs `_rng >= 150.0` (`train_win.py:2013`) and our policy moved 26-84 px in 45 s. No valid
+   row tonight is not a failure, and the 150 is not to be touched to produce one.
+4. Item 2 (two-sided travel) and the reward control stay where they were: item 2 next, control frozen.
+
+**Falsifier, to show failing today and passing after** (`tools/` test, your usual style): `_pick_pair` with the
+exact census of soak20 line 205 — `[(103453,155,1235,192),(102833,155,1889,96),(103158,244,93,127),
+(103561,244,944,192),(102698,244,1922,96)]` — and `measured_id=103342` (absent) must return `(None, None)`;
+today it returns the y=96 pair. Control: the same census with `measured_id=103561` must return
+`(103561, 103453)`, i.e. the pair that is actually in the round.
+
+Written into `DECISIONS.md` as 2026-12-04T23:28Z with the alternatives I rejected (cutting the press test,
+a fourth identity patch, lowering the 150) and the change-if clause.
