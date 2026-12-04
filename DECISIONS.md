@@ -2662,3 +2662,50 @@ left, stand still; same weights and seed, 3 reps) separates right from stand-sti
 right — then the reward's weights can be judged, and the earlier 20:55Z rule "keep a gate-rescued row out of
 selection" can be relaxed, because most rescues were this artefact. **Evidence:** `state/mail/engineer.md`
 2026-12-04T21:52Z (commands and exit codes), `docs/STATE.md` verified block.
+
+## 2026-12-04T22:0x-22:3xZ — the roles came from the launch, not from the code: what the orchestrator's question found
+
+The orchestrator asked where the "406 px" in row `20261204-201103-p1032723 g0i0r0` came from and which
+observable would move if the 0.30 s press hold worked. Answering it from the row files found a
+different fact than any of us had written down.
+
+**Which record is ours is a property of the launch, not a constant.** Measured with the press test:
+`n.key(0,"d",hold=0.30)` moved the type-155 record by +17 px and `n.spy_key(p,"Right")` moved the
+type-244 record by +15 px on 2026-12-04T18:4xZ; on the launch of run `20261204-214555-p1224841` the
+press test measured our actor as type **244** (`me_slot` 5, `actor_id_measured 104113`, a 244 record),
+and on run `20261204-222200` it measured type **155** (id 104002). Both code conventions in the tree
+(155 = us at `train_win.py:154`, 244 = us in the L89 comments) are therefore each right on some
+launches, and only `ident_measure` knows which launch this is. Everything that hardcoded a type -
+the probe's watch order, the "which slot is our x" read, `_roles` - was a coin flip.
+
+**The 406 px was the opponent's travel.** In that row the four observers were `id_me_span` 406.0
+(the id-change probe's watch of the record it had armed as p1 = id 103105, a 244 record),
+`me_span_range` 210.0 (the same record, sampled), `opp_span` 187.0 (the record our keys drove) and
+`span_d` 5.0 (one 0.30 s press on our record). The arm had taken `round_pick`'s `me`, which was the
+opponent, and the probe had taken the census's 244 - a third record, id 104416 in a later run.
+
+**The 0.30 s hold bought nothing measurable and cost half the samples.** Runs either side of the
+change: `20261204-200109-p1006232` (hold 0.12) carried 114-115 samples per window with our record's
+travel 52.0/35.0/33.0 px; `20261204-201103-p1032723` (hold 0.30) carried 59 samples with the same
+52.0/35.0/33.0. `press()` blocks the episode loop for the hold, so doubling it halves the sample
+rate 1:1. The observable that would move if the hold mattered is our drive-record's sampled travel;
+it did not move, because the fitness is not reading our policy at all (identical float32 spans
+185.056640625 in two different runs, 11.307 twice for opp_span 254.33349609375).
+
+**Fixed this turn** (each committed before its launch, tests 34/34 and 11/11, planted faults shown
+failing first):
+- `_probe_watch_addrs` and the probe setup build the watch in ROLE order (slot 4 = our x), and the
+  setup pair is taken from the measured actor when the press test named one.
+- `fast_state.ensure(iid, me_id)`: re-arm on the measured id; one id read when the arm is good, a
+  census walk only when the record really moved. The armed pair does not survive a round (run
+  `20261204-201103` re-used a dead arm for three episodes, all reading `me_x` 1112.0).
+- `stale()` answers from the id at the armed address (respawning moves a record to a new slot while
+  the spy keeps publishing the old one: 1112.0 in all 115 samples against a probe watching the same
+  id move 112.0 px), `read()` refuses such a slot, and a failed read is not evidence - only arms made
+  by a census walk are address-checked.
+- A push sample whose `me_id` is not the measured actor is dropped with a line, because the spy can
+  still be publishing the acquisition's pair (`me_x` 426 = record 102924) after the identity named
+  104002.
+- Every row now carries `me_id`, `them_id`, `actor_id_measured`, `probe_me_id`, `probe_them_id` and
+  every episode logs `SAMPLE-SRC src=push|direct|census`, so "which record is this number about" is
+  answered by the row itself.

@@ -425,6 +425,7 @@ def read_state(iid):
 
 
 _FS_ERR_PRINTED = False
+_FS_ID_MISMATCH = None
 
 
 def read_state_direct(iid):
@@ -450,9 +451,25 @@ def read_state_direct(iid):
     # 2026-12-03T10:5xZ: the census walk this function falls back to costs 1.4 s per sample
     # (`census reads: 2 in 3.0 s`), so a 45 s window carried 5-8 samples and no_match (>= 20) was
     # unreachable.
+    _aid_row = (_MEASURED_ACTOR or {}).get("id")
     try:
         from tools import fast_state as _fs
         d = _fs.read(iid)
+        # THE PUSH FILE MAY DESCRIBE A PAIR NOBODY MEASURED. Measured 2026-12-04T22:2xZ, run
+        # 20261204-222200-p1346668: the acquisition armed the spy on its own guess (me=102924,
+        # them=102921), the press test then named 104002 as our fighter, ensure() re-armed the
+        # bookkeeping - and every sample still came back from the spy's OLD slots (me_x 426 = 102924,
+        # them_x 166 = 102921). The window's guard then discarded the episode for disagreeing with the
+        # probe, which was right and the state was wrong. A sample whose me_id is not the measured
+        # actor is not our fighter's position, so it is dropped here, once, with a line.
+        if d is not None and _aid_row is not None and d.get("me_id") is not None \
+                and int(d["me_id"]) != int(_aid_row):
+            global _FS_ID_MISMATCH
+            if _FS_ID_MISMATCH != (d.get("me_id"), _aid_row):
+                _FS_ID_MISMATCH = (d.get("me_id"), _aid_row)
+                print(f"  fast_state: {d.get('src')} sample describes id {d.get('me_id')} but the "
+                      f"press test named {_aid_row}: dropped", flush=True)
+            d = None
         if d is None:
             # THE PUSHED FILE IS SILENT ON THIS BUILD (n.state -> None while n.memory works), so read
             # the two armed records directly: two reads instead of a 1.4 s census walk.
@@ -1525,9 +1542,9 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     break
             time.sleep(0.25)
         if not _ok:
-            log(f"  {tag}: DISCARDED - the state file and the probe disagreed for 10 s "
+            log(f"  {tag}: DISCARDED - the state and the probe disagreed for 10 s "
                 f"(state me_x={(_st or {}).get('me_x')} them_x={(_st or {}).get('them_x')}, "
-                f"155 x={_x1}, closest {_d}); not scoring a stale read")
+                f"probe our x={_x1}, closest {_d}); not scoring a stale read")
             return {"fitness": -100.0, "rounds_won": 0, "rounds_lost": 0, "match_won": 0,
                     "trace": [], "tag": tag, "no_match": True, "readers_disagree": True}
 
