@@ -29,3 +29,6 @@ state/*.log
 
 # verdict flag files left by other sessions (critic markers); local state, not records
 state/*_JUDGED.txt
+
+# built spy library: produced by spy/build.sh, never source of truth
+spy/*.so
