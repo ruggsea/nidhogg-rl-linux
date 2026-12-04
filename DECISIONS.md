@@ -2412,3 +2412,25 @@ The chain that had to be fixed before any row could exist (all committed and dep
    error made it report "no game pid" for 30 s while the game pinged), and take the value proof from
    the room counter read twice through the spy, because the snapshot channel (`n.state`) is silent on
    this build (`n.state` -> None while `n.ping` -> 'pong' and `n.memory` reads room 29).
+
+## 2026-12-04T18:2xZ — SECOND VALID ROW, AND THE FIRST WITH COMBAT
+
+Run `results/runs/20261204-175147-p554230` (pid 554230, display :88), still running. Row `g0i0r0`:
+`validity: "valid:infra-soak"`, `no_match: false`, `fitness: -17.0`, **`kills: 1`, `deaths: 2`**,
+`samples: 114`, `id_me_span: 1147.0` (our fighter crossed the arena), `actor_id: 104071`.
+So the answer to "is the blocker no rewarded rows with combat, or the check not being exercised" is
+neither any more: a row with a valid label, a non-null reward and combat exists.
+
+Two rule changes made this possible, both measured, both recorded above:
+- `ident_consistent` (train_win.py): the drawn sprite's screen move is a bracket `[0, |kd|]`, not one
+  constant scale. Measured 0.494 (camera halfway, 2026-11-30) and 1.0 (`key_d_delta=18.0
+  drawn_yellow_delta=18.0`, 2026-12-04T17:4xZ, camera clamped). The single-scale test rejected every
+  clamped-camera episode as `invalid:actor-attribution`. What is still rejected: opposite sign, and a
+  sprite move larger than the record's own step. `tools/train_acquire_test.py` 30/30.
+- `round_now`: a room that is not in `ARENA_ROOMS` is refused in one memory read (`room_now`), instead
+  of pressing keys until the 300 s stage budget expired and the watchdog killed the run (exit 3).
+- `neuro.next_gen`: the anchor seeds no longer write past the population (`--pop 1` crashed with
+  IndexError and every soak stopped after generation 0, ~3 rows per run).
+- `ident_measure`: a single 0.30 s press can land in hitstun (row g0i0r1 scored fitness 12.55 with a
+  553 px span and was still labelled unattributed); it now presses twice and keeps the larger
+  measurement. Same criterion, second chance - not a weaker test.
