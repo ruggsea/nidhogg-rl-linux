@@ -855,6 +855,31 @@ def ident_measure(pid, log=print, tag="?"):
     idle = _dl(a0, a1)
     pressed = _dl(a1, a2)
     backed = _dl(a2, a3)
+    # ONE PRESS CAN LAND IN HITSTUN. Measured 2026-12-04T18:1xZ: row g0i0r1 scored a real episode
+    # (fitness 12.55, our fighter's x spanning 553 px, no_match false) and was still labelled
+    # invalid:actor-attribution because this 0.30 s press moved nothing, while the entry press test
+    # twenty seconds earlier moved 18 px. Same criterion, second chance: press once more and keep the
+    # larger measurement. A fighter that answers neither press is still unattributed.
+    if not [v for k, v in pressed.items() if not k.startswith("drawn") and abs(v) >= 3.0]:
+        try:
+            _n.key(0, _OUR_KEY, hold=0.30)
+        except Exception:
+            pass
+        time.sleep(IDENT_SETTLE)
+        a2b = {"drawn": _drawn(), "recs": _recs(pid)}
+        again = _dl(a2, a2b)
+        moved_again = {k: v for k, v in again.items() if not k.startswith("drawn") and abs(v) >= 3.0}
+        if moved_again:
+            log(f"  {tag}: second press answered ({moved_again})")
+            a2 = a2b
+            pressed = again
+            try:
+                _n.key(0, ("Left" if _OUR_KEY == "Right" else "a"), hold=0.30)
+            except Exception:
+                pass
+            time.sleep(IDENT_SETTLE)
+            a3 = {"drawn": a2["drawn"], "recs": _recs(pid)}
+            backed = _dl(a2, a3)
     y = pressed.get("drawn yellow xc")
     moved = {k: v for k, v in pressed.items() if not k.startswith("drawn") and abs(v) >= 3.0}
     actor = max(moved, key=lambda k: abs(moved[k])) if moved else None
