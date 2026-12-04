@@ -404,7 +404,7 @@ def _display_of(i):
 
 
 def _scan_games():
-    """[(pid, DISPLAY value)] for the actual Nidhogg.exe processes, best candidate first.
+    r"""[(pid, DISPLAY value)] for the actual Nidhogg.exe processes, best candidate first.
 
     A plain substring test names three processes: the proton python wrapper
     (`python3 .../proton waitforexitandrun .../Nidhogg.exe`), wine's steam.exe
