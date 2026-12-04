@@ -146,22 +146,45 @@ def _ensure_display(disp, size="640x480x24"):
     time.sleep(1.5)
 
 
-def assert_display(pid, disp):
-    """Refuse to continue unless the game process really talks to `disp`.
+def _wait_game_pid(i, timeout=None, step=5.0):
+    """Wait for the wine process of instance `i` (the game takes one to two minutes to boot).
 
-    A game whose winex11 never initialised holds no X11 socket, and every later window/key/entry
-    step then fails with an unrelated symptom (2026-12-04: pid 3739081 held 0 X11 sockets on :88).
-    The socket is the proof. `xdotool getdisplaygeometry` is required where xdotool exists; on
-    pippi there is none, so the socket fd is the only proof and the geometry probe is skipped.
+    The launch used to assert on a single look after 20 s; on 2026-12-04 that gave `pid None` and
+    killed a run whose display did answer, so the wait is explicit and bounded.
     """
+    end = time.time() + float(os.environ.get("NID_GAME_WAIT", "180") if timeout is None else timeout)
+    while True:
+        pid = _game_pid(i)
+        if pid:
+            return pid
+        if time.time() >= end:
+            return None
+        time.sleep(step)
+
+
+def assert_display(pid, disp):
+    """Refuse to continue unless the game process is up and `disp` really answers.
+
+    The hard proof is the display answering a connect probe: on 2026-12-03/04 a nine-day-old Xvfb
+    held /tmp/.X11-unix/X88 and answered nothing, so wine came up with no window and every later
+    step failed with an unrelated symptom. The socket-inode comparison is advisory, because a
+    proot or namespace difference in /tmp can hide a connection that is real (measured
+    2026-12-04: pid 4107691 owned a mapped Nidhogg window on :88 while the inode test said False).
+    """
+    if pid is None:
+        raise RuntimeError(f"no game pid for display {disp}: the game never started")
     if not _holds_x11_socket(pid, disp):
-        raise RuntimeError(f"game pid {pid} holds no X11 socket on {disp}")
+        print(f"assert_display: socket test negative for pid {pid} on {disp} (advisory)")
+        if os.environ.get("NID_STRICT_SOCKET") == "1":
+            raise RuntimeError(f"game pid {pid} holds no X11 socket on {disp}")
     try:
         r = subprocess.run(["xdotool", "getdisplaygeometry"],
                            env=dict(os.environ, DISPLAY=disp),
                            capture_output=True, timeout=XDO_TIMEOUT)
+        if r.returncode != 0 or not r.stdout.strip():
+            raise RuntimeError(f"display {disp} does not answer (rc={r.returncode})")
     except subprocess.TimeoutExpired:
-        raise RuntimeError(f"game pid {pid} holds no X11 socket on {disp}")
+        raise RuntimeError(f"display {disp} does not answer within {XDO_TIMEOUT}s")
     except OSError:
         return
     if r.returncode != 0:
@@ -303,7 +326,7 @@ def start_ids(ids, fresh=False):
     PROCS.write_text(json.dumps(procs, indent=1))
     time.sleep(20)
     for i in ids:
-        pid = _game_pid(i)
+        pid = _wait_game_pid(i)
         print(f"instance {i}: game pid {pid}")
         assert_display(pid, _display_of(i))     # refuse to continue on a headless launch
 
