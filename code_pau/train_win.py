@@ -1656,10 +1656,16 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     _probe_rearm(mgr, id_probe, tag, log)
                     try:
                         from tools import fast_state as _fs
-                        _me_f, _them_f, _ = _census_pair(mgr.iid)
-                        if _me_f is not None:
-                            _fs.arm(mgr.iid, _me_f["id"],
-                                    (_them_f or {}).get("id"), log=log)
+                        # ENSURE ON THE MEASURED ACTOR, not on the census's guess. ensure() checks the
+                        # id at the armed address first (one read) and only walks the census when the
+                        # record really moved, and arming on the measured id keeps the roles right.
+                        _aid = (_MEASURED_ACTOR or {}).get("id")
+                        if _aid is not None:
+                            _fs.ensure(mgr.iid, _aid, None, log=log)
+                        else:
+                            _me_f, _them_f, _ = _census_pair(mgr.iid)
+                            if _me_f is not None:
+                                _fs.arm(mgr.iid, _me_f["id"], (_them_f or {}).get("id"), log=log)
                     except Exception:
                         pass
                 _w = _dd.watch_file(id_probe["pid"])

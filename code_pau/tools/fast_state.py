@@ -84,9 +84,13 @@ def arm(iid=0, me_id=None, them_id=None, log=print):
             them = min(others, key=lambda r: abs(r["x"] - me["x"]))
     ta = _tick_addr(pid)
     n.track(pid, me["addr"], (them or {}).get("addr", 0), _room_addr(pid), ta or 0)
+    # `verified`: this address came from a census walk taken just now, so the id read at it is
+    # evidence. An arm built by hand (a test, a probe) carries no such claim and is judged by age
+    # alone - measured cost: the first version read whatever lived at the test process's fake address
+    # and called a fresh file stale.
     _ARM[iid] = {"pid": pid, "ids": (me["id"], (them or {}).get("id")),
                  "addrs": (me["addr"], (them or {}).get("addr", 0)),
-                 "tick_addr": ta, "seq": None, "last_new": time.time()}
+                 "tick_addr": ta, "seq": None, "last_new": time.time(), "verified": True}
     t0 = time.time()
     while time.time() - t0 < 2.0:
         if read(iid) is not None:
@@ -123,6 +127,8 @@ def read(iid=0):
         a["last_new"] = time.time()
     if not (st.flags & n.FLAG_P1) and not (st.flags & n.FLAG_P2):
         return None
+    if stale(iid, 2.0):
+        return None            # the file is publishing a slot that is no longer our record
     return {"me_id": a["ids"][0], "them_id": a["ids"][1], "src": "push", "seq": st.seq,
             "me_x": st.p1_x, "me_y": st.p1_y,
             "them_x": st.p2_x if st.flags & n.FLAG_P2 else 0.0,
@@ -223,34 +229,36 @@ _STALE_T = [0.0, False]        # [when checked, verdict]; at most one probe per 
 
 
 def stale(iid=0, max_age=1.5):
-    """True when the pair has gone (respawn / round end), on the cheapest evidence available.
+    """True when the armed pair has gone: either the file stopped, or the address changed record.
 
-    THE AGE TEST ALONE MADE A CENSUS STORM. Measured 2026-12-04T20:5xZ: `last_new` only advances when
-    read() sees a new sequence number, and read() returns None on this build (the push file is not
-    published), so stale() was True on every tick. The episode loop answers True with a 1.4 s census
-    walk throttled to 0.33 s - i.e. one walk per tick - which is why a 45 s window carried 59 samples
-    (1.35/s) instead of hundreds. When the file is silent, the question "is the pair still there" is
-    one read of the id at the armed address, the same read ensure() uses.
+    THE PUBLISHING FILE IS NOT PROOF THE ADDRESS IS STILL OURS. Measured 2026-12-04T22:0xZ, run
+    20261204-220351-p1289557 rows g0i0r0/g0i0r1: the spy published at 60 Hz (seq advancing) and every
+    one of the 115 samples read `me_x = 1112.0` while the id-change probe's own watch of the SAME
+    record (id 103345) moved 112.0 px in that window. A respawn moves the record to a new slot, the
+    spy keeps publishing the old one, and nothing in the values says so - only the id at the address
+    does. So the address is checked on every call (at most one read per 0.25 s) and the age test is
+    kept for the case where the file stopped altogether.
     """
     a = _entry(iid)
     if not a:
         return True
-    if (time.time() - a["last_new"]) <= max_age:
-        return False                       # the push file is publishing: the age answers it
-    if time.time() - _STALE_T[0] < 0.25:
-        return _STALE_T[1]
-    _STALE_T[0] = time.time()
-    verdict = True
-    try:
-        n = _n()
-        addr = a["addrs"][0]
-        if addr:
-            raw = n.memory(a["pid"], addr + 0xB4, 4, "/tmp/nid_fs_stale.bin")
-            verdict = not (raw and struct.unpack("<i", raw)[0] == a["ids"][0])
-    except Exception:
-        verdict = True
-    _STALE_T[1] = verdict
-    return verdict
+    if time.time() - _STALE_T[0] >= 0.25:
+        _STALE_T[0] = time.time()
+        # None = could not tell (no process, no memory read). A failed read is NOT evidence that the
+        # record is gone, so only a read that succeeded and returned another id answers "stale".
+        _STALE_T[1] = None
+        try:
+            n = _n()
+            addr = a["addrs"][0] if a.get("verified") else None
+            if addr:
+                raw = n.memory(a["pid"], addr + 0xB4, 4, "/tmp/nid_fs_stale.bin")
+                if raw:
+                    _STALE_T[1] = (struct.unpack("<i", raw)[0] != a["ids"][0])
+        except Exception:
+            _STALE_T[1] = None
+    if _STALE_T[1] is True:
+        return True
+    return (time.time() - a["last_new"]) > max_age
 
 
 def armed(iid=0, me_id=None):
