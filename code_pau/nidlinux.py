@@ -373,9 +373,16 @@ def _game_pid(i):
     for pid, d in games:
         if d == disp:
             return pid
+    if not games:
+        return None
     if len(games) == 1:
         return games[0][0]
-    return None
+    # Never None while a game exists: during a launch several wine processes are alive and the one
+    # that matters is the newest. Returning None here made the spy gate refuse a run whose entry had
+    # already succeeded ("no game pid after 30s", 2026-12-04T14:0xZ), and the wake step could not
+    # drive a game it could not name.
+    print(f"  _game_pid: {len(games)} games, none on {disp}; taking the newest")
+    return max(pid for pid, _ in games)
 
 
 # ---------------------------------------------------------------- input
