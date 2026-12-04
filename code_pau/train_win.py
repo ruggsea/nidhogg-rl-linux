@@ -981,6 +981,26 @@ def round_pick(before, after, min_move=10.0, max_gap=900.0):
     return me, them, "ok"
 
 
+def room_now(iid=0):
+    """The room index, read straight from memory: one open+read, no spy state channel.
+
+    MEASURED 2026-12-04: on this build `n.state` returns None (the snapshot channel is silent) while
+    `n.memory` reads the room counter correctly (room 29 on two live pids), so the counter is read
+    directly. Used to refuse a menu fast instead of pressing keys for a whole stage budget.
+    """
+    import struct as _s
+    try:
+        import nidlinux as _n
+        from nidmem import ROOM_OFF, exe_base
+        p = _n._game_pid(iid)
+        if not p:
+            return None
+        raw = _n.memory(p, exe_base(p) + ROOM_OFF, 4, "/tmp/tw_room_now.bin")
+        return _s.unpack("<i", raw)[0] if raw else None
+    except Exception:
+        return None
+
+
 def round_now(iid, min_move=10.0):
     """Three census reads and one press: is this a round, which record is ours, which is the opponent?
 
@@ -995,6 +1015,13 @@ def round_now(iid, min_move=10.0):
     gp = _n._game_pid(iid)
     if not gp:
         return None, None, "no game pid"
+    # NOT AN ARENA, NOT A ROUND: refuse in a millisecond instead of pressing keys for minutes.
+    # Measured 2026-12-04T16:2xZ: a round ended, the game went to a menu, every later acquisition
+    # spent its whole 300 s stage budget pressing Return/d and left the room counter unread
+    # (STALL stage=acquire: identity test ... used 300s, exit 3), which killed the soak after ~3 rows.
+    _room = room_now(iid)
+    if _room is not None and _room not in ARENA_ROOMS:
+        return None, None, f"room {_room} is not an arena (no press test)"
     a = _census(gp)
     _n.spy_key(gp, "d", ms=300)
     time.sleep(0.7)
