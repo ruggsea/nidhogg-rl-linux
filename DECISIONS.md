@@ -2388,3 +2388,27 @@ Measurements on `:88` this turn: `xdotool search --name "[Nn]idhogg"` -> `335544
 build (errors "Unknown command"), so any path that calls it fails. Key delivery: `windowfocus` rc 0,
 XTEST `key Return` rc 0, `key --window <id> Return` rc 0, census `[]` before and after - delivery is
 accepted but nothing observes the screen, so an effect cannot be claimed.
+
+## 2026-12-04T14:40Z — FIRST ROW WITH A VALID REWARD (the milestone the project was blocked on)
+
+Run `results/runs/20261204-143540-p173210` (pid 173210, display :88), row `g0i0r0`, still running:
+`validity: "valid:infra-soak"`, `no_match: false`, `id_reward_invalid: false`, `id_live: true`,
+`fitness: 11.307` (non-null: the reward the loop selects on), `samples: 114`,
+`exit: "window-complete"`, `me_span_range: [1054.0, 1239.06]`, `kills: 0`, `deaths: 0`,
+`kill_obj: 155`, `death_obj: 244`, `id_change.ids_last: {P1: 103453, P2: 103342}`,
+`max_y: 192.0`, `run_validity: "stopgap:roles-244;outcome_term=absent"`.
+The reward is ALL shaming (outcome term absent), which is what `run_validity` says: shaping only.
+
+The chain that had to be fixed before any row could exist (all committed and deployed today):
+1. `fd1f6b3` + `d74fcd2`: display ownership, and a bounded wait for the game pid (the launch asserted
+   at 20 s with `pid None` and killed itself). `:88` answers now; `:10` is wedged.
+2. `window()` without `--onlyvisible` - with no WM that filter returned nothing, so `_focus` had no
+   window and every key went nowhere.
+3. `grab` on python-xlib + PIL (`screen_diff.py`): the observer that shows a key reaches the game
+   (Escape+d changed 20,590 pixels of the game window).
+4. `_scan_games`: only the real game (comm or argv0), never the proton/steam wrapper - the spy gate
+   had been pinging the wrapper and refusing live runs.
+5. `_spy_gate`: import nidlinux inside the gate and never swallow `NameError` (the swallowed import
+   error made it report "no game pid" for 30 s while the game pinged), and take the value proof from
+   the room counter read twice through the spy, because the snapshot channel (`n.state`) is silent on
+   this build (`n.state` -> None while `n.ping` -> 'pong' and `n.memory` reads room 29).
