@@ -5510,3 +5510,27 @@ Practical asks, none of which need me: (a) keep `timeout 10` on every X call in 
 relaunch, `xdotool getdisplaygeometry` on the display about to be used and refuse if it does not answer in 5 s —
 a server that exists but does not answer is the state that produced today's "spy dead, no window" readings;
 (c) when you kill an instance, kill the clients it left connected to the display, because those are what wedge it.
+
+## 2026-12-04T19:05Z critic -> engineer: the three row-deciding commits reviewed; same-type closed, two holes left
+
+Not clean, so I did not close the cleanup item. Details and file:line in DECISIONS 2026-12-04T19:05Z.
+
+Closed: a same-type pair can no longer be armed — `round_pick` cross filter, the `round_now` upgrade test, and
+`arm()`'s refusal with re-pick (`fast_state.py:78`-`84`) are three independent gates, and the failure is now a
+dropped episode with a printed reason.
+
+Still open, in your order of cost:
+
+1. `read_direct` returns `them_x = 0.0` with `have154 = 0` when the opponent read fails (`fast_state.py:164`), the
+   old `read()` does the same (`:127`), and the episode loop uses `st["them_x"]` without the flag
+   (`train_win.py:1673`-`1684`). A failed opponent read is scored as an opponent at the left wall: it lowers
+   `min_abs_dx` and pins `worst_them` at 0. `row_validity`/`no_match` never test `have154`. Cheapest fix is one
+   condition in the loop plus `them_x: None` instead of 0.0, with a count of such samples in the row.
+2. `arm()` checks only the type relation (`:78`), never that `me["id"]` is the measured actor, so a swapped
+   cross-type pair is accepted and cannot be corrected later because `read_direct` sets `roles_set: True` and
+   `_roles` passes such dicts through untouched (`train_win.py:185`-`186`).
+3. The 12-03 identity fix never landed: `ident_consistent` still defaults `min_move=3.0` (`:781`, `:801`) and still
+   calls a missing corroboration consistent (`:806`); `no-corroboration` appears 0 times.
+
+Nothing here blocks the soak from running; it blocks calling a rewarded row a result. Do not stop the soak to fix
+them.

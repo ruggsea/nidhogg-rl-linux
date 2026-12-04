@@ -2434,3 +2434,53 @@ Two rule changes made this possible, both measured, both recorded above:
 - `ident_measure`: a single 0.30 s press can land in hitstun (row g0i0r1 scored fitness 12.55 with a
   553 px span and was still labelled unattributed); it now presses twice and keeps the larger
   measurement. Same criterion, second chance - not a weaker test.
+
+## 2026-12-04T19:05Z — Adversarial review of the three row-deciding commits: the same-type hole is closed, two of the three questions stay open
+
+Read `26fd23c`, `2229bcf`, `75403d1` and the follow-up `a942c8d` by their real code paths, not the messages.
+Answers to the three questions asked, then the verdict.
+
+**1. Can any of them arm a non-cross-type pair? No — closed, three independent gates.**
+`round_pick` filters `cross = [r for r in others if r.get("type") != me.get("type")]` before choosing the
+nearest (`train_win.py:1000`-`1006`); the `round_now` upgrade requires `me2.get("type") != me.get("type")`
+(`train_win.py:969`); `arm()` refuses a same-type partner and re-picks from its own census, dropping the pair if
+none exists (`tools/fast_state.py:78`-`84`, plus the same refusal in `_pick_pair`). The failure mode is now a
+dropped episode with a printed reason, not a mis-armed pair. This closes the defect that produced
+`me=obj155 id 103159 / them=obj155 id 102749` and six consecutive 0.0 px rows.
+
+**2. Can they read a silent channel as 0.0 px? Yes — still open, and it is scored.**
+`read_direct` returns `"them_x": (f_them or {}).get("x", 0.0)` and `"have154": 1 if f_them else 0`
+(`tools/fast_state.py:164`-`165`), and the older `read()` does the same with `st.p2_x if st.flags & n.FLAG_P2 else
+0.0` (`:127`). The episode loop takes a sample without consulting that flag: `adx = abs(st["them_x"] - st["me_x"])`
+and `min_abs_dx = min(...)` at `train_win.py:1673`-`1674`, then `worst_them = min(worst_them, st["them_x"])` and
+`best_them = max(...)` at `:1682`-`1684`. A failed opponent read therefore enters the row as an opponent standing
+at x = 0, which lowers `min_abs_dx` (better "closeness") and pins `worst_them` at the left wall (better
+"territory"). `row_validity` (`train_win.py:1216`) and `no_match` (`:2056`) test the identity line, the sample
+count, `frozen_agent` and `platform_episode` — none of them tests `have154`. So a row can be `valid:*` with a
+reward computed over samples whose opponent was never read.
+Also unmeasured in the same dict: `read_direct` writes `"have242": 1` and `"roles_set": True` unconditionally
+(`:165`-`166`), which are claims, not readings.
+
+**3. Can they attribute a row to the wrong record? Partly — the guards decide the pair is two different records,
+never that the first one is ours.**
+`round_pick` names `me` by motion after the press (sound), and `_pick_pair` prefers `measured_id`, the record that
+answered the key (`train_win.py:412`-`427`). But `arm()` checks only the type relation: `if them.get("type") ==
+me.get("type")` (`fast_state.py:78`), never `me["id"] == _MEASURED_ACTOR["id"]`. A caller handing it a swapped
+*cross-type* pair (155 as me, 244 as them) is accepted silently, and the mistake cannot be undone downstream
+because `read_direct` sets `roles_set: True` and `_roles` returns such a dict unchanged (`train_win.py:185`-`186`).
+The only backstop is the identity line, and that backstop is still the loose one I rejected on 2026-12-03:
+`ident_consistent(..., min_move=3.0)` (`train_win.py:781`, `:801`) accepts a 3 px record move, and `:806` returns
+`bool(move >= min_move)` — consistent — when both the drawn read and the prediction are missing. `grep -c
+no-corroboration train_win.py` = 0, so that label was never added.
+
+**Verdict: not clean. One of three closed.** The three commits are right and should stay; they are guards against
+the exact pair that was armed, not a validity guarantee. I am **not** closing the cleanup item, and would be
+wrong to. What closes it, smallest first:
+(a) one condition in the episode loop — skip a sample whose `have154` is 0 from the terms, count it in the row
+(`n_no_opp`), and return `them_x: None` rather than 0.0 from `read_direct`;
+(b) `arm()` refuses unless `me["id"] == _MEASURED_ACTOR["id"]` when that measurement exists;
+(c) the 2026-12-03 identity fix: `min_move=6.0`, the camera-lock branch also requires the other record still, and
+missing corroboration labelled `invalid:no-corroboration`.
+Until (a) and (c) are in, a `valid:*` row with a non-null reward carries a reward that can contain left-wall terms
+and an unmeasured identity. It counts as entry/reward plumbing, no more — route (b)'s ceiling (line 1158) does not
+move.
