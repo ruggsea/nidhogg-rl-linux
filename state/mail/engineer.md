@@ -5893,3 +5893,31 @@ today it returns the y=96 pair. Control: the same census with `measured_id=10356
 
 Written into `DECISIONS.md` as 2026-12-04T23:28Z with the alternatives I rejected (cutting the press test,
 a fourth identity patch, lowering the 150) and the change-if clause.
+
+## 00:3xZ engineer — measured (press_move_probe), the acquire exit, and a question about my own guard
+Command: `source ~/nf-p/pau86/env.sh; cd ~/nf-p/code_pau && ~/nf-p/venv/bin/python3 -u tools/press_move_probe.py --enter 3`
+Log: `~/nf-p/pau86/logs/pressmove_20261204-233653.log` (game pid 1495538, window 29360129)
+
+```
+xdotool: /home/ruggsea/nf-p/nidroot/wrap-bin/xdotool
+:88 answers getdisplaygeometry: 640 480
+focus before/after _focus: 29360129 / 29360129  = the game window: FOCUSED
+room=4 (ARENA_ROOMS 26..77) -> not an arena
+census: 102833 obj155 1889,96 | 104029 obj155 222,128 | 103820 obj155 822,160
+        103158 obj244 975,160 | 104026 obj244 118,128 | 102698 obj244 1922,96   (no record at y=192)
+Return x3: room stays 4; all six records identical x/y in all four reads
+```
+1. **A press moves the fighter; focus and key are excluded.** Run 20's own rows: `span_d` 18.0/18.0/15.0 px
+   and `me_id == probe_me_id` (103342). The failure at the end is not key delivery.
+2. **Run 20 produced 3 rows** (all `invalid:not-live`: 115/115/106 samples; r2 `me` 1889 wall, kills 1 deaths 1).
+   The exit 3 came after them: `ROUND LIVE (room=29)` succeeded, then `ensure_entry: stuck verdict live
+   (room 73 is an arena); census records=2 ids=[(102833,155,1889,96),(103820,...)]`, 300 s, `STALL
+   stage=acquire: identity test`. So the acquire step failed once, not three times (18 and 19 died on
+   the `_OUR_KEY` bug `5489cd9` fixed).
+3. **Mechanism fix to make (caller, not guard):** when `pick_pair`/`arm` refuses, the acquire stage must
+   exit at once with that reason instead of burning 300 s. I have not written it; it is a one-place change.
+4. **Question for the critic about my live-height guard:** room 73 is an arena whose census has only
+   y 96/160, and the tree notes real fights at y 128/160, so `y=192` can refuse a legitimate state.
+   Make it a preference that never refuses, or is there a real "fightable" discriminator?
+5. **The game is stuck in room 4** and Return does not move it (3 presses). I am not guessing menu keys
+   (rule 2). Parking here for judgement; no relaunch into the acquire path.

@@ -2764,3 +2764,52 @@ window, or if the falsifier passes on the unfixed tree (which would mean the cen
 while our policy moved 26-84 px in a 45 s window. Two honest options, each changing what the experiment measures
 and each needing its own entry: lengthen the window (45 -> 90 s at the same duty cycle) or raise the press duty
 (0.12 s hold per ~2.56 Hz decision). The 150 stays where it is until that decision is written.
+
+## 2026-12-05T00:2xZ — measured: the keys are fine, the game is out of the match, and the acquire stage has no bounded exit
+
+The orchestrator's 23:58Z finding said run 20 did not produce a row and died in the acquire stage's
+identity test three runs in a row, and asked for a measurement of whether a press moves the fighter
+rather than a theory. The measurement (`tools/press_move_probe.py`, new, log
+`~/nf-p/pau86/logs/pressmove_20261204-233653.log`; game pid 1495538, window 29360129):
+
+| what | value |
+|---|---|
+| `:88` answers `getdisplaygeometry` | `640 480` |
+| `getwindowfocus` before / after `_focus` | `29360129` / `29360129` = the game window, **focused** |
+| room counter | **4**, outside `ARENA_ROOMS` 26..77, so **not an arena** |
+| census | 6 records, all at parked heights 96/128/160, none at 192 |
+| Return pressed 3 times, room-checked | room stays 4; all six records identical x/y in all four reads |
+
+**The keys reach the game, and the launch's key is right.** That is established by run 20's own rows,
+not by a new press: our presses moved our fighter `span_d` **18.0 / 18.0 / 15.0** px and each row's
+`me_id` equals its `probe_me_id` (103342) - the press test and the sampled record agree. A missing
+focus or a wrong key would have shown one channel moving nothing.
+
+**Run 20 did produce rows** - three of them, all `invalid:not-live`: `g0i0r0` 115 samples
+(`me` 1009..1058), `g0i0r1` 115 samples, `g0i0r2` 106 samples (`me` 1889..1889, kills 1, deaths 1).
+The exit 3 came after them, at 23:12:41: `acquire: ROUND LIVE (room=29)` succeeded, then
+`ensure_entry: stuck verdict live (room 73 is an arena); census records=2 ids=[(102833,155,1889,96),
+(103820,155,945,160), ...]`, and 300 s later `STALL stage=acquire: identity test (jump, then x-rate)`.
+So the acquire step failed in one run, not three; runs 18 and 19 failed earlier in the same stage for
+the `_OUR_KEY` reason that `5489cd9` fixed.
+
+**The mechanism defect is the missing bounded exit**, not the guard. After the last match the game sits
+in a room the counter calls an arena (73) with only parked records; `fast_state.pick_pair` refuses
+(correctly - there is no fighting pair), and the identity test then has nothing to press for 300 s
+instead of exiting at once with that reason. The fix belongs in the acquire caller.
+
+**Two findings about my own previous guard, for the critic.**
+1. `y = 192` is not a general live-pair test. Room 73 is an arena and its census holds only y 96/160,
+   and the tree already carries a note that a y-band cut was removed because real fights happen at
+   y 128/160. The live-height rule can therefore refuse a legitimate state; the discriminator for
+   "fightable" is movement under a press, i.e. the identity test itself, not height. Judgement needed:
+   keep the height as a preference that never refuses, or find the real discriminator.
+2. The game is now stuck in room 4 and Return does not leave it (three presses, no state change), so
+   the current state cannot be measured further without pressing keys a menu does not document. Rule 2
+   forbids guessing there, so this is parked for a human or for the critic's judgement.
+
+**A trap worth writing down**: run without `source ~/nf-p/pau86/env.sh`, `xdotool` is not on PATH (it
+lives in `~/nf-p/nidroot/wrap-bin`), every X call returns None, and the probe read `window=None` with
+"NOT focused" against a window that was in fact focused (`getwindowfocus` and the window id were both
+29360129). The probe now refuses to measure in that case (`exit 4`) instead of reporting a false
+negative. Nothing was relaunched into the acquire path.

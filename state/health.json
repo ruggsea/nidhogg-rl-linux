@@ -1,5 +1,5 @@
 {
- "ts": 1796120868.121047,
+ "ts": 1796426834.86933,
  "overall": "FAIL",
  "checks": [
   {
@@ -30,7 +30,7 @@
   {
    "check": "hook log",
    "status": "FAIL",
-   "detail": "age 425053.5s (a stale log means the probe thread is not running)"
+   "detail": "age Nones (a stale log means the probe thread is not running)"
   },
   {
    "check": "legacy room command",
