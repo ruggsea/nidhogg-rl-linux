@@ -129,7 +129,7 @@ def read(iid=0):
         return None
     if stale(iid, 2.0):
         return None            # the file is publishing a slot that is no longer our record
-    return {"me_id": a["ids"][0], "them_id": a["ids"][1], "src": "push", "seq": st.seq,
+    return {"me_id": a["ids"][0], "them_id": a["ids"][1], "src": "push",
             "me_x": st.p1_x, "me_y": st.p1_y,
             "them_x": st.p2_x if st.flags & n.FLAG_P2 else 0.0,
             "them_y": st.p2_y if st.flags & n.FLAG_P2 else 0.0,
