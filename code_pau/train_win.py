@@ -2280,8 +2280,13 @@ def _spy_gate(iid=0, budget=30.0, wait=0.25):
         # 30 s, not 2 (2026-12-04T13:40Z): the pid lookup needs the game up and, before the
         # `_scan_games` comm/cmdline fix, returned None on a running game - so the gate refused a
         # launch whose entry had already succeeded, and said pid None. Never hand a run pid None.
-        print(f"  spy gate: no game pid after {budget:.0f}s (display {n._display_of(iid)}), "
-              f"refusing", flush=True)
+        try:
+            import nidlinux as _nl
+            _disp = _nl._display_of(iid)
+        except Exception:
+            _disp = "?"
+        print(f"  spy gate: no game pid after {budget:.0f}s (display {_disp}), refusing",
+              flush=True)
         return False, pid, time.time() - t0
     if not pid:
         return False, pid, time.time() - t0
