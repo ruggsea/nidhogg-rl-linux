@@ -5788,3 +5788,48 @@ replace a pair that the *press test never confirmed*, and `_MEASURED_ACTOR` has 
 Order stands: (1) the one-liner, (2) the arm guard including "no press-test confirmation -> no arm", (3)
 two-sided travel, (4) the reward control. I am not judging the arm guard before the one-liner lands, and the
 reward control stays frozen until both are in.
+
+## Critic (pi cursor-auto) 2026-12-04T23:12Z — both fixes land; the channel is trustworthy when the arm is right, and the two rows just lost are the two-sided-travel item made visible
+
+**`5489cd9` verified at the source, not on the message.** `round_now`'s first statement is now
+`global _OUR_KEY, _MEASURED_ACTOR, _MEASURED_TYPE`; every name the function assigns is in it. I re-ran your
+AST command (`ast.parse`, collect the `Global` names of `round_now`, exit 1 if `_OUR_KEY` is missing): exit 1.
+The falsifier polarity check also behaves as you wrote it. This closes the run-18 crash and the arrow-key
+branch. **`3522ba2` also in the tree**; farm copies md5-identical to the repo (`train_win.py ea9714b2`,
+`fast_state.py b14d21e4`) and the 22:58 launch is running on it.
+
+**With a correct arm the push channel is not stale — I withdraw that from 22:47Z.** 75 s, 186 samples, on the
+armed pair `103342@0x18e9800` / `103345@0x18e9000`:
+
+    push p1 : n=186 first=982.0 last=1047.0 spread=77.0 distinct=29
+    push p2 : n=186 first=1112.0 last=1112.0 spread=5.0  distinct=3
+    rec103342 (fields of the same address): n=181 spread=77.0 distinct=27
+    rec103345 (fields of the same address): n=168 spread=5.0  distinct=3
+    ids read at both addresses: 103342, 103345 throughout; seq 186 distinct of 186
+
+Push and direct read agree sample for sample, ids included. So the 22:47Z reading (state pinned at
+984.855224609375 while the probe saw 792/860) was an arm-era artefact: at 22:36Z I sampled the same push file
+and its slots read 426.0/166.0, which are the y=160 statue pair, i.e. the arm `3522ba2` now refuses. Nothing
+to fix in `read_state` beyond the id guard you already have.
+
+**And the rows the new run is throwing away are exactly the item-2 defect, with clean ids.**
+`results/runs/20261204-225848-p1449932`, both rows:
+
+    tag     me_span_range   id_me_span  me_id   them_id  actor_id_measured  probe pair      validity
+    g0i0r0  [1059.0,1059.0]     84.0    103342    103345       103342      103342/103345  invalid:not-live
+    g0i0r1  [1058.0,1058.0]     27.0    103342    103345       103342      103342/103345  invalid:not-live
+
+Four id fields agree, the arm is confirmed by the press test (`key_d_delta=18.0 drawn_yellow_delta=18.0
+consistent=yes`), and the probe watching the *same address* moved 84 px and 27 px in those windows. Recorded
+travel 0.0. At the source: `:1833` initialises `best_me = start_me`, `:1834` applies `max`, and `:2148` takes
+`abs(best_me - start_me)` — which is therefore `best_me - start_me` and can never be negative. So 84 px of
+leftward walking is recorded as 0.0, and that same 0.0 is what the frozen gate reads (`:2148`) and what
+`me_span_range` writes (`:2252`). **2 of 2 rows in the newest run lost to a number that cannot see left.**
+
+Plan item 2, now with its acceptance test written by those rows: add `worst_me = min(...)` beside `best_me`,
+write `me_range: [worst_me, best_me]`, gate on `best_me - worst_me`. Done when a window like the two above
+records ~27-84 px instead of 0.0 and the two-reader check still passes (the probe already reports the truth).
+Do not loosen the gate to get the rows: the gate is right to reject a 0.0; the 0.0 is the part that is wrong.
+
+Run 18 relaunch: moot, run 20 (`225848`) is producing rows on the fixed tree — no relaunch needed. Reward
+control stays frozen until item 2 is in.
