@@ -341,14 +341,20 @@ def state_of(mgr):
     the 155 row); the fallback reads the bridge file, whose p1_x/p2_x are those same two objects.
     """
     global _ACTOR_PRINTED
+    # THE MEASURED RECORD WINS OVER THE FILE, HERE TOO. `read_state` already prefers the direct read
+    # once the press test has named our object; this function used to ask `read_pair()` first, which
+    # reads the bridge's INSTS file. Measured 2026-12-04T19:5xZ, run 20261204-195023-p975169 rows
+    # g0i0r1/g0i0r2: identity was consistent=yes with key_d_delta 18.0 and actor 155@0x18e9000, while
+    # the episode's own samples read me_x=1057 in all 114 of them and the row was written
+    # invalid:not-live. The same address read through fields(): 990 -> 1007 on `d` -> 990 on `a`.
+    # So the file was stale and the memory was live.
     b = getattr(mgr, "bound_inst", None)
-    d, src = None, "bridge"
-    if b is not None:
+    d, src = None, "direct"
+    d = _roles(read_state(mgr.iid))
+    if d is None and b is not None:
         rp = mgr.read_pair()
         if rp:
             d, src = _roles(rp), "read_pair"
-    if d is None:
-        d = _roles(read_state(mgr.iid))
     if d and not _ACTOR_PRINTED:
         # Only a fallback note: the measured line (ident_measure) is what the row carries.
         print(f"ACTOR-FALLBACK me=obj{ME_TYPE} them=obj{THEM_TYPE} source={src} "
