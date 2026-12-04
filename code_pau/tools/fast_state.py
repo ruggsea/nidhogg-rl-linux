@@ -232,9 +232,12 @@ def stale(iid=0, max_age=1.5):
 
 
 def armed(iid=0, me_id=None):
-    """True when the pair is still the armed one (a respawn needs a re-arm, not a re-arm every read)."""
-    if stale(iid, max_age=1.0):
-        return False
+    """True when the pair is the armed one, by id alone (a respawn needs a re-arm, not one per read).
+
+    PURE, NO MEMORY READ: `stale()` answers "is it still there" and costs a read; this answers "is it
+    the pair I asked for" and must stay cheap and testable without a game (the first version called
+    stale() and broke tools/fast_state_test.py, which runs with no game at all).
+    """
     a = _ARM.get(iid) or (_ARM.get(0) if len(_ARM) == 1 else None)
     return bool(a) and (me_id is None or a["ids"][0] == me_id)
 
