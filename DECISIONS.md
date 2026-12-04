@@ -2273,3 +2273,18 @@ read path. Also: `n.grab(i, path)` returns None and writes no file (screenshot u
 cannot be checked cheaply); and the launcher DOES source `~/nf-p/pau86/env.sh` (line 7), so the
 `RuntimeError: linux launch: no game pid for inst 0` in 5 of 53 logs (incl. my 23:27 and 23:36 manual starts)
 is a launch wait that timed out with stale wineservers present, not a missing environment.
+
+## 2026-12-04T00:5xZ — no record can be anchored because no match is running; the pid the reader gets is a wine process without the 32-bit game heap
+
+Live game pid 3210623 with the launcher (which sources `~/nf-p/pau86/env.sh` line 7): `spy_alive: True`,
+census `0 records`, `exe_base = 0x6ffffc170000` (a 64-bit wine loader address), room counter **0**. Scanned
+42 MiB of its regions 1..64 MiB: **0 type-word hits**, and the regions are nearly all zeros (546 non-zero
+bytes in one 16 MiB region; the only substantial one is 0x6ffffd822000, 4.6 MiB, 664,853 non-zero, the wine
+loader). The 11-30 census read records at `0x190ce00/0x190da00/0x190e200` inside the low 32-bit region
+`016a0000-08200000` (116 MiB) - that region is not in today's maps. So with no match running there is no
+record to anchor, and the scan criteria are not the suspect: they are byte-for-byte the 11-30 criteria
+(stride 0x200, type +0xB8, id +0xB4, spr +0xBC, x +0xEC, y +0xF0), and no 11-24..26 log contains a census
+line at all, so 11-30 is the only comparison available. Also found: the 133 MiB zero-filled mapping that
+misled me appears in wineboot.exe/winedevice.exe too (it is a wine infrastructure reservation, not the game),
+and 9+ stale wine processes are alive (spy inherited, 131-158 maps each) - the cause of the launch timeouts
+(`RuntimeError: linux launch: no game pid for inst 0`, 5 of 53 logs, mostly my manual starts).
