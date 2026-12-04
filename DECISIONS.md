@@ -2510,3 +2510,32 @@ Measured chain behind the earlier "0.0 px" discards, each number taken on the li
 - The in-process watchdog cannot fire on a deadlock (pid 554230 waited on a futex for 61 min with
   STALL armed). `tools/stall_watch.py` now watches the log from outside and sends SIGUSR1 first, so
   the hung thread's stack is in the log before the kill.
+
+## 2026-12-04T20:2xZ — fourth valid row, and the reason the window read a constant
+
+Run `results/runs/20261204-201103-p1032723` (pid 1032723), row `g0i0r0`: `validity: valid:infra-soak`,
+`fitness: 12.23`, `no_match: false`, `consistent: true`, `actor 155@0x190d600`, `me_span [1016..1226]`
+= **406 px** in 59 samples, deaths 1.
+
+Three defects stood between the previous run and this row, each measured:
+
+1. **The window sampled the stale bridge file.** Identity was `consistent: yes` with
+   `key_d_delta 18.0` and `actor 155@0x18e9000`, yet all 114 window samples read `me_x=1057`. The
+   same address read through `p1_impact_probe.fields` moved 990 -> 1007 on `d` and 990 on `a`, so
+   the memory was live and the file was stale. Cause: `state_of` asked `mgr.read_pair()` (the INSTS
+   file) before the measured record, and `fast_state` had no armed entry so `read_state` fell
+   through to the file as well. `state_of` now reads the measured record first; `play()` arms
+   `fast_state` at the identity measurement, once per episode, with the id it just measured.
+2. **Four percent key duty.** The loop samples at ~2.5/s, so a 0.12 s tap every 8 samples leaves the
+   keys pressed a fraction of the time: our fighter travelled 52-100 px in a 45 s window while the
+   liveness gate (`P1_X_RANGE_MIN = 150.0`, `tools/death_detector.py:53`) wants 150. `NID_PRESS_HOLD`
+   is a knob now (default 0.12 unchanged); this run uses 0.30 and travelled 406 px.
+3. **The zero-movement discard was wrong about the world.** Row `g0i0r1` of run 869386 sat at
+   x=1889 in a 0-1943 arena, was pressed right for the whole window and could not move, and the row
+   was written off as a dead policy. `control_gate()` now presses the direction the wall leaves open
+   and keeps the episode when the fighter answers (measured 13.0 and 50.0 px on two such rows). It
+   refuses to press outside an arena, because D/A in a menu are sliders and language (rule 2).
+
+The planted-fault check for the control gate: with the arena guard replaced by `if False:`, the new
+`test_it_never_presses_in_a_menu` fails and the other 31 tests pass; restoring the file makes the
+suite 32/32 OK.
