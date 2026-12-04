@@ -802,7 +802,16 @@ def ident_consistent(kd, drawn_delta, predicted, min_move=3.0, max_move=None,
         return bool(move >= min_move)          # the record moved and nothing contradicts it
     if abs(drawn_delta) <= screen_noise:
         return True                            # camera-locked: the sprite's screen x cannot move
-    return bool((kd > 0) == (drawn_delta > 0) and abs(drawn_delta - predicted) <= tol)
+    # THE CAMERA MOVES THE SPRITE, SO THE RATIO IS A BRACKET, NOT A CONSTANT. Measured:
+    # 0.494 on 2026-11-30 (camera following halfway: our fighter steps +18 world -> +8.9 screen)
+    # and 1.0 on 2026-12-04T17:4xZ (`key_d_delta=18.0 drawn_yellow_delta=18.0`, camera clamped so
+    # the sprite moves the whole world step). Both are our fighter answering our own press; the
+    # scale is a fact about the camera, not about identity. What identity must reject is the
+    # opposite sign (the sprite moved against our press) and a sprite move LARGER than the record's
+    # (a screen scroll, or someone else's sprite). That is what is tested now.
+    if (kd > 0) != (drawn_delta > 0):
+        return False
+    return bool(abs(drawn_delta) <= move + tol)
 
 
 def ident_measure(pid, log=print, tag="?"):

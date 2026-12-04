@@ -281,8 +281,18 @@ class IdentConsistent(unittest.TestCase):
     def test_sign_mismatch_is_not_consistent(self):
         self.assertFalse(TW.ident_consistent(18.0, -8.9, 8.9, max_move=25.0))
 
-    def test_screen_move_far_from_prediction_is_not_consistent(self):
-        self.assertFalse(TW.ident_consistent(18.0, 20.0, 8.9, max_move=25.0))
+    def test_camera_clamped_sprite_moves_the_whole_step(self):
+        """Measured 2026-12-04T17:4xZ: key_d_delta=18.0, drawn yellow 18.0, predicted 8.9.
+
+        The sprite's screen move is a bracket [0, |kd|]: 0 when the camera fully follows, the whole
+        step when it is clamped. The old single-scale test (0.494*kd +/-3) called this inconsistent
+        and kept every row at invalid:actor-attribution.
+        """
+        self.assertTrue(TW.ident_consistent(18.0, 18.0, 8.9, max_move=25.0))
+
+    def test_sprite_move_larger_than_the_record_is_not_consistent(self):
+        """A screen scroll moves the sprite more than the record's own step."""
+        self.assertFalse(TW.ident_consistent(18.0, 26.0, 8.9, max_move=25.0))
 
     def test_a_record_that_did_not_move_is_not_consistent(self):
         self.assertFalse(TW.ident_consistent(1.0, 0.0, 0.5, max_move=25.0))
