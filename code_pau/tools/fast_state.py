@@ -69,6 +69,15 @@ def arm(iid=0, me_id=None, them_id=None, log=print):
     if me is None:
         return False
     them = by_id.get(them_id) if them_id is not None else None
+    # THE PAIR IS CROSS-TYPE, ALWAYS, HERE. Measured 2026-12-04T18:4x-19:0xZ: callers handed arm()
+    # two records with the same type word (`me=obj155 id 103345, them=obj155 id 102833`) through the
+    # jump rule and the round_now upgrade, and every episode then showed our fighter at 0.0 px while
+    # our keys drove a third record. A versus match has one P1 and one P2; a same-type partner is
+    # not a partner, so it is re-picked from this census (or dropped, which makes arm() fail loudly
+    # rather than program the spy with a statuette).
+    if them is not None and them.get("type") == me.get("type"):
+        log(f"  fast_state: refusing a same-type pair ({me['id']}/{them['id']} both obj{me['type']})")
+        them = None
     if them is None:
         others = [r for r in recs if r["id"] != me["id"] and r.get("type") != me.get("type")]
         if others:
