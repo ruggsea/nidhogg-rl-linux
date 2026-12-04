@@ -403,7 +403,13 @@ def _scan_games():
         if not d.name.isdigit():
             continue
         try:
-            if (d / "comm").read_text().strip() != "Nidhogg.exe":
+            comm = (d / "comm").read_text().strip()
+            cmdline = (d / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
+            # comm is the right name for the native game; wine and proot can leave comm as the
+            # wrapper while cmdline still names the exe. Matching only comm returned [] while
+            # `pgrep -f Nidhogg[.]exe` found the game, so _game_pid gave pid None to the spy gate
+            # and the launch refused on a game that was running (2026-12-04, run 20261204-122710).
+            if comm != "Nidhogg.exe" and "Nidhogg.exe" not in cmdline:
                 continue
             env = (d / "environ").read_bytes().split(b"\0")
         except OSError:
@@ -422,7 +428,10 @@ def _env(i):
 # for 1 h 45 min with no rows because one child, `xdotool search --onlyvisible --name [Nn]idhogg`
 # (pid 4159327), never returned - the Python parent was in do_poll on its pipe and the game process
 # was alive the whole time. A wedged X server must cost seconds, not the run.
-XDO_TIMEOUT = 5.0
+XDO_TIMEOUT = float(os.environ.get("NID_XDO_TIMEOUT", "10.0"))
+# 10 s, not 5 (supervisor 2026-12-04T13:40Z): a display that holds the socket and answers nothing
+# made every window call block to the deadline, and 5 s was tight enough that a busy server looked
+# like a missing window.
 
 
 def _xdo(args, i, timeout=None, text=False):
@@ -435,11 +444,28 @@ def _xdo(args, i, timeout=None, text=False):
 
 
 def window(i):
-    r = _xdo(["search", "--onlyvisible", "--name", "[Nn]idhogg"], i, text=True)
+    """The game's own window id, or None.
+
+    Never `--onlyvisible`: with no window manager on :88 that filter returned NOTHING while
+    `search --name "."` listed the mapped `Nidhogg (2026-10-30 18:20)` window (2026-12-04). That
+    single flag is why `_focus` had no window to focus, so every key and every wake Return went
+    nowhere and the game never became drivable after an entry that had succeeded.
+    """
+    r = _xdo(["search", "--name", "[Nn]idhogg"], i, text=True)
     if r is None:
         return None
-    w = (r.stdout or "").split()
-    return w[0] if w else None
+    ids = (r.stdout or "").split()
+    if not ids:
+        return None
+    fallback = ids[0]
+    for w in ids:
+        nm = _xdo(["getwindowname", w], i, text=True)
+        name = (nm.stdout or "").strip() if nm is not None else ""
+        if name.startswith("Nidhogg"):
+            return w
+        if name and "Steam" not in name and name != "Default IME":
+            fallback = w
+    return fallback
 
 
 _NO_WINDOW_SAID = set()
