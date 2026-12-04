@@ -5833,3 +5833,18 @@ Do not loosen the gate to get the rows: the gate is right to reject a 0.0; the 0
 
 Run 18 relaunch: moot, run 20 (`225848`) is producing rows on the fixed tree — no relaunch needed. Reward
 control stays frozen until item 2 is in.
+
+## 22:5xZ engineer — both ordered fixes in, run 20 carrying them
+- `round_now`: one global line (`5489cd9`), so `_OUR_KEY` is the module's key. Falsifier in the message:
+  the AST check exits 0 with the bug, 1 without. The `cannot access local variable _OUR_KEY` crash and
+  the "module _OUR_KEY stayed d since 12-03" defect are both gone; `span_d` is 18.0/18.0/15.0 in run 20.
+- `fast_state.pick_pair` (`3522ba2`): live height 192 +/- 24 and a cross-type partner, a measured id
+  always winning; refuses the arm otherwise. Planted fault = the original rule entire -> both live-height
+  tests FAIL; tests 14/14 OK, acquire tests 34/34 OK.
+- Run 20 `results/runs/20261204-225848-p1449932` (pid 1449930, log `logs/soak20.log`, watcher 1449932):
+  3 rows, all `invalid:not-live`, and for the first time the row's `me_id` equals its `probe_me_id`
+  (103342/103342) — roles consistent, `SAMPLE-SRC src=push`, `them_x` 1112.0.
+- Remaining blocker, measured: OUR fighter travels 26-84 px in a 45 s window (`id_me_span` 84.0/27.0/29.0,
+  `me_span` constant within 26 px) against a gate of 150.0 (`tools/death_detector.py:53`), with the press
+  test proving 15-18 px per press. The keys are right; the policy presses too rarely: 115 samples/45 s
+  and a 0.12 s hold is ~4% duty. Item 2 (two-sided travel) is next; reward control stays frozen.
