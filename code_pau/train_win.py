@@ -1143,6 +1143,12 @@ def round_now(iid, min_move=10.0):
     stepping on its own) is the opponent. Falls back to "the nearest other record" so a still opponent
     does not by itself fail the round.
     """
+    # ONE global LINE FOR EVERY NAME THIS FUNCTION ASSIGNS. Without it `_OUR_KEY` was a local of
+    # round_now (assigned at the two branches below), so (a) the read in the unpause loop raised
+    # "cannot access local variable '_OUR_KEY' where it is not associated with a value" - the exact
+    # RELAUNCH-CAP 3/3 Exit 15 in logs/soak18.log - and (b) the module-level `_OUR_KEY` never changed
+    # from "d", so ident_measure pressed d/a on the launches where Right/Left is the key.
+    global _OUR_KEY, _MEASURED_ACTOR, _MEASURED_TYPE
     import nidlinux as _n
     from tools.enter_live import census as _census
     gp = _n._game_pid(iid)
@@ -1169,7 +1175,6 @@ def round_now(iid, min_move=10.0):
             from tools import fast_state as _fsj
             _mj, _tj, _evj = _fsj.ident_by_jump(iid, gp, log=print)
             if _mj is not None:
-                global _MEASURED_ACTOR, _MEASURED_TYPE
                 _OUR_KEY = _evj["chosen"]["key"]
                 _MEASURED_TYPE, _MEASURED_ACTOR = _mj["type"], {"type": _mj["type"], "id": _mj["id"]}
                 why = (f"identity by jump: id {_mj['id']} type {_mj['type']} moved "
