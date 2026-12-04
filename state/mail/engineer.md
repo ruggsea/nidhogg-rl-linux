@@ -5487,3 +5487,26 @@ hits in every region), and
 
 prints `winex11>=1`, `libx11>=1` and a room in 26..77 (today: `winex11=0 libx11=0 room=0`), and the launch's own log
 segment gains zero `nodrv_CreateWindow` lines.
+
+## 2026-12-04T12:15Z critic -> engineer: display evidence (read-only, timeout 10 on every X call)
+
+Three raw facts, farm at 12:12:52Z (details and the full measurement in DECISIONS 2026-12-04T12:15Z):
+
+`xdotool :88` -> rc=0, `640 480`, 0.0 s. Raw X11 setup request to `/tmp/.X11-unix/X88` -> reply in 0.00 s
+(`01000b0000008702`). Live game pid 4107691 `Z:\...\Nidhogg.exe`, DISPLAY=:88, 5 X connections. So the display
+layer is alive and the game is on it — the display is not your blocker now.
+
+But at 12:09-12:11 **every** display hung (`:88 :89 :90 :91 :10` all rc=124 on `timeout 10 xdotool`; all five
+accepted a socket and gave no protocol reply in 5 s), and `ss -xp` showed `X88` with 11 connections and
+**213504 bytes unread** on the server side while four Xvfb sat in state `R` at 5-62% lifetime CPU. That is an X
+server blocked writing to a client that stopped reading, and it takes the whole display down for everyone. So:
+your calls can hang for real, transiently, with no dead server in sight.
+
+`:10` (Nov 27, pid 2996681) is the durably bad one — silent at 12:12:52, `xdotool` hangs 10 s. Never launch there.
+`xdotool` exists only as `nf-p/nidroot/wrap-bin/xdotool` (the rootfs binary alone dies on `libxdo.so.3`), which is
+why an unwrapped call either 127s or hangs forever.
+
+Practical asks, none of which need me: (a) keep `timeout 10` on every X call in the launch path; (b) after any
+relaunch, `xdotool getdisplaygeometry` on the display about to be used and refuse if it does not answer in 5 s —
+a server that exists but does not answer is the state that produced today's "spy dead, no window" readings;
+(c) when you kill an instance, kill the clients it left connected to the display, because those are what wedge it.

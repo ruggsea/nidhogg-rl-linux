@@ -2317,3 +2317,48 @@ every level. Why the connection is missing: `/tmp/.X11-unix/X88` is owned by pid
 Fix + acceptance test: kill the stale Xvfb servers (the :88 owner and the :10/:89/:90/:91 leftovers) before a
 launch, confirm the run's own Xvfb owns /tmp/.X11-unix/X88, and require **"the game pid holds an X11 socket
 fd"** as the precondition before any window, key or entry test.
+
+## 2026-12-04T12:15Z — Display layer measured read-only: not dead, :88 answers, one server (:10) is wedged; the all-display silence is a real but transient wedge
+
+Every remote X call under `timeout 10`. Raw output, farm `pippi`, all times UTC.
+
+```text
+12:09:46  Xvfb :88 pid 2167512 start Nov 25 02:01 (9d10h, 11.8% cpu avg)
+          Xvfb :89 pid 3861610 start Dec  1 01:35 (3d10h,  5.3%)
+          Xvfb :90 pid 1511513 start Dec  2 21:20 (1d15h, 61.8%)
+          Xvfb :91 pid 1533814 start Dec  2 21:21 (1d15h, 11.4%)
+          Xvfb :10 pid 2996681 start Nov 27 09:58 (7d02h, 14.0%)
+          + Xtigervnc :85, Xvfb :99 under proot (12:12 today)
+12:10:0x  DISPLAY=d timeout 10 xdotool getdisplaygeometry  ->  :88 :89 :90 :91 :10 all rc=124 (hung)
+12:10:3x  raw X11 setup request (12 bytes) on each socket -> all five: accepted, NO REPLY in 5 s
+12:11:36  ss -xp: X88 has 11 established pairs, Send-Q 213504 bytes unread on the server side;
+          X89/X90/X91/X10 have 0 pairs.  Xvfb states: R (spinning), :99 alone in ep_poll.
+12:11:5x  xdotool wrap-bin --version = 3.20160805.1 in 0.00s; getdisplaygeometry :88 rc=124 in 10s
+12:12:06  a NEW Xvfb :88 (pid 4105421, under proot 4105420) starts; old 2167512 is gone
+12:12:52  X88 handshake OK in 0.00s reply=01000b0000008702 ; xdotool :88 rc=0 0.0s "640 480"
+          X89 X90 X91 ConnectionRefused (processes gone, socket files stale) ; X10 SILENT 5s, xdotool rc=124
+12:14:15  live game pid 4107691 Z:\...\Nidhogg.exe  xconns=5  DISPLAY=:88
+```
+
+What this says, in order.
+
+1. The display layer is **not dead**. At 12:12:52Z `:88` answers a raw setup request in 0.00 s and `xdotool`
+   returns `640 480` in 0.0 s through the only xdotool on the box; at 12:14:15Z the running game holds 5 X
+   connections to `:88`. Whatever blocked the afternoon, it was not a missing X server.
+2. There **was** a genuine outage window covering every display at once: at 12:09-12:11 all five hung a 10 s
+   `xdotool` and gave no protocol reply in 5 s, while `ss` showed `:88` holding 11 connections with **213504 bytes
+   unread**, and four of the five Xvfb processes sat in state `R` with 5-62% CPU averaged over their whole
+   lifetime. An X server does blocking writes to its clients; a client that stops reading stalls the server for
+   everyone. That is the mechanism, and it is a property of this setup, not of the server's age.
+3. `:10` is the one display that is durably bad: silent to the protocol at 12:12:52Z, `xdotool` hangs 10 s on it.
+   Nothing should launch on `:10`.
+4. `xdotool` exists **only** as `/home/ruggsea/nf-p/nidroot/wrap-bin/xdotool` (no `/usr/bin/xdotool`); it execs
+   the nidroot rootfs binary with the rootfs `LD_LIBRARY_PATH`, and the bare rootfs binary alone dies with
+   `libxdo.so.3: cannot open shared object file`. A call without the wrapper's path is a 127, with the wrapper but
+   against a spinning server an unbounded hang — which is how an ssh call can sit for 2h37.
+5. Recommendation: a fresh instance uses `:88` while it answers (`xdotool getdisplaygeometry` under
+   `timeout 10`), i.e. the display it is on now. The 9-day-old server was **not** the fault and its age is
+   irrelevant; it was replaced at 12:12:06 and the replacement works. The real rule the launcher needs is "a
+   display that answers, re-probed every launch", not "a process with that name exists" — the current
+   `_ensure_display` (nidlinux.py:129) refuses foreign displays and starts its own, which is the right shape, but
+   nothing in the entry path re-checks that an inherited server still answers.
