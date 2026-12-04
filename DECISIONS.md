@@ -2288,3 +2288,17 @@ line at all, so 11-30 is the only comparison available. Also found: the 133 MiB 
 misled me appears in wineboot.exe/winedevice.exe too (it is a wine infrastructure reservation, not the game),
 and 9+ stale wine processes are alive (spy inherited, 131-158 maps each) - the cause of the launch timeouts
 (`RuntimeError: linux launch: no game pid for inst 0`, 5 of 53 logs, mostly my manual starts).
+
+## 2026-12-04T01:1xZ — the input-delivery world: every window operation fails while memory reads answer
+
+Live instance: `n.grab(0, "/tmp/g1.png")` returns None (it aborts when `_focus(i)` finds no window), so no
+screenshot is available through the supported path; `n.spy_key(pid, "Escape", 100)` returns None; and a plain
+host `DISPLAY=:88 xdotool search --onlyvisible --name "[Nn]idhogg"` HUNG until my own 400 s timeout killed it
+(my call had no deadline - the deadline discipline I put in nidlinux._xdo was not applied to an ad-hoc call).
+Memory reads still answer (spy ping `pong <pid>`), so the game process is alive while the window layer is
+not answering. Room evidence is contradictory and unusable as state: 29 through the pushed/cached path,
+0 through a direct read at `exe_base + ROOM_OFF`, where exe_base resolves to 0x6ffffc170000, a 64-bit wine
+loader address - the direct read is therefore not trustworthy either. Conclusion: the world is INPUT
+DELIVERY (window focus / X display / xdotool target), not the census; with 9+ stale wine processes and
+repeated proot/Xvfb launches, display hygiene is the fix, and the acceptance test is `_focus` returning a
+window before any key test is attempted. Not established: what is on screen; no screenshot I can certify.
