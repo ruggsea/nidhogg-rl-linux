@@ -245,6 +245,52 @@ class RoundPick(unittest.TestCase):
         self.assertIn("within", why)
 
 
+class ControlGate(unittest.TestCase):
+    """A fighter held against a wall moves 0 px and is still drivable (run 869386 row g0i0r1)."""
+
+    def test_it_never_presses_in_a_menu(self):
+        """D/A in a menu are sliders and language (rule 2): a non-arena room gets no press, ever."""
+        pressed = []
+        orig = (TW.read_room_now, TW.read_state)
+        TW.read_room_now = lambda iid=0: 2          # rMainMenu
+        try:
+            import nidlinux
+            old_key = nidlinux.key
+            nidlinux.key = lambda *a, **k: pressed.append(a)
+            try:
+                mv, key = TW.control_gate(0)
+            finally:
+                nidlinux.key = old_key
+        finally:
+            TW.read_room_now, TW.read_state = orig
+        self.assertIsNone(mv)
+        self.assertIsNone(key)
+        self.assertEqual(pressed, [], "control_gate must not press a key outside an arena")
+
+    def test_a_blocked_fighter_answers_the_open_direction(self):
+        """x=1889 (right wall) -> it presses 'a' and reports the movement it measured."""
+        pressed = []
+        states = [{"me_x": 1889.0, "me_y": 192.0}, {"me_x": 1872.0, "me_y": 192.0}]
+        orig = (TW.read_room_now, TW.read_state)
+        TW.read_room_now = lambda iid=0: 29
+        TW.read_state = lambda iid=0: states.pop(0) if states else None
+        try:
+            import nidlinux
+            old_key = nidlinux.key
+            nidlinux.key = lambda iid, k, hold=0.0: pressed.append((k, hold))
+            orig_sleep, TW.time.sleep = TW.time.sleep, lambda s: None
+            try:
+                mv, key = TW.control_gate(0)
+            finally:
+                nidlinux.key = old_key
+                TW.time.sleep = orig_sleep
+        finally:
+            TW.read_room_now, TW.read_state = orig
+        self.assertEqual(key, "a", "at x=1889 the open direction is left")
+        self.assertAlmostEqual(mv, 17.0, places=3)
+        self.assertEqual(pressed, [("a", 0.30)])
+
+
 class MovingIds(unittest.TestCase):
     """The live round of 2026-12-03T08:5xZ: our fighter steps, the parked 155 drifts ~5 px/s."""
 

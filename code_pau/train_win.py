@@ -209,6 +209,46 @@ REWARD_TERMS = {
 }
 
 
+def control_gate(iid=0):
+    """Press the way the wall allows, once: does our fighter answer at all?
+
+    THE ZERO-MOVEMENT DISCARD WAS WRONG ABOUT THE WORLD. Measured 2026-12-04T19:3xZ, run
+    20261204-191540-p869386 row g0i0r1: our fighter stood at x=1889 in an arena that runs 0..1943,
+    the policy held right for the whole window, and the row was written off as "our fighter moved
+    only 0.0 px in 119 samples (no policy signal)". A fighter pressed into a wall cannot move, and
+    that is not a dead policy. This presses the direction the wall leaves open and measures the
+    answer: a fighter that moves here was blocked, not frozen, and the episode keeps the validity
+    its other terms give. A fighter that does not move has now failed a two-way control test, which
+    is stronger evidence than the span alone.
+
+    Returns (px_moved, key) or (None, None) when the room is not an arena (never press in a menu:
+    D/A there are sliders and language, rule 2) or when no sample could be read.
+    """
+    r = read_room_now(iid)
+    try:
+        from nidmem import ARENA_ROOMS as _AR
+        if r is None or int(r) not in _AR:
+            return None, None
+    except Exception:
+        return None, None
+    st = read_state(iid)
+    x0 = (st or {}).get("me_x")
+    if x0 is None:
+        return None, None
+    key = "a" if x0 > 970.0 else "d"        # away from the nearer wall (arena midpoint 971.5)
+    try:
+        import nidlinux as _nl          # module scope does not import it (see _spy_gate)
+        _nl.key(iid, key, hold=0.30)
+    except Exception:
+        return None, None
+    time.sleep(0.25)
+    st2 = read_state(iid)
+    x1 = (st2 or {}).get("me_x")
+    if x1 is None:
+        return None, None
+    return abs(x1 - x0), key
+
+
 def read_room_now(iid=0):
     """Current room index: Mac hook publish, else the pushed sample, else Linux nidmem.ROOM_OFF."""
     try:
@@ -1994,6 +2034,14 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     _me_span_obs = (abs(best_me - start_me) if (best_me is not None and start_me is not None)
                     else 0.0)
     frozen_agent = (_me_span_obs < 15.0 and real_samples > 20)
+    if frozen_agent:
+        # CONTROL GATE, not just a span. See control_gate(): a fighter held against a wall moves
+        # 0 px while being perfectly drivable, and this run's own next row was exactly that.
+        _cg_mv, _cg_key = control_gate(mgr.iid)
+        if _cg_mv is not None and _cg_mv >= 3.0:
+            log(f"  {tag}: CONTROL GATE - answered a {_cg_key!r} press by {_cg_mv:.1f} px after a "
+                f"{_me_span_obs:.1f} px window: blocked, not frozen; not discarded")
+            frozen_agent = False
     # ARE WE ON THE MAIN SCREEN AGAIN? Title/menu characters read at x ~1288-1365; an arena is
     # 0..512. This is logged on every episode so the answer never has to be assumed, and such an
     # episode is discarded: it cannot contain a match.
