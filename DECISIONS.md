@@ -2362,3 +2362,13 @@ What this says, in order.
    display that answers, re-probed every launch", not "a process with that name exists" — the current
    `_ensure_display` (nidlinux.py:129) refuses foreign displays and starts its own, which is the right shape, but
    nothing in the entry path re-checks that an inherited server still answers.
+
+## D-2026-12-04-a — a pushed history is never amended (one commit was, and it is recorded here)
+
+Decided by: supervisor audit, 13:40 (on Ruggero's standing rule: no `commit --amend`, rebase or force-push
+without asking him). Evidence: `git reflog --date=iso` shows `8bdc42f HEAD@{2026-12-04 12:58:18}` as
+`commit (amend)` replacing `5d04e68` (`Steers 14:05Z: step 1 landed as fd1f6b3...`). `git branch -r --contains
+5d04e68` returns nothing, so the pre-amend commit was never on the fork: the amend stayed local and no
+published history was rewritten. The amended commit `8bdc42f` is on `fork/contrib/replication-and-protocol`.
+Rule from here: amend only on request from Ruggero, and never on a commit that has been pushed; if a message
+is wrong, add a new commit that says so. This entry is the record the audit asked for.
