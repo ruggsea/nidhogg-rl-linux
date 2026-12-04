@@ -562,26 +562,40 @@ def _geometry(i):
 
 
 def grab(i, path="/tmp/nid_grab.png"):
-    """Window-only screenshot. ImageMagick `import` when available, else ffmpeg x11grab
-    of the window rectangle -- a server install without sudo has no ImageMagick."""
-    global IMPORT
-    if IMPORT is None:
-        IMPORT = _which("import") or ""
+    """Window screenshot: python-xlib get_image + PIL, with the old routes as fallback.
+
+    The rig had no way to see the screen: ImageMagick is not installed, and ffmpeg x11grab hung
+    on :88 and had to be killed twice (2026-12-04). python-xlib reads the window directly, needs
+    no window manager, and PIL is already in the venv (13.0.0).
+    """
     w = _focus(i)
     if not w:
         _warn_no_window(i)
         return None
+    try:
+        from Xlib import display as _xdisplay, X
+        from PIL import Image
+        d = _xdisplay.Display(_display_of(i))
+        win = d.create_resource_object("window", int(w))
+        g = win.get_geometry()
+        img = win.get_image(0, 0, g.width, g.height, X.ZPixmap, 0xFFFFFFFF)
+        Image.frombytes("RGB", (g.width, g.height), img.data, "raw", "BGRX").save(path)
+        return path
+    except Exception as _e:
+        print(f"  grab: xlib screenshot failed ({_e!r}), falling back")
+    global IMPORT
+    if IMPORT is None:
+        IMPORT = _which("import") or ""
     if IMPORT:
-        subprocess.run([IMPORT, "-display", _pids()[str(i)]["display"],
+        subprocess.run([IMPORT, "-display", _display_of(i),
                         "-window", w, path], check=True, capture_output=True)
         return path
     geo = _geometry(i)
     if not geo:
         return None
     x, y, ww, hh = geo
-    disp = _pids()[str(i)]["display"]
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "x11grab",
-                    "-video_size", f"{ww}x{hh}", "-i", f"{disp}+{x},{y}",
+                    "-video_size", f"{ww}x{hh}", "-i", f"{_display_of(i)}+{x},{y}",
                     "-frames:v", "1", "-y", path], check=True, capture_output=True)
     return path
 
