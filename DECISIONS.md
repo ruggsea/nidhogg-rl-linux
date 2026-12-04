@@ -2302,3 +2302,18 @@ loader address - the direct read is therefore not trustworthy either. Conclusion
 DELIVERY (window focus / X display / xdotool target), not the census; with 9+ stale wine processes and
 repeated proot/Xvfb launches, display hygiene is the fix, and the acceptance test is `_focus` returning a
 window before any key test is attempted. Not established: what is on screen; no screenshot I can certify.
+
+## 2026-12-04T08:5xZ — THE ROOT CAUSE: the live game process holds NO X11 socket, and :88 is owned by a 9-day-old stale Xvfb
+
+Everything agrees on the display: `NID_DISPLAY_BASE=88` in env.sh, `n._display_of(0) = :88`, the registry `{'0': ':88'}`,
+the game process environ `DISPLAY=:88`, and my own queries exported `DISPLAY=:88` (env.sh itself does not export
+DISPLAY, which is why `echo $DISPLAY` in a fresh shell is empty). Window list on :88: **0 windows**,
+`getactivewindow` empty. The decisive measurement: the live game pid 3739081 holds **0 X11 sockets**
+(`ls -l /proc/3739081/fd | grep -c X11-unix` = 0), i.e. wine is running with NO X connection at all - so no
+window is ever created, no key can be delivered, no match can start, and the census's 0 records is correct at
+every level. Why the connection is missing: `/tmp/.X11-unix/X88` is owned by pid 2167512, an Xvfb started
+**Nov 25 02:01** (stale), while the run's own Xvfb never owned the display; five other leftovers run on
+:10, :89, :90, :91. So the launch does not get the display it is told to use, and wine comes up headless.
+Fix + acceptance test: kill the stale Xvfb servers (the :88 owner and the :10/:89/:90/:91 leftovers) before a
+launch, confirm the run's own Xvfb owns /tmp/.X11-unix/X88, and require **"the game pid holds an X11 socket
+fd"** as the precondition before any window, key or entry test.
