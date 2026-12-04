@@ -2259,3 +2259,17 @@ reader is pointed at: the pid `_game_pid` resolves has an essentially empty addr
 every process carrying a Nidhogg/wine cmdline and pick the one where `exe_base + ROOM_OFF` reads a plausible
 room index (0..82) and a type-word scan finds records; the census then works again. This also explains the
 spy being "loaded but silent": it is mapped in the process we can see, while the state we read is in another.
+
+## 2026-12-04T00:2xZ — correction to 53d2530: the reader's pid is the right process; the record set is empty because no match is running
+
+Candidate pids for live game (launcher's pid 2494526): game `maps=322 spy_lines=4 Nidhogg_lines=1 mapped=321 MiB`,
+spy at `/home/ruggsea/nf-p/code_pau/spy/nidspy.so`; no children; wineserver 2489942 `maps=37 spy_lines=4`
+(inherited LD_PRELOAD); wineservers 2845152/2845238 `maps=31 spy_lines=0` (other sessions). So the pid the
+launcher returns IS the spy holder and DOES have a real address space (321 MiB) - 53d2530's "empty address
+space" was the 133 MiB zero-filled reservation inside it, not the process. The hand scan still finds 0
+type-word hits, and the room counter at `exe_base+ROOM_OFF` reads 0: with no match running there are no
+records to find, so the census's `0 records` is correct and the fault is UPSTREAM in the entry, not in the
+read path. Also: `n.grab(i, path)` returns None and writes no file (screenshot unavailable, so the screen
+cannot be checked cheaply); and the launcher DOES source `~/nf-p/pau86/env.sh` (line 7), so the
+`RuntimeError: linux launch: no game pid for inst 0` in 5 of 53 logs (incl. my 23:27 and 23:36 manual starts)
+is a launch wait that timed out with stale wineservers present, not a missing environment.
