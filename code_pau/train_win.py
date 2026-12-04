@@ -2407,6 +2407,16 @@ def start_watchdog():
     sys.stderr = _Beat(sys.stderr)
     signal.signal(signal.SIGALRM, _alarm)
     _arm(STALL_S)
+    # THE IN-PROCESS WATCHDOG CANNOT FIRE ON A DEADLOCK. Measured 2026-12-04T18:18-19:19Z: pid
+    # 554230 waited on a futex for 61 minutes, SIGALRM was armed and STALL never printed, because a
+    # Python signal handler cannot run while the main thread is blocked on a lock. SIGUSR1 makes the
+    # interpreter dump every thread's stack into this log, so the external watcher
+    # (tools/stall_watch.py) leaves evidence before it kills the run.
+    try:
+        import faulthandler
+        faulthandler.register(signal.SIGUSR1, all_threads=True)
+    except Exception as _e:
+        print(f"faulthandler not registered: {_e!r}", flush=True)
     stage("started (SIGALRM watchdog armed, STALL_S=%.0f s)" % STALL_S)
 
 
