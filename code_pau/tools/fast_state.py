@@ -148,12 +148,9 @@ def read_direct(iid=0):
     # read_state_direct(mgr.iid), and every episode read the bridge file instead (me_span
     # [1112..1112] constant while the identified actor 103345 sat at 997). One armed entry is
     # unambiguous, so it is used whatever key was asked for.
-    a = _ARM.get(iid) or _ARM.get(0)
-    if a is None and len(_ARM) == 1:
-        a = next(iter(_ARM.values()))
+    a = _entry(iid)
     if not a:
         return None
-    n = _n()
     me_addr, them_addr = a["addrs"]
     if not me_addr:
         return None
@@ -197,6 +194,19 @@ def room(iid=0):
     return st.score_orange
 
 
+def _entry(iid=0):
+    """The armed entry for `iid`, tolerating the trainer's key: one armed entry is unambiguous.
+
+    Measured 2026-12-04T19:4xZ: the trainer arms with iid 0 and then asks read_state_direct(mgr.iid),
+    and every episode read the stale bridge file instead. The read paths and the staleness test take
+    this; `armed()` does not, because it is a question about a named arm and must answer about it.
+    """
+    a = _ARM.get(iid)
+    if a is None and len(_ARM) == 1:
+        a = next(iter(_ARM.values()))
+    return a
+
+
 _STALE_T = [0.0, False]        # [when checked, verdict]; at most one probe per 0.25 s
 
 
@@ -210,7 +220,7 @@ def stale(iid=0, max_age=1.5):
     (1.35/s) instead of hundreds. When the file is silent, the question "is the pair still there" is
     one read of the id at the armed address, the same read ensure() uses.
     """
-    a = _ARM.get(iid) or (_ARM.get(0) if len(_ARM) == 1 else None)
+    a = _entry(iid)
     if not a:
         return True
     if (time.time() - a["last_new"]) <= max_age:
@@ -238,7 +248,7 @@ def armed(iid=0, me_id=None):
     the pair I asked for" and must stay cheap and testable without a game (the first version called
     stale() and broke tools/fast_state_test.py, which runs with no game at all).
     """
-    a = _ARM.get(iid) or (_ARM.get(0) if len(_ARM) == 1 else None)
+    a = _ARM.get(iid)                      # strict: a named arm answers for itself
     return bool(a) and (me_id is None or a["ids"][0] == me_id)
 
 
