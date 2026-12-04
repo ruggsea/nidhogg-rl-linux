@@ -2266,6 +2266,11 @@ def _spy_gate(iid=0, budget=30.0, wait=0.25):
     game we cannot write into the process, so the known number is one that is already there.
     """
     import struct as _struct
+    import nidlinux as n
+    # The gate's own import (2026-12-04T13:5xZ). Without it every iteration raised NameError, the
+    # `except Exception` swallowed it, the loop timed out and the gate refused a run whose entry had
+    # already returned True - reporting "no game pid" while the game (pid 103021) was alive and
+    # pinging. Same class as the swallowed NameError in enter_live.spy_alive (63c32b3).
     t0 = time.time()
     pid = None
     while time.time() - t0 < budget:                       # phase 1: does it answer at all?
@@ -2273,6 +2278,8 @@ def _spy_gate(iid=0, budget=30.0, wait=0.25):
             pid = n._game_pid(iid) or pid
             if pid and n.ping(pid):
                 break
+        except NameError:
+            raise
         except Exception:
             pass
         time.sleep(wait)
@@ -2285,8 +2292,11 @@ def _spy_gate(iid=0, budget=30.0, wait=0.25):
             _disp = _nl._display_of(iid)
         except Exception:
             _disp = "?"
-        print(f"  spy gate: no game pid after {budget:.0f}s (display {_disp}), refusing",
-              flush=True)
+        if pid:
+            print(f"  spy gate: game pid {pid} did not answer in {budget:.0f}s, refusing", flush=True)
+        else:
+            print(f"  spy gate: no game pid after {budget:.0f}s (display {_disp}), refusing",
+                  flush=True)
         return False, pid, time.time() - t0
     if not pid:
         return False, pid, time.time() - t0
