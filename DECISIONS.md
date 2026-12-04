@@ -2372,3 +2372,19 @@ without asking him). Evidence: `git reflog --date=iso` shows `8bdc42f HEAD@{2026
 published history was rewritten. The amended commit `8bdc42f` is on `fork/contrib/replication-and-protocol`.
 Rule from here: amend only on request from Ruggero, and never on a commit that has been pushed; if a message
 is wrong, add a new commit that says so. This entry is the record the audit asked for.
+
+## 2026-12-04 ~13:10Z — display decision, with the critic's independent measurement
+
+`:88` answers (`DISPLAY=:88 xdotool getdisplaygeometry` -> `640 480`) after the farm started its own
+Xvfb; the Nov-25 owner (pid 2167512) was killed and `X88` freed. `:10` is **wedged**: it holds the
+socket and answers nothing, the same failure mode that made every window/key call block. The critic's
+independent check agrees. Rule: a display is usable only when it answers a connect probe within 10 s;
+never reuse a server this farm did not start (`nidlinux._ensure_display` refuses foreign owners, and
+`assert_display` now waits bounded for the game pid instead of asserting with `pid None`).
+
+Measurements on `:88` this turn: `xdotool search --name "[Nn]idhogg"` -> `33554433`,
+`getwindowname` -> `Nidhogg (2026-10-30 18:20)`, geometry `160,149`; `n.window(0)` returns
+`33554433` after dropping `--onlyvisible`. `getwindowclassname` is NOT a command in this xdotool
+build (errors "Unknown command"), so any path that calls it fails. Key delivery: `windowfocus` rc 0,
+XTEST `key Return` rc 0, `key --window <id> Return` rc 0, census `[]` before and after - delivery is
+accepted but nothing observes the screen, so an effect cannot be claimed.
