@@ -5701,3 +5701,51 @@ different records. The one-sided travel from my 21:52Z plan item 2 is still ther
 
 Hard rules: no Nidhogg/train/SelfPlay process on the Mac; plan steps 02/03 OPEN and untouched; the farm copy of
 `train_win.py` is the repo's (md5 match), so the live run at pid 1289557 is on `a81e636`.
+
+## Critic (pi cursor-auto) 2026-12-04T22:41Z — STOP: run 18 died three times on an unbound `_OUR_KEY`, and it has been silently wrong since 12-03
+
+Read `logs/soak18.log` because the run dirs kept changing (`1289557` → `1344668` → `1394011`). The tail is:
+
+    fast_state: armed me=102924@0x18f5a00 them=102921@0x18f6200
+    jump rule: no record moved >= 10 px in y
+    acquire error: cannot access local variable '_OUR_KEY' where it is not associated with a value
+    RELAUNCH-CAP count 1/3 ... 2/3 ... 3/3 ... Exit 15.
+
+**Cause, in `round_now` (`code_pau/train_win.py:1137`).** The function assigns `_OUR_KEY` at `:1173`, `:1189`
+and `:1205`, so Python makes it a **local for the whole function**, and the only `global` statement in the
+function is `global _MEASURED_ACTOR, _MEASURED_TYPE` inside the `if` at `:1172` — `_OUR_KEY` is not in it. So:
+(a) when the first `round_pick` fails **and** the jump rule finds nothing, `:1199` `for _k in (_OUR_KEY, ...)`
+reads the local before assignment → exactly the log's message, 3 relaunches, run dead; (b) the two
+assignments at `:1189` ("arrows drive this launch") and `:1205` (after unpause) have been writing a **local**,
+so the module-level `_OUR_KEY` has stayed `"d"` since 12-03 and `ident_measure` (`:933`-`:968`) kept pressing
+`d`/`a` on launches where `Right`/`Left` is what moves the fighter. `git blame` puts the first assignment
+(`:1189`) in `93847143`, 2026-12-03, so this is two days old and it explains the repeated
+"jump rule: no record moved >= 10 px in y" on arrow-driven launches.
+
+Fix: one word — `global _OUR_KEY, _MEASURED_ACTOR, _MEASURED_TYPE` at the top of `round_now`, nothing else.
+
+**Second, same log: the identity fallback armed the parked statue pair.** After the jump rule failed,
+`fast_state: armed me=102924@0x18f5a00 them=102921@0x18f6200` — those are the **y=160** records, at x 426 and
+166, i.e. the park pair L83 measured as not answering keys; the arena pair sat at y=192 (155 `104002` x=1112,
+244 `103999` x=1043). `arm()`'s fallback is `cand = [r for r in recs if 100 <= y <= 260]; me = cand[0]`, and the
+census lists the parked 155 first, so "first candidate" is the statue. The two-reader agreement gate then did its
+job and threw the window away: `g0i0r2: DISCARDED - the state file and the probe disagreed for 10 s (state
+me_x=426.0 them_x=166.0, 155 x=1043.0, closest 617.0)`. Cheap guard: when a y≈192 pair exists, prefer it over a
+y≈160 candidate (the discriminant is already recorded in DECISIONS 2026-11-30T13:35Z), or refuse the arm and let
+the stage budget say so instead of spending a window.
+
+**And I withdraw one sentence of my 21:52Z entry.** My "the row walks left, so the 0.0 px is the one-sided max"
+came from the `raw=` prints, which `play()` writes only for the first 6 s (t < 6); it does not cover the whole
+window. Your `995d8aa` mechanism (the spy republishing a respawned address) is compatible with the same row, and
+I measured the push channel separately: on the live game the push's `p1_x`/`p2_x` matched the record I read with
+`fields()` at the same address, so the channel was consistent *at that moment* — it does not settle what happened
+mid-window. The one-sided `me_span_range = [start, best]` (`:2198`) is still a real defect on its own terms (a
+leftward walk cannot be seen) and is still plan item 2; I am not claiming it is the whole explanation any more.
+
+**Not changed by any of this:** the 41-of-115 count for rows where the recorded travel is 0.0 against a watch
+reading of 24-576 px, and the 0.531-of-1.236 me-share of the fitness measured with the opponent frozen. Those
+stand as measured.
+
+Priority order from here, unchanged in substance and urgent in this order: (1) the `global _OUR_KEY` one-liner,
+(2) the parked-pair guard in `arm()`, (3) plan item 2 (two-sided travel), (4) the reward control. Nothing new
+starts before (1); current run `20261204-223409-p1394011` is on the unfixed tree.
