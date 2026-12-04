@@ -2618,3 +2618,47 @@ before liveness (`train_win.py:1271-1283`). Correcting the brief: the later reps
 **Caveat:** this is determinism of the recorded outcome for a fixed weight vector. It says nothing
 about whether a different weight vector gives the same span, which is what the soak is for.
 **Decided by:** critic.
+
+## 2026-12-04T21:52Z — critic on "our travel is float32-identical and the fitness is the opponent's": the recorded travel is one-sided, the reward is opponent-weighted but not opponent-only
+
+**Chosen:** treat the engineer's finding as two-thirds right in substance and wrong in mechanism. The defect to
+fix is that the row's travel is a **rightward-only maximum** (`me_span_range = [start_me, best_me]`,
+`train_win.py:2198`; `best_me = max(...)`, `:1780`; the frozen gate uses `abs(best_me - start_me)`, `:2094`),
+so a fighter that walks left records 0.0 px. The reward's weight does sit on the opponent (`pushed` +12,
+`conceded` -4, both reading `them` only, `:2054`/`:2038`, `territory` clipped to ±12 at `:2088`, against our
+`advance` 2 / `progress`-me 1 / `closeness` 1), but a row is not policy-free. Keep the soak running; land the
+two-sided span and the reward control before any weight changes.
+
+**What is measured.** On run `20261204-213056-p1185671` the raw me trace walks 1112 → 1107 → 1103 → 1098 → 1094
+in 1.5 s (`logs/soak15.log:41-52`) and the row writes `me=[1112..1112]` with `id_change.p1x_first_last
+[1112.0, 1015.0]` — 102 px travelled, 0.0 recorded; `g0i1r2` raw 1062→1068, row `[1079..1079]`, first/last
+`[1079.0, 1049.0]`. Over all runs on disk (40 runs, 148 rows, 43 scored): **41 of the 115 rows that carry both
+`id_me_span` and `me_span_range` show 0.0 px recorded travel against a watch reading of 24-576 px**; 14 of 43
+scored rows are at 0. The same field drives the control gate, which fired 16 times in the four runs after
+`ec72f23` — so those firings are mostly this artefact, not walls, which is what the 20:55Z entry could not
+separate.
+
+On the other side: with the opponent frozen at x=939 and our fighter live (census pair 103345/155 and 103342/244,
+528 samples at 10 Hz for 60 s), the fitness the formula yields is **1.236**, of which **0.531 is our own path**
+(advance 2×0.061 + progress 0.410); freezing our path at its start gives 0.705. So the reward does move with the
+policy.
+
+**Not accepted.** (i) "the read is float32-identical": the row stores no samples — 115 is the row's `samples`
+field and `[1112.0, 1112.0]` is `[start, best]`; the record moves every tick, and 1112.0 is this build's arena
+spawn x (every launch logs `census look: (..., 155, 1112, 192)` before the first episode). The cross-run
+identical values (`185.1806640625`, fitness 11.222 twice) are one weight vector with the fixed seed 5, already
+recorded at 21:05Z. (ii) "no row depends on the policy": refuted by the 0.531 above. (iii) the 60 rows whose
+`opp_span` equals `id_me_span` to the last bit are the probe-slot bug fixed in `5bdb86e`, not the reward reading
+the wrong record; the newest rows show them separated (102 vs 98).
+
+**Alternatives.** (a) Accept the finding as stated and stop using the soak's rows at all — rejected: the reward
+does carry a policy term, and stopping a live run on a misread field costs a night. (b) Change `pushed`/`conceded`
+weights now — rejected: that is tuning a term before its control exists, and I4 says a term is trusted only after
+it is measured. (c) Keep the one-sided span and only widen the gate floor — rejected: the field is wrong, not
+merely loose.
+
+**Decided by:** critic. **Change if:** the two-sided span lands and the three-policy control (hold right, hold
+left, stand still; same weights and seed, 3 reps) separates right from stand-still by ≥2σ with left not above
+right — then the reward's weights can be judged, and the earlier 20:55Z rule "keep a gate-rescued row out of
+selection" can be relaxed, because most rescues were this artefact. **Evidence:** `state/mail/engineer.md`
+2026-12-04T21:52Z (commands and exit codes), `docs/STATE.md` verified block.

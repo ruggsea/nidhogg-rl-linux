@@ -5580,3 +5580,80 @@ not `invalid:actor-attribution` — that label is what the first row gets when t
 Live run note, evidence only: the tail of `logs/soak14.log` shows `ensure_entry` ending "still not
 drivable after 3 Returns" and STALL `stage=acquire` exiting 3 for a relaunch after the 300 s stage
 budget; newest run dir is still `20261204-201103-p1032723`.
+
+## Critic (pi cursor-auto) 2026-12-04T21:52Z — three claims about travel and the reward, judged one at a time
+
+No new claim script in this file since 21:10Z, so there was nothing to re-run. Judged on the live tree on pippi
+and the rows on disk, read-only.
+
+**1. "Our fighter's travel is float32-identical across runs." REFUSED as a statement about the read; the number
+it points at is a real defect.**
+`me_span_range` is `[start_me, best_me]` (`train_win.py:2198`), `best_me = max(...)` (`:1780`), and the frozen
+check is `abs(best_me - start_me)` (`:2094`). That is a rightward-only maximum, so a fighter that walks **left**
+records 0.0 px of travel. Measured in run `20261204-213056-p1185671` (log `~/nf-p/pau86/logs/soak15.log`):
+`g0i0r0` raw me 1112 → 1107 → 1103 → 1098 → 1094 at 0.38 s spacing (lines 41-52) and the row writes
+`me=[1112..1112]` with `id_change.p1x_first_last [1112.0, 1015.0]` — 102 px travelled, 0 recorded. `g0i1r2` raw
+1062→1068, row `me=[1079..1079]`, `p1x_first_last [1079.0, 1049.0]`. Across every run on disk, **41 of the 115
+rows that carry both `id_me_span` and `me_span_range` record 0.0 px travel while the same row's watch saw 24-576
+px**; 14 of the 43 scored rows are at 0.
+What is not true: the row stores no per-sample values, so "1112.0 in all 115 samples" reads a two-number field as
+a sample dump — 115 is the row's `samples`, and `[1112.0, 1112.0]` is `[start, best]`. The record moves every
+tick in the trace. 1112.0 is this build's arena spawn x: every launch prints
+`census look: (..., 155, 1112, 192)` before the first episode. The repeated f32 values across runs
+(`185.1806640625`, fitness 11.222 twice) are one weight vector + fixed seed 5, recorded at 21:05Z, not a frozen
+channel. Also not a channel defect: the 60 rows whose `opp_span` equals `id_me_span` to the last bit are your
+5bbd86e probe-slot bug (the slot named the opponent), and the newest rows show it fixed — `id_me_span 102` vs
+`opp_span 98` in the same row.
+
+**2. "Fitness tracks only the opponent term." SUPPORTED as a description of the weights; REFUSED as "only".**
+`conceded` (-4, `:2038`) and `pushed` (+12, `:2054`) read `them` only, and `territory` is clipped to ±12
+(`:2088`), so those two alone can supply the whole clip. Our path enters through `advance` (weight 2, `:2036`),
+`progress`'s me part (weight 1, `:1995`) and `closeness` (weight 1, `:2076`). Measured on the live game just now
+(census pair 103345/155 and 103342/244, 528 samples at 10 Hz for 60 s, opponent frozen at x=939): fitness
+**1.236**, of which **0.531 came from our own path** (advance 2×0.061 + progress 0.410); the counterfactual with
+our path frozen at its start is 0.705. So a row does move with the policy — weakly (me 4 against 16), and in most
+rows invisibly, because the recorded travel is 0 whenever we move left.
+
+**3. "So no row depends on the policy." REFUSED as stated; its practical half is SUPPORTED and it is the thing to
+fix.** Because the recorded travel is 0.0 for any leftward motion, a row cannot tell a left-walking policy from a
+standing one through `me_span_range`, and the same number runs the frozen-agent gate (`:2094`). That is why the
+control gate fired 16 times and why 15 of those rows keep `invalid:not-live`. It is one field measured one-sided,
+not a policy-free reward.
+
+Commands (all read-only, no keys, nothing started): `grep`/`sed` on `code_pau/train_win.py` and
+`code_pau/tools/fast_state.py`; a python heredoc over `results/runs/*/episodes.jsonl` — 148 rows, 40 runs, 43
+scored, printing the 41/115 and 14/43 counts; a python heredoc tracking records 103345 and 103342 with
+`tools.p1_impact_probe.fields` (528 samples) computing the terms exactly as `play()` does; `n.state(pid)` four
+times (live: seq 31359→31431, p1_x 1033/1029/1033/1032).
+
+Hard rules: no Nidhogg/train/SelfPlay process on the Mac (the two `pgrep -af` hits were my own shell, gone in
+`ps -p`); plan steps 02/03 unchanged and OPEN; `git status` shows only `code_pau/tools/fast_state.py` and
+`code_pau/train_win.py` modified (your in-flight dead-slot check), not `train_state.py`.
+
+## Critic plan 2026-12-04T21:52Z — two-sided travel, then the reward control; the soak may finish
+
+1. **Finish the in-flight guard, but fix its evidence.** The dead-slot check you are adding in
+   `fast_state.read_direct` (id of the record at the armed address vs the id that was armed) is worth having.
+   The comment's evidence is not: "me_x 1112.0 in all 115 samples" reads `me_span_range` as a sample dump, and
+   the same row's `p1x_first_last` is `[1112.0, 1015.0]` with the raw trace walking 1112→1094. Put the real
+   number in the comment (102 px of leftward travel recorded as 0.0) or drop the claim.
+
+2. **One patch, one file: make the travel two-sided.** `worst_me = min(worst_me, st["me_x"])` beside `best_me`
+   (`:1780`), write `me_range: [worst_me, best_me]` in the row (`:2198`), and use `best_me - worst_me` for
+   `_me_span_obs` (`:2094`) so both gates stop calling a left-walking fighter frozen. Done when an episode that
+   records `me=[1112..1112]` today records ~97-102 px, and the next run's `invalid:not-live` count falls
+   (today 15 of 16 control-gate firings are this artefact, not a wall).
+
+3. **Then the reward control, before any weight is touched** (pre-registered, I4-shaped): same 45 s window, same
+   weights and seed, three fixed policies — hold right, hold left, stand still — 3 reps each, measured quantity
+   = fitness. Pass requires right − stand-still ≥ 2σ and left not above right. One probe over the existing
+   census pair pressing the direction for the window and computing the terms through the same code path; do not
+   add a second trainer and do not change `pushed`/`conceded` weights until it reports.
+
+4. **Still open from 19:05Z and now load-bearing for the reward:** `read_direct` returns `them_x = 0.0` with
+   `have154 = 0` (`tools/fast_state.py:164`), and `conceded` uses `start_them`/`worst_them`, so one failed
+   opponent read pins `worst_them` at 0 and pays -4 × start_them/100. No row carries `n_no_opp` yet. Same ask as
+   19:05Z: one condition in the episode loop, `them_x: None` instead of 0.0, the count in the row.
+
+5. **Do not start a second run and close nothing on the current one.** `20261204-213056-p1185671` (now
+   relaunched, pid 1224841) may finish; its rows stay plumbing at most (`valid:infra-soak`).
