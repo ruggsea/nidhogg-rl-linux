@@ -461,6 +461,11 @@ def _xdo(args, i, timeout=None, text=False):
         return None
 
 
+_WINDOW_CACHE = {}      # i -> (window id, when it was looked up)
+_WINDOW_TTL = 30.0
+_FOCUS_AT = {}          # i -> when this window was last focused
+
+
 def window(i):
     """The game's own window id, or None.
 
@@ -469,6 +474,14 @@ def window(i):
     single flag is why `_focus` had no window to focus, so every key and every wake Return went
     nowhere and the game never became drivable after an entry that had succeeded.
     """
+    # ONE LOOKUP, NOT ONE PER KEYSTROKE. Measured 2026-12-04T19:1xZ: `n.key` focuses first, so every
+    # press cost `search` + `getwindowname` + `windowfocus` + `key` (~0.3 s), and the episode loop ran
+    # at 2.5 samples/s with a 0.12 s hold - about 30% of the presses landed, the policy's fighter
+    # moved 0.0 px, and the row was discarded for "no policy signal". The window does not change
+    # within a run, so it is cached (30 s, and the cache is dropped when the search finds nothing).
+    hit = _WINDOW_CACHE.get(i)
+    if hit and time.time() - hit[1] < _WINDOW_TTL:
+        return hit[0]
     r = _xdo(["search", "--name", "[Nn]idhogg"], i, text=True)
     if r is None:
         return None
@@ -480,9 +493,11 @@ def window(i):
         nm = _xdo(["getwindowname", w], i, text=True)
         name = (nm.stdout or "").strip() if nm is not None else ""
         if name.startswith("Nidhogg"):
+            _WINDOW_CACHE[i] = (w, time.time())
             return w
         if name and "Steam" not in name and name != "Default IME":
             fallback = w
+    _WINDOW_CACHE[i] = (fallback, time.time())
     return fallback
 
 
@@ -503,10 +518,15 @@ def _warn_no_window(i):
     print(f"no window for instance {i}: game pid {pid} {held} X11 socket on {disp}")
 
 
-def _focus(i):
+def _focus(i, max_age=2.0):
+    """Focus the game window, at most once per `max_age` seconds (see the cache note in window())."""
     w = window(i)
-    if w:
+    if not w:
+        return None
+    last = _FOCUS_AT.get(i)
+    if last is None or time.time() - last > max_age:
         _xdo(["windowfocus", w], i)
+        _FOCUS_AT[i] = time.time()
     return w
 
 
