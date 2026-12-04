@@ -121,6 +121,11 @@ class Population:
         seeds = scripted_seeds()
         anchors = [seeds[4], seeds[5]] if len(seeds) > 5 else seeds[-2:]
         for k, w in enumerate(anchors):
+            if k + 1 > len(kids):
+                # pop smaller than the anchor count: the soak ran with --pop 1 and died here on
+                # `kids[-(k + 1)] = w` (IndexError, 2026-12-04T14:4xZ), which is why every run
+                # stopped after generation 0 and produced ~3 rows. Keep the anchors that fit.
+                break
             kids[-(k + 1)] = w
         self.W = np.array(kids)
 
