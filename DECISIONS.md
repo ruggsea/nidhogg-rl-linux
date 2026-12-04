@@ -2861,3 +2861,31 @@ case, 0.0 px in five tests).
 
 **Also authorised:** the acquire stage exits at once with its refusal reason instead of spending 300 s, and that
 counts as an acquire failure toward the relaunch cap.
+
+### Correction to the entry above (same night, 00:5xZ): the hang is in the entry path, not in the arm guard
+
+Reading `logs/soak19.log` and `logs/soak20.log` to the end, after the paragraph I wrote about
+`pick_pair` refusing: the two runs die in the entry path, and the arm guard is not on the path.
+
+- Both logs pass a pool reset first: `[reset] sweeping all game processes and relaunching the pool`,
+  a fresh wrapper and game pid, then `ensure_entry`.
+- `soak19.log`: `stuck verdict live (room 73 is an arena)` with a census of five records, every one at
+  y 96/160 and none on the round floor -> relaunch -> `enter_match_v2 returned True after 20.4 s` ->
+  `wake step (drivable check, up to 3 Returns)` -> `still not drivable after 3 Returns` ->
+  `final settle 2 s, then the accept snapshot` -> and then **not one line for 300 s** -> the trainer's
+  own stage budget wrote `STALL stage=acquire: identity test ... used 300s` and exited 3.
+- `soak20.log`: `stuck verdict live (room 73 is an arena)` -> `ensure_entry step: enter_match_v2 call`
+  -> **not one line for 300 s** -> the same STALL line and exit 3.
+
+So the failing state is: the room counter says arena (73) while the census holds only parked records,
+`drivable_now` cannot fire because it requires a record above y=170, `live_room` accepts the state, and
+the entry path then blocks with no output. `pick_pair` and the live-height guard are not reached.
+
+**Mechanism change made (both runs left no stack, so the hanging frame was never recorded):**
+`train_win._alarm` now dumps all thread stacks, through `faulthandler.dump_traceback(all_threads=True)`,
+between the STALL line and `os._exit(3)`, with a temp-file fallback for a stream that has no fileno.
+Verified by `tools/stall_stack_test.py`, which executes the handler's own source with stubs: 3 stack
+frames with the fix, 0 against `git show HEAD:code_pau/train_win.py`, both cases exit 3.
+Not yet decided: the "arena room with no fighter on the floor" state should fail entry with a bounded,
+logged reason instead of a silent 300 s stage, and only the stack from the next run can say whether the
+block is inside `enter_match_v2` (run 20) or in the accept snapshot (run 19).

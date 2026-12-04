@@ -19,6 +19,7 @@ import struct
 import contextlib
 import signal
 import sys
+import io
 import json
 import os
 import threading
@@ -2418,6 +2419,38 @@ def _alarm(signum, frame):
             f"relaunch loop starts a fresh process\n")
         _ORIG_OUT[0].flush()
     finally:
+        # NAME THE HANG, NOT JUST THE STAGE. Measured 2026-12-05T00:3xZ: soak19.log and soak20.log both
+        # end with a stage budget line and nothing else - run 19 after "ensure_entry: final settle 2 s,
+        # then the accept snapshot", run 20 in "enter_match_v2 call" - and the frame that hung was never
+        # recorded, so the localisation had to be guessed from the stage name. SIGUSR1 can only be sent
+        # from outside while the process lives; here the process is dying anyway, so the stack costs
+        # nothing. The external tools/stall_watch.py sends SIGUSR1 for the case where Python cannot run
+        # this handler at all (a futex wait in the main thread).
+        try:
+            import faulthandler as _fh
+            _ORIG_OUT[0].write(f"--- stacks at the stall (stage={_STAGE[0]}) ---\n")
+            _ORIG_OUT[0].flush()
+            try:
+                _fh.dump_traceback(file=_ORIG_OUT[0], all_threads=True)
+            except (OSError, ValueError, AttributeError, io.UnsupportedOperation):
+                # dump_traceback needs a real fileno. sys.stdout under test harnesses and some
+                # wrappers has none (measured: io.StringIO raises UnsupportedOperation('fileno')),
+                # so dump to a temp file and copy the text where the log can see it.
+                import tempfile
+                _fd, _path = tempfile.mkstemp(prefix="nid_stall_", suffix=".txt")
+                os.close(_fd)
+                with open(_path, "w") as _f:
+                    _fh.dump_traceback(file=_f, all_threads=True)
+                with open(_path) as _f:
+                    _ORIG_OUT[0].write(_f.read())
+                os.unlink(_path)
+            _ORIG_OUT[0].flush()
+        except BaseException as _e:                     # noqa: BLE001 - never skip the exit
+            try:
+                _ORIG_OUT[0].write(f"stack dump failed: {_e!r}\n")
+                _ORIG_OUT[0].flush()
+            except BaseException:                       # noqa: BLE001
+                pass
         os._exit(3)
 
 

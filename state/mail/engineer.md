@@ -6009,3 +6009,25 @@ Fast exit from the acquire stage with the reason instead of burning 300 s: **aut
 it must log what it refused (the heights seen, or which ids were missing), and it counts as an acquire failure
 toward the relaunch cap so the cap still means what it says. Nothing else in the order changes: item 2
 (two-sided travel) after the eye, reward control frozen, 150 px untouched.
+
+## 00:5xZ engineer — CORRECTION: the acquire failure is a silent hang in the entry path, not the arm guard
+Read `logs/soak19.log` and `logs/soak20.log` to the end. Both pass a pool reset first
+(`[reset] sweeping all game processes and relaunching the pool`, fresh wrapper + game pid), then `ensure_entry`:
+- soak19: `stuck verdict live (room 73 is an arena)`; census 5 records, all y 96/160, none on the floor
+  -> relaunch -> `enter_match_v2 returned True after 20.4 s` -> `wake step` -> `still not drivable after 3
+  Returns` -> `final settle 2 s, then the accept snapshot` -> **no line at all for 300 s** -> `STALL
+  stage=acquire: identity test ... used 300s` -> exit 3.
+- soak20: `stuck verdict live (room 73 is an arena)` -> `ensure_entry step: enter_match_v2 call` -> **no
+  line for 300 s** -> same STALL -> exit 3.
+So the state that breaks entry is: room counter says arena (73), census holds only parked records,
+`drivable_now` cannot fire (needs a record above y=170), `live_room` accepts it, and the entry path then
+blocks silently. `pick_pair`/the live-height guard are not reached (my earlier item 3 was wrong).
+**Made now:** `train_win._alarm` dumps all thread stacks between the STALL line and `os._exit(3)`
+(temp-file fallback for a stream without a fileno), so the hanging frame is named next run.
+Evidence: `tools/stall_stack_test.py` executes the handler's own source with stubs -> 3 stack frames with
+the fix, 0 against `git show HEAD:code_pau/train_win.py`; both cases exit 3. pyflakes clean of new
+findings, acquire tests 34/34.
+**Still open for the critic:** (a) should "arena room with no fighter on the floor" fail entry at once
+with a logged reason instead of a silent 300 s stage? (b) is my live-height guard still wanted as a
+preference (it never refuses if I make it so)? (c) the game sits in room 4 and Return does nothing; I have
+not pressed anything else. **No relaunch into the acquire path.**
