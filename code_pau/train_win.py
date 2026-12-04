@@ -183,6 +183,20 @@ def _roles(d):
     # every row - measured 2026-12-03T04:1xZ, `g0i0r1 me=[1323..1362]` was the arrows-driven record
     # while our own fighter (which moved +68 px on `d`) was `them`. The file and read_pair sources
     # still carry object 155 in the p1 field, so they still come through here.
+    # THE ARM NAMES THE RECORDS IT READ, AND THE PRESS TEST OUTRANKS IT. Measured 2026-12-04T20:2xZ,
+    # run 20261204-201103-p1032723 row g0i0r0: arm() had programmed p1=103105 (type 244, the
+    # opponent) while the press test said our `d` drove 103108 (type 155), and because
+    # _MEASURED_TYPE was 155 the old rule below did not swap - so the row's me_span was the
+    # OPPONENT's travel. When the dict says which id it put in `me`, that is the question to ask.
+    _aid = (_IDENT or {}).get("actor_id")
+    if _aid is not None and d.get("me_id") is not None:
+        if int(d["me_id"]) == int(_aid):
+            return d
+        out = dict(d)
+        out["me_x"], out["them_x"] = d.get("them_x"), d.get("me_x")
+        out["me_y"], out["them_y"] = d.get("them_y"), d.get("me_y")
+        out["me_id"], out["them_id"] = d.get("them_id"), d.get("me_id")
+        return out
     if d.get("roles_set"):
         return d
     if _MEASURED_TYPE == 155:
@@ -1215,6 +1229,22 @@ def moving_ids(prev, recs, now, min_px=MOVE_MIN_PX, min_rate=MOVE_MIN_RATE):
     return out
 
 
+def _my_slot():
+    """Which watch slot carries OUR fighter: 4 (the 155 x) or 5 (the 244 x), by the press test.
+
+    THE WATCH IS KEYED BY TYPE, THE ROLE IS MEASURED. `_probe_watch_addrs` builds the watch as
+    [155 id, 155 anim, 244 id, 244 anim, 155 x, 244 x], and this loop read slot 5 as `us` ("244 = us
+    (L89)"). The press test measures the opposite on this build: `n.key(0,"d",hold=0.30)` moves the
+    type-155 record (id 104069, +17 px) and `n.spy_key(p,"Right")` moves the type-244 one (id 104066,
+    +15 px), and `ACTOR actor=155@0x190d600` agrees episode after episode. With slot 5 hardcoded,
+    `id_probe["me_x"]` - the list the liveness gate and the row's `id_me_span` are computed from - was
+    the OPPONENT's x: measured 2026-12-04T21:0xZ, run 201103 g0i0r0 carried id_me_span 406.0 for the
+    opponent while the record our keys drove (187.0) sat in the field named `opp_span`. So the slot
+    follows the measured type and falls back to 5 only when no measurement exists.
+    """
+    return 4 if _MEASURED_TYPE == 155 else 5
+
+
 def _probe_watch_addrs(me, them):
     """The six addresses the spy watches: id and sprite for both records, then x for both."""
     addrs = []
@@ -1320,10 +1350,12 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     if _IDENT and _IDENT.get("consistent") and _IDENT.get("actor_id"):
         try:
             from tools import fast_state as _fsA
-            if _fsA.read_direct(0) is None:
-                _fsA.arm(0, _IDENT.get("actor_id"), None, log=lambda *_a: None)
+            # ENSURE, NOT ARM-IF-EMPTY. The armed pair from the previous episode is dead once the
+            # round is recreated; ensure() costs one id read when the arm is still good and a census
+            # walk when it is not (see its docstring).
+            _fsA.ensure(0, _IDENT.get("actor_id"), None, log=log)
         except Exception as _e:
-            log(f"  fast_state arm skipped: {type(_e).__name__}: {_e}")
+            log(f"  fast_state ensure skipped: {type(_e).__name__}: {_e}")
     rng = np.random.default_rng(seed)
     _episode_start = time.time()   # window the adversary judges this episode over
     # A match is ONE round. After it ends the fighters stay on screen but inert, so
@@ -1622,14 +1654,15 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     # watch as the id, so both describe the same object.
                     # watch order: [155 id, 155 anim, 244 id, 244 anim, 155 x, 244 x]
                     # (L76: 155 = P1 ours, 244 = P2 opponent)
+                    _ms = _my_slot()
                     _pos = {"P1": _f32u(_w[1][4]), "P2": _f32u(_w[1][5])}
                     id_probe["tracker"].update(_w[1][0], _w[1][2],
                                                time.time() - t0, pos=_pos)
                     # ours (155) x from the SAME watch sample as the ids, not the bridge file
-                    _x1 = _f32u(_w[1][4])          # 155 = them
+                    _x1 = _f32u(_w[1][4])          # the 155 x
                     if _x1 is not None:
                         id_probe["p1x"].append(_x1)
-                    _xm = _f32u(_w[1][5])          # 244 = us (L89)
+                    _xm = _f32u(_w[1][_ms])        # OUR fighter's x, slot by the measured type
                     if _xm is not None:
                         id_probe["me_x"].append(_xm)
                     # COLLAPSE ONSETS beside the ids, same all-idle-controlled signal as
@@ -2193,6 +2226,14 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "span_idle": (_IDENT or {}).get("span_idle"),
                     "room": read_room_now(), "screen_why": _why,
                     "id_live": bool(_live_row), "id_me_span": _rng,
+                    # WHICH IDS THIS ROW IS ABOUT. Measured need 2026-12-04T21:0xZ: answering
+                    # "is me_span our fighter?" took log archaeology across three files. The row
+                    # now names the record it sampled as me, the record under them, and the id the
+                    # press test measured, so a mismatch is visible in the row itself.
+                    "me_id": (read_state(mgr.iid) or {}).get("me_id"),
+                    "them_id": (read_state(mgr.iid) or {}).get("them_id"),
+                    "actor_id_measured": (_IDENT or {}).get("actor_id"),
+                    "me_slot": _my_slot(),
                     "outcome_term": OUTCOME_TERM,
                     "validity": row_validity(_IDENT, _live_row, no_match),
                     "run_validity": VALIDITY,

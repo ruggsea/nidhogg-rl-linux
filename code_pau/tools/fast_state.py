@@ -123,7 +123,8 @@ def read(iid=0):
         a["last_new"] = time.time()
     if not (st.flags & n.FLAG_P1) and not (st.flags & n.FLAG_P2):
         return None
-    return {"me_x": st.p1_x, "me_y": st.p1_y,
+    return {"me_id": a["ids"][0], "them_id": a["ids"][1],
+            "me_x": st.p1_x, "me_y": st.p1_y,
             "them_x": st.p2_x if st.flags & n.FLAG_P2 else 0.0,
             "them_y": st.p2_y if st.flags & n.FLAG_P2 else 0.0,
             "have154": 1 if st.flags & n.FLAG_P2 else 0,
@@ -166,7 +167,8 @@ def read_direct(iid=0):
     if not f_me:
         return None
     room_v = room_now(a["pid"])
-    return {"me_x": f_me["x"], "me_y": f_me["y"],
+    return {"me_id": a["ids"][0], "them_id": a["ids"][1],
+            "me_x": f_me["x"], "me_y": f_me["y"],
             "them_x": (f_them or {}).get("x", 0.0), "them_y": (f_them or {}).get("y", 0.0),
             "have154": 1 if f_them else 0, "have242": 1,
             "roles_set": True, "room": room_v, "tick": None, "t": time.time(), "seq": None}
@@ -195,17 +197,45 @@ def room(iid=0):
     return st.score_orange
 
 
+_STALE_T = [0.0, False]        # [when checked, verdict]; at most one probe per 0.25 s
+
+
 def stale(iid=0, max_age=1.5):
-    """True when the spy has published nothing new for `max_age` seconds (respawn / round end)."""
-    a = _ARM.get(iid)
+    """True when the pair has gone (respawn / round end), on the cheapest evidence available.
+
+    THE AGE TEST ALONE MADE A CENSUS STORM. Measured 2026-12-04T20:5xZ: `last_new` only advances when
+    read() sees a new sequence number, and read() returns None on this build (the push file is not
+    published), so stale() was True on every tick. The episode loop answers True with a 1.4 s census
+    walk throttled to 0.33 s - i.e. one walk per tick - which is why a 45 s window carried 59 samples
+    (1.35/s) instead of hundreds. When the file is silent, the question "is the pair still there" is
+    one read of the id at the armed address, the same read ensure() uses.
+    """
+    a = _ARM.get(iid) or (_ARM.get(0) if len(_ARM) == 1 else None)
     if not a:
         return True
-    return (time.time() - a["last_new"]) > max_age
+    if (time.time() - a["last_new"]) <= max_age:
+        return False                       # the push file is publishing: the age answers it
+    if time.time() - _STALE_T[0] < 0.25:
+        return _STALE_T[1]
+    _STALE_T[0] = time.time()
+    verdict = True
+    try:
+        n = _n()
+        addr = a["addrs"][0]
+        if addr:
+            raw = n.memory(a["pid"], addr + 0xB4, 4, "/tmp/nid_fs_stale.bin")
+            verdict = not (raw and struct.unpack("<i", raw)[0] == a["ids"][0])
+    except Exception:
+        verdict = True
+    _STALE_T[1] = verdict
+    return verdict
 
 
 def armed(iid=0, me_id=None):
-    """True when the file is armed for `me_id` (a respawn needs a re-arm, not a re-arm every read)."""
-    a = _ARM.get(iid)
+    """True when the pair is still the armed one (a respawn needs a re-arm, not a re-arm every read)."""
+    if stale(iid, max_age=1.0):
+        return False
+    a = _ARM.get(iid) or (_ARM.get(0) if len(_ARM) == 1 else None)
     return bool(a) and (me_id is None or a["ids"][0] == me_id)
 
 
@@ -264,6 +294,34 @@ def ident_by_jump(iid=0, pid=None, log=print):
                         "y_span": round(max(d1, d2), 1)}
         return ours, other, ev
     return None, None, ev
+
+
+def ensure(iid=0, me_id=None, them_id=None, log=print):
+    """Re-arm unless the armed pair still IS the pair asked for. Cheap check, census only on a miss.
+
+    THE ARMED ADDRESSES DO NOT SURVIVE A ROUND. Measured 2026-12-04T20:2xZ, run
+    20261204-201103-p1032723: episode g0i0r0 armed me=103105 and was valid; every later episode
+    re-used that arm (the module keeps it) while the game had recreated the records, so all 114
+    samples of g1i0r0, g1i0r1, g1i0r2 read `me=1112.0` - the dead record's last position - and the
+    rows were written invalid:not-live. The id at the armed address is the test: it is one read, and
+    a mismatch means the round changed under us.
+    """
+    a = _ARM.get(iid)
+    if a is not None and me_id is not None and a["ids"][0] == me_id:
+        return True
+    if a is not None:
+        # same read the samples use: does the armed address still carry the id we armed on?
+        try:
+            n = _n()
+            addr = a["addrs"][0]
+            if addr and me_id is not None:
+                raw = n.memory(a["pid"], addr + 0xB4, 4, "/tmp/nid_fs_id.bin")
+                if raw and struct.unpack("<i", raw)[0] == me_id:
+                    return True
+        except Exception:
+            pass
+        log(f"  fast_state: re-arming: armed id {a['ids'][0]} is not {me_id}")
+    return arm(iid, me_id, them_id, log=log)
 
 
 def forget(iid=0):
