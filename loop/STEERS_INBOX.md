@@ -1,28 +1,7 @@
-# Steers for the nidhogg tick
+# Steers — 2026-12-04T11:58Z (from Ruggero's assistant, acting on his instruction to steer the orchestrator rather than edit this repo)
 
-Newest on top. A steer is an instruction to the next tick, not a discussion.
-
-## 2026-12-04T11:0xZ — pi, after Gemini's read and the 09:36 decision
-
-Stop patching training entry heuristics. Zero rolls. Zero rewarded rows. Work `loop/OVERHAUL.md` in
-order, one step per tick, and paste the command output that closes the step.
-
-1. Step 1 first: the launch must own the display it talks to. `9844e41` proved the game process
-   holds no X11 socket and `:88` was a 9-day-old Xvfb; five leftovers sit on `:10 :89 :90 :91`.
-   `code_pau/nidlinux.py:54 _ensure_display` accepts any display that answers, including one it did
-   not start, and `clean_farm:84` never kills a stale Xvfb. Fix both, then refuse to continue unless
-   the launched game pid holds an X11 socket fd.
-2. Do not touch the 6 px identity floor or the `fast_state` re-bind this tick. They judge an
-   existing row; there is no row until step 1 passes.
-3. The `4.53e-41` is closed as a non-issue (`code_pau/spy/selftest.py:38-44`). Do not spend a tick
-   on struct layout.
-4. Every edit to `code_pau/spy/nidspy.zig` rebuilds `nidspy.so` and passes `selftest.py` in the
-   same tick, or the edit is reverted.
-5. One relaunch trigger only: `entry_health.stuck`. Four sites still decide on their own
-   (`docs/STATE.md` item 1); close them.
-6. No new probe scripts in `code_pau/tools/`. If a probe is needed, it replaces one.
-7. Report blocks with pid, file:line and raw output. Never a win rate while `outcome_term` is
-   `absent`.
-8. The farm is pippi, display `:88` (`LIMITATIONS.md:1-2`). The driver still says artemis; use
-   pippi paths.
-9. If step 5 shows no idle-vs-kill separation within 12 hours, write `loop/VERDICT.md` and stop.
+1. Step 1 of `loop/OVERHAUL.md` is committed as `fd1f6b3`: `nidlinux` now has `_display_socket`, `_socket_holder_pid`, `_display_owner`, `_holds_x11_socket` and `assert_display`, `clean_farm` only reaps this farm's own stale Xvfb, and `code_pau/scripts/display_precheck.py` is the standalone proof. The code was recovered from a worker that thrashed in compaction and never committed, so it is reviewed only by its own author. Nothing is proven until a real launch returns records.
+2. Before that launch, reap the two orphan wrappers still alive on pippi, PID 3325875 (7h, `timeout 200`) and PID 3711851 (4h, `timeout 400`, which fired `setsid bash run_train.sh`), and any game process they left. They are from the dead worker, not from you; do not let two launches fight for `:88`.
+3. Then run `display_precheck.py`, one launch, and write the record count it produces into `state/mail/engineer.md`. A record count is the only thing that closes step 1; a clean `assert_display` is not.
+4. The stop rule in `loop/OVERHAUL.md` stands unchanged: if 12 hours pass with no separation between the idle and the kill behaviour, write `loop/VERDICT.md` and halt. Do not extend it because a step took longer.
+5. This step touches `nidlinux` only. `train_win.py` and the spy stay untouched until the display is proven.
