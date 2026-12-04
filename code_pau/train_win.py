@@ -474,7 +474,8 @@ def read_state_direct(iid):
         return None
     return {"them_x": them["x"] if them else 0.0, "them_y": them["y"] if them else 0.0,
             "me_x": me["x"], "me_y": me["y"],
-            "have154": 1 if them else 0, "have242": 1,
+            "have154": 1 if them else 0, "have242": 1, "src": "census", "seq": None,
+            "me_id": me.get("id"), "them_id": (them or {}).get("id"),
             "roles_set": True}          # _pick_pair already put OUR record in me: do not swap again
 
 
@@ -1575,6 +1576,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     # being unchanged, and prints that rule's reason. The old inline timer here and
     # `train_state.has_players` (presence by position from a file that reads me_x=0.0 for our
     # live fighter) were the two other rules, and their disagreement relaunched live matches.
+    _src_logged = False
     while time.time() - t0 < seconds:
         # EARLY ABORT ON A STUCK GAME, with the rule's own reason printed. Measured: states occur
         # where both fighters sit at a live height but nothing changes, so the episode burns a
@@ -1767,6 +1769,15 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             continue
         saw_player = True
         real_samples += 1
+        # WHICH OBSERVER IS THIS ROW? One line per episode, because answering it from three files
+        # cost an afternoon (measured 2026-12-04T21:3xZ: sampled me_x 1112.0 constant for 115
+        # samples while the spy published p1_x 998..1028). `src` is push (the spy's file), direct
+        # (our two records in memory) or census (a full walk), and `seq` advances only for the file.
+        if not _src_logged:
+            _src_logged = True
+            log(f"  {tag}: SAMPLE-SRC src={st.get('src')} seq={st.get('seq')} "
+                f"me_id={st.get('me_id')} them_id={st.get('them_id')} me_x={st['me_x']:.1f} "
+                f"them_x={st['them_x']:.1f} room={st.get('room')}")
         if max_y_me is None or st["me_y"] > max_y_me:
             max_y_me = st["me_y"]
         sum_me += st["me_x"]

@@ -123,7 +123,7 @@ def read(iid=0):
         a["last_new"] = time.time()
     if not (st.flags & n.FLAG_P1) and not (st.flags & n.FLAG_P2):
         return None
-    return {"me_id": a["ids"][0], "them_id": a["ids"][1],
+    return {"me_id": a["ids"][0], "them_id": a["ids"][1], "src": "push", "seq": st.seq,
             "me_x": st.p1_x, "me_y": st.p1_y,
             "them_x": st.p2_x if st.flags & n.FLAG_P2 else 0.0,
             "them_y": st.p2_y if st.flags & n.FLAG_P2 else 0.0,
@@ -163,8 +163,20 @@ def read_direct(iid=0):
         return None
     if not f_me:
         return None
+    # IS THE ARMED ADDRESS STILL THE RECORD? fields() already read the id, so this costs nothing and
+    # it is the one test that separates "our fighter was frozen" from "we were reading a dead slot".
+    # Measured 2026-12-04T21:3xZ, run 20261204-213056: the row's sampled me_x was 1112.0 in all 115
+    # samples while the push file published p1_x 998..1028 at 60 Hz for the same window. A mismatch
+    # returns None so the caller re-derives the pair from the census (which prints its reason).
+    try:
+        _rid = int(f_me.get("id"))
+        if _rid != int(a["ids"][0]):
+            a["mismatch"] = (_rid, time.time())
+            return None
+    except (TypeError, ValueError):
+        pass
     room_v = room_now(a["pid"])
-    return {"me_id": a["ids"][0], "them_id": a["ids"][1],
+    return {"me_id": a["ids"][0], "them_id": a["ids"][1], "src": "direct", "seq": None,
             "me_x": f_me["x"], "me_y": f_me["y"],
             "them_x": (f_them or {}).get("x", 0.0), "them_y": (f_them or {}).get("y", 0.0),
             "have154": 1 if f_them else 0, "have242": 1,
