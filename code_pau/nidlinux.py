@@ -41,6 +41,10 @@ GAME = GAME_DIR / "Nidhogg.exe"
 PROCS = FARM / "procs.json"
 SPY = Path(__file__).parent / "spy/nidspy.so"
 DISPLAY_BASE = int(os.environ.get("NID_DISPLAY_BASE", "10"))
+# The farm's own displays are DISPLAY_BASE + instance id; farm.sh has swept 64 of them since the
+# beginning (`seq $DISPLAY_BASE $((DISPLAY_BASE + 63))`). clean_farm may not touch an Xvfb outside
+# that window: another worker's farm runs its own Xvfb in its own range.
+FARM_DISPLAY_SPAN = int(os.environ.get("NID_DISPLAY_SPAN", "64"))
 TAG = os.environ.get("NIDTAG", "")
 ART = Path(os.environ.get("NIDART", "/tmp/nidart" + (f"-{TAG}" if TAG else "")))
 
@@ -51,23 +55,117 @@ def _pids():
     return json.loads(PROCS.read_text()) if PROCS.exists() else {}
 
 
-def _ensure_display(disp, size="640x480x24"):
-    """Every instance gets its own Xvfb — unless a server (e.g. Xtigervnc) already owns it."""
-    if subprocess.run(["pgrep", "-f", f"Xvfb {disp} "], capture_output=True).returncode == 0:
-        return
-    # an Xtigervnc (or any) server may already be serving this display: never fight it
+# Displays THIS process started, disp -> pid of the Xvfb it spawned. A display served by anyone
+# else (another process, or an earlier run of this farm) is never "ours": accepting one is what
+# launched the game headless on 2026-12-04 (:88 answered from an Xvfb started Nov 25 and the game
+# held 0 X11 sockets, so winex11 never initialised).
+_OWN_DISPLAYS = {}
+
+
+def _display_socket(disp):
+    """Inode of /tmp/.X11-unix/X<n> for `disp`, or None when nothing is listening on it."""
     try:
-        _r = subprocess.run(["xdotool", "getdisplaygeometry"],
-                            env=dict(os.environ, DISPLAY=disp),
-                            capture_output=True, timeout=XDO_TIMEOUT)
-    except (subprocess.TimeoutExpired, OSError):
-        _r = _EMPTY
-    if _r.returncode == 0:
+        return os.stat(f"/tmp/.X11-unix/X{disp.lstrip(':').split('.')[0]}").st_ino
+    except OSError:
+        return None
+
+
+def _socket_holder_pid(ino):
+    """Pid holding socket inode `ino`, read from /proc/<pid>/fd (the root-cause measurement).
+
+    No psutil: pippi has no extra deps and /proc is exact about which process owns the display.
+    """
+    want = f"socket:[{ino}]"
+    try:
+        procs = list(Path("/proc").iterdir())
+    except OSError:
+        return None                            # no /proc (not Linux): nothing owns anything
+    for d in procs:
+        if not d.name.isdigit():
+            continue
+        try:
+            fds = os.listdir(d / "fd")
+        except OSError:
+            continue
+        for fd in fds:
+            try:
+                if os.readlink(f"/proc/{d.name}/fd/{fd}") == want:
+                    return int(d.name)
+            except (OSError, ValueError):
+                continue
+    return None
+
+
+def _display_owner(disp):
+    """Pid of the X server already serving `disp`, or None when nothing answers.
+
+    Liveness is the X11 socket, never a process name: on 2026-12-04 `pgrep -f 'Xvfb :88 '` passed
+    while the server was a Nov 25 leftover. A name match may refuse a display, never accept one.
+
+    """
+    ino = _display_socket(disp)
+    return _socket_holder_pid(ino) if ino is not None else None
+
+
+def _holds_x11_socket(pid, disp):
+    """True when `pid` has the X11 socket of `disp` open (its /proc/<pid>/fd names that inode)."""
+    ino = _display_socket(disp)
+    if ino is None or pid is None:
+        return False
+    want = f"socket:[{ino}]"
+    try:
+        fds = os.listdir(f"/proc/{pid}/fd")
+    except OSError:
+        return False
+    for fd in fds:
+        try:
+            if os.readlink(f"/proc/{pid}/fd/{fd}") == want:
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
+def _ensure_display(disp, size="640x480x24"):
+    """Every instance gets its own Xvfb — unless a server (e.g. Xtigervnc) already owns it.
+
+    A foreign server is REFUSED: an Xtigervnc the operator runs on purpose is the deliberate
+    exception, allowed only with NID_ALLOW_FOREIGN_DISPLAY=1 (that path is otherwise unchanged).
+    """
+    if disp in _OWN_DISPLAYS:
         return
-    subprocess.Popen(["Xvfb", disp, "-screen", "0", size, "-nolisten", "tcp"],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True)
+    owner = _display_owner(disp)
+    if owner is not None:
+        if os.environ.get("NID_ALLOW_FOREIGN_DISPLAY") != "1":
+            raise RuntimeError(f"foreign display {disp} owned by pid {owner}, refusing")
+        return
+    p = subprocess.Popen(["Xvfb", disp, "-screen", "0", size, "-nolisten", "tcp"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    _OWN_DISPLAYS[disp] = p.pid
     time.sleep(1.5)
+
+
+def assert_display(pid, disp):
+    """Refuse to continue unless the game process really talks to `disp`.
+
+    A game whose winex11 never initialised holds no X11 socket, and every later window/key/entry
+    step then fails with an unrelated symptom (2026-12-04: pid 3739081 held 0 X11 sockets on :88).
+    The socket is the proof. `xdotool getdisplaygeometry` is required where xdotool exists; on
+    pippi there is none, so the socket fd is the only proof and the geometry probe is skipped.
+    """
+    if not _holds_x11_socket(pid, disp):
+        raise RuntimeError(f"game pid {pid} holds no X11 socket on {disp}")
+    try:
+        r = subprocess.run(["xdotool", "getdisplaygeometry"],
+                           env=dict(os.environ, DISPLAY=disp),
+                           capture_output=True, timeout=XDO_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"game pid {pid} holds no X11 socket on {disp}")
+    except OSError:
+        return
+    if r.returncode != 0:
+        raise RuntimeError(f"game pid {pid} holds no X11 socket on {disp}")
 
 
 def start(n):
@@ -81,6 +179,46 @@ def _env_of(pid):
         return ""
 
 
+def _proc_starttime(pid):
+    """Kernel start time of a pid: /proc/<pid>/stat field 22 (clock ticks since boot), no psutil.
+
+    Field 2 (comm) may contain spaces and parentheses, so parse from the LAST ')' — everything
+    after it is whitespace-separated and stable.
+    """
+    try:
+        rest = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    except (IndexError, OSError):
+        return None
+    return int(rest[19]) if len(rest) > 19 else None
+
+
+def _farm_xvfbs():
+    """[(pid, display number, start time)] for every `Xvfb :N ...` process.
+
+    Cmdline only, so an Xvfb that does not name a `:N` display is left alone; the caller decides
+    whether N is the farm's. `Xvfb :88 -screen ...` has the display as argv[1].
+    """
+    out = []
+    try:
+        procs = list(Path("/proc").iterdir())
+    except OSError:
+        return out                             # no /proc (not Linux): no farm Xvfb to sweep
+    for d in procs:
+        if not d.name.isdigit():
+            continue
+        try:
+            argv = (d / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if len(argv) < 2 or os.path.basename(argv[0].decode("latin1")) != "Xvfb":
+            continue
+        disp = argv[1].decode("latin1")
+        if not disp.startswith(":") or not disp[1:].split(".")[0].isdigit():
+            continue
+        out.append((int(d.name), int(disp[1:].split(".")[0]), _proc_starttime(d.name)))
+    return out
+
+
 def clean_farm(fresh=False):
     """Kill only THIS farm's wine processes and clear stale locks.
 
@@ -90,6 +228,23 @@ def clean_farm(fresh=False):
     """
     farm = str(FARM)
     killed = 0
+    # Stale Xvfb in THIS farm's display range: the 2026-12-04 headless launches were a :88 Xvfb
+    # started Nov 25 that this farm never started. Kill only an Xvfb in the farm's own range that
+    # this process did not spawn and that started before this process — another farm's displays
+    # sit outside the range and are never touched.
+    mine = _proc_starttime(os.getpid())
+    for pid, num, started in _farm_xvfbs():
+        if not DISPLAY_BASE <= num < DISPLAY_BASE + FARM_DISPLAY_SPAN:
+            continue
+        if pid in _OWN_DISPLAYS.values() or f":{num}" in _OWN_DISPLAYS:
+            continue
+        if mine is None or started is None or started >= mine:
+            continue
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            continue
+        print(f"killed stale Xvfb :{num} pid {pid}")
     # Nidhogg.exe/steam.exe/explorer.exe too: stop() only knows the CURRENT procs.json, so a
     # start/stop cycle leaks the previous instance's game process (measured: 20 leaked after
     # five cycles). Same env-match rule as the wineservers: only this farm, never another.
@@ -148,7 +303,9 @@ def start_ids(ids, fresh=False):
     PROCS.write_text(json.dumps(procs, indent=1))
     time.sleep(20)
     for i in ids:
-        print(f"instance {i}: game pid {_game_pid(i)}")
+        pid = _game_pid(i)
+        print(f"instance {i}: game pid {pid}")
+        assert_display(pid, _display_of(i))     # refuse to continue on a headless launch
 
 
 def stop():
@@ -262,6 +419,23 @@ def window(i):
     return w[0] if w else None
 
 
+_NO_WINDOW_SAID = set()
+
+
+def _warn_no_window(i):
+    """One line, once per instance, when a window step finds nothing.
+
+    Says whether the game still holds its X11 socket: with a socket it is loading; without one it
+    never had a display and will never make a window (see assert_display).
+    """
+    if i in _NO_WINDOW_SAID:
+        return
+    _NO_WINDOW_SAID.add(i)
+    pid, disp = _game_pid(i), _display_of(i)
+    held = "holds" if _holds_x11_socket(pid, disp) else "holds no"
+    print(f"no window for instance {i}: game pid {pid} {held} X11 socket on {disp}")
+
+
 def _focus(i):
     w = window(i)
     if w:
@@ -327,6 +501,7 @@ def _geometry(i):
     """Window x, y, w, h as ints (needed by the ffmpeg capture path)."""
     w = window(i)
     if not w:
+        _warn_no_window(i)
         return None
     r = _xdo(["getwindowgeometry", "--shell", w], i, text=True) or _EMPTY
     out = r.stdout or ""
@@ -345,6 +520,7 @@ def grab(i, path="/tmp/nid_grab.png"):
         IMPORT = _which("import") or ""
     w = _focus(i)
     if not w:
+        _warn_no_window(i)
         return None
     if IMPORT:
         subprocess.run([IMPORT, "-display", _pids()[str(i)]["display"],
@@ -668,6 +844,7 @@ if __name__ == "__main__":
             time.sleep(5)
         else:
             print(f"no window after {limit:.0f}s")
+            _warn_no_window(int(sys.argv[2]))
     elif cmd == "fps":
         print(f"{fps(int(sys.argv[2])):.1f}")
     elif cmd == "ping":

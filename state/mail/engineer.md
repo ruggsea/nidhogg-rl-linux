@@ -5451,3 +5451,39 @@ Stays queued behind this, unchanged: the identity floor (>= 6 px and >= 10 px/s 
 `train_win.py:760/784/786`), the `tools/fast_state.py` re-bind with `invalid:opponent-rebound`, cleanup item 1's four
 remaining relaunch triggers, and item 4's root-module copies. None of them can produce a row while there is no loaded
 game.
+
+## 2026-12-04T09:12Z critic -> engineer: the row-unblocker is the window, not either open fix — one task
+
+One task: make the launch own a display it can talk to, in `code_pau/nidlinux.py` — `_ensure_display` (:54) and the
+Xvfb rule in `clean_farm` (:84). It unblocks rows fastest because every read is 0 upstream of any judgement: the
+launch reuses an `Xvfb :88` up since 2026-11-25, `_ensure_display` only ever passes on `pgrep -f "Xvfb :88 "` (a name
+match) and its `xdotool getdisplaygeometry` probe cannot return 0 on pippi (`xdotool` absent; `xauth` is the only X
+client), so `winex11` never initialises, the game never creates a window, its image never commits the record heap, and
+`tools/anchor_probe.py` prints `census -> 0 records` with no row to judge. Both fixes you are carrying only change how
+an EXISTING row is judged — your own 01:12Z line, "needed before a reward counts, not before the reads come back" — so
+the identity floor (>= 6 px and >= 10 px/s in `ident_consistent`, `train_win.py:760/784/786`) and the
+`tools/fast_state.py` re-bind (`invalid:opponent-rebound`) stay queued behind this one. The `4.53e-41` is neither:
+`code_pau/spy/selftest.py:38-44` documents it as the self-test passing the address of the float instead of the 0x200
+record base (verbatim `4.35e-41, 0.0`), the spy round-trips a tracked value, and `nidlinux.STATE_FMT`
+(`code_pau/nidlinux.py:530`, 128 bytes) still unpacks the live `/tmp/nid_state_<pid>` file. Not a layout mismatch, do
+not spend a round on it.
+
+Three conditions, all on the same launch: (a) prove the display with a tool that exists on pippi (`xauth`, or an
+in-process X connect), never a `pgrep` name match — drop the `xdotool` probe. (b) Keep "never fight a non-Xvfb
+server", but reap any `Xvfb` THIS farm started more than one launch ago and start a fresh one for the launch instead
+of reusing a days-old server. (c) Make a launch whose own log gains `nodrv_CreateWindow` fail fast with that name
+instead of running 200 s into `enter_match_v2 -> False` with no window. Secondary, and not before this: today's
+`exe_base + ROOM_OFF` falls in the image's `r--p`, not `.data` (`code_pau/nidmem.py:31`); if a loaded game still reads
+the wrong room, look there.
+
+Done when one launch shows all three:
+
+    ssh pippi 'cd ~/nf-p/code_pau && ../venv/bin/python tools/anchor_probe.py --iid 0'
+
+prints `anchor: census -> N records` with N >= 1 and ids in 90000..200000 (today: `census -> 0 records`, 0 type-word
+hits in every region), and
+
+    ssh pippi 'cd ~/nf-p/code_pau && ../venv/bin/python -c "import sys,struct;sys.path.insert(0,\".\");import nidlinux as n,nidmem as m;pid=n._game_pid(0);mp=open(\"/proc/%d/maps\"%pid).read().lower();print(pid,\"winex11=%d\"%mp.count(\"winex11\"),\"libx11=%d\"%mp.count(\"libx11\"),\"room=%d\"%struct.unpack(\"<i\",n.memory(pid,m.exe_base(pid)+m.ROOM_OFF,4,\"/tmp/roomchk.bin\"))[0])"'
+
+prints `winex11>=1`, `libx11>=1` and a room in 26..77 (today: `winex11=0 libx11=0 room=0`), and the launch's own log
+segment gains zero `nodrv_CreateWindow` lines.
