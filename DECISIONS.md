@@ -2484,3 +2484,29 @@ missing corroboration labelled `invalid:no-corroboration`.
 Until (a) and (c) are in, a `valid:*` row with a non-null reward carries a reward that can contain left-wall terms
 and an unmeasured identity. It counts as entry/reward plumbing, no more — route (b)'s ceiling (line 1158) does not
 move.
+
+## 2026-12-04T19:3xZ — third valid row, and the sample-rate/press chain that explains the discards
+
+Run `results/runs/20261204-191540-p869386` (pid 869386): row `g0i0r0` `validity: valid:infra-soak`,
+`fitness: 11.222`, `samples: 118`, `no_match: false`, `me_span [1054..1239]` (185.2 px).
+Next row in the same run: `me=[1889..1889]` — our fighter stood at x=1889 of the 0..1943 arena, the
+right wall, was pressed right for the whole window and therefore did not move, and the row was
+discarded as "our fighter moved only 0.0 px (no policy signal)". A wall is not a dead policy, so that
+discard rule needs a control test (press the opposite direction once) rather than a span > 0.
+
+Measured chain behind the earlier "0.0 px" discards, each number taken on the live game:
+- `n.key(0,"d",hold=0.30)` moved record 104069 (obj155) by +17 px; `n.spy_key` moved nothing in the
+  same test. `d` drives P1 (155), arrows drive P2 (244) - the documented mapping.
+- `window()` looked up the window on EVERY press, and `n.key` ran 3-4 xdotool calls (search,
+  getwindowname, windowfocus, key): ~350 ms per press, so the episode loop ran at 2.5 samples/s and
+  the 0.12 s hold landed in a gap. Cached window id + focus at most every 2 s: `window` now 0.007 s
+  and a press 149 ms; episode samples 112 -> 118-119.
+- `fast_state.read_direct` reads the two armed records in one go: 200/200 samples in 1.25 s
+  (**160/s**), against the census walk's 1.4 s per sample.
+- `round_pick` and `round_now` could return a SAME-TYPE pair (`me=obj155 id 103345, them=obj155 id
+  102833`), and `fast_state.arm` accepted it, so the armed "me" was a statuette while the keys drove a
+  third record. Both rules and `arm` now require a cross-type pair; measured after the fix:
+  `me=obj155 id 104069 x=948, them=obj244 id 104066 x=854`.
+- The in-process watchdog cannot fire on a deadlock (pid 554230 waited on a futex for 61 min with
+  STALL armed). `tools/stall_watch.py` now watches the log from outside and sends SIGUSR1 first, so
+  the hung thread's stack is in the log before the kill.
