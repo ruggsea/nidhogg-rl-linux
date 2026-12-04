@@ -2442,8 +2442,8 @@ Answers to the three questions asked, then the verdict.
 
 **1. Can any of them arm a non-cross-type pair? No — closed, three independent gates.**
 `round_pick` filters `cross = [r for r in others if r.get("type") != me.get("type")]` before choosing the
-nearest (`train_win.py:1000`-`1006`); the `round_now` upgrade requires `me2.get("type") != me.get("type")`
-(`train_win.py:969`); `arm()` refuses a same-type partner and re-picks from its own census, dropping the pair if
+nearest (`train_win.py:1022`); the `round_now` upgrade requires `me2.get("type") != me.get("type")`
+(`train_win.py:1131`); `arm()` refuses a same-type partner and re-picks from its own census, dropping the pair if
 none exists (`tools/fast_state.py:78`-`84`, plus the same refusal in `_pick_pair`). The failure mode is now a
 dropped episode with a printed reason, not a mis-armed pair. This closes the defect that produced
 `me=obj155 id 103159 / them=obj155 id 102749` and six consecutive 0.0 px rows.
