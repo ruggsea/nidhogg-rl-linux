@@ -404,7 +404,16 @@ def _display_of(i):
 
 
 def _scan_games():
-    """[(pid, DISPLAY value)] for every Nidhogg.exe, from /proc alone (no registry)."""
+    """[(pid, DISPLAY value)] for the actual Nidhogg.exe processes, best candidate first.
+
+    A plain substring test names three processes: the proton python wrapper
+    (`python3 .../proton waitforexitandrun .../Nidhogg.exe`), wine's steam.exe
+    (`c:\windows\system32\steam.exe /home/.../Nidhogg.exe`) and the game itself
+    (`Z:\home\...\Nidhogg.exe`). On 2026-12-04T14:1xZ `_game_pid` returned 77644 - the proton
+    wrapper - so the spy gate pinged a process without the spy and refused a run whose game
+    (79554) was alive and about to map its window. Only comm == Nidhogg.exe or an argv0 that IS
+    the exe counts; a comm match outranks a cmdline match; the newest wins otherwise.
+    """
     out = []
     for d in Path("/proc").iterdir():
         if not d.name.isdigit():
@@ -412,19 +421,21 @@ def _scan_games():
         try:
             comm = (d / "comm").read_text().strip()
             cmdline = (d / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
-            # comm is the right name for the native game; wine and proot can leave comm as the
-            # wrapper while cmdline still names the exe. Matching only comm returned [] while
-            # `pgrep -f Nidhogg[.]exe` found the game, so _game_pid gave pid None to the spy gate
-            # and the launch refused on a game that was running (2026-12-04, run 20261204-122710).
-            if comm != "Nidhogg.exe" and "Nidhogg.exe" not in cmdline:
+            argv0 = cmdline.split(" ")[0] if cmdline else ""
+            if comm == "Nidhogg.exe":
+                rank = 0
+            elif argv0.endswith("Nidhogg.exe"):
+                rank = 1
+            else:
                 continue
             env = (d / "environ").read_bytes().split(b"\0")
         except OSError:
             continue
         disp = next((e.split(b"=", 1)[1].decode() for e in env
                      if e.startswith(b"DISPLAY=")), "")
-        out.append((int(d.name), disp))
-    return out
+        out.append((rank, int(d.name), disp))
+    out.sort(key=lambda t: (t[0], -t[1]))       # comm match first, then the newest
+    return [(pid, disp) for _rank, pid, disp in out]
 
 
 def _env(i):
