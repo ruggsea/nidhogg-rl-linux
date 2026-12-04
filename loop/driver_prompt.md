@@ -1,4 +1,4 @@
-# Tick driver — nidhogg on artemis
+# Tick driver — nidhogg on pippi (farm `~/nf-p`), display `:88`
 
 You are one tick of an autonomous loop that runs **on artemis**, next to the game. A fresh pi process
 starts each tick, so **your memory is the files, not the conversation**. Read them before acting.
@@ -7,11 +7,15 @@ starts each tick, so **your memory is the files, not the conversation**. Read th
 
 ```bash
 cd ~/nidhogg-pau
+cat loop/STEERS_INBOX.md                   # what the next tick must do; newest first
+cat loop/OVERHAUL.md                       # the ordered plan and its stop rule
 cat loop/PI_TICKLOG.md | tail -40          # what previous ticks did
 python3 tools/plan.py next                 # the ONE step you are on
 python3 tools/claim.py list | tail -20     # what has actually been measured
-cat docs/ARTEMIS.md                        # how this host works
-cat loop/CONTINUE_ARTEMIS.md               # the standing brief
+head -30 docs/STATE.md                     # the cleanup list and its done-checks
+tail -40 DECISIONS.md                      # the ruling that binds this tick
+head -5 LIMITATIONS.md                     # the farm is pippi, not this Mac
+cat loop/CONTINUE.md                       # the standing brief
 ```
 
 ## 2. Then do exactly one step's worth of work — and prove it
@@ -36,13 +40,22 @@ If you cannot close the step this tick, say what blocked you in the ticklog and 
    with `pgrep -x Nidhogg.exe` (NOT `pgrep -f`, which matches the proton wrapper).
 5. **State comes from the LD_PRELOAD spy** (`spy/nidspy.so`). `/proc/<pid>/mem` is blocked here by
    `ptrace_scope` + wine reparenting — that was measured, not guessed.
+5b. **3-try stop rule** (`LIMITATIONS.md:32`): never patch the same check or entry heuristic a 4th
+   time. Switch mechanism or stop.
+5c. **No training while `outcome_term` is `absent`**, and none before steps 1–4 of `loop/OVERHAUL.md`
+   pass (`anchor_probe`, `selftest.py`, `identity_live.py 0`, `pyflakes`).
+5d. **Spy build rule**: any edit to `code_pau/spy/nidspy.zig` rebuilds `nidspy.so` and passes
+   `selftest.py` in the same tick, or the edit is reverted.
+5e. **One state path, one stuck rule**: no new one-off probes in `code_pau/tools/` (replace one), and
+   `entry_health.stuck` is the only relaunch trigger.
+5f. **Display precondition**: never launch unless the launch owns its own Xvfb and the game pid
+   holds an X11 socket fd (`9844e41`; `OVERHAUL.md` step 1).
 
 ## 4. Where the work stands (update this line each tick)
 
-Plan 4/24 closed: **01** attestation, **22** headless launcher, **23** Linux interface (bind
-`0x1908eec`), **24** attestation on artemis. Next: **02 — observe a real round transition** (room
-change, or both fighters teleporting) into `state/rounds.jsonl`.
+Rewrite this line every tick from `docs/STATE.md` and `loop/OVERHAUL.md`; do not carry a stale status.
 
+Standing facts: the state path is being overhauled (step 1 of `loop/OVERHAUL.md` is the display).
 Nothing is trained yet. 0 generations. 0 rounds. No win rate.
 
 ## 5. Close the tick
@@ -57,6 +70,9 @@ Append a short entry to `loop/PI_TICKLOG.md`:
 ```
 
 If the goal is reached or the route is genuinely exhausted, write `loop/VERDICT.md` — that stops the loop.
+
+Write `loop/VERDICT.md` and halt also when a stop rule fires: step 1 fails display/PID verification
+after 2 ticks, or step 5 fails to separate idle from a controlled kill within 12 hours.
 
 ## 6. END YOUR TURN when the step is done
 
