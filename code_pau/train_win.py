@@ -1312,6 +1312,18 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             log(f"  {tag}: no record answered d - relaunching into a drivable match")
             if not _acquire_episode(mgr, log):
                 break
+    # ARM THE FAST READER HERE, ONCE PER EPISODE. Measured 2026-12-04T20:0xZ, run
+    # 20261204-200109-p1006232: identity was consistent=yes (key_d_delta 18.0, actor 155@0x18e9000)
+    # while every one of the 114 window samples read me_x=1047 - the stale bridge file - because
+    # fast_state had no armed entry at that point and read_state fell through to the file. The
+    # identity just measured is exactly what arm() needs.
+    if _IDENT and _IDENT.get("consistent") and _IDENT.get("actor_id"):
+        try:
+            from tools import fast_state as _fsA
+            if _fsA.read_direct(0) is None:
+                _fsA.arm(0, _IDENT.get("actor_id"), None, log=lambda *_a: None)
+        except Exception as _e:
+            log(f"  fast_state arm skipped: {type(_e).__name__}: {_e}")
     rng = np.random.default_rng(seed)
     _episode_start = time.time()   # window the adversary judges this episode over
     # A match is ONE round. After it ends the fighters stay on screen but inert, so

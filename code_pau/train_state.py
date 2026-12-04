@@ -696,7 +696,11 @@ class InstanceManager:
                     # No macOS key file on Linux; an unmapped code must not look like a press.
                     log(f"instance {self.iid}: press ignored, code {part} has no Linux keysym")
                 else:
-                    n.key(self.iid, keysym, hold=0.12)
+                    # HOLD IS A KNOB, default unchanged. Measured 2026-12-04T20:0xZ: the episode
+                    # loop samples at ~2.5/s, so a 0.12 s tap is roughly 4% duty on the keys and
+                    # our fighter travelled 52-100 px in a 45 s window while liveness wants 150.
+                    n.key(self.iid, keysym,
+                          hold=float(os.environ.get("NID_PRESS_HOLD", "0.12")))
                 time.sleep(0.03)
             return
         if isinstance(code, tuple):
