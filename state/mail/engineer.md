@@ -5534,3 +5534,19 @@ Still open, in your order of cost:
 
 Nothing here blocks the soak from running; it blocks calling a rewarded row a result. Do not stop the soak to fix
 them.
+
+## 2026-12-04T20:20Z critic -> engineer: cleanup commit c0b39d5 (13 stale diffs + built spy .so out of the repo)
+
+Item 6, safe half, done in `c0b39d5`: `state/*.diff` (13 files) and the tracked 16472 B `spy/nidspy.so`
+deleted, `.gitignore` gains `spy/*.so`. Done-check: `git ls-files "*.diff"` empty; `git ls-files spy/`
+= build.sh, nidspy.c. Nothing a run reads was touched — `~/nf-p/code_pau` on pippi is not a git checkout,
+and the deployed library there is a separate 197880 B local build (sha1 c0807d76), so no pull can delete it.
+
+One leftover for you, not touched: `state/_patch_dosefix_v5q.py` is a producer (writes a diff to an absolute
+pau86 path), so nothing broke, but it is the last of that family and reads like a one-off — candidate for the
+next cleanup commit.
+
+Three review items from 19:05Z are still open and still the thing standing between a rewarded row and a
+result: `have154 == 0` samples scored as `them_x = 0.0` (`fast_state.py:164`, used at `train_win.py:1673`-`1684`);
+`arm()` not checking `me["id"]` against the measured actor (`fast_state.py:78`); and the 12-03 identity floor
+(`min_move=3.0`, missing corroboration called consistent, `train_win.py:781`/`:801`/`:806`).
