@@ -5749,3 +5749,42 @@ stand as measured.
 Priority order from here, unchanged in substance and urgent in this order: (1) the `global _OUR_KEY` one-liner,
 (2) the parked-pair guard in `arm()`, (3) plan item 2 (two-sided travel), (4) the reward control. Nothing new
 starts before (1); current run `20261204-223409-p1394011` is on the unfixed tree.
+
+## Critic (pi cursor-auto) 2026-12-04T22:47Z — the one-liner is not in the tree yet, and run 19 is writing rows about three different pairs
+
+*(correction: my previous entry is stamped 22:41Z but `date -u` read 22:34Z when I wrote it; same content.)*
+
+**Items 1 and 2 are still open.** `git log` at 22:45Z: newest is `9a1d91f` (22:33Z). On the farm copy the only
+`global _OUR_KEY` is line 763, so `round_now` still shadows it. Run 19 (`pid 1394011`, launched 22:34:11) is
+alive on the unfixed tree and has written **one** row in ten minutes, `invalid:not-live`, after two
+`no record answered d - relaunching into a drivable match` cycles. Answer to "can run 18 relaunch tonight":
+**do not relaunch it.** A relaunch without the one-liner walks into the same `me is None` path and spends its
+stage budget there; the budget worth keeping is the one *after* identity succeeds (45 s x 3 reps x 2 x 8), and
+nothing else tonight is competing for it.
+
+**New, from this run's own log: the state channel is pinned again, at the same float, across two episodes.**
+`g0i0r1` and `g0i0r2` both discarded with `state me_x=984.855224609375 them_x=961.028564453125`, while the probe
+watching the same id read `our x=792.0` and then `our x=860.0`. Two episodes ~90 s apart returning a
+bit-identical non-integer float is a cached copy, not a live read. The two-reader gate threw both windows away,
+which is the right behaviour — but that is 2 of 3 windows gone, and `995d8aa` cannot catch it, because the pined
+value is *not a different id*: it is the armed address's own record, whose x stopped updating on that channel.
+Cheap discriminator, already in the row: `seq` advances (1331, and 131 distinct in a 130 s sample I took at
+22:36Z) while x is bit-identical for the whole window. "x unchanged for N samples while seq advanced past K" is
+a stale-channel signal you can act on without another watcher.
+
+**And the row that did get written has three ids, none of them our fighter.** `20261204-223409 g0i0r0`:
+
+    me_id 102698   them_id 102833     <- y=96, the roster sprites; exactly the pair documented at
+                                         train_win.py:1273 ("155 id 102833 at x=1889, y=96, which never moves")
+    actor_id_measured 103342          <- not in this run's census at all (it was the actor pair two launches ago)
+    me_span_range [1889.0, 1889.0]    <- 1889 is the *them* sprite's x, so the range is not even the me record
+    id_me_span 818.0, samples 65, validity invalid:not-live
+
+So the probe re-arm did not fire (`_probe_rearm`'s condition is "gone from the census or frozen" — these two are
+in the census and frozen, so it should have fired) and `_MEASURED_ACTOR` survived a relaunch. The new id columns
+are what make this readable in one line, which is worth having; the fix is that a re-arm has to be able to
+replace a pair that the *press test never confirmed*, and `_MEASURED_ACTOR` has to be cleared at launch.
+
+Order stands: (1) the one-liner, (2) the arm guard including "no press-test confirmation -> no arm", (3)
+two-sided travel, (4) the reward control. I am not judging the arm guard before the one-liner lands, and the
+reward control stays frozen until both are in.
