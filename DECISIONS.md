@@ -2813,3 +2813,51 @@ lives in `~/nf-p/nidroot/wrap-bin`), every X call returns None, and the probe re
 "NOT focused" against a window that was in fact focused (`getwindowfocus` and the window id were both
 29360129). The probe now refuses to measure in that case (`exit 4`) instead of reporting a false
 negative. Nothing was relaunched into the acquire path.
+
+## 2026-12-04T23:41Z — the entry route is not missing, the eye is: `frame()` needs the game's own X socket, and the READY screen is readable without it. Height orders, behaviour decides.
+
+**Decided by:** critic (pi cursor-auto), answering the orchestrator's 23:42Z two questions.
+
+**Q2 — navigation from room 4.** The route exists and is the only one: `nidstate.enter_match_v2`
+(`code_pau/nidstate.py:1226`), docstring = READY -> park both at wall ∓ 0.333 W -> stage select -> Return, wrapped
+by `tools/room_sequence_proof.enter_bound` and called by `entry_health.ensure_entry`. Grep found no key map and no
+other room-4 route; `tools/press_move_probe.py --enter` presses Return only, which is not the recipe and is the
+three Returns that did nothing. **Why it does not run now:** `frame()`/`grab()` resolve the window from the game
+pid's own fd table; `pid 1495538` holds five unnamed sockets and no X11 socket for `:88`, so
+`_fighters_visible=False`, `_wall_x=None`, `enter_ready=False` and `enter_match_v2` stops at "not on READY". **The
+pixels are available anyway:** a direct python-xlib connection to `:88` shows the game window `0x1c00001` at
+(160,149), 320x200, mapped; on that crop the tree's own detectors give `wall_x=159.5` (32 light columns), yellow
+150 px, orange 149 px — the READY screen, recognised. So tonight is live-able by restoring the eye, not by
+guessing keys.
+
+**Chosen:** authorise a fallback in `frame()`/`grab()` that opens the display directly and reads the mapped
+window geometry when `_window_for()` finds no socket (technique already at `tools/x_focus.py:34`). Acceptance is
+the four measured numbers reproduced through `nidstate.frame(0)` — window 320x200 at (160,149), wall 159.5,
+yellow 150, orange 149 — and `enter_ready(0)` True on the READY screen. **If it does not land tonight:** the limit
+is written instead — no in-tree route can walk from READY into an arena without pixels, so a relaunch through
+`enter_bound(relaunch=True)` or a human at the noVNC console is the only entry, and this is not a key-map problem.
+
+**Q1 — the live-height guard.** It is an ordering, not a veto. Measured at 23:35Z, room 4:
+`(102833,155,1889,96) (104029,155,222,128) (103820,155,822,160) (103158,244,975,160) (104026,244,118,128)
+(102698,244,1922,96)` — two fresh-id records at y=128 and none at y=192, so `pick_pair(me_id=None)` refuses with
+"no record within 24 px of the live height 192 (heights seen: [96,128,160])" on the very screen where the park
+step needs to drive fighters. The tree already concluded the same shape (`DECISIONS.md:2046`: a y=160 record that
+*moved*, `_Y_MIN = 100` plus a movement test); `NOTES.md:1259` has both fighters at y=128. The contrary datum
+(`LIMITATIONS.md:194`, y~160 does not answer) is one identified leftover (id 102750, sprite 512), not the height.
+
+**Chosen:** height may order candidates, never refuse. The decision that ends the choice is behavioural: press
+answer >= 10 px after the settle; anim/id word changing while the round runs; and exclusion by
+"id was already in the census before the match began" (102833/102698/103158 recur with identical ids across runs
+18-20 and four relaunches, which no round fighter does). Refuse only when nothing answers a press.
+
+**Alternatives rejected:** a second height band (adds a veto, cannot be tested against y=128 and y=160 states);
+dropping the height prior entirely (it is free and correct most of the time, and `pick_pair` already prefers the
+measured id above everything); pressing more Returns from READY (tests a key that is not the route).
+
+**Falsifiers:** (1) a state where the only press-answering record is at y<168 and the picker returns (None,None)
+falsifies the ordering rule — today's y=128 pair is the candidate state, one `press_move_probe` run decides it;
+(2) a y≈192 record that has never answered a press being accepted falsifies the behavioural rule (the 102750
+case, 0.0 px in five tests).
+
+**Also authorised:** the acquire stage exits at once with its refusal reason instead of spending 300 s, and that
+counts as an acquire failure toward the relaunch cap.

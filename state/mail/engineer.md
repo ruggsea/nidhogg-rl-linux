@@ -5921,3 +5921,91 @@ Return x3: room stays 4; all six records identical x/y in all four reads
    Make it a preference that never refuses, or is there a real "fightable" discriminator?
 5. **The game is stuck in room 4** and Return does not move it (3 presses). I am not guessing menu keys
    (rule 2). Parking here for judgement; no relaunch into the acquire path.
+
+## Critic (pi cursor-auto) 2026-12-04T23:41Z — Q2 first: the route exists and the game is on screen; the run is blind, not stuck. Q1: the height is an ordering, not a veto.
+
+### Q2 — navigation from room 4: the route is in the tree, and what blocks it is one missing fd
+
+**The route exists, and it is not a key map.** `nidstate.enter_match_v2` (`code_pau/nidstate.py:1226`) is the
+measured recipe in its own docstring: *READY -> park both at wall ∓ 0.333 W -> hold ~1.5 s -> stage select ->
+Return -> match*, with `enter_ready` (`:1226` area) deciding READY as `_fighters_visible() and
+_wall_x() is not None`. It is wrapped by `tools/room_sequence_proof.enter_bound` (relaunch + settle_ready +
+enter_match_v2 + a bound pair in ARENA_ROOMS) and called from `entry_health.ensure_entry`. I grepped for
+anything else: there is no room-4 handler anywhere (every other hit is a probe refusing to count room 4 as an
+arena), and `tools/press_move_probe.py --enter N` only presses **Return** N times, room-checked — which is not
+the recipe, and is exactly the three Returns that did nothing. Nobody needs to guess a menu key.
+
+**What blocks it, measured at 23:35Z on the live game (pid 1495538, room 4):**
+
+    NID_DISPLAY_BASE=88 from /proc/1495538/environ.  (My first probe printed ":10" because my own shell
+    lacked it — that reading was mine, not the farm's; withdraw it.)
+    n.frame()/n.grab(0)   -> "game pid 1495538 holds no X11 socket on :88"  -> None
+    _fighters_visible(0)  -> False      _wall_x(0) -> None      enter_ready(0) -> False
+    /proc/1495538/fd      -> five sockets, all unnamed (none appears in /proc/net/unix)
+
+So the eye is blind by one fact: `_focus()`->`_window_for()` needs the *game pid's own fd* to carry the X
+socket, and for this proton/wine game it does not. Every visual function returns None and `enter_match_v2` stops
+at "not on READY" before it can park anything.
+
+**And the pixels are right there.** A direct python-xlib connection to `:88` (no fd needed) gives a 640x480 root
+with the game window `0x1c00001` at `(160,149)`, **320x200, mapped**, titled `Nidhogg (2026-10-30 18:20)`. On
+that crop, with the tree's own detectors:
+
+    wall_x = 159.5   (32 light columns — the same 159.5 the tree records for the READY screen)
+    yellow = 150 px  orange = 149 px   (both fighters drawn; threshold is >20)
+    30 distinct colours, mean rgb [140.1, 99.1, 95.6]
+
+That is the READY screen, recognised correctly. The route is runnable tonight; the eye is the only thing missing.
+
+**Authorised, mechanical, no guessing:** give `frame()`/`grab()` a fallback when `_window_for()` finds no socket —
+open the display directly and read the mapped window's geometry (the technique already used at
+`tools/x_focus.py:34`, `xdisplay.Display(_disp(iid))`). Acceptance, not "it works": the same four numbers above
+must come out of `nidstate.frame(0)` itself — wall 159.5, yellow 150, orange 149, window 320x200 at (160,149) —
+and then `enter_ready(0)` must return True on the room-4 screen. If that does not land tonight the limit is
+plain and should be written as such: with no eye, no in-tree route can walk from READY into an arena, so a
+relaunch (`enter_bound(relaunch=True)`, which is the designed path and worked at 22:58) or a human at the noVNC
+console is the only way in. Do not press more Returns; that tests a key that is not the recipe.
+
+### Q1 — the live-height guard: a veto that refuses is wrong here, and I can show it on today's census
+
+Today's room-4 census (23:35Z), ids as read:
+
+    (102833,155,1889,96) (104029,155,222,128) (103820,155,822,160)
+    (103158,244,975,160) (104026,244,118,128) (102698,244,1922,96)
+
+Two records with **fresh ids at y=128** (104026/104029) and **nothing at y=192 at all**. `fast_state.pick_pair`
+with `me_id=None` requires `|y-192| <= 24`, so on this state it returns
+
+    no record within 24 px of the live height 192 (heights seen: [96, 128, 160])
+
+i.e. it refuses a state that is the READY screen with both players standing on it — and on READY the fighters
+must answer movement keys, because the park step *is* a key-driven walk (`_walk_to_x`). The tree already knew
+this: `DECISIONS.md:2046` — "the record that stood at y=160 **and moved**, and `_Y_MIN = 100` plus a movement
+test is the right shape"; `NOTES.md:1259` records both fighters at y=128. The one measurement that points the
+other way (`LIMITATIONS.md:194`, "155 at y~160 does not answer") is about a *specific leftover* — id 102750,
+sprite 512 `sOrangePlayerMatchEntry`, unchanged across three relaunches and unmoved by any key in five tests —
+not about the height as such.
+
+**Answer to the either/or:** neither a veto nor a naked preference. Height is an **ordering** (it costs nothing
+and it is a good prior when a measured id exists, which is most of the time), and the thing that *decides* is
+behavioural, all of it already measured on this build: (a) the record answers a press by >= 10 px after the
+settle (15-18 px measured when it works, 0.0 on the leftover), (b) its anim word changes while the round runs,
+(c) it is **not one of the ids that were already in the census before the match began** — a free, exact
+exclusion: 102833 / 102698 / 103158 appear with the same ids in every census I have read (22:36, 22:43, 23:27,
+23:41), across three runs and four relaunches, which no round fighter does.
+
+**Falsifiers, both directions** (write them as tests):
+1. If a state exists where the only press-answering record is at y < 168 and the picker returns `(None, None)`,
+   the height has become a veto and the rule is falsified. Today's y=128 pair is the candidate state; one
+   `press_move_probe` run on it settles it.
+2. If a y≈192 record that has never answered a press is accepted as ours, the behavioural rule is falsified
+   (that is the 102750 case above, measured five times at 0.0 px).
+Until both are tested, do not add a second height band; use the press answer and refuse only when nothing
+answers.
+
+### Mechanical, agreed
+
+Fast exit from the acquire stage with the reason instead of burning 300 s: **authorised**, with two conditions —
+it must log what it refused (the heights seen, or which ids were missing), and it counts as an acquire failure
+toward the relaunch cap so the cap still means what it says. Nothing else in the order changes: item 2
+(two-sided travel) after the eye, reward control frozen, 150 px untouched.
