@@ -1124,7 +1124,11 @@ def round_now(iid, min_move=10.0):
     time.sleep(1.2)
     d = _census(gp)
     me2, them2, _w2 = round_pick(b, d, min_move=min_move)
-    if me2 is not None and me2["id"] != me["id"]:
+    # THE UPGRADE MUST STAY CROSS-TYPE. Measured 2026-12-04T18:5xZ, this exact line: round_pick
+    # returned a cross-type pair (155 id 104051 / 244 id 104048) and this reassignment replaced the
+    # partner with the second mover, a same-type record (155 id 103209 at the SAME x=1112), so
+    # fast_state armed two 155s and the row read me=[1112..1112].
+    if me2 is not None and me2["id"] != me["id"] and me2.get("type") != me.get("type"):
         them = me2                       # the other mover is the opponent
     return me, them or {"id": None, "type": None, "x": 0.0, "y": 0.0}, "ok"
 
