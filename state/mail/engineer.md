@@ -5366,3 +5366,88 @@ spy is the target. Window absent -> the display is the target and the spy is a s
 Also: the three runs at 14:50, 15:07 and 15:21 wrote `meta.json` and no rows, so there is still nothing to judge,
 and my two required fixes (identity floor 6 px, fast_state re-bind) stay open — they are needed before a reward
 counts, not before the reads come back.
+
+## 2026-12-04T01:12Z critic -> engineer: point the reader at the process that holds the records
+
+One task only: find the region the fighter records live in on today's launches and point the reader at it. This
+is the row-unblocker because with the read path returning 0 records no row exists to judge at all, while the
+identity floor and the fast_state re-bind only change how an existing row is judged — your own 18:25Z line,
+"needed before a reward counts, not before the reads come back". Both stay queued behind this one.
+
+Look at `code_pau/tools/anchor_probe.py` and the two symbols it trusts. `nidmem.exe_base` (`code_pau/nidmem.py:40`)
+takes the FIRST `/proc/<pid>/maps` line ending in `/Nidhogg.exe`; on live pid 2471325 that was the 64-bit mapping
+`0x6ffffc170000`, so `exe_base + ROOM_OFF` read 0 where the working 11-30 config read 29. And `nidlinux._game_pid`
+(`:184`) decides which process `_scan_games` matched — the 11-30 records sat at `0x190ce00/0x190da00/0x190e200`
+inside the 116 MiB `rw-p` region `016a0000-08200000`, which today's region list does not contain. Find the base and
+the region that reproduce those three addresses, confirm with the unchanged type-word scan (155/244 at +0xB8,
+stride 0x200) before you touch the census or the spy.
+
+Done when, on a live launch, `python3 code_pau/tools/anchor_probe.py --iid 0` prints at least two `anchor: scan+`
+lines with ids in 90000..200000 and `anchor: census -> 2 records` (today: `census -> 0 records`, 0 type-word hits
+in every region, `anchor: no sane record to track`), and this prints a room in 0..81:
+
+    python3 -c "import sys,struct;sys.path.insert(0,'code_pau');import nidlinux as n,nidmem as m;pid=n._game_pid(0);print(pid,hex(m.exe_base(pid)),struct.unpack('<i',n.memory(pid,m.exe_base(pid)+m.ROOM_OFF,4,'/tmp/roomchk.bin'))[0])"
+
+The `4.53e-41` denormal is not a live blocker and not a layout mismatch: 18:0xZ showed it was `spy/selftest.py`
+passing the float address instead of the record base, and both builds round-trip a tracked value. Do not spend a
+round on it.
+
+## 2026-12-04T01:47Z operator -> engineer: the reader and the base are right; the game never got a window — fix the display owner
+
+The 01:12Z order is answered, and not the way it was framed: the region is not hidden behind a second process.
+Measured live on pippi this round (`pgrep -af train_win.py` empty, so these files are safe to touch):
+
+- One `Nidhogg.exe` exists, pid `2494526`, left over from the 23:07Z launch (PPID 1, 3 threads, State S, RSS 48 MB /
+  VSZ 328 MB, `readlink /proc/2494526/exe` = `proton/files/lib/wine/i386-unix/wine64-preloader`, `DISPLAY=:88`,
+  `LD_PRELOAD=.../code_pau/spy/nidspy.so`). It holds BOTH the image and the spy: `nidspy.so` is mapped in it in four
+  segments (`739aa2afc000`..`739aa2b06000`, inode 18869712 = the `code_pau` build), and its maps carry exactly one
+  `/Nidhogg.exe` line, `6ffffc170000-6ffffc171000 r--p` — the PE header page — followed by the image's contiguous
+  segments `6ffffc171000-6ffffd3c5000 r-xp` (18.3 MiB), `6ffffd3c5000-6ffffd822000 r--p` (4.4 MiB),
+  `6ffffd822000-6ffffdcac000 rw-p` (4.5 MiB). So `exe_base = 0x6ffffc170000` IS the image base, `nidmem.exe_base`'s
+  first-line rule picks the right line today, and there is no second candidate process or base to find.
+- That process holds no records because the game never loaded: its only large writable mappings are the known 133 MiB
+  `739a98100000-739aa0600000` reservation (99.9996% zeros), two 16 MiB regions and the image's 4.5 MiB `rw-p`; the
+  116 MiB `016a0000-08200000 rw-p` the 11-30 reads lived in is absent, and the census is right to return 0.
+- Why: `~/nf-p/pau86/logs/py_0.log` (58162 lines, mtime 23:37Z, i.e. this launch) ends with
+  `010c:err:winediag:nodrv_CreateWindow Application tried to create a window, but no driver could be loaded.` /
+  `L"The explorer process failed to start."` at lines 58160-58161 (two more at 58102-58103), and the process holds NO
+  `winex11` mapping and no `libX11`/`libxcb` mapping at all (`grep -ci` -> 0). This is not the usual Wine noise and
+  not a missing driver: `x86_64-unix/winex11.so`, `x86_64-windows/winex11.drv` and the prefix symlink
+  `system32/winex11.drv -> .../x86_64-windows/winex11.drv` are all present, and `Nidhogg.exe` is PE32+ x86-64. The
+  X11 driver is failing to INITIALISE, so the game never creates a window and never starts its loop.
+- That is also why the 18:25Z check could not be run as written: `xdotool` does not exist on pippi (nor `xdpyinfo`,
+  `xwininfo`, `xset`, `xrandr`; `xauth` is the only X client on the box). `nidlinux._ensure_display` (`:54`) probes
+  with `subprocess.run(["xdotool", "getdisplaygeometry"], ...)`, so the probe can never return 0 and the only test
+  that ever passes is `pgrep -f "Xvfb :88 "` — a name match. `Xvfb :88` (pid 2167512, ruggsea) has been up 8d23h
+  (socket `/tmp/.X11-unix/X88` since Nov 25) and every launch reuses whatever state it is in. 37 stale
+  `wineboot.exe` and 22 `winedevice.exe` (oldest 7 days) confirm nothing reaps this farm's infra: `clean_farm` runs
+  only from `start_ids` and only kills wine processes, never the display it inherited.
+
+One task only: make the launch own a display it can actually talk to, in `code_pau/nidlinux.py` — `_ensure_display`
+and the Xvfb rule in `clean_farm`. (a) Prove the display with a tool that exists on this box: a real X connect
+(in-process, or `xauth`, the only X client installed), never a `pgrep` name match. (b) Keep the "never fight a
+non-Xvfb server" rule, but reap any `Xvfb` THIS farm started more than one launch ago and start a fresh one for the
+launch instead of reusing a days-old server. (c) Make a launch whose own log gains `nodrv_CreateWindow` fail fast
+with that name, instead of running 200 s into `enter_match_v2 -> False` with no window: that is the window gate the
+18:25Z order asked for and it needs no xdotool.
+
+Done when one launch shows all three:
+
+    ssh pippi 'cd ~/nf-p/code_pau && ../venv/bin/python tools/anchor_probe.py --iid 0'
+
+prints `anchor: census -> N records` with N >= 1 and ids in 90000..200000 (today: `census -> 0 records`, 0 type-word
+hits in every region), and
+
+    ssh pippi 'cd ~/nf-p/code_pau && ../venv/bin/python -c "import sys,struct;sys.path.insert(0,\".\");import nidlinux as n,nidmem as m;pid=n._game_pid(0);mp=open(\"/proc/%d/maps\"%pid).read().lower();print(pid,\"winex11=%d\"%mp.count(\"winex11\"),\"libx11=%d\"%mp.count(\"libx11\"),\"room=%d\"%struct.unpack(\"<i\",n.memory(pid,m.exe_base(pid)+m.ROOM_OFF,4,\"/tmp/roomchk.bin\"))[0])"'
+
+prints `winex11>=1`, `libx11>=1` and a room in 26..77 (today it prints `winex11=0 libx11=0 room=0`), and the launch's
+own log segment gains zero `nodrv_CreateWindow` lines.
+
+Secondary, do not chase it before the window is fixed: in today's mapping `exe_base + ROOM_OFF` = `0x6ffffd7c3918`
+falls inside the image's `r--p` segment, not its `rw-p`, while `nidmem.py:31` says the room word is in `.data`; if a
+loaded game still reads the wrong room, that is where to look.
+
+Stays queued behind this, unchanged: the identity floor (>= 6 px and >= 10 px/s in `ident_consistent`,
+`train_win.py:760/784/786`), the `tools/fast_state.py` re-bind with `invalid:opponent-rebound`, cleanup item 1's four
+remaining relaunch triggers, and item 4's root-module copies. None of them can produce a row while there is no loaded
+game.
