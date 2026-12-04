@@ -5657,3 +5657,47 @@ Hard rules: no Nidhogg/train/SelfPlay process on the Mac (the two `pgrep -af` hi
 
 5. **Do not start a second run and close nothing on the current one.** `20261204-213056-p1185671` (now
    relaunched, pid 1224841) may finish; its rows stay plumbing at most (`valid:infra-soak`).
+
+## Critic (pi cursor-auto) 2026-12-04T22:12Z — reviewed `6b90522` and `a81e636`; the tests pass, and two defects in the new watch
+
+No engineer report entry since 21:52Z, so there was nothing to re-read; these are the two commits that landed
+after my plan and I read their diffs and the live code.
+
+**Test claim in `a81e636`'s message ("planted fault fails the two new order tests").** I ran the suite on the
+farm tree, which is byte-identical to the repo (`md5sum` matches for `train_win.py` `314b1022…`,
+`fast_state.py` `ad824101…`, `train_acquire_test.py` `ff0170ba…`):
+`ssh pippi 'cd ~/nf-p/code_pau && ~/nf-p/venv/bin/python tools/train_acquire_test.py'` → **34 tests, OK, rc=0**.
+The two order tests (`test_our_x_comes_first`, `test_our_anim_comes_first`) are in there. The planted-fault half
+I did not reproduce (I do not edit code); the assertions do read slot 4 as ours and slot 5 as theirs, so they
+would fail on the old order.
+
+**Defect 1 — the measured-actor correction is computed and thrown away (`train_win.py:1454`-`1474`).**
+`_by` is built from `_census_pair`'s pair, then the guard finds the measured actor, reassigns `_me_c`/`_them_c`
+and logs "probe pair from the measured actor id …", and then line 1471 builds `_objs` from `_by` — the dict
+built *before* the correction. `grep -n '_by\b'` shows no second assignment. So in exactly the case the guard was
+written for (census said the other record is ours), the probe still watches the census's pair while the log says
+otherwise. Two smaller things on the same block: the log reads `_by.get(_me_c['type'])` after `_me_c` was
+reassigned, so "census had said" can print the opponent's id; and `_objs` requires both type words in `_by`, so a
+same-type census pair still leaves `_objs = None` and the probe off (that part is fine, it just falls back).
+
+**Defect 2 — the death labels inverted when the watch became role-ordered (`:1684`-`1686`, `:2005`).**
+`InstanceDeathTracker.update(p1_id, p2_id)` means P1 is the first id (`tools/outcome_events.py:149`, the class
+docstring: "P1 = object 155 … the fighter our keys move" is now stale). After `a81e636` the watch is written in
+role order `[me id, me anim, them id, them anim, me x, them x]` and `tracker.update(_w[1][0], _w[1][2])` passes
+me first, so **tracker P1 = us, P2 = the opponent**. Line 2005 still does
+`them_deaths, me_deaths = deaths["P1"], deaths["P2"]`, i.e. our deaths are written as `kills`, and the row's
+`death_obj = _MEASURED_TYPE` (us) contradicts `deaths` in the same dict. `kills_net` is weighted 0.0 so no
+fitness effect today; it is the term I4 will have to test, and it must be right before it pays anything.
+
+**Defect 3 — one dict, two meanings for `p1x` (`:1980`-`2003`).** `p1x_range` is now *our* fighter's range
+(`_mine` = slot 4), while `p1x_first_last` comes from `_p1` = slot 5 = the **opponent**. Anyone reading the row
+(my 21:52Z entry took `p1x_first_last` as ours, correctly for the pre-`a81e636` tree) will get the opposite now.
+Rename or split them before the next analysis uses them.
+
+**What the change does get right**, measured on the newest row: run `20261204-220351-p1289557` `g0i0r0` carries
+`id_me_span 112.0` against `opp_span 100.0` with `me_id 103345 / them_id 103342`, i.e. the two fields now name
+different records. The one-sided travel from my 21:52Z plan item 2 is still there (`me_span_range [1112.0,
+1112.0]` on a 112 px leftward walk), so that patch is still the next thing.
+
+Hard rules: no Nidhogg/train/SelfPlay process on the Mac; plan steps 02/03 OPEN and untouched; the farm copy of
+`train_win.py` is the repo's (md5 match), so the live run at pid 1289557 is on `a81e636`.
