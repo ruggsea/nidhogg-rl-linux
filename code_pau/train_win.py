@@ -404,6 +404,9 @@ def read_state(iid):
     return read_state_direct(iid)
 
 
+_FS_ERR_PRINTED = False
+
+
 def read_state_direct(iid):
     """The same dict from the records themselves, for a build that writes no state file.
 
@@ -436,8 +439,14 @@ def read_state_direct(iid):
             d = _fs.read_direct(iid)
         if d is not None:
             return d
-    except Exception:
-        pass
+    except Exception as _e:
+        # NEVER SILENT. A swallowed exception here is exactly how an episode reads the bridge file
+        # while the identified actor moves elsewhere (me_span [1112..1112] against actor x=997).
+        global _FS_ERR_PRINTED
+        if not _FS_ERR_PRINTED:
+            print(f"  fast_state: read failed ({type(_e).__name__}: {_e}); falling back to the "
+                  f"census", flush=True)
+            _FS_ERR_PRINTED = True
     me, them, _diag = _census_pair(iid)
     if me is None:
         return None

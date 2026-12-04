@@ -143,7 +143,13 @@ def read_direct(iid=0):
     press had moved that same record. Two reads per sample is ~1 ms, which is what the policy needs
     to steer.
     """
-    a = _ARM.get(iid)
+    # THE KEY MAY NOT MATCH. Measured 2026-12-04T19:4xZ: the trainer arms with iid 0 and then asks
+    # read_state_direct(mgr.iid), and every episode read the bridge file instead (me_span
+    # [1112..1112] constant while the identified actor 103345 sat at 997). One armed entry is
+    # unambiguous, so it is used whatever key was asked for.
+    a = _ARM.get(iid) or _ARM.get(0)
+    if a is None and len(_ARM) == 1:
+        a = next(iter(_ARM.values()))
     if not a:
         return None
     n = _n()
