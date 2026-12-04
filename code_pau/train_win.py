@@ -1013,9 +1013,17 @@ def round_pick(before, after, min_move=10.0, max_gap=900.0):
                             f"(best {best:.1f}; {len(a)} records in the band)")
     me = a[movers[0][1]]
     others = [r for i, r in a.items() if i != movers[0][1] and abs(r["x"] - me["x"]) <= max_gap]
-    if not others:
-        return None, None, "no second fighter within %d px" % int(max_gap)
-    them = min(others, key=lambda r: abs(r["x"] - me["x"]))
+    # THE PAIR IS CROSS-TYPE. Measured 2026-12-04T18:4xZ: round_pick returned
+    # `me=obj155 id 103159 x=1112, them=obj155 id 102749 x=943` - two records with the SAME type
+    # word - and fast_state armed them. Our keys drove a THIRD record (244 id 103156, ACTOR line),
+    # so the armed "me" never moved, every episode was discarded for "our fighter moved only 0.0 px",
+    # and the row's own id_change named still another P1 (102749). Two records of one type cannot be
+    # the two fighters: one P1 and one P2 is the only pair a versus match has.
+    cross = [r for r in others if r.get("type") != me.get("type")]
+    if not cross:
+        return None, None, (f"no cross-type fighter within {int(max_gap)} px of obj{me.get('type')} "
+                            f"id {me.get('id')} ({len(others)} same-type record(s) ignored)")
+    them = min(cross, key=lambda r: abs(r["x"] - me["x"]))
     return me, them, "ok"
 
 
