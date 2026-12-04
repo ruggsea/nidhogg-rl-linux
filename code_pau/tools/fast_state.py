@@ -52,6 +52,46 @@ def _room_addr(pid):
     return exe_base(pid) + ROOM_OFF
 
 
+LIVE_Y = 192.0            # the fighting height measured in room 29 (and every rewarded row)
+LIVE_Y_BAND = 24.0        # +/- the band that admits a record; outside it the census holds rosters
+
+def pick_pair(recs, me_id=None):
+    """(me, them, why): the cross-type pair to arm on, or (None, None, why) to refuse the arm.
+
+    PURE, so the choice is testable without a game. THE FIRST CANDIDATE WAS A STATUE. The old rule was
+    `cand = [r for r in recs if 100 <= y <= 260]; me = cand[0]`, and that band (and the census order)
+    admits the parked roster records at y 96-160 before the live pair at y 192: measured
+    2026-12-04T22:2xZ, run 20261204-222200-p1344668 armed the spy on me=102924/them=102921 (both
+    y=160, one of them 426 px from the fight) while our measured actor 104002 stood at y=192. A
+    measured id always wins (the press test is evidence); without one the arm takes the record at the
+    live height and REFUSES rather than programming the spy on a statue, so the caller's stage budget
+    reports it instead of the row carrying a stranger's positions.
+    """
+    by_id = {r["id"]: r for r in recs}
+    if me_id is not None:
+        me = by_id.get(me_id)
+        if me is None:
+            return None, None, f"the measured id {me_id} is not in the census"
+        why = "the press test named it"
+    else:
+        cand = [r for r in recs if abs(r.get("y", 0.0) - LIVE_Y) <= LIVE_Y_BAND]
+        if not cand:
+            heights = sorted({round(r.get("y", 0.0)) for r in recs})
+            return None, None, (f"no record within {LIVE_Y_BAND:.0f} px of the live height "
+                                f"{LIVE_Y:.0f} (heights seen: {heights})")
+        me = min(cand, key=lambda r: abs(r["y"] - LIVE_Y))
+        why = f"at the live height (|y-{LIVE_Y:.0f}| smallest)"
+    others = [r for r in recs if r["id"] != me["id"] and r.get("type") != me.get("type")]
+    if not others:
+        return None, None, f"no cross-type partner for id {me['id']} (obj{me.get('type')})"
+    # a partner at the live height first: the two fighters share it (measured y=192 for both in
+    # room 29), and a cross-type record at y=96 is a roster sprite
+    near = [r for r in others if abs(r.get("y", 0.0) - LIVE_Y) <= LIVE_Y_BAND]
+    pool = near or others
+    them = min(pool, key=lambda r: abs(r["x"] - me["x"]))
+    return me, them, why
+
+
 def arm(iid=0, me_id=None, them_id=None, log=print):
     """Walk the census ONCE and program the spy. True when the file starts publishing."""
     n = _n()
@@ -60,28 +100,18 @@ def arm(iid=0, me_id=None, them_id=None, log=print):
         return False
     from tools.enter_live import census
     recs = census(pid)
-    by_id = {r["id"]: r for r in recs}
-    me = by_id.get(me_id) if me_id is not None else None
+    # THE PAIR IS CROSS-TYPE AND AT THE LIVE HEIGHT (see pick_pair): the old "first record in a 100-260
+    # band" picked the parked roster pair, and callers handed arm() two records with the SAME type word
+    # (`me=obj155 id 103345, them=obj155 id 102833`) through the jump rule and the round_now upgrade.
+    # Either way our keys drove a third record while every sample described a statue.
+    me, them, _why = pick_pair(recs, me_id)
     if me is None:
-        # fall back to the pair rule: the first record that is on a live height
-        cand = [r for r in recs if 100.0 <= r.get("y", 0.0) <= 260.0]
-        me = cand[0] if cand else None
-    if me is None:
+        log(f"  fast_state: refusing to arm: {_why}")
         return False
-    them = by_id.get(them_id) if them_id is not None else None
-    # THE PAIR IS CROSS-TYPE, ALWAYS, HERE. Measured 2026-12-04T18:4x-19:0xZ: callers handed arm()
-    # two records with the same type word (`me=obj155 id 103345, them=obj155 id 102833`) through the
-    # jump rule and the round_now upgrade, and every episode then showed our fighter at 0.0 px while
-    # our keys drove a third record. A versus match has one P1 and one P2; a same-type partner is
-    # not a partner, so it is re-picked from this census (or dropped, which makes arm() fail loudly
-    # rather than program the spy with a statuette).
-    if them is not None and them.get("type") == me.get("type"):
-        log(f"  fast_state: refusing a same-type pair ({me['id']}/{them['id']} both obj{me['type']})")
-        them = None
-    if them is None:
-        others = [r for r in recs if r["id"] != me["id"] and r.get("type") != me.get("type")]
-        if others:
-            them = min(others, key=lambda r: abs(r["x"] - me["x"]))
+    if them_id is not None:
+        _t = next((r for r in recs if r["id"] == them_id), None)
+        if _t is not None and _t.get("type") != me.get("type"):
+            them = _t
     ta = _tick_addr(pid)
     n.track(pid, me["addr"], (them or {}).get("addr", 0), _room_addr(pid), ta or 0)
     # `verified`: this address came from a census walk taken just now, so the id read at it is

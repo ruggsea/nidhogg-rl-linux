@@ -106,6 +106,36 @@ class FastState(unittest.TestCase):
 
 
 
+class PickPairAtTheLiveHeight(unittest.TestCase):
+    """The spy's pair is the fighting pair, not the first record in a wide band (run 222200 armed
+    me=102924/them=102921, two parked records at y=160 and y=160, against our actor 104002 at y=192)."""
+
+    PARKED = [{"id": 102924, "type": 155, "x": 426.0, "y": 160.0},
+              {"id": 102921, "type": 244, "x": 166.0, "y": 160.0},
+              {"id": 103209, "type": 155, "x": 1112.0, "y": 99.0}]
+    LIVE = [{"id": 104002, "type": 155, "x": 1108.0, "y": 192.0},
+            {"id": 103999, "type": 244, "x": 1035.0, "y": 192.0}]
+
+    def test_it_takes_the_live_pair_when_one_exists(self):
+        me, them, why = fs.pick_pair(self.PARKED + self.LIVE)
+        self.assertEqual(me["id"], 104002, why)
+        self.assertEqual(them["id"], 103999, why)
+        self.assertEqual((me["y"], them["y"]), (192.0, 192.0))
+
+    def test_it_refuses_a_census_with_no_live_height(self):
+        me, them, why = fs.pick_pair(self.PARKED)
+        self.assertIsNone(me)
+        self.assertIsNone(them)
+        self.assertIn("live height", why)
+        self.assertIn("160", why)          # the heights it saw are in the reason
+
+    def test_a_measured_id_outranks_the_height(self):
+        me, them, why = fs.pick_pair(self.PARKED + self.LIVE, me_id=102924)
+        self.assertEqual(me["id"], 102924)
+        self.assertIn("press test", why)
+        self.assertEqual(them["type"], 244, "the partner is still cross-type")
+
+
 class XdotoolDeadline(unittest.TestCase):
     """A wedged X server must cost seconds, not the run (2026-12-03T11:38Z: 1 h 45 min on one
     `xdotool search` that never returned)."""
