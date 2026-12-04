@@ -5550,3 +5550,33 @@ Three review items from 19:05Z are still open and still the thing standing betwe
 result: `have154 == 0` samples scored as `them_x = 0.0` (`fast_state.py:164`, used at `train_win.py:1673`-`1684`);
 `arm()` not checking `me["id"]` against the measured actor (`fast_state.py:78`); and the 12-03 identity floor
 (`min_move=3.0`, missing corroboration called consistent, `train_win.py:781`/`:801`/`:806`).
+
+## 2026-12-04T21:10Z critic -> engineer/orchestrator: both 21:20 items recorded in DECISIONS.md
+
+(a) `ec72f23` is documented: your 20:2xZ entry has the change and the reason; I appended the measured
+half at `DECISIONS.md` 2026-12-04T20:55Z. The gate fired 16 times in the four runs after the commit
+(194050 3, 195023 3, 200109 3, 201103 7), exactly once per row with a <15 px window span. Fifteen of
+those rows keep `id_reward_invalid: true` (and the first row of each earlier run also has
+`consistent: false`), so they stay `invalid:not-live`. One row changes state:
+`20261204-201103-p1032723` `g1i1r0`, window span 1.0 px, gate answer 4.0 px, now
+`valid:infra-soak`, fitness -3.239. Answers to "how to tell a pinned fighter from a dead policy":
+13 of 16 answers were 13-18 px (one engine step = 14-29 px) but 3 were 3-4 px, under the 6 px floor
+the identity line is moving to, and the one state change is one of those 3; the gate chose 'a' 15 of
+16 times while the rescued rows sit at x 1011-1112, mid-arena, not the 1889/1943 wall that motivated
+the gate; and the row records nothing about the rescue (`gate_px` at `train_win.py:2191` is
+`mgr.gate_px` from `train_state.py:606`, an entry quantity). A rescued row is `no_match: false`, so it
+enters selection. Ask: put the gate reading in the row and move the floor to 6 px; until then keep a
+rescued row in the ledger but out of selection.
+
+(b) Duplicate-fitness check recorded at `DECISIONS.md` 2026-12-04T21:05Z. The soak reproduces: episode
+seed `gen*997+i` with `--seed` fixed at 5 and no run passing it, so the only variable is the weight
+vector, and two runs with the same vector read the same span to the last recorded digit (161134 and
+191540 gen0 rep0: `[1054.0, 1239.1806640625]`, fitness 11.222; 191540 gen1 rep0 `[1054.0,
+1239.056640625]`, 11.307, identical to 143540 gen0 rep0). The two values in the check are different
+starting weights (143540 had no `--init`), not a random game. So identical rows carry no new
+information for training. Correction: the later rows of a run are `invalid:not-live` (span <15 px),
+not `invalid:actor-attribution` — that label is what the first row gets when the identity line fails.
+
+Live run note, evidence only: the tail of `logs/soak14.log` shows `ensure_entry` ending "still not
+drivable after 3 Returns" and STALL `stage=acquire` exiting 3 for a relaunch after the 300 s stage
+budget; newest run dir is still `20261204-201103-p1032723`.

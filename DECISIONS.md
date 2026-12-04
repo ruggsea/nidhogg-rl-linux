@@ -2539,3 +2539,82 @@ Three defects stood between the previous run and this row, each measured:
 The planted-fault check for the control gate: with the arena guard replaced by `if False:`, the new
 `test_it_never_presses_in_a_menu` fails and the other 31 tests pass; restoring the file makes the
 suite 32/32 OK.
+
+## 2026-12-04T20:55Z — critic: the control gate's rows re-checked (16 firings, one row changes state)
+
+**Chosen:** keep `control_gate()` as a test, but raise its floor from 3.0 px to the same 6 px the
+identity line is being moved to, and write its reading into the row. Keep a gate-rescued row in the
+ledger and out of selection until that is done.
+
+**Alternatives:** keep the span-only discard (rejected: the span alone did write off a drivable
+fighter); keep the gate at 3.0 px and score rescued rows as ordinary (rejected below).
+
+**Why:** the engineer's 20:2xZ entry already documents what `ec72f23` changed and why the change is
+right — a fighter pressed into a wall cannot move, so a 0 px span is not a policy measurement, and
+the press adds a second direction to the control test. That part is accepted. This entry adds the
+half the re-check asked for, measured on every row written after the commit in the four runs
+`20261204-194050-p948432`, `-195023-p975169`, `-200109-p1006232`, `-201103-p1032723`.
+
+**What the gate let through.** It fired 16 times, exactly once for each row whose window span was
+under the 15 px discard line: 3, 3, 3 and 7 rows. Fifteen of the 16 keep another disqualifier, so
+their label does not move: all fifteen carry `id_reward_invalid: true` (still `invalid:not-live`),
+and the first row of each of the three earlier runs also has `consistent: false`
+(`invalid:actor-attribution`). **One row changes state: `20261204-201103-p1032723` `g1i1r0` — window
+span 1.0 px, gate answer 4.0 px, `no_match: false`, `validity: valid:infra-soak`, `fitness -3.239`,
+ts 1796416781.0.** It would have been `invalid:not-live` without the gate (1 px span, 59 samples).
+
+**How to tell a pinned fighter from a dead policy.** The 16 answers spread 3-18 px: 13 were 13-18 px
+(one engine step here is 14-29 px), 3 were 3-4 px. Those three sit under the 6 px floor the identity
+line is being moved to (2026-12-03 decision), and the one row whose state changes is one of them: a
+4 px reading, on a window where the policy travelled 1 px. Two further facts say the same. (i) The
+gate chose `'a'` 15 times of 16, so the fighter was right of the 971.5 midpoint, but the recorded x
+of the rescued rows is 1011-1112 — mid-arena, not the 1889/1943 wall of the row that motivated the
+gate. Most of the rescued set is drivable-and-inert, not pinned. (ii) The row cannot show the
+rescue: `gate_px` in the row (`train_win.py:2191`) is `mgr.gate_px`, an entry-gate quantity set at
+`train_state.py:606` (`max(results.values())`), not this gate's reading, which exists only in the run
+log. So a rescued row cannot be identified from the row alone.
+
+**Consequence for training.** A rescued row has `no_match: false`, which sends it into selection
+(`_selection_fits`), so an episode in which our policy produced 1 px of travel now carries a fitness
+(-3.239) made from the opponent's movement and our standing spot. Recorded so whoever judges a
+`valid:infra-soak` row knows it may be a gate rescue with no policy action in the window.
+
+**Decided by:** critic. **Change if:** the engineer records the gate reading in the row and moves
+the floor to 6 px — then a rescued row is auditable and can be scored.
+
+## 2026-12-04T21:05Z — critic: duplicate-fitness check — the soak reproduces, so an identical row carries nothing
+
+Evidence read on pippi, three run dirs, three separate `episodes.jsonl` hashes, separate episode
+timestamps (not a re-read or a copy): `20261204-143540-p173210` gen0 rep0 fitness **11.307** ts
+1796395226.72; `20261204-161134-p335867` gen0 rep0 **11.222** ts 1796400976.85;
+`20261204-191540-p869386` gen0 rep0 **11.222** ts 1796412022.29 and gen1 rep0 **11.307** ts
+1796412487.81. Hashes `d5813408...` / `fe457c79...` / `200a5f93...`.
+
+**Chosen:** treat the soak as reproducible — a rerun with the same weights and the same episode seed
+is a re-measurement, not a new data point.
+
+**What is measured.** The policy is deterministic given its weights and the episode seed: episode
+seed is `gen*997+i` (`train_win.py:2680`, `:2726`), `--seed` defaults to the fixed 5 (`:2532`) and no
+run in the check passed it. Weights come from `Population(seed=5)`, with `pop.W[0]` replaced by
+`/tmp/nid_best_win.json` when `--init` is given (`:2582-2596`; the warm-start loop then fails on a
+population smaller than 4 and prints "warm start skipped" after `W[0]` was already assigned — in
+soak12/13/14). Two runs that loaded the same weight vector reproduced the same episode to the last
+recorded digit: `161134` and `191540` gen0 rep0 both read span `[1054.0, 1239.1806640625]` and
+fitness `11.222`; `191540` gen1 rep0 read span `[1054.0, 1239.056640625]` and fitness `11.307`,
+exactly `143540` gen0 rep0's value. Runs that started from different weights differ (11.307, 11.309,
+11.222, -17.0, 12.23, -3.239). So the two values are not the game being random: `143540` launched
+without `--init` (argv `--instances 1 --gens 40 --pop 1 --reps 3 --window 45`), the later ones with
+it.
+
+**Therefore:** with the same weights and seed the whole pipeline (policy, game, read) reproduces to
+at least the recorded precision, so **identical rows carry no new information for training** — a
+rerun adds nothing unless the weights or the game state change. The soak yields at most one scored
+row per run: 145 rows on disk, 8 labelled `valid:*`. The later rows of a run are the ones that go
+`invalid:not-live` (window span under 15 px — the 16 rows above); `invalid:actor-attribution` is what
+the first row of a run gets when the identity line fails, because `row_validity` checks identity
+before liveness (`train_win.py:1271-1283`). Correcting the brief: the later reps come out
+`invalid:not-live`, not actor-attribution.
+
+**Caveat:** this is determinism of the recorded outcome for a fixed weight vector. It says nothing
+about whether a different weight vector gives the same span, which is what the soak is for.
+**Decided by:** critic.
