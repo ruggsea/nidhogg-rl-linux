@@ -1230,24 +1230,17 @@ def moving_ids(prev, recs, now, min_px=MOVE_MIN_PX, min_rate=MOVE_MIN_RATE):
     return out
 
 
-def _my_slot():
-    """Which watch slot carries OUR fighter: 4 (the 155 x) or 5 (the 244 x), by the press test.
-
-    THE WATCH IS KEYED BY TYPE, THE ROLE IS MEASURED. `_probe_watch_addrs` builds the watch as
-    [155 id, 155 anim, 244 id, 244 anim, 155 x, 244 x], and this loop read slot 5 as `us` ("244 = us
-    (L89)"). The press test measures the opposite on this build: `n.key(0,"d",hold=0.30)` moves the
-    type-155 record (id 104069, +17 px) and `n.spy_key(p,"Right")` moves the type-244 one (id 104066,
-    +15 px), and `ACTOR actor=155@0x190d600` agrees episode after episode. With slot 5 hardcoded,
-    `id_probe["me_x"]` - the list the liveness gate and the row's `id_me_span` are computed from - was
-    the OPPONENT's x: measured 2026-12-04T21:0xZ, run 201103 g0i0r0 carried id_me_span 406.0 for the
-    opponent while the record our keys drove (187.0) sat in the field named `opp_span`. So the slot
-    follows the measured type and falls back to 5 only when no measurement exists.
-    """
-    return 4 if _MEASURED_TYPE == 155 else 5
-
-
 def _probe_watch_addrs(me, them):
-    """The six addresses the spy watches: id and sprite for both records, then x for both."""
+    """The six addresses the spy watches, IN ROLE ORDER: [me id, me anim, them id, them anim, me x,
+    them x]. Slot 4 is OUR fighter's x and slot 5 is the opponent's, whoever they are.
+
+    THE ROLE, NOT THE TYPE. The setup path built the same watch in TYPE order (155 first, 244 second,
+    see below) and `_my_slot()` guessed the slot from the measured type, so on a launch where our
+    fighter was the 244 record the row's `id_me_span` came from a THIRD record: measured
+    2026-12-04T21:4xZ, run 20261204-214555-p1224841 row g0i0r0 - our actor 104113 (type 244), the
+    watch held 103932 (155) and 104416 (244, not our actor), `id_me_span` 164.0 px against the
+    sampled 92.0 px, and `opp_span` 0.0 px for a record that never moved.
+    """
     addrs = []
     for r in (me, them):
         addrs += [r["addr"] + 0xB4, r["addr"] + 0xBC]
@@ -1454,25 +1447,45 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     _objs = None
             except Exception as _e:
                 log(f"  {tag}: probe gate skipped ({_e!r})")
+            # ROLE-KEYED WHEN THE PRESS TEST NAMED OUR FIGHTER. The 155/244 order below is the
+            # fallback for a launch whose identity could not be measured, not the default.
             _me_c, _them_c, _diag_c = _census_pair(mgr.iid)
             if _me_c and _them_c:
                 _by = {_me_c["type"]: (_me_c["addr"], _me_c["id"]),
                        _them_c["type"]: (_them_c["addr"], _them_c["id"])}
+                # the measured pair replaces the guessed one, in the same [me, them] order
+                _aid_m = (_MEASURED_ACTOR or {}).get("id")
+                if _me_c and _aid_m is not None and _me_c.get("id") != _aid_m:
+                    # _census_pair named the other record as ours; take the measured one and its
+                    # nearest cross-type partner instead of trusting either type word
+                    _recs_m = [r for r in (_diag_c.get("recs") or []) if r.get("id")]
+                    _mine_m = next((r for r in _recs_m if r["id"] == _aid_m), None)
+                    if _mine_m is not None:
+                        _others_m = [r for r in _recs_m
+                                     if r["id"] != _aid_m and r.get("type") != _mine_m.get("type")]
+                        if _others_m:
+                            _me_c = _mine_m
+                            _them_c = min(_others_m, key=lambda r: abs(r["x"] - _mine_m["x"]))
+                            log(f"  {tag}: probe pair from the measured actor id {_aid_m} "
+                                f"(census had said {_by.get(_me_c['type'], ('?', '?'))[1]})")
                 if 155 in _by and 244 in _by:
                     _objs = {155: _by[155], 244: _by[244]}
                     log(f"  {tag}: id-change probe pair from census: 155 {_by[155][0]:#x} "
                         f"id {_by[155][1]}, 244 {_by[244][0]:#x} id {_by[244][1]}")
             if _objs and 155 in _objs and 244 in _objs:
-                _addrs = []
-                for _o in (155, 244):
-                    _addrs += [_objs[_o][0] + 0xB4, _objs[_o][0] + 0xBC]
-                for _o in (155, 244):        # +0xEC x: the respawn-jump discriminator
-                    _addrs.append(_objs[_o][0] + 0xEC)
+                # ME FIRST (role order), matching _probe_watch_addrs: our record's id and anim, the
+                # opponent's, then our x and the opponent's x.
+                _me_o = _objs.get(_MEASURED_TYPE, _objs[155])
+                _th_o = _objs.get(155 if _MEASURED_TYPE == 244 else 244, _objs[244])
+                _addrs = [_me_o[0] + 0xB4, _me_o[0] + 0xBC, _th_o[0] + 0xB4, _th_o[0] + 0xBC,
+                          _me_o[0] + 0xEC, _th_o[0] + 0xEC]
+                log(f"  {tag}: probe watch role order: me obj{_MEASURED_TYPE or 155} id {_me_o[1]}, "
+                    f"them id {_th_o[1]}")
                 if _dd.set_watch(_pid, _addrs):
                     id_probe = {"pid": _pid, "tracker": _IDTracker(), "p1x": [], "me_x": [],
-                                "prev_anim": None, "ids": [_objs[155][1], _objs[244][1]],
+                                "prev_anim": None, "ids": [_me_o[1], _th_o[1]],
                                 "seen": {},
-                                "pair": (_objs[155][0], _objs[244][0]),
+                                "pair": (_me_o[0], _th_o[0]),
                                 "resolve_t": time.time(),
                                 "collapse": {"P1": [], "P2": []}}
                     log(f"  {tag}: id-change probe on pid {_pid} "
@@ -1656,15 +1669,17 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     # watch as the id, so both describe the same object.
                     # watch order: [155 id, 155 anim, 244 id, 244 anim, 155 x, 244 x]
                     # (L76: 155 = P1 ours, 244 = P2 opponent)
-                    _ms = _my_slot()
                     _pos = {"P1": _f32u(_w[1][4]), "P2": _f32u(_w[1][5])}
                     id_probe["tracker"].update(_w[1][0], _w[1][2],
                                                time.time() - t0, pos=_pos)
                     # ours (155) x from the SAME watch sample as the ids, not the bridge file
-                    _x1 = _f32u(_w[1][4])          # the 155 x
+                    # SLOT 4 IS OURS (see _probe_watch_addrs). It was `_my_slot()`, which read the
+                    # 244 record as us on launches where our fighter was the 155 one and the 155
+                    # record on the others - both wrong when the census pair was not our pair.
+                    _x1 = _f32u(_w[1][5])          # the opponent's x
                     if _x1 is not None:
                         id_probe["p1x"].append(_x1)
-                    _xm = _f32u(_w[1][_ms])        # OUR fighter's x, slot by the measured type
+                    _xm = _f32u(_w[1][4])          # OUR fighter's x
                     if _xm is not None:
                         id_probe["me_x"].append(_xm)
                     # COLLAPSE ONSETS beside the ids, same all-idle-controlled signal as
@@ -2244,7 +2259,10 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "me_id": (read_state(mgr.iid) or {}).get("me_id"),
                     "them_id": (read_state(mgr.iid) or {}).get("them_id"),
                     "actor_id_measured": (_IDENT or {}).get("actor_id"),
-                    "me_slot": _my_slot(),
+                    # WHICH RECORDS THE PROBE WATCHED. `id_me_span`, `id_live`, kills and deaths all
+                    # come from this watch, so the row names its two ids (slot 4 = us, slot 5 = them).
+                    "probe_me_id": ((id_probe or {}).get("ids") or [None, None])[0],
+                    "probe_them_id": ((id_probe or {}).get("ids") or [None, None])[1],
                     "outcome_term": OUTCOME_TERM,
                     "validity": row_validity(_IDENT, _live_row, no_match),
                     "run_validity": VALIDITY,

@@ -245,6 +245,27 @@ class RoundPick(unittest.TestCase):
         self.assertIn("within", why)
 
 
+class ProbeWatchOrder(unittest.TestCase):
+    """Slot 4 must be OUR fighter's x and slot 5 the opponent's, whoever holds which type word."""
+
+    MY = {"id": 104113, "type": 244, "addr": 0x18E9000}
+    THEM = {"id": 103932, "type": 155, "addr": 0x190D600}
+
+    def test_our_x_comes_first(self):
+        a = TW._probe_watch_addrs(self.MY, self.THEM)
+        self.assertEqual(len(a), 6)
+        self.assertEqual(a[0], self.MY["addr"] + 0xB4)
+        self.assertEqual(a[2], self.THEM["addr"] + 0xB4)
+        self.assertEqual(a[4], self.MY["addr"] + 0xEC, "slot 4 is our x")
+        self.assertEqual(a[5], self.THEM["addr"] + 0xEC, "slot 5 is the opponent's x")
+
+    def test_our_anim_comes_first(self):
+        a = TW._probe_watch_addrs(self.THEM, self.MY)      # roles swapped, order must follow the roles
+        self.assertEqual(a[1], self.THEM["addr"] + 0xBC)
+        self.assertEqual(a[3], self.MY["addr"] + 0xBC)
+        self.assertEqual(a[4], self.THEM["addr"] + 0xEC)
+
+
 class ControlGate(unittest.TestCase):
     """A fighter held against a wall moves 0 px and is still drivable (run 869386 row g0i0r1)."""
 
