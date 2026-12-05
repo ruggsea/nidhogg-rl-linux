@@ -1285,3 +1285,38 @@ was calibrated on (a held `d` covers 110 px/s, so a window where the fighter wal
 easily), and it is **not** a liveness test — a room-29 window of 2,156 samples with the opponent moving 27 px is a
 live round whatever we did. Keep 150 where it belongs (the key-dose measurement); stop using it to decide whether a
 row is a row. I have asked the orchestrator to split `live_observation` from `scorable` rather than move the number.
+
+## 07:5xZ — the bar met our own fighter in two rows (8-49 px short) and a 155 record in three; `live` is written as `id_live`
+
+Orchestrator 07:12Z: the comparison first, bar untouched. Run `20261205-051642`, 6 rows. Per row: the gate's number
+(`id_me_span` = the probe's watch of `me_x`), the window's own samples (`me_span_range`), the opponent (`opp_span`),
+and the type of the record the probe watched (from the log's `probe watch role order` lines).
+
+| row | probe_me_id | type | id_me_span | me_span_range | opp_span |
+|---|---|---|---|---|---|
+| g0i0r0 | 102639 | 244 | 15 | [1262,1262] = 0 | 269 |
+| g0i0r3 | 102639 | 244 | 123 | [1059,1160] = 101 | 6 (inert_opponent) |
+| g0i1r3 | 102639 | 244 | 142 | [1214,1293] = 79 | 28 |
+| g1i1r2 | 102752 | 155 | 146 | [1257,1262] = 5 | 86 |
+| g1i0r3 | 102642 | 155 | 52 | [1112,1112] = 0 | 121 |
+| g2i0r3 | 102642 | 155 | 63 | [1112,1112] = 0 | 44 |
+
+1. **Rows 2-3 measure OUR 244 record** and moved it 101/79 px by the window's samples and 123/142 px by the probe,
+   while the opponent moved 6/28 px. Binding right, bar 150, best 142: our own fighter short by 8 px (and 49 px on
+   `g0i0r3`). Note the two readings of OUR travel disagree by 22 and 63 px in the same row, and the gate passes the
+   larger, the probe's.
+2. **Rows 4-6 watch a 155 record.** The binding mechanism is proven in this run's first episode - its dose arm names
+   `hold2_key=244@0x190e000`, the same record as that row's `probe_me_id` 102639 - and a read-only probe
+   (`tools/census_ghost_probe.py`, 7 looks over ~2 min, memory reads only, no key presses) in a later episode found
+   the 155 record at y=160 moving 36 px out and 35 px back while the 244 record at y=192 **did not move at all**.
+   Our fighter's type word changes between episodes, so those three rows may be bound correctly; `g1i1r2`'s
+   `invalid:actor-attribution` is the labeller disagreeing with the drawn sprite (`key_d=-15` against
+   `drawn_yellow=+62.4`), not proof of a wrong pick.
+3. **Row 1 is neither:** its own dose arm verifies the binding and, at `act_pct` F_attack 96.1, it never moved.
+4. **What the bar needs, in the same units.** 150 px in 45 s = 3.33 px/s. A 2.00 s hold moves 230 px (~115 px/s) and
+   a 0.30 s press 15-18 px (~55 px/s instantaneous), so 3.0-4.6 % of the window spent moving reaches the bar; the six
+   rows spent 2.0-5.2 % moving and produced 0-142 px. The bar is not moved.
+5. **`live` is not a row field.** The computed value is top-level `id_live` (False on all six, `train_win.py:2298-2311`)
+   and it is also inside `id_change["live"]`. A `.get("live")` gives None because no such key is written.
+The row now also carries `them_span_range`/`them_n_pos` (the probe's other record), so the next such comparison needs
+no log archaeology.
