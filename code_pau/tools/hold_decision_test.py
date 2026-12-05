@@ -5,6 +5,13 @@ WHY: `mgr.press(code)` is keydown + 0.12 s + keyup, issued once per HOLD_TICKS=8
 ~2.5 samples/s the keys were down about 4% of a 45 s window and our fighter travelled 26-84 px
 against the liveness floor of 150 px (run 20261204-225848-p1449932: id_me_span 84.0/27.0/29.0).
 
+Case 6 adds PULSE MODE (off by default, `NID_HOLD_MODE=pulse`): the decision's keys are re-issued as
+press events every `NID_PULSE_PERIOD` while the decision stays the same. Run 20261205-040517 moved
+our fighter 0-141 px in 45 s windows at hold_duty 0.95-0.99, and four of its rows moved exactly 0.0 px
+over 2073-2155 samples while the control gate then moved the same fighter 18/52/52/76 px with one
+press (log `soak_loop_20261205-040512.log`). A press is the actuator that works on this build; pulse
+mode is how the window gives the game presses without changing the decision at sample rate.
+
 cmd:       cd ~/nf-p/code_pau && source ~/nf-p/pau86/env.sh && python3 tools/hold_decision_test.py
            (set comparisons: the keys go down in the decision's own order, which is not the assertion)
 falsifier: with `mgr.press` (the tap path) the same sequence yields a keyup for every keydown inside
@@ -58,8 +65,9 @@ def main():
     check("two switches", tw.hold_stats(0)[1] == 2, f"{tw.hold_stats(0)}")
 
     time.sleep(0.05)
-    duty, _ = tw.hold_stats(0)
+    duty, _sw, _pulses = tw.hold_stats(0)
     check("duty > 0 while held", duty is not None and duty > 0.5, f"duty={duty}")
+    check("hold mode issues no refresh presses", _pulses == 0, f"pulses={_pulses}")
 
     # 4. outside an arena nothing may be held (rule 2: D/A in a menu are sliders)
     tw.read_room_now = lambda iid=0: 4
@@ -77,8 +85,35 @@ def main():
     tw.release_held(mgr)
     check("release_held clears", tw._HELD.get(0) in ((), None), f"{tw._HELD.get(0)}")
     tw.reset_hold(mgr)
-    check("reset_hold starts from zero", tw.hold_stats(0) == (None, 0) or tw.hold_stats(0)[1] == 0,
+    check("reset_hold starts from zero", tw.hold_stats(0) == (None, 0, 0) or tw.hold_stats(0)[1] == 0,
           f"{tw.hold_stats(0)}")
+
+    # 6. PULSE MODE (NID_HOLD_MODE=pulse, off by default): the same decision re-issues the keys as
+    # press EVENTS while it stays unchanged. The 45 s windows of run 20261205-040517 moved our
+    # fighter 0-141 px at duty 0.95-0.99 while one press from the control gate moved it 18-76 px,
+    # so a press is the actuator that works on this build. Falsifier: with pulse mode off (case 5)
+    # the count stays 0 and no refresh keydown appears, which is exactly what this case asserts.
+    #
+    # (Also: the top of _pulse() appears in the row as hold_pulses so the cost is reported.)
+    old_mode, old_period = tw.HOLD_MODE, tw.PULSE_PERIOD
+    try:
+        tw.HOLD_MODE, tw.PULSE_PERIOD = "pulse", 0.01
+        rec.downs.clear()
+        rec.ups.clear()
+        tw.reset_hold(mgr)
+        for _ in range(6):
+            tw.hold_decision(mgr, 68)
+            time.sleep(0.02)
+        _duty, sw, pulses = tw.hold_stats(0)
+        check("pulse mode presses the decision's keys repeatedly", pulses >= 4, f"pulses={pulses}")
+        check("pulse mode still counts ONE switch", sw == 1, f"switches={sw}")
+        check("each pulse is a keyup+keydown pair",
+              len(rec.ups) >= pulses and len(rec.downs) >= pulses,
+              f"downs={len(rec.downs)} ups={len(rec.ups)} pulses={pulses}")
+        check("pulse mode holds nothing after release_held",
+              (tw.release_held(mgr) or tw._HELD.get(0) in ((), None)), f"{tw._HELD.get(0)}")
+    finally:
+        tw.HOLD_MODE, tw.PULSE_PERIOD = old_mode, old_period
 
     print("HOLD DECISION:", "OK" if ok else "FAIL")
     return 0 if ok else 1

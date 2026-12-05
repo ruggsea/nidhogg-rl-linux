@@ -55,6 +55,8 @@ kill_wine_side() {
 
 N_FAIL=0
 N_CYCLE=0
+# pulse by default (see the comment at the launch below); NID_HOLD_MODE=hold restores the old actuator
+_HOLD_MODE=${NID_HOLD_MODE:-pulse}
 while true; do
     N_CYCLE=$((N_CYCLE + 1))
     STAMP=$(date -u +%Y%m%d-%H%M%S)
@@ -62,10 +64,16 @@ while true; do
     kill_wine_side
     rm -rf inst/0                     # copied back from the template by nidlinux.ensure_instance
     echo 0 > relaunch_count
-    printf 'soak_loop: cycle %s starting train_win pid soon, log=%s at %s\n' \
-        "$N_CYCLE" "$L" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> logs/loop_restarts.log
+    printf 'soak_loop: cycle %s starting train_win pid soon, log=%s at %s mode=%s\n' \
+        "$N_CYCLE" "$L" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$_HOLD_MODE" >> logs/loop_restarts.log
 
-    NID_SKIP_DOCTOR=1 NID_PRESS_HOLD=0.12 "$PY" -u "$TRAIN" \
+    # PULSE MODE (2026-12-05T05:0xZ). `$_HOLD_MODE` defaults to pulse: the entry's 0.30 s press moves our
+    # fighter 15-18 px (50-60 px/s) while four 45 s windows of run 20261205-040517 moved it exactly 0.0 px
+    # with the decision held at duty 0.95-0.99, each followed by the control gate moving the same fighter
+    # 18/52/52/76 px with ONE press. A press is the actuator that works on this build, so the window now
+    # re-issues the decision's keys as press events every NID_PULSE_PERIOD (0.12 s) instead of leaving them
+    # down. Export NID_HOLD_MODE=hold before starting the loop to run the old actuator (one A/B, same file).
+    NID_SKIP_DOCTOR=1 NID_PRESS_HOLD=0.12 NID_HOLD_MODE="$_HOLD_MODE" "$PY" -u "$TRAIN" \
         --instances 1 --gens 8 --pop 2 --reps 3 --window 45 --init > "$L" 2>&1 &
     TRAIN_BG=$!
 

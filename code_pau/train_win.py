@@ -887,6 +887,13 @@ _HOLD_S = {}        # iid -> seconds with at least one key down (duty numerator)
 _HOLD_TOT = {}      # iid -> seconds this accounting observed
 _HOLD_SW = {}       # iid -> decision changes that moved a key
 _HOLD_LAST = {}     # iid -> monotonic time of the last change
+# PULSE MODE (see hold_decision): the decision's keys are re-pressed as events instead of left down.
+# Default "hold": no behaviour change. Flip with NID_HOLD_MODE=pulse once the dose arm says the game
+# answers presses and not a held state.
+HOLD_MODE = os.environ.get("NID_HOLD_MODE", "hold").strip().lower()
+PULSE_PERIOD = float(os.environ.get("NID_PULSE_PERIOD", "0.12"))
+_PULSE_AT = {}      # iid -> monotonic time of the last press event (change or refresh)
+_PULSE_N = {}       # iid -> number of refresh presses this episode
 # DOSE ARM: the entry's one 2.00 s hold measurement runs once per process (the loop starts a fresh
 # process per cycle), so it cannot perturb an episode's own 45 s window. See ident_measure.
 _DOSE_DONE = False
@@ -929,7 +936,20 @@ def _account(iid, t):
 
 
 def hold_decision(mgr, code):
-    """Put `code` on the keys and leave them down. False when the room is not an arena."""
+    """Put `code` on the keys and leave them down. False when the room is not an arena.
+
+    PULSE MODE (`NID_HOLD_MODE=pulse`, off by default). The 45 s windows of run 20261205-040517 moved
+    our fighter 0-141 px against the 150 px liveness floor while the decision was held at duty 0.95-0.99
+    with 7-19 switches - and in four of those rows `me_span_range` was exactly 0.0 px over 2073-2155
+    samples, each followed by the control gate moving the SAME fighter 18/52/52/76 px with one press
+    (log `soak_loop_20261205-040512.log`: `answered a 'a' press by 18.0 px after a 0.0 px window`). So on
+    this build a press moves the fighter and a held key state very often does not. Pulse mode re-issues
+    the decision's keys as a press (keyup+keydown) every `NID_PULSE_PERIOD` (default 0.12 s) while the
+    decision stays the same, so the game gets press events, not a state - and the P2 mirror keys are in
+    `want` too, so both fighters stay driven. `hold_duty` keeps its meaning (the fraction of observed
+    time the decision was active); the new `hold_pulses` row field carries the press count, so the
+    actuator's cost is reported rather than hidden.
+    """
     iid = mgr.iid
     try:
         from nidmem import ARENA_ROOMS as _AR
@@ -953,6 +973,13 @@ def hold_decision(mgr, code):
                 _n_keydown(iid, k)
         _HELD[iid] = want
         _HOLD_SW[iid] = _HOLD_SW.get(iid, 0) + 1
+        _PULSE_AT[iid] = t          # the change itself is a press: do not refresh it again at once
+    elif want and HOLD_MODE == "pulse" and (t - _PULSE_AT.get(iid, 0.0)) >= PULSE_PERIOD:
+        for k in want:              # a press event, not a key state
+            _n_keyup(iid, k)
+            _n_keydown(iid, k)
+        _PULSE_AT[iid] = t
+        _PULSE_N[iid] = _PULSE_N.get(iid, 0) + 1
     return True
 
 
@@ -972,13 +999,16 @@ def reset_hold(mgr):
     _HOLD_S[iid] = 0.0
     _HOLD_TOT[iid] = 0.0
     _HOLD_SW[iid] = 0
+    _PULSE_N[iid] = 0
+    _PULSE_AT[iid] = time.monotonic()
     _HOLD_LAST[iid] = time.monotonic()
 
 
 def hold_stats(iid):
-    """(duty = seconds held / seconds observed, switches) for the episode row."""
+    """(duty = seconds the decision was active / seconds observed, switches, pulse presses)."""
     tot = _HOLD_TOT.get(iid, 0.0)
-    return (round(_HOLD_S.get(iid, 0.0) / tot, 3) if tot > 0 else None, _HOLD_SW.get(iid, 0))
+    return (round(_HOLD_S.get(iid, 0.0) / tot, 3) if tot > 0 else None,
+            _HOLD_SW.get(iid, 0), _PULSE_N.get(iid, 0))
 
 
 def _n_keydown(iid, keysym):
@@ -2209,8 +2239,9 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         time.sleep(0.02)
 
     release_held(mgr)                       # the window is over; nothing may stay down
-    _h_duty, _h_sw = hold_stats(mgr.iid)
-    print(f"  {tag}: hold_duty={_h_duty} hold_switches={_h_sw}", flush=True)
+    _h_duty, _h_sw, _h_pulses = hold_stats(mgr.iid)
+    print(f"  {tag}: hold_duty={_h_duty} hold_switches={_h_sw} hold_pulses={_h_pulses}" + (
+        " PULSE-MODE" if HOLD_MODE == "pulse" else ""), flush=True)
 
     # ID-CHANGE OUTCOME (critic 00:57Z step 4; fixes critic 09:40Z defects 1-3). P1 = object
     # 155 = us (drawn yellow), P2 = object 244 = them (drawn orange), roles corrected
@@ -2470,6 +2501,9 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "samples": real_samples, "inert_entry": bool(inert),
                     # item 2 (two-sided travel): how much of the window a key was actually down
                     "hold_duty": _h_duty, "hold_switches": _h_sw,
+                    # PULSE MODE only: press events re-issued while the decision stayed the same.
+                    # 0 in hold mode, where the keys simply stay down.
+                    "hold_pulses": _h_pulses, "hold_mode": HOLD_MODE,
                     "inert_opponent": bool(inert_opponent),
                     "opp_span": _th_span, "me_span_range": [start_me, best_me],
                     "kills": them_deaths, "deaths": me_deaths,
