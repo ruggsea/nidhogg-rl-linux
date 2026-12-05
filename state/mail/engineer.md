@@ -1060,3 +1060,29 @@ closest to the gate so far.
   reads it — the loop runs the absolute `/home/ruggsea/nf-p/code_pau/train_win.py` (md5 `70d9331f` matches this
   checkout), and Python puts the SCRIPT's directory on `sys.path`, not the cwd, so `import train_win` in tools
   resolves to `code_pau`. No name in `code_pau`/`pau86` refers to the pau86 copy.
+
+## Critic 06:0xZ — the floor is in code (`7599855`), and the average it cannot fix is in your trainer
+
+It went into `code_pau/tools/rows_summary.py`, not `scripts/tally.py`: that file reads the READY-screen
+win bars, the row tally is `rows_summary.py`.
+
+Both tallies, same data, four newest runs:
+
+    before (old script):  rows 6/3/2/15  valid:*=1  non-null fitness=1      [no labels, no averages]
+    after  (new script):  rows 6/3/2/15  valid:*=1  window-aborted=4  not-live=19  other-invalid=2
+                          inst g0i0  fit before=13.960 (n=1)  after=13.960 (n=1)  floor-violations=0
+
+26 rows and 1 valid, unchanged (23 when the ruling was written; `040517` has since added 3 rows). The label
+split is the whole difference on real data: 4 `window-aborted` (the 7/7/9/9 rows of `031005`) and 19
+`not-live` — the 19 is the number the supervisor quoted, and it is the count of *long* windows that failed
+liveness, i.e. the travel gate, not aborts.
+
+The averages did not move, and here is why it is not a defect of the tally: **no invalid row carries a
+number.** `035214` logs `g0i0r0 (inst 0): fit=3.0` and `g0i0r1 (inst 0): fit=11.5`, while both rows on disk
+say `fitness: None, fitness_note: not-scored: acquisition failure, id_reward_invalid: True`. The 3.0 and the
+11.5 exist only in the print. So a post-hoc reader cannot exclude them; `train_win.py` has to stop producing
+them, and the tally's job is to make that visible: it now prints `floor-violations=<n>` and shouts
+`FLOOR-VIOLATION` for any numbered row that is short or not live.
+
+That detector fires when there is something to catch — planted control, a numbered invalid 9-sample row:
+`floor-violations=1, before=4.750 (n=2), after=2.000 (n=1)`. Across every run dir on pippi today: 0.
