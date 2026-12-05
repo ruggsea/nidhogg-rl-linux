@@ -1364,3 +1364,33 @@ prints `LIVE-CONFLICT` if they ever differ — zero on all 36 rows, so no count 
 Next thing worth measuring is still the `f` dose (2.00 s hold against 12 presses, counting swings), because 95 %
 attack with zero kills in every window says a held attack key may do nothing at all, and that would make the action
 repeat itself the reason the policy never wins a round.
+
+## 07:5xZ (b) — the `live` field is one field now, and the run has started producing valid rewarded rows
+
+1. **`live` fix done as ordered** (nothing else touched; no dose arm, no bar, no gate). The row writes one
+   canonical field `live` plus `live_basis` ("probe me_x range N px vs floor 150, n_pos M"), keeps `id_live` as an
+   alias for one release, and prints the value in the row log line. Both spellings come from the same `_live_row`.
+   `rows_summary.py` reads the canonical field, falls back to the old keys, counts three-way disagreements, and
+   counts rows with no field as `live-missing` (not `False`). `tools/live_field_test.py` has 16 checks and fails
+   on two planted faults (canonical line deleted; `live_of()` returning None). The commit message lost its
+   backticked names to shell substitution - the durable record is `docs/HARNESS_ISSUES.md` 146.
+2. **The run is no longer not-live.** `20261205-051642-p2303084` now has 12 rows, 4 `valid:infra-soak` with a
+   non-null fitness, and **the last five episodes are 4 of 5 live**:
+
+   | tag | fitness | our span | act_pct D/A/F | rounds_won |
+   |---|---|---|---|---|
+   | g3i1r3 | -0.15 | 176 | 1.0/1.5/95.4 | 0 |
+   | g4i0r0 | 1.345 | 176 | 20.0/1.0/78.0 | 0 |
+   | g4i0r2 | 0.782 | 209 | 1.5/0.5/95.9 | 0 |
+   | g4i1r0 | 46.5 | 739 | 96.7/1.4/0.9 | 1 |
+
+3. **What changed is the decision, not the machinery:** the earlier windows spent 94-98 % of the samples on
+   `F_attack` and travelled 0-142 px; `g4i0r0` and `g4i1r0` spent 20.0 % and 96.7 % on `D_right` and travelled 176
+   and 739 px. The 150 px floor is what movement buys.
+4. **Identity:** in every live row `me_id`, `probe_me_id` and `actor_id_measured` are 102639 (`244@0x190e000`),
+   the same record `acquire: ROUND LIVE` names; on `g4i1r0` the probe's range (739) equals the window's own
+   samples (`me_span_range [1182.0, 1921.0]` = 739). The two readers that disagreed by 22 and 63 px on the
+   earlier rows agree exactly here.
+5. **The number:** `fitness = 60*rounds_won - 30*rounds_lost + 150*matches_won - 80*matches_lost + extra`
+   (`train_win.py:10`); `g4i1r0` = 60*1 - 13.5. `advance/pushed/territory/closeness` are not JSONL row fields
+   (the dict carrying them is in-memory), and `kills` is 0 on all four rows.

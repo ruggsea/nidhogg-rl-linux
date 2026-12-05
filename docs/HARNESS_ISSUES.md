@@ -143,3 +143,37 @@ So the dichotomy splits by row, and neither half is a 4 px story:
 - **Row fields added** (`train_win.py`, provenance only, no behaviour): `them_span_range` and `them_n_pos`, the
   probe's watch of the other record, so the next row carries our range beside the opponent's from both readers
   without log archaeology (`id_me_span` = gate/probe, `me_span_range` + `opp_span` = window samples).
+
+## 146. One liveness field per row, and the run produces valid rewarded rows (pippi, 2026-12-05T07:5xZ)
+
+- **Fixed (orchestrator 07:35Z).** The row wrote the computed liveness only as `id_live` (plus a copy inside
+  `id_change`), so every reader's `.get("live")` was None and the tally and the floor disagreed about every row.
+  The row now writes one canonical field `live` plus `live_basis` ("probe me_x range N px vs floor 150, n_pos M"),
+  keeps `id_live` as an alias for one release, and logs the value in the row log line the way `act_pct` is logged.
+  Both spellings are built from the same `_live_row`, so they cannot disagree by construction.
+  `rows_summary.py` reads the canonical field (`live_of`), falls back to the old keys for old rows, counts
+  three-way disagreements, and counts rows carrying no field at all as `live-missing` (not `False`).
+  `tools/live_field_test.py`: 16 checks, and it fails on two planted faults - the canonical line deleted from a
+  copy of `train_win.py`, and a `rows_summary` copy whose `live_of()` returns None. Note: the commit message for
+  this change lost the backticked field names to shell substitution; this entry is the durable record.
+- **The run now produces valid rewarded rows** (`20261205-051642-p2303084`, 12 rows, 4 `valid:infra-soak` with a
+  non-null fitness, and the last five episodes are 4 of 5 live):
+
+  | tag | validity | fitness | our span | act_pct (D/A/F) | rounds_won |
+  |---|---|---|---|---|---|
+  | g3i1r3 | valid:infra-soak | -0.15 | 176 | 1.0/1.5/95.4 | 0 |
+  | g4i0r0 | valid:infra-soak | 1.345 | 176 | 20.0/1.0/78.0 | 0 |
+  | g4i0r2 | valid:infra-soak | 0.782 | 209 | 1.5/0.5/95.9 | 0 |
+  | g4i1r0 | valid:infra-soak | 46.5 | 739 | 96.7/1.4/0.9 | 1 |
+
+- **Why these rows are live and the earlier ones were not, in one line:** the decision itself changed - the
+  earlier windows spent 94-98 % of the samples on `F_attack` and moved 0-142 px; `g4i0r0` and `g4i1r0` spent
+  20.0 % and 96.7 % on `D_right` and moved 176 and 739 px. The 150 px floor is what the movement buys.
+- **Identity was consistent in every live row:** `me_id`, `probe_me_id` and `actor_id_measured` all read 102639
+  (`244@0x190e000`), the same record the `acquire: ROUND LIVE` line names, and on `g4i1r0` the probe's range
+  (739) equals the window samples' range (`me_span_range [1182.0, 1921.0]`, 739) - the two readers that disagreed
+  by 22 and 63 px on the earlier rows agree exactly on the row that went live.
+- **What the number is:** `fitness = 60*rounds_won - 30*rounds_lost + 150*matches_won - 80*matches_lost + extra`
+  (`train_win.py:10`, `fitness_rounds:324`); `g4i1r0` is 60*1 with extra -13.5. `advance`, `pushed`, `territory`
+  and `closeness` are not fields of the JSONL row (the earlier `rec` dict that carried them is in-memory), so a
+  row's fitness rests on the round term and `extra`, with `kills 0` on all four.
