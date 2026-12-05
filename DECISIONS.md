@@ -4278,3 +4278,43 @@ files by hand; write `code_pau/DEPLOYED_AT.md` in the same action with the commi
 the start time; and a row is to record that commit rather than an md5 as soon as the farm is a checkout. The
 farm is not a checkout yet — this is the link until it is, and the next deliverable-sized step after the
 policy-driven episode is to make it one.
+
+## 2026-12-05 (13:19Z) — restart verified at the row (stride 1, self-deriving, 7/7); provenance is a LIMITATION with one action, not a label
+
+**1. The cap is running, checked at the artefact.** Cycle 4 (`20261205-124022-p3366534`, pid 3366534,
+started 12:40:22Z, `mode=hold`) wrote 7 rows, **all at stride 1** with the new `n_dropped_me`/
+`n_dropped_them` fields, and all re-derive to their own published `path_px`: my independent recompute
+(my own loop, not the project's tool) matches 6 exactly and `g0i1r1` to +0.1 px; the project's own
+`rederive_path.py` prints `7 rows with a persisted watch: 7 match the rule to 0.5 px, 0 do not`, rc=0.
+The invariant to check from now on: **`n_valid == len(stored array)`** (152/152, 1737/1737, 1887/1887).
+`g3i1r3`'s row-vs-tool jump disagreement is gone (0 vs 0): the writer drops rejected samples now.
+Labels: 4 `valid:live` (`g0i0r1` 183.1, `g0i0r2` 166.7, `g0i1r0` 152.6, `g0i1r1` 202.3), 1
+`invalid:no-match` at 163.0 px of travel (`g1i0r0`: movement measured, no tracker match — the label
+split working), 2 `invalid:not-live`.
+
+**2. Provenance: LIMITATIONS entry, not a label, and the record does hold the running copy.** The three
+deployed files are byte-identical to the record repo's blobs at `c7d8112` (`train_win.py` `29280c7d…`,
+`tools/travel.py` `f558a6a7…`, `tools/rederive_path.py` `afacb9c7…`), working tree clean, and
+`29280c7d…` first appears in `13eab93` (11:57:52Z; pippi mtime 11:52:44Z). `22535dc8` is not a revision
+of `code_pau/train_win.py` in this repo (200 commits touching it scanned); artemis `~/nidhogg-pau` is a
+2026-11-10 tree with no `code_pau/` in it. The real limit is that `~/nf-p/code_pau` **is not under
+version control** and the record is synced from the Mac tree minutes after the deploy, so a row is
+attributable to an **interval between neighbouring commits**, never one blob. For `093329` (cycle 3,
+started 09:33:28Z) the interval is `eceab07` (08:23:18Z) … `525b03f` (09:36:48Z) and the second landed
+after the process started. Rows are **measurements, not reproducible results**; no stored label moves
+(`validity` is about the episode, provenance about the program); no label may be changed on the strength
+of re-deriving a pre-12:40 row. **One action:** write the md5 of `train_win.py`, `tools/travel.py`,
+`tools/rederive_path.py` into `meta.json` at process start (argv is already there) — every cycle-5 row
+then carries its own provenance.
+
+**3. Two defects found while checking the restart.** (a) **Cycle 4 has no stall watcher**: the driver
+printed `run_train_loop.sh: line 85: tools/run_pid.sh: Permission denied` at 12:40:34Z and `cycle 4 no
+python pid after 12 s`; `pgrep -af stall_watch` is empty (the file is mode 755 now, so this is a race or
+an invocation problem, not its mode). The in-process SIGALRM watchdog (420 s) is cycle 4's only net.
+(b) `warm start skipped: index 2 is out of bounds for axis 0 with size 2` — with `--pop 2` the warm-start
+path reads `pop.W[2]`, so it is silently skipped every cycle and no cycle starts from the previous best.
+
+**Evidence:** `~/nf-p/pau86/results/runs/20261205-124022-p3366534/{episodes.jsonl,arrays.jsonl,meta.json}`;
+`tools/rederive_path.py` on that dir (rc=0); `md5sum` on pippi vs `git show HEAD:<path> | md5sum` and
+`git status --porcelain` in the record repo; `git log` for `code_pau/train_win.py` and
+`code_pau/tools/travel.py`; `~/nf-p/pau86/logs/loop_restarts.log`; `soak_loop_20261205-124017.log`.

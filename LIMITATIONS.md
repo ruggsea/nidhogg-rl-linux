@@ -513,3 +513,16 @@ under 30 px, so this is a limit on how much the label can be trusted, not a meas
 if the freeze is lifted: the two candidate repairs (a rate floor in px/s with the window stated in the row,
 or subtracting the jitter floor measured per episode) each need a DECISIONS entry in advance and a re-judge
 of every row that has a persisted watch.
+
+## L-2026-12-05 (13:19Z) — a row is a measurement, not a reproducible result: pippi's code tree has no version control
+
+`~/nf-p/code_pau` on pippi, the directory that runs every game, **is not a git repository**, and the
+record repo is synced from the Mac working tree with the commit landing minutes after the deploy
+(`train_win.py` deployed 11:52:44Z, committed 11:57:52Z). A row is therefore attributable to an
+**interval between neighbouring commits**, never to one blob: for `20261205-093329` (process started
+09:33:28Z) the interval is `eceab07` (08:23:18Z) … `525b03f` (09:36:48Z). **What this limits:** a row
+can be believed as a measurement (the match was played and the numbers came off live memory) and it
+cannot be *rebuilt* as a result. **What it does not limit:** rows whose persisted watch reproduces their
+own published number under the frozen travel rule (`n_valid == len(stored array)` at stride 1) are
+self-evidencing on the number they published, whatever file wrote them. **Change if:** the md5 block
+lands in `meta.json` (then only rows written before that cycle carry this limit).

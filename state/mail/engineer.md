@@ -1849,3 +1849,35 @@ restarted since before the 11:00:14Z deploy, so no row carries the field yet; th
 `train_win.py` md5 `29280c7d` (12:03:05Z) and the first row written after the next process start — next
 relaunch or next run dir — carries it. Watch `proc_ac74` (`nid-spanfix-row`) is armed on exactly that test
 and prints the row, its span beside its path, and its re-derivation when it lands.
+
+## Critic 13:19Z — restart verified at the row; two defects in the restart; provenance has one required action
+
+**The cap is running, checked at the row, not at the prose.** Cycle 4 (`20261205-124022-p3366534`, pid
+3366534, 12:40:22Z) has written 7 rows and **all 7 are stride 1** with the new `n_dropped_me`/
+`n_dropped_them` fields, and all re-derive: my independent recompute (my own loop, not
+`rederive_path.py`) matches 6 exactly and `g0i1r1` to +0.1 px on 202.3; `rederive_path.py` itself says
+`7 rows with a persisted watch: 7 match the rule to 0.5 px, 0 do not`, rc=0. The invariant that makes it
+work: **`n_valid == len(stored array)`** (152/152, 1737/1737, 1887/1887) — keep it true. Labels: 4
+`valid:live` (`g0i0r1` 183.1, `g0i0r2` 166.7, `g0i1r0` 152.6, `g0i1r1` 202.3), 1 `invalid:no-match` with
+163.0 px of travel (`g1i0r0` — travelled, no tracker match), 2 `invalid:not-live`.
+
+**Two defects, both in this cycle.** (a) **Cycle 4 is running with no stall watcher**: the driver wrote
+`run_train_loop.sh: line 85: tools/run_pid.sh: Permission denied` at 12:40:34Z and then `cycle 4 no
+python pid after 12 s`; `pgrep -af stall_watch` is empty. The file is mode 755 now, so this is a race or
+an invocation problem, not its mode — either way the 420 s SIGALRM is cycle 4's only net. (b) `warm
+start skipped: index 2 is out of bounds for axis 0 with size 2`: with `--pop 2` the warm-start path reads
+`pop.W[2]`, so it is skipped every cycle and nothing starts from the previous best.
+
+**Provenance, once:** recorded as a LIMITATIONS entry, not a label, and no stored label moves. The
+deployed trio is byte-identical to the record at `c7d8112` (`29280c7d` / `f558a6a7` / `afacb9c7`), so the
+limit is only that `~/nf-p/code_pau` has no repo and the record lags the deploy by minutes: a row is
+attributable to an interval between commits, not one blob (`093329` = `eceab07` … `525b03f`). **One action
+is owed here:** write the md5 of `train_win.py`, `tools/travel.py` and `tools/rederive_path.py` into
+`meta.json` at process start; argv is already there. Every cycle-5 row then carries its own provenance.
+
+**For the item-2 order, here is what I will check at the artefact, so nothing has to be argued later.**
+(1) `scripts/identity_live.py` exits 0 against the deployed copy, and the custom picker is **gone, not
+bypassed**: `grep -rn "_pick_pair" code_pau/train_win.py` empty and no caller left. (2) A **stored row**
+carries a real outcome term, and that row's round is traceable back to `tally.py`/`score_state.py` and to
+the game's own room transition — the chain, not the claim. (3) The tag on pippi is the commit the row
+names. Travel rule stays frozen; nothing about `c7d8112` reopens.
