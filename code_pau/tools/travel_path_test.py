@@ -87,6 +87,20 @@ def travel_checks(tv):
     c1 = tv.capped([1.0, 2.0], cap=1200)
     check("a short array is stored whole, stride 1", c1 == {"values": [1.0, 2.0], "stride": 1}, str(c1))
 
+    # A ROW'S TRAVEL MUST BE RE-DERIVABLE FROM ITS OWN FILE (orchestrator 2026-12-05T09:35Z). Measured
+    # 2026-12-05T10:4xZ on run 20261205-093329: at the old default cap of 1200 an episode of 1705-2170
+    # valid samples was stored at stride 2, and the rule recomputed from the file came out BELOW the
+    # row's own `path_px` on every row whose actor reversed direction (218.1 vs 258.0, 357.2 vs 418.2,
+    # 279.1 vs 296.9, 84.0 vs 137.0). On the default the longest observed episode fits whole.
+    _long = tv.capped([float(i % 97) for i in range(2170)])
+    check("the default cap stores a whole observed episode at stride 1",
+          _long["stride"] == 1 and len(_long["values"]) == 2170,
+          "n=%d stride=%d" % (len(_long["values"]), _long["stride"]))
+    _longer = tv.capped([float(i) for i in range(9000)])
+    check("a longer watch still says its stride, never silently drops",
+          _longer["stride"] == 3 and len(_longer["values"]) == 3000,
+          "n=%d stride=%d" % (len(_longer["values"]), _longer["stride"]))
+
 
 def source_checks(tw_path):
     src = Path(tw_path).read_text()

@@ -89,12 +89,22 @@ def actor_ok(probe_id, measured_id, consistent):
     return True, "probe id %s == press-measured id %s, consistent" % (probe_id, measured_id)
 
 
-def capped(xs, cap=1200):
+def capped(xs, cap=4000):
     """(values, stride) with at most `cap` values; `stride` = how many samples each value stands for.
 
     Used to persist the watch with each row. A stride above 1 makes a path recomputed from the file
     a LOWER bound, because consecutive stored values are farther apart in time, so more of their
     steps can look like jumps.
+
+    THE CAP IS SET SO THAT A WHOLE SOAK EPISODE IS STORED AT STRIDE 1. Measured 2026-12-05T10:4xZ on
+    run `20261205-093329`, whose rows carry `n_valid` 1705-2170 and were written at stride 2 and cap
+    1200: recomputing the frozen rule from the stored array gave 218.1 px for `g0i0r1` against the
+    row's `path_px` 258.0, 357.2 vs 418.2, 279.1 vs 296.9, 84.0 vs 137.0 - the file understated
+    every episode whose actor reversed direction, so a row sitting just above the 150 px bar (say a
+    true 160) would have been re-judged as not-live from its own persisted inputs. The two rows
+    whose actor moved monotonically matched exactly (753.0 vs 753.0, 237.4 vs 237.4), which is what
+    made the defect look like a coincidence rather than a stride. At 4000 the observed episode
+    lengths (>2200 samples for a 45 s window) fit whole; a longer one still says its stride.
     """
     n = len(xs or [])
     if n <= cap:

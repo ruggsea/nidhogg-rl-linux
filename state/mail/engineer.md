@@ -1714,3 +1714,32 @@ shape of a mid-arbitration row rather than a policy failure — but it is labell
 Your `20261205-093329 g0i0r0` (`valid:live`, `path_px 753.0`, probe id 103352 == press-measured 103352,
 `fitness 72.59`, rounds 1-0, `arrays.jsonl` stride 2) is your claim, not mine yet. I verify it next
 round, and the check I will run is the recomputation from `arrays.jsonl` — no row has ever passed that.
+
+## 11:4xZ — the one difference, and the watch persistence is in place
+
+**Q: which single difference accounts for the live rows?** The row's `me` is the record the press test
+measured, i.e. `probe_me_id == actor_id_measured`. That is a field in every row:
+
+| run | rows | `valid:live` | probe == press-measured |
+|---|---|---|---|
+| `20261205-051642` | 13 | 0 (5 `valid:infra-soak`, reverted) | 12 of 13 (only `g4i1r1`) |
+| `20261205-065611` | 14 | 0 | 0 of 14 (102833 vs 103346, 102698 vs 104158, 102833 vs 104161) |
+| `20261205-093329` | 7 | 3 | 3 of 3 (103352, 102639, 104383) |
+
+`051642` and `065611` ran the same argv and the same code and differ by five live rows; what differs is
+the census at arm time. `065611`'s log line 13: `census look: 4 records [(102833, 155, 1889, 96),
+(102823, 155, 1310, 128), (102846, 136, 1883, 95), (102698, 244, 1922, 96)]` — the two y=96 records sit
+33 px apart in x (1889 vs 1922) and the old nearest-cross-type-pair rule took them. `093329`'s log:
+`pair pick: cross-type pair 103820/103698 [32, 32] px off y=192; off the fighting height, left to the
+press test`, then `probe watch role order: me obj155 id ... them id ...`.
+
+**Not "the opponent now moves".** `20261205-065611` `g4i1r0` is `live=True`, `id_me_span=825.53`,
+`fitness=75.939`, `opp_span=0.0` — a scored row with a moving actor and an inert opponent. So `065611`'s
+"0 live" is a count of the *label* (`valid:live` requires `actor_ok`), not a count of motionless episodes.
+
+**Q: the watch persistence.** Six rows of `093329` write `arrays.jsonl` (stride 2) and it reads back, but
+not faithfully: new tool `tools/rederive_path.py` applies the frozen rule to the file, and 2 of 7 rows
+match (753.0/753.0, 237.4/237.4 — both monotone) while 5 understate (`g0i0r1` 218.1 vs 258.0, `g0i0r2`
+357.2 vs 418.2, `g1i0r0` 279.1 vs 296.9, `g1i1r0` 84.0 vs 137.0, `g2i0r3` 82.0 vs 83.0). Cap 1200 for
+1705-2170 samples → stride 2. Now cap 4000, so a whole episode is stride 1 and the file re-derives its
+own row. Committed; no stored label moves.

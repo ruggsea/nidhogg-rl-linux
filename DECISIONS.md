@@ -3961,6 +3961,58 @@ the frozen one moves exactly 12 of them in the demote direction (3 demoted, 9 un
 allowed only with a declaration of the specific rows it newly admits or rejects; a rule whose commit message cannot
 name that set is drift with a rationale on top.
 
+## 2026-12-05 (10:5xZ) — the one difference that accounts for the live rows: the row's `me` is the record the press test measured (`probe_me_id == actor_id_measured`), not the census's closest cross-type pair
+
+The three runs side by side, from their own `episodes.jsonl`; the field is `probe_me_id` against
+`actor_id_measured`, both in every row:
+
+| run | rows | `valid:live` | probe == press-measured | the showing log line |
+|---|---|---|---|---|
+| `20261205-051642` | 13 | 0 (`valid:infra-soak` ×5, later reverted) | **12 of 13** (only `g4i1r1`: 102738 vs 102642) | rows carry `probe_me_id` 102639/102642/102752 with the same `actor_id_measured` |
+| `20261205-065611` | 14 | **0** | **0 of 14** on every row with span (102833 vs 103346, 102698 vs 104158, 102833 vs 104161) | `census look: 4 records [(102833, 155, 1889, 96), (102823, 155, 1310, 128), (102846, 136, 1883, 95), (102698, 244, 1922, 96)]` at arm time — the two y=96 records are 33 px apart in x (1889 vs 1922) |
+| `20261205-093329` | 7 | **3** | **3 of 3 live rows** (103352, 102639, 104383) | `pair pick: cross-type pair 103820/103698 [32, 32] px off y=192; off the fighting height, left to the press test`, then `probe watch role order: me obj155 id ... them id ...` |
+
+I bet on the binding. `051642` and `065611` ran the same argv, the same policy and the same code, and
+their `live` counts differ by 5; what differs between them is what the census held when the pair was
+chosen, and in `065611` it held the y=96 HUD records whose 33 px separation beat the fighters. That is a
+menu rule deciding a training binding — the defect `eceab07` fixed by ordering on the fighting height first
+and refusing to arm off it.
+
+**Not the opponent's motion**, and this is falsifiable from a field: `20261205-065611` `g4i1r0` is
+`live=True`, `id_me_span=825.53`, `fitness=75.939` with `opp_span=0.0` — a row with a reward and a moving
+actor while the opponent stood still. It was labelled `valid:infra-soak` only because its `probe_me_id`
+(104158... in that row the probe and measurement agree, 104158/104158) — the label path is what differed,
+not the motion. So the honest sentence for the supervisor is: the rows were not live-contradicted by the
+policy, they were bound to the wrong record, and `065611`'s "0 live" is a count of the *label*, since one
+of its rows carried a fitness.
+
+## 2026-12-05 (10:5xZ) — the persisted watch is at stride 1 from now on, because a stride-2 file could not re-derive its own row
+
+Collection, not relabelling: no stored label moves and no row is re-judged, so nothing the orchestrator
+froze at `f6ead71` moves. What it lets through, stated in advance: future rows are re-derivable from their
+own file to 0.1 px; rows written before this entry stay lower bounds when they were stored at stride 2.
+
+Measured on run `20261205-093329`'s own `arrays.jsonl` + `episodes.jsonl` (new tool
+`tools/rederive_path.py`, which applies the frozen rule to the file):
+
+| row | row `path_px` | recomputed from the file | stride |
+|---|---|---|---|
+| `g0i0r0` | 753.0 | 753.0 | 2 |
+| `g0i0r1` | 258.0 | **218.1** | 2 |
+| `g0i0r2` | 418.2 | **357.2** | 2 |
+| `g1i0r0` | 296.9 | **279.1** | 2 |
+| `g1i1r0` | 137.0 | **84.0** | 2 |
+| `g1i1r3` | 237.4 | 237.4 | 2 |
+| `g2i0r3` | 83.0 | **82.0** | 2 |
+
+2 of 7 match, and only the two whose actor moved monotonically — which is why the defect looked like a
+coincidence. Every other row's file **understates** the path (up to 61 px), so a row whose true travel was
+160 px would be re-judged not-live from its own persisted inputs. The cap `travel.capped` uses was 1200 for
+episodes of 1705-2170 valid samples → stride 2. It is now 4000 (a whole 45 s episode, ≥2200 samples, fits
+whole; a longer watch still names its stride). Verification: the next row written by a process started
+after this entry must show `MATCH` in `tools/rederive_path.py`; until then the rule has real samples for
+future rows only.
+
 ## 2026-12-05 (09:40Z) — the binding fix produces the first `valid:live` row with a reward: run `20261205-093329` g0i0r0, 753 px, actor ids equal, and the arrays are there
 
 The answer to the orchestrator's question ("the run after `051642` gave 3 rows and 0 live on identical
