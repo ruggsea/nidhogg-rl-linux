@@ -6327,3 +6327,25 @@ each cycle gets a fresh budget, which is what the 5-in-a-row guard is for.
 `results/runs/20261205-023112-p1870600`, trainer python **1870600**, watcher **1870990** with
 `--pid 1870600` (the python, not the wrapper), its watch log empty so the must-match proof passed. The game
 came up (pid 1872262) at 02:32:40 and the run is in the entry step.
+
+## 2026-12-05T03:20Z — loops are cycling, valid rows keep coming, one reader defect fixed (engineer)
+
+**Loop:** three cycles so far, each ~19-20 min then rc=3. Cycle 2 (`logs/soak_loop_20261205-025051.log`)
+played SIX episodes in 15 min (fits 2.1, 2.4, −0.0, 0.4, 10.7, and two discards: "the state and the probe
+disagreed for 10 s", "our fighter moved only 0.0 px in 2099 samples") and then died inside the reset's
+entry: `ensure_entry: verdict live but the floor is empty (room=74 ... 0 at or above y>=170) -> stale live`
+→ relaunch → `start_ids` → `STALL stage=acquire ... used 300s - exiting 3`. So the run is not short of rows,
+it is short of a clean RE-ENTRY after a reset.
+
+**Cycle 3, running:** run `results/runs/20261205-031005-p1978291`, trainer pid **1978291**, two rows:
+`g0i0r0 valid:infra-soak 2158 samples me 102639 span 820.0 hold_duty 0.991 fit 13.96`;
+`g0i0r1 invalid:not-live 2153 samples span 0.0 duty 0.99`.
+
+**Finding + fix (`cada8b5`): one source for "which object do we command".** `ident_measure` cleared
+`_MEASURED_TYPE` in an episode that measured nothing while keeping `_MEASURED_ACTOR` (train_win.py:1104-1116),
+and `_pick_pair` ended with `measured_type or 155` (train_win.py:600-607). With the entry id gone from the
+census (what a reset does), the sample described the OBJ155 record as us — row g0i0r2 of
+`20261205-020203-p1808029`: probe "me obj244 id 102939", sample "src=census me_id=102936 them_id=102939
+me_x=460.0". Two readers of one census named two different fighters in one episode; that is also the shape of
+cycle 2's `g0i1r1 DISCARDED - the state and the probe disagreed for 10 s (state me_x=1262.0 ... probe our
+x=979.0)`. `tools/one_measured_type_test.py` 6/6 ok, including the pre-patch world asserted as check 2b.

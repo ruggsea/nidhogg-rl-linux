@@ -477,3 +477,13 @@ Rows written before `b5cad79` sampled at ~2.5/s because every decision paid `mgr
 its focus sleep; rows after it sample at ~35-50/s (`results/runs/20261205-013225-p1746539`: 2155 and 1311
 samples in a 45 s window, against 114-115 before). The `150 px` liveness floor is a span, not a rate, so it
 still applies, but any comparison of raw `samples` or of "px per sample" across the change is invalid.
+
+## 2026-12-05 — a census can hold two records of each type, so the measured type word is load-bearing
+
+A room's census can read four fighter records (two obj155, two obj244): run `20261205-020203-p1808029` row
+g0i0r2 read `[(102870,155,1593,160), (102936,155,460,160), (102939,244,168,160), (102639,244,1921,160)]`.
+Without a measured actor id in that census, the pair is chosen by the measured TYPE word; if that is
+unknown, the picker's last resort (155) takes the wrong record and the row's `me_x` is the opponent's.
+Limit accepted: the row's identity rests on the entry press test and the per-episode press test; when both
+fail to name an id that is still in the census, the sample can describe the other fighter and the row is
+discarded (`invalid:not-live`) rather than scored.

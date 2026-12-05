@@ -2940,3 +2940,23 @@ the policy rather than on the scripted opponent.
 - **Evidence:** the four run dirs above, `logs/soak22..25.log`, `nidlinux.py:150-162`, `code_pau/train_win.py:99` and `:2785` (`--init`, no `--resume`).
 
 **Amendment, 02:42Z (same ruling):** the trial run already spent one of its three relaunches before any reset — `RELAUNCH-CAP count 1/3` at `train_win.py:2867 main`, judging `fv=True room=74`, at 02:31Z. So the reset has two attempts, not three. If `023112` ends cap-limited at 3/3, the trial is **inconclusive, not a fifth ending**, and the count stays four; only a reset that fails inside the bound (60 s) with attempts left is the fifth.
+
+## 2026-12-05T03:1xZ — one source for "which object do we command" (chosen: `_measured_type()`)
+
+**Chosen:** the type word of the fighter we command is one value, `_measured_type()` = this episode's
+measurement, else the last measured actor's type, else 155 — read by `read_state`, `_census_pair`, the probe
+re-arm and (through `_pick_pair`) every sample. A no-measure episode can no longer clear it while
+`_MEASURED_ACTOR` survives.
+**Alternatives:** (a) keep clearing `_MEASURED_TYPE` and default to 155 — the state that produced the
+discarded rows; (b) trust the bridge file's p1=155 convention when the id is gone — rejected on
+2026-12-02T01:5xZ already (that convention inverted rows).
+**Why:** run `20261205-020203-p1808029` row g0i0r2 had the probe say "me obj244 id 102939" and the row's own
+sample say "src=census me_id=102936 them_id=102939 me_x=460.0" — the sample read the OBJ155 record's x as
+ours, `me_x` was the opponent's position, the window guard discarded the row (8 samples). Two readers of one
+census named two different fighters in one episode.
+**Change if:** a run shows a sample whose `me_id` is not the id the episode's press test named, with
+`_MEASURED_TYPE` non-null.
+**Evidence:** `tools/one_measured_type_test.py` 6/6 ok (`cada8b5`); the pre-patch expression returns the
+obj155 record as `me` on the same census, asserted as check 2b.
+**Decided by:** engineer, on the orchestrator's standing item (a steady stream of rows whose reward depends
+on our policy).
