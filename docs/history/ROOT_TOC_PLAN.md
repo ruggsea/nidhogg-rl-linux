@@ -64,7 +64,7 @@ sits at root.
 | 42 | `train_win.py` | **stays** (five importers name it) | not Pau's, Mac-era |
 | 43 | `video_build.py` | `archive/` | one-off video builder |
 | 44 | `video_tmstyle.py` | `archive/` | one-off video builder |
-| 45 | `wave2/` | **delete** | empty directory leftover |
+| 45 | `wave2/` | **KEEP — row corrected 2026-12-05T10:2xZ, and the real gap recorded** | Not a leftover: `docs/PROVEN.md` line 155 places Lane E's `phase` field in `wave2/phase.py`, and `loop/PI_TICKLOG.md` records `wave2/phase.py`, `wave2/reward.py`, `wave2/selftest.py` and `wave2/README.md` as written and run (selftest 10/10). It is empty in the checkout because **none of those four files was ever committed**, so deleting the directory removes the only trace that they were promised; recreating what they described is a later item, not this one. The orchestrator removed it for a minute and put it back for this reason. |
 
 After: 19 stay, 6 to `bin/`, 12 to `archive/`, 8 deleted. Root = 19 entries.
 
