@@ -467,28 +467,29 @@ def ensure_entry(iid=IID, log=None):
             return False
         _st("settle_ready after relaunch")
         settle_ready(iid)
-    elif verdict == "live" and not (fighter_on_floor(iid) or fighter_on_floor(iid)):
-        # THE ROOM COUNTER ALONE IS NOT A LIVE TEST (orchestrator 2026-12-05T00:59Z). Measured in run
-        # results/runs/20261205-003640-p1616448: `stuck()` said "live (room 73 is an arena)" while
-        # every census read held only parked sprites at y=96/160 and nothing on the floor, so
-        # ensure_entry called enter_match_v2, whose park walk moved nothing - the stack from the alarm
-        # named it: nidstate.py:911 _walk_to_x <- nidstate.py:1261 enter_match_v2 <- entry_health.py:447
-        # - and the stage died at "used 300s", exiting 3. In a live arena a record at y~192 is always
-        # present (row 31: 10,752 samples; every ROUND LIVE line in runs 20-22), so an arena room with
-        # an empty floor is the stale-live signature the room counter cannot see. Two reads: a one-off
-        # census miss must not relaunch a live match.
+    elif verdict == "live":
         n_floor, heights, n_recs = floor_report(iid)
         c_room = snapshot("efloor", iid).get("room")
-        log("ensure_entry: verdict live but the floor is empty (room=%s, census %s records, heights %s,"
-            " %s at or above y>=%.0f) -> stale live verdict, relaunching instead of walking into "
-            "enter_match_v2" % (c_room, n_recs, heights, n_floor, FLOOR_Y))
-        _st("relaunch (live verdict, empty floor)")
-        if not relaunch(iid):
-            log("ensure_entry: the empty-floor relaunch produced no game pid -> this instance failed, "
-                "not the run; returning False instead of waiting")
-            return False
-        _st("settle_ready after empty-floor relaunch")
-        settle_ready(iid)
+        if n_floor == 0:
+            # WALK, DO NOT RELAUNCH (2026-12-05T06:1xZ, run 20261205-051642, log
+            # logs/soak_loop_20261205-051637.log lines 15-18, verbatim):
+            #   stuck verdict live (room 29 is an arena); census records=2 ids=[... 5 ids listed ...]
+            #   verdict live but the floor is empty (room=30, census 5 records, heights [160.0, 160.0,
+            #   160.0, 160.0, 180.0], 1 at or above y>=170) -> stale live verdict, relaunching
+            # The three reads of this ONE decision disagreed with each other: the two reads that gated
+            # it found nothing at y>=170, the third (the one printed) found 1 of 5 and a different room
+            # (30 vs the 29 the verdict named) - the reset's scroll transition was in flight. So the
+            # gate was decided by read timing, not by the world, and a relaunch is the expensive answer:
+            # a full game restart and 1 of 3 cap units, landed on the same view. After that relaunch the
+            # walk itself took 15.5 s (`stage select during park (yellow=True orange=True)` ->
+            # `live_match after Return +6.5s` -> `enter_match_v2 returned True after 15.5 s`).
+            # One read now decides and the same read is logged, so the line can no longer contradict the
+            # branch that prints it. A floor that is truly empty falls through to enter_match_v2, whose
+            # "no verified match" path below still relaunches and retries once - so a dead state costs
+            # one bounded walk more, and a transition state costs 15.5 s instead of a game restart.
+            log("ensure_entry: verdict live with an empty floor (room=%s, census %s records, heights %s,"
+                " %s at or above y>=%.0f) -> walking into enter_match_v2, NOT relaunching"
+                % (c_room, n_recs, heights, n_floor, FLOOR_Y))
     _st("enter_match_v2 call")
     _t_emv = time.time()
     entered = bool(ns.enter_match_v2(iid, verbose=True))
