@@ -48,3 +48,15 @@ of a cycle is its run directory `results/runs/<stamp>-p<pid>/`: `meta.json` alon
 cycle produced no episode, `episodes.jsonl` is the row. Ten run dirs between 15:13Z and
 16:26Z on 2026-12-05 hold `meta.json` only (560-561 B each,
 `validity: stopgap:roles-244;outcome_term=absent`) — that is what "no rows" looks like.
+
+## The per-cycle record: `tools/cycle_report.py`
+
+One row per soak-loop cycle, from the run dirs and `logs/loop_restarts.log` read together: start, end, rc,
+rows, run dir, **files**, validity. The `files` column is the point - a cycle whose run dir holds
+`meta.json` alone produced no episode and is not a generation, which is invisible in the loop's own
+`rc=.. rows=0` line. First use found the empty window the afternoon had mis-dated (14:31:19Z, before the
+tag deploy). Read-only; run on the farm:
+
+    ~/nf-p/venv/bin/python3 code_pau/tools/cycle_report.py --farm ~/nf-p/pau86 --n 30 --markdown
+
+Paste the output into `loop/PI_TICKLOG.md` at each restart; it prints the table rows ready for it.

@@ -526,3 +526,43 @@ cannot be *rebuilt* as a result. **What it does not limit:** rows whose persiste
 own published number under the frozen travel rule (`n_valid == len(stored array)` at stride 1) are
 self-evidencing on the number they published, whatever file wrote them. **Change if:** the md5 block
 lands in `meta.json` (then only rows written before that cycle carry this limit).
+
+## 2026-12-05T17:55Z — a census line that cannot tell a missing spy from an empty arena, and five suspects who were all innocent
+
+For two hours `census look: 0 records []` was read, in turn, as five different faults. All five were false.
+What it meant: the game had no spy mapped.
+
+- **Suspect 1, "the game has no fighters"**: false. With the spy loaded the same scanner read 4, then 6,
+  then 8 records in the same room (types 155, 22, 244).
+- **Suspect 2, "the wrong type words are scanned"**: false. `census(types=(155,244))` is the unfiltered
+  list, it reads both types, and the type 22 that appeared is a third record class, not an error.
+- **Suspect 3, "the identity layer refuses the pair"** (`_pick_pair`): false. The identity layer is
+  byte-identical to the repo, and the first row out carries `actor_ok: true`,
+  `actor_why: probe id 103345 == press-measured id 103345`.
+- **Suspect 4, "the loader md5 means the restore is absent"**: false, it was path-paired md5 confusion
+  (loader path `code_pau/nidstate.py` vs loaded path `nidstate.py`).
+- **Suspect 5, "the loop is playing matches"**, read from `pau86/state/rounds.jsonl`: false, that file is
+  the game's own room-transition log (last write 2026-11-26T06:13Z), not the run's record.
+
+**The real cause.** The launcher preloaded `/home/ruggsea/nf-p/spy/nidspy.so`, a path that has never
+existed; the build artifact is `code_pau/spy/nidspy.so`. The loader ignores a non-existent `LD_PRELOAD`
+without a word, so the game started normally with no spy.
+
+**Why no check could see it.** `code_pau/tools/enter_live.py:74` `if not spy_alive(pid): return []` returns
+BEFORE scanning, and the sentence saying so (`enter_live.py:68`, "spy not answering on pid N ... every scan
+through it will block") prints only `if log is not None`, while `code_pau/train_win.py:726` calls
+`census(gp)` with no `log`. The surviving line carries the count alone, which is 0 for a missing spy and 0
+for an empty arena. `nidlinux.py:1049 ping` returns None after 2 s without raising.
+
+**What would have caught it, in one command each.** Ask the dependency to speak on the same line as the
+count (`spy_alive(gp)` beside `len(recs)`); read the game's own `/proc/<pid>/environ` and
+`grep -c nidspy /proc/<pid>/maps` (measured: file missing, 0 mappings); read the run dir's file list (a
+cycle that wrote `meta.json` alone). Naming the artefact each check read is what separates these: the log
+line was the census count, the run dir was the record, `/proc` was the witness.
+
+**Not attributed.** The 0-row cycles from 14:31:19Z to 14:43:52Z predate the tree that carried the spy fix,
+and no artefact from them records the game's `LD_PRELOAD` (the log was silent and `meta.json` had no md5
+block yet). They are consistent with the same cause and are not attributed to it.
+
+**Change if:** `_census_pair` prints the spy state beside the census count, and `meta.json` keeps writing
+the `md5` block it now writes.

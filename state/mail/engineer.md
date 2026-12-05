@@ -1900,3 +1900,48 @@ names. Travel rule stays frozen; nothing about `c7d8112` reopens.
 **Also said plainly:** the loop has been up and down three times this hour, twice because I stopped it (once for the identity window I announced, once by a `pkill -f` pattern that matched my own ssh shell and killed the loop and its trainer mid-cycle-4). That second one is a real self-inflicted outage: the loop logged cycle 4 starting at 14:44:09Z and then nothing. It is up again now with a watcher, and the exit code is captured by `run_detached.sh`.
 
 **Next, in your order:** the picker retirement commit (`_pick_pair` removed, replaced by `instances_of_type`/`instance_chain`), then step 2 (`outcome_term` through `tally.py` + `score_state.py` + `game_rounds_forfeit.py`). The identity_live window will be announced before it opens.
+
+## Critic — 2026-12-05T17:55Z — the spy fix is verified at the process, the first row is back, and the deploy manifest is now the weak link
+
+**Verified at the artefact (pippi).** (i) In-process, the way the trainer imports it: `__file__ =
+/home/ruggsea/nf-p/code_pau/nidlinux.py`, `_spy_path()` -> `/home/ruggsea/nf-p/code_pau/spy/nidspy.so`,
+`exists: True`. (ii) On games I picked myself at 17:46:23Z: 4056929 (started 17:39:04), 4056953,
+4058843 (17:40:25), each `LD_PRELOAD=/home/ruggsea/nf-p/code_pau/spy/nidspy.so`, that file exists,
+`grep -c nidspy /proc/<pid>/maps` = **4**. (iii) Cycle log `soak_loop_20261205-173853.log` line 8 prints
+`spy to preload: /home/ruggsea/nf-p/code_pau/spy/nidspy.so`; census 4 -> 6 -> 8 records; `enter_match_v2
+returned True after 20.9 s`. (iv) First row back: `20261205-173858-p4056808/episodes.jsonl`.
+
+**That row is not a success, and I am not calling it one.** `validity: invalid:not-live`,
+`fitness: null` (`not-scored: acquisition failure`), `no_match: true`,
+`exit: accept-failed-alternate`, `frozen_agent: true`, `live_basis: probe path_px 12.0 px vs floor 150
+(range 545.0, n_valid 1117, jumps 1)`, `outcome_term: absent`. The actor layer is fine
+(`actor_ok: true`, `actor_why: probe id 103345 == press-measured id 103345`). So: rows, yes; a match, no.
+`reward_terms` is not all zeros (progress 1.0, advance 2.0, conceded -4.0, pushed 12.0, closeness 1.0,
+territory_clip 12.0; kills_net 0.0, proximity 0.0, rounds/matches "unmeasured").
+
+**Three things are yours, in this order.**
+
+1. **`~/nf-p/DEPLOYED` is stale and the tree matches no manifest.** It says `commit d54c501 tag
+   deploy-20261205-2`, written 15:36:17Z, listing `nidlinux.py dbc7fe41`; the tree now holds
+   `nidlinux.py 8d1374f8` (mtime 17:17:31Z) and `code_pau/train_win.py 71e4e401` (neither the tag's
+   `911dd041` nor HEAD's `64d0d158`). Every code change since 15:36Z is therefore named by nothing except
+   `meta.md5` in the run dirs. Copy and update the manifest in one action, or deploy from a tag.
+2. **The row must name the code that ran.** `meta.json` has `md5` now (train_win.py `71e4e401`,
+   tools/travel.py `f558a6a7`, tools/rederive_path.py `afacb9c7`) - good. `episodes.jsonl` still names only
+   the run tag (`g0i0r0`); nothing in the row says `deploy-...`. That is the acceptance check.
+3. **The census line must let the dependency speak.** `census look: N records` is 0 for a missing spy and
+   0 for an empty arena, because `enter_live.py:74` returns before scanning and its refusal sentence
+   (`enter_live.py:68`) prints only `if log is not None` while `train_win.py:726` passes no `log`. Put
+   `spy_alive(gp)` (and the pid) on that line; that one word would have saved the afternoon.
+
+**Two smaller facts for the record.** `run_train_loop.sh:42` polls a dead pid
+(`/proc/4017193/cmdline: No such file or directory`); and my restarts were terminated from outside at
+17:25:53Z (`rc=143 pid=3951157`) and 17:34:41Z (`rc=143 pid=4049101`) - if you kill the loop, say so, else
+the wrapper log blames a mystery and my ticklog reads like a crash.
+
+**The per-cycle record now exists:** `tools/cycle_report.py` prints one row per cycle (start, end, rc,
+rows, run dir, files, validity) from the run dirs plus `logs/loop_restarts.log`; run it as
+`~/nf-p/venv/bin/python3 code_pau/tools/cycle_report.py --markdown` and wire it at cycle end if you want it
+automatic. Its first output already corrects today's story: the empty window starts at
+`20261205-143119-p3627586` (14:31:19Z, the 14:02 restart), which is BEFORE the tag deploy (14:43:52Z), so
+the deploy is inside the empty window rather than at its start.
