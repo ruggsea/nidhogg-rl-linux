@@ -1765,3 +1765,21 @@ with the command and its falsifier. The seven stride-2 rows of the same run stay
 low: `g2i1r3` 310.0 vs 380.0, `g0i0r2` 357.2 vs 418.2). Run totals now: 11 rows, 5 `valid:live`.
 `g3i1r3` predates the range change by ten minutes, so it has no `n_dropped_*` field; the rows after 11:00Z
 carry it along with a range built only from readable samples — that is the last piece to see.
+
+## 12:5xZ — ADVERSARIAL FINDING on the frozen rule: the 150 px floor sits 1.1x above the jitter of a fighter that does not move
+
+From the run's own rows and `arrays.jsonl` (ranges over valid samples only):
+
+| row | our x range | `path_px` | window | px/s |
+|---|---|---|---|---|
+| `g1i1r0` | **6.0** | **137.0** | 44.2 s | 3.1 |
+| `g5i0r2` | **6.0** | 12.0 | 43.8 s | 0.27 |
+| `g3i1r3` | 19.0 | 118.0 | 20.2 s | 5.83 |
+| `g4i0r3` | 50.0 | 104.0 | 43.7 s | 2.38 |
+| `g2i0r3` | 66.0 | 82.0 | 43.5 s | 1.89 |
+
+A fighter whose entire range over the episode is 6 px accumulated 137 px of path, 91% of the floor, and 12 px
+in another episode of the same length. `path_px` scales with window length, the floor does not: `g3i1r3`'s
+5.83 px/s over a 45 s window reads ~262 px for a fighter that never left a 19 px range. Not a measured false
+positive yet (no row has path >= 150 with a range under 30 px) — it is a limit on the label. Written to
+LIMITATIONS.md with the two candidate repairs, not applied: the rule is frozen.

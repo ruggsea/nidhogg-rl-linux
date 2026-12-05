@@ -487,3 +487,29 @@ unknown, the picker's last resort (155) takes the wrong record and the row's `me
 Limit accepted: the row's identity rests on the entry press test and the per-episode press test; when both
 fail to name an id that is still in the census, the sample can describe the other fighter and the row is
 discarded (`invalid:not-live`) rather than scored.
+
+## 2026-12-05 — `path_px` counts jitter, and the 150 px floor sits 1.1x above the jitter measured on a near-stationary fighter
+
+Evidence, run `20261205-093329-p2893334`, from its own rows and its own `arrays.jsonl` (ranges over the
+valid samples only, via `tools/travel.span`):
+
+| row | our x range | `path_px` | window (`n_valid` @48 Hz) | px/s | label |
+|---|---|---|---|---|---|
+| `g1i1r0` | **6.0** | **137.0** | 44.2 s | 3.1 | invalid:actor-attribution |
+| `g5i0r2` | **6.0** | 12.0 | 43.8 s | 0.27 | invalid:actor-attribution |
+| `g3i1r3` | 19.0 | 118.0 | **20.2 s** | 5.83 | invalid:not-live |
+| `g4i0r3` | 50.0 | 104.0 | 43.7 s | 2.38 | invalid:not-live |
+| `g2i0r3` | 66.0 | 82.0 | 43.5 s | 1.89 | invalid:not-live |
+
+A fighter whose whole range over the episode is 6 px accumulated 137 px of path — 91% of the 150 px floor —
+in one episode and 12 px in another of the same length, so the jitter is not a constant that could be
+subtracted. `path_px` is proportional to window length and the floor is absolute: `g3i1r3` reached 5.83 px/s
+of path over a 19 px range, and the same rate over a 45 s window reads ~262 px, above the floor, for a
+fighter that never left that range.
+
+Limit accepted because the rule is frozen (orchestrator 2026-12-05T09:35Z) and neither the 40 px step filter
+nor the actor test targets jitter. **Not yet observed:** no row in this run has `path_px >= 150` with a range
+under 30 px, so this is a limit on how much the label can be trusted, not a measured false positive. Change
+if the freeze is lifted: the two candidate repairs (a rate floor in px/s with the window stated in the row,
+or subtracting the jitter floor measured per episode) each need a DECISIONS entry in advance and a re-judge
+of every row that has a persisted watch.

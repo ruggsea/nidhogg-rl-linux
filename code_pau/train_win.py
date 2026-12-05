@@ -2444,7 +2444,6 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             # 7.212844466726573e+22` and published `id_me_span` 7.21e22 while `_travel.path` had already
             # rejected both samples. Nothing the rule measures moves; the span stops being garbage and
             # the persisted watch stops carrying reads that are not positions.
-            _minev = [x for x in _mine if _travel.valid_x(x)]
             _themv = [x for x in _p1 if _travel.valid_x(x)]
             _them_rng = _travel.span(_p1)
             _them_n = len(_themv)
