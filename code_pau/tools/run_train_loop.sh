@@ -111,7 +111,7 @@ PYEOF
     else
         N_FAIL=$((N_FAIL + 1))
     fi
-    printf 'soak_loop: consecutive cycless-with-no-rows %s/5\n' "$N_FAIL" >> logs/loop_restarts.log
+    printf 'soak_loop: consecutive cycles-with-no-rows %s/5\n' "$N_FAIL" >> logs/loop_restarts.log
     if [ "$N_FAIL" -ge 5 ]; then
         printf 'soak_loop: 5 cycles in a row wrote no episode row - stopping so a human can read the logs.\n' \
             >> logs/loop_restarts.log
