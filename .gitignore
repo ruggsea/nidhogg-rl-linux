@@ -45,3 +45,6 @@ results/runs/*/*.log
 results/pairing/
 tmp_*.png
 *.diff
+
+# root-sweep artefacts (docs/history/ROOT_TOC_PLAN.md row 38)
+tmp_*.png

@@ -57,7 +57,7 @@ sits at root.
 | 35 | `stop_agent.sh` | **moved** to `bin/stop_agent.sh` | launcher, NOTES reference |
 | 36 | `stop_game.sh` | **moved** to `bin/stop_game.sh` | launcher, NOTES reference |
 | 37 | `summarize.py` | `bin/` | log stats tool |
-| 38 | `tmp_cur_screen.png` | **delete** | temporary screenshot artefact |
+| 38 | ~~`tmp_cur_screen.png`~~ | **DONE 2026-12-05T09:4xZ** — deleted, and `tmp_*.png` added to `.gitignore` so the next one cannot be committed | temporary screenshot artefact, nothing referenced it but this table (row 61) |
 | 39 | `tools/` | **stays** | plan, claim, doctor |
 | 40 | `train_forever.sh` | **moved** to `bin/train_forever.sh` | launcher, NOTES reference |
 | 41 | `train_state.py.bak_short_909` | **moved** to `legacy/superseded/train_state_v1791.py.bak` | unique bytes, unreferenced |
