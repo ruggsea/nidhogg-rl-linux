@@ -6364,3 +6364,32 @@ Before landing: `pgrep -af "code_pau/tools/"` on pippi. Right now that returns o
 
 Unrelated but mine to clean: I left an orphaned `entry_health.py --help` (pid 2007466) from a probe that hung;
 killed it. `--help` on that file does not return because importing it starts work — worth making `--help` cheap.
+
+## 2026-12-05T03:5xZ — the 7-9-sample rows are the two-readers defect, in the log, four episodes running (engineer)
+
+Cycle 3's log (`logs/soak_loop_20261205-031000.log`) shows the mechanism of the rows that carry only 7-9
+samples, verbatim, four episodes in a row:
+
+```
+231:  acquire: ROUND LIVE (room=30): me=obj244 id 102934 x=187, them=obj155 id 102928 x=467
+232:  fast_state: armed me=102934@0x190cc00 them=102928@0x192ac00
+237:  g0i1r1: probe not started (actor 102934 in census=False, records=4)
+251:  g0i1r1: SAMPLE-SRC src=census seq=None me_id=102928 them_id=102937 me_x=467.0 them_x=168.0
+288:  g0i1r1: exit=window-complete samples=9 ... me=[467..467] them=[168..173]
+```
+
+Our fighter (obj244) gets a NEW id every episode (102919, 102931, 102934, 102937) while the obj155 record
+stays 102928, so by the time the episode's probe runs the entry's actor id is already gone
+(`probe not started ... in census=False`); `_MEASURED_ACTOR` survives but, before `cada8b5`,
+`_MEASURED_TYPE` had been cleared by the failed measurement, `_pick_pair` fell to `ours=155`, and every
+sample described the OBJ155 record as us - `me_x=467` is the obj155's x, and `me=[467..467]` is that statue
+standing still, which is why the window accepted 9 samples and the row came out `invalid:not-live`. The
+fighter we drive was sitting at x=168 and moving (168 -> 173 in the same log). That is exactly the case
+`_measured_type()` now resolves (test `tools/one_measured_type_test.py`, 6/6, asserting the pre-patch
+world as check 2b), so cycles from 5 on are the test of it: expect `me_x` near 168-190 and a real span.
+
+Cycle 4 is running (trainer 2025454, started 03:30:01) and loaded the pre-`cada8b5` file; the next cycle
+picks it up. Loop status: 3 cycles done, each ~19-20 min, 5-6 rows each, one valid row (fit 13.96 in cycle
+3, span 820, duty 0.991); cycles 1-3 all ended in the same place - the reset's entry under the STALE stage
+clock - which `2cae3ba` fixes (`stage("reset: relaunch pool")` / `stage("reset: entry")`, test
+`tools/stage_budget_reset_test.py` 5/5: stale clock leaves 10 s, named reset work leaves 300 s).
