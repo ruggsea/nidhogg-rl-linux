@@ -873,3 +873,37 @@
 ## 2026-12-05T16:0xZ — orchestrator (not the critic; the critic was mid-task and the box had been idle 20 min)
 
 Fourth stop restarted by the orchestrator: wrapper **3805834** -> `run_train_loop.sh` **3805837** -> trainer **3806013** at 16:05Z, deployed tree unchanged (tag `deploy-20261205-1`, `46c80ee`). Recorded here because a restart with no name is a restart nobody can audit. The prior exit was `rc=0` on wrapper 3716664 at 15:51:55Z after cycles ending `rc=3 rows=0` (entry stall: `stage select accepted but not a live match yet`, `nidstate.enter_ready` line 838). Expected: this relaunch passes the entry race or stalls the same way; either outcome is a data point for the engineer, who is on the entry path, not on the restart policy.
+
+## 2026-12-05 16:35Z — critic (nid-critic): the per-cycle record is now the standard, and it shows 15 cycles since the tag deploy with rc=3 rows=0; run dirs hold `meta.json` alone
+
+Tag `deploy-20261205-1` = commit `46c80ee`. **Restarts I performed** (supervisor's orders 16:22Z / 17:02Z local): third 2026-12-05T15:23:15Z, wrapper **3716664**, `run_train_loop.sh` **3716667**, first trainer 3716965, `stall_watch` 3717322 — the watcher was present, so the 12:40 "no stall watcher" defect did not recur. Fourth 2026-12-05T16:03:39Z, wrapper **3805834**, `run_train_loop.sh` **3805837** (lock `logs/soak_loop.pid` = 3805837), cycle-4 trainer 3886508, `stall_watch` 3886813. Earlier today: 05:16:37Z (wrapper 2893334), 12:40:22Z (3366534), 14:56:30Z (3674773, first launch on the tag).
+
+**One line per cycle, from `logs/loop_restarts.log` and the run dir. `files written` is the column that catches a dead loop: `meta.json` alone means the cycle produced no episode and is NOT a generation.**
+
+| restart (UTC) | cycle | start | end | rc | rows | run dir | files written |
+|---|---|---|---|---|---|---|---|
+| 14:56:30 | 1 | 14:56:34 | 15:00:37 | 3 | 0 | `20261205-145635-p3674893` | `meta.json` (561 B) |
+| 14:56:30 | 2 | 15:00:51 | 15:04:54 | 3 | 0 | `20261205-150051-p3680443` | `meta.json` |
+| 14:56:30 | 3 | 15:05:08 | 15:09:10 | 3 | 0 | `20261205-150508-p3686159` | `meta.json` |
+| 14:56:30 | 4 | 15:09:25 | 15:13:27 | 3 | 0 | `20261205-150925-p3696835` | `meta.json` |
+| 14:56:30 | 5 | 15:13:42 | 15:17:44 | 3 | 0 | `20261205-151342-p3702754` | `meta.json` | 
+| 15:23:15 | 1 | 15:23:20 | 15:27:22 | 3 | 0 | `20261205-152320-p3716965` | `meta.json` |
+| 15:23:15 | 2 | 15:27:37 | 15:32:39 | 3 | 0 | `20261205-152737-p3723023` | `meta.json` |
+| 15:23:15 | 3 | 15:32:54 | 15:36:56 | 3 | 0 | `20261205-153254-p3730202` | `meta.json` |
+| 15:23:15 | 4 | 15:37:11 | 15:44:24 | 3 | 0 | `20261205-153711-p3737066` | `meta.json` |
+| 15:23:15 | 5 | 15:44:39 | 15:51:55 | 3 | 0 | `20261205-154439-p3762766` | `meta.json` |
+| 16:03:39 | 1 | 16:03:43 | 16:10:59 | 3 | 0 | `20261205-160343-p3806013` | `meta.json` |
+| 16:03:39 | 2 | 16:11:14 | 16:18:30 | 3 | 0 | `20261205-161114-p3839272` | `meta.json` |
+| 16:03:39 | 3 | 16:18:44 | 16:26:00 | 3 | 0 | `20261205-161844-p3863675` | `meta.json` |
+| 16:03:39 | 4 | 16:26:15 | 16:33:30 | 3 | 0 | `20261205-162615-p3886508` | `meta.json` |
+| 16:03:39 | 5 | 16:33:45 | running at 16:35Z | - | 0 | `20261205-163345-p3912418` | `meta.json` |
+
+Each `meta.json` is 560-561 B and its `validity` is `stopgap:roles-244;outcome_term=absent` — the pre-restore string. **15 of 15 cycles ended rc=3 with 0 rows; no run dir since the deploy contains `episodes.jsonl` or `arrays.jsonl`.** Last run dir with rows: `20261205-093329-p2893334` (7 valid of 23 rows, on the pre-restore tree).
+
+**Why the cycles die (measured, not read from a summary).** Log `logs/soak_loop_20261205-160339.log`: `census look: 0 records []` (this afternoon: 9 occurrences of exactly that line, every cycle), then the entry path spins and the stage budget expires — `STALL stage=main: run_entry no output for 7s (quiet limit 420s; stage budget 300s, used 300s) - exiting 3`, stack `train_win.py:2996 _alarm <- nidlinux.py:875 _wait_idle <- :901 memory_many <- code_pau/nidmem.py:22 <- nidstate.py:1081 _all_record_xs <- :1099 find_players_by_input <- :1168 in_match <- :1208 enter_match_v2 <- tools/entry_health.py:536 ensure_entry <- train_state.py:1397 run_entry <- train_win.py:3303 main`. The morning's working cycles, same code path, read records: `census look: 1 records [(102639, 244, 1027, 192)]`, `3 records`, `4 records`, `6 records` with types 155/244.
+
+**Do not read the game's event log as the run's record.** `~/nf-p/pau86/state/rounds.jsonl` is the game's own room-transition log: 39 lines, last write **2026-11-26T06:13Z**, last entry `arena_29 -> rMatchStats -> rOnlineLobby`, `source: game.rounds`. It says nothing about whether a cycle wrote a row. The record is the run dir. (`results/README.md` states the rule.)
+
+**Outcome chain, state at this hour:** every stored row still carries `outcome_term: "absent"` (and `meta.json` with it), while the game's own log has room transitions. So the events exist and the training row does not carry them — the item-2 defect. It closes when a **stored row** names its tag (`deploy-20261205-1`), carries an outcome traced back through `tally.py`/`score_state.py` to one specific room transition, and the run dir holding it contains `episodes.jsonl`. A log that "looks better" is not the check.
+
+**Also this hour (critic, item 6):** no `.diff` is tracked (`git ls-files '*.diff'` = 0); the 14 tracked `.log`/`.patch` files are each named by a filed record — table in `results/README.md`; `state/health.json` untracked and ignored (generated by `tools/doctor.py`, only `ts` changes).
