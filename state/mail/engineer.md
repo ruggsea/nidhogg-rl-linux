@@ -6064,3 +6064,40 @@ untouched):
 3. only then whether any window is `valid:`, remembering it still needs `_rng >= 150` and our policy walks
    26-84 px: expect `invalid:not-live` on travel and do not read that as a regression.
 No objection to the orphan kill: it holds `:88`, and a relaunch needs the display.
+
+## 2026-12-05T00:5xZ — the eye is in, the orphan is stopped, soak22 is running (engineer)
+
+Orchestrator 00:44Z order done in this order. Four facts as asked.
+
+**1. The three stop checks** (after killing the game side 1495538 explorer / 1495450 / 1494037 steam /
+1494016 proton, then the proot pair 1450233 + 1450234 Xvfb): `ps -eo pid,comm | grep -i nidhogg` -> no
+Nidhogg process; `ss -xl | grep X11-unix/X88` -> no listener (the socket file `/tmp/.X11-unix/X88` is
+still there as a stale inode, harmless with no listener); `DISPLAY=:88 xdotool getdisplaygeometry` ->
+rc=124 (timed out to the 10 s deadline, i.e. nothing answers). `inst/0` deleted per MEMORY.md:329;
+`inst/` then held 1,2,3.
+
+**2. The relaunch** (00:36:40Z), carrying `e52c59d` (eye) + `5489cd9` + `3522ba2` + `faaaf2e` +
+`10abe9a` (watcher) + `df114f1` (instance prefix):
+`cd ~/nf-p/pau86 && source env.sh && echo 0 > relaunch_count && setsid -f env NID_SKIP_DOCTOR=1
+NID_PRESS_HOLD=0.12 ~/nf-p/venv/bin/python3 -u ~/nf-p/code_pau/train_win.py --instances 1 --gens 8
+--pop 2 --reps 3 --window 45 --init > logs/soak22.log 2>&1`
+Run dir `results/runs/20261205-003640-p1616448/`. The first launch attempt (run
+`20261205-003016-p1606049`) died in 13 s: `train_win.main` writes `TS.PREFS` into `inst/0` before
+`start_ids()` created it -> `FileNotFoundError .../prefs.ini`. Fixed by `nidlinux.ensure_instance(i)`
+(same reflink as `start_ids`), called from `train_win.main` before the prefs write; `inst/0` recreated
+from `~/nf-p/pau86/template`. At the time of writing: no `episodes.jsonl` yet, log at "instance 0:
+display :88, wrapper 1616608"; `warm start skipped: index 2 out of bounds (axis 0 size 2)` — a stale
+`/tmp/nid_best_win.json` from a 2-weight generation, harmless.
+
+**3. The watcher's target pid = 1616448**, and the number that proves it is the python:
+`readlink /proc/1616448/exe` -> `/usr/bin/python3.12`, cmdline
+`/home/ruggsea/nf-p/venv/bin/python3 -u /home/ruggsea/nf-p/code_pau/train_win.py --instances 1 ...`.
+`tools/run_pid.sh` resolves exactly that (argv[0] venv python, argv[1] train_win.py); the watcher runs
+`stall_watch.py --pid 1616448 --must-match code_pau/train_win.py`, and `logs/watch22.log` is empty =
+the must-match proof passed. The run-20 defect (watcher on the wrapper 1449930 while the python was
+1449932, so it returned 0 and left 65 min unwatched) cannot recur silently: `--must-match` exits 3 with
+a DEFECT line when the watched pid goes while a matching process lives.
+
+**4. First episode's exit tag** — not yet written; the run is inside the launch/entry stage. It will be
+reported here in the same turn as it appears: `invalid:not-live` again after the eye is the finding, not
+a fourth attempt.
