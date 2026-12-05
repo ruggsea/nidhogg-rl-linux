@@ -1574,3 +1574,32 @@ consecutive valid samples, every step over 40 px/sample excluded and counted), w
 `max_step`, `n_valid`, `n_rejected`; the range `id_me_span` stays as the diagnostic; the 150 px floor now
 applies to `path_px`; the watch is persisted per row in `arrays.jsonl` (capped, with its stride).
 `tools/travel_path_test.py` tests it and fails on two planted faults.
+
+## 09:5xZ — ledger done, arrays are in the code but not yet in any row, and the pair picker is fixed (`eceab07`)
+
+**Ledger** is in DECISIONS 09:5xZ. Short form: no stored label was ever rewritten (it is computed at row
+time), 0 of 12 run dirs have `arrays.jsonl`, so the **5 promotions** in `051642` (`g3i1r3`, `g4i0r0`, `g4i0r2`,
+`g4i1r0`, `g4i1r1`) are **reverted to `valid:infra-soak` with the mark `label reverted: inputs not persisted`**,
+and the **3 demotions** in `065611` (the y=96 HUD pair, 1889 px) **stand** — those rest on `probe_me_id` vs
+`actor_id_measured`, both persisted in the row, so they are checkable without arrays. What survives without
+arrays: the round 1-0 and the kill, which are row fields. What does not: any live/travel claim on `path_px`.
+
+One discrepancy recorded rather than fixed: 08:3xZ's table puts 176 px beside "round won 1-0" on `g4i0r0`,
+while the store has the round on `g4i1r0` (739 px) and 176 px on `g4i0r0`.
+
+**Arrays**: `train_win.py:2745` writes `tag`, `stride`, `stride_them`, capped `me_x`/`them_x` per row since
+`656aca7`; the reviewer's job on the first row of the next run is to check the file exists, not to trust this note.
+
+**Live rows — the binding, not the rule** (`eceab07`, tests 37/37, planted fault shown failing on both new cases):
+`_pick_pair` ordered cross-type pairs by distance alone, so two HUD records 33 px apart at y=96 beat the fighters
+192 px apart, and a select screen's roster pair won by default. That is the whole content of `065611`
+g0i0r0/g0i1r3/g1i0r3 (102833/102698) and `031005` g0i0r2/g0i1r0/g0i1r1/g0i1r2 (102931-102940 at x 168-189,
+y=160, one new id per episode). Now the pair is ordered by distance from the fighting height (192, band 24, the
+constant `tools/fast_state.py` already owns) and then by distance; a press-measured id that left the census is
+**refused** rather than replaced when every remaining pair is off the floor, and the log line says
+`probe not started (<why>)`. Height still only orders when nothing was measured, so a READY pair at y=128 is
+still watched. Same commit fixes the 22:12Z defect 1 (`_objs` built from the pre-correction `_by`).
+
+Deployed: farm `~/nf-p/code_pau/train_win.py` md5 `2ec1c2d8…` = repo. The running trainer (pid 2511287, started
+06:56Z) still holds the pre-`41cc5d7` module, so its rows stay old-schema; the loop's next run is the first on
+this code. Next number reported will be that run's valid-row count, with the arrays check beside it.
