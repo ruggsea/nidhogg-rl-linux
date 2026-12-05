@@ -43,9 +43,30 @@ def newest_run_dir(runs=RUNS):
 
 
 def rows_of(run_dir):
-    """Every row this dir stores, with the file it came from. Not one shape: batches write
-    `rows.json` (a list), `rows_<gen>.json` and single-row `row_*.json`."""
+    """Every row this dir stores, with where it came from.
+
+    Measured 2026-12-06T00:2xZ: a batch writes `episodes.jsonl` (one row per line) and
+    `arrays.jsonl` - NOT `rows.json`. A checker that only looked for `.json` reported "stores no
+    rows" on a dir with 10 of them, which is the same class of mistake as the tally reader that was
+    never run on the machine without ffmpeg.
+    """
     out = []
+    eps = os.path.join(run_dir, "episodes.jsonl")
+    if os.path.isfile(eps):
+        try:
+            with open(eps) as fh:
+                for i, line in enumerate(fh):
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        out.append((f"episodes.jsonl[{i}]", json.loads(line)))
+                    except Exception as exc:
+                        out.append((f"episodes.jsonl[{i}]",
+                                    {"__unreadable__": f"{type(exc).__name__}: {exc}"}))
+            return out
+        except Exception as exc:
+            return [(eps, {"__unreadable__": f"{type(exc).__name__}: {exc}"})]
     for name in sorted(os.listdir(run_dir)):
         if not name.endswith(".json") or "meta" in name:
             continue
@@ -134,7 +155,8 @@ def main():
         return 2
     rows = rows_of(d)
     if not rows:
-        print(f"nothing to check: {os.path.basename(d)} stores no rows", file=sys.stderr)
+        print(f"nothing to check: {os.path.basename(d)} stores no rows "
+              f"({', '.join(sorted(os.listdir(d))) or 'empty dir'})", file=sys.stderr)
         return 2
     row_basis, ev_basis, guessed, violations = {}, {}, 0, []
     for name, r in rows:

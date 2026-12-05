@@ -58,6 +58,21 @@ check("an empty dir has nothing to check", [], 2)
 check("a row without rounds_unresolved cannot be checked", [{k: v for k, v in TONIGHT.items()
                                                              if k != "rounds_unresolved"}], 1,
       ["counted, not assumed"])
+def check_jsonl(name, lines, want_rc):
+    """The shape a real batch writes: episodes.jsonl, one row per line."""
+    global FAILS
+    d = tempfile.mkdtemp(prefix="rowchk_")
+    with open(os.path.join(d, "episodes.jsonl"), "w") as fh:
+        for r in lines:
+            fh.write(json.dumps(r) + "\n")
+    p = subprocess.run([sys.executable, CHECK, d], capture_output=True, text=True)
+    ok = p.returncode == want_rc
+    FAILS += 0 if ok else 1
+    print(f"{'ok  ' if ok else 'FAIL'} {name}: rc={p.returncode} (want {want_rc})")
+
+
+check_jsonl("episodes.jsonl with tonight's guessed win exits 1", [TONIGHT, BASED], 1)
+check_jsonl("episodes.jsonl with no guessed win exits 0", [BASED, UNRESOLVED], 0)
 check("a row whose stored counts disagree with its events exits 1",
       [dict(BASED, rounds_lost=0, rounds_won=1, rounds_unresolved=0)], 1, ["but its events resolve"])
 print("rows_outcome_check_test:", "FAIL" if FAILS else "all checks passed", f"({FAILS} failure(s))")
