@@ -4400,3 +4400,26 @@ comparison between generations is a statement about inheritance. A generation-ov
 claimed before this fix is not evidence of learning; the first honest one is the first run that shows the
 `2/2 members seeded` line, and the warm start must be shown to move the fitness before any such claim is
 made.
+
+## 2026-12-05 (15:0xZ) — the fold broke the launcher: `nidlinux.py` stays ours, `nidstate.py` is upstream's
+
+The supervisor's rule for this fold was "if the re-export breaks a call site, say which name and stop
+there rather than duplicating the module". It did, and this is the name.
+
+**What broke.** With root `nidlinux.py` taken from `origin/main`, the trainer's launch path
+`train_state.launch` -> `nidlinux.start_ids` -> `nidlinux._ensure_display` (upstream, line 59) **hung inside
+`subprocess.run` for 240 s** and the cycle exited rc=3 with zero rows — twice (cycles 1 and 2 of the new
+loop, 15:00:37Z and 15:04:54Z), and the third was already running. Upstream's `_ensure_display` blocks on
+the display start on this farm; ours does not.
+
+**What is true now.** Root `nidlinux.py` = **our** launcher (`dbc7fe41`, 1,068 lines: `_ensure_display`
+starts Xvfb with `Popen` and returns, `start_ids`, `ensure_instance`, and the foreign-display refusal),
+and `code_pau/nidlinux.py` remains a loader of it. So the split is deliberate and is not a second copy of
+anything: **the identity layer (`nidstate.py`) is upstream's, the X/wine launcher (`nidlinux.py`) is ours**,
+because the launcher is where this deployment has real work that upstream does not. Checked before choosing
+it: every `n.<attr>` upstream `nidstate.py` uses is defined in our launcher (the missing set is empty).
+
+**Also fixed, found while diagnosing:** my first extras fold carried only the names our code references
+from *outside* the file, so two helpers the folded `ensure_instance` uses internally were left dangling.
+That fold is gone with the revert, but the rule stands for any future fold: it has to close over its own
+references, not just its callers'.
