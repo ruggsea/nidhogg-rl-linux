@@ -1437,3 +1437,38 @@ quantity. `g4i1r0` does prove the entry wall is behind us: a round won 1-0 canno
 **Label.** `row_validity` has exactly one valid label, `valid:infra-soak`, returned for every consistent live row
 (`:1595-1606`). Rename it `valid:live` and put the run mode in its own field (`run_mode: soak|scored`). Naming only,
 no count changes.
+
+## 08:0xZ — the three things, plus the credit question answered with the evidence that rules the other candidates out
+
+Your three, from the rows themselves (`20261205-051642`, five `valid:infra-soak`):
+
+| tag | samples | id_me_span | me_span_range | opp_span | fitness | rounds | transitions 155/244 |
+|---|---|---|---|---|---|---|---|
+| g3i1r3 | 2074 | 176.0 | [1108,1141] | 0.0 | -0.15 | 0-0 | 0/0 |
+| g4i0r0 | 2089 | 176.0 | [1041,1114] | 0.0 | 1.345 | 0-0 | 0/0 |
+| g4i0r2 | 2080 | 209.0 | [1262,1330] | 0.0 | 0.782 | 0-0 | 0/0 |
+| g4i1r0 | 2088 | 739.0 | [1182,1921] | 889.0 | 46.5 | **1-0** | 0/0 |
+| g4i1r1 | 1046 | 1566.0 | [1262,1262] | 0.0 | -8.211 | 0-0 | **2/0** (deaths 1/0) |
+
+1. **`g4i1r0` is the first genuine episode**: 2,088 samples, 739 px ours, 889 px theirs, a round won, `fitness 46.5`,
+   transitions 0/0 - nothing in the row is a jump. One row, so an existence proof, not a result.
+2. **`g4i1r1` carries its own diagnosis**: `id_me_span` 1,566 against `me_span_range` [1262,1262] = 0, with
+   `p1_155_transitions` 2 and `p1_155_deaths` 1 - the probe's span is a death/respawn jump of our own side. The
+   new run's first row has the identical signature (1,889 against [1922,1922] = 0, transitions 2/1, deaths 1/0).
+   Handing both to the critic as the test cases, with the rule they support: **a row whose own `transitions` > 0
+   must report the probe's span unusable** - true on both tonight's cases, false on all 11 clean rows.
+3. **Four of five live rows have `opp_span 0.0`**: live, moving, opponent inert. Only `g4i1r0` has a moving
+   opponent. The label is right; the match is not a match. That wall is not entry.
+4. **Credit, with the evidence that rules out today's commits.** All five live rows were written by trainer pid
+   2303084, started 05:16:42 - before every field/entry change committed today - and they carry no
+   `live`/`live_basis`/`them_span_range`, so the pre-fix module produced them. The `live` field fix and the atomic
+   room read cannot be credited with making a row live. Inside that one process the action mix moved: windows to
+   `g3i0r3` spent 94-98 % on `F_attack` and travelled 0-142 px; `g4i0r0` spent 20.0 % on `D_right` (176 px) and
+   `g4i1r0` 96.7 % (739 px). The run's first non-null fitness (`g3i1r3`, -0.15) is what the population could
+   select on, and the mix moved one generation later. Mechanism and timing named; it is a correlation across 13
+   rows, not an experiment.
+5. **Two corrections.** `them_span_range` is absent from the 051642 rows (trainer started 05:16, field deployed
+   ~07:45) and present in the new run's row (`945.0`, `them_n_pos` 1266): the write path is fine. `20261205-065611`
+   is the loop's own next run: trainer 2511287, ppid 2302878 = the loop pid, cycle log
+   `logs/soak_loop_20261205-065607.log`, one row written - not a phantom.
+Holding: no change to the gate, the bar, or the travel definition. Loop still running.

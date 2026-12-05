@@ -177,3 +177,40 @@ So the dichotomy splits by row, and neither half is a 4 px story:
   (`train_win.py:10`, `fitness_rounds:324`); `g4i1r0` is 60*1 with extra -13.5. `advance`, `pushed`, `territory`
   and `closeness` are not fields of the JSONL row (the earlier `rec` dict that carried them is in-memory), so a
   row's fitness rests on the round term and `extra`, with `kills 0` on all four.
+
+## 147. The five live rows: one real fight, one two-reads case with its own jump counters, and an inert opponent in four of five (pippi, 2026-12-05T08:0xZ)
+
+The five `valid:infra-soak` rows of `20261205-051642`, verbatim, with the row's own transition counters:
+
+| tag | samples | id_me_span | me_span_range | opp_span | fitness | rounds | transitions 155/244 | deaths 155/244 |
+|---|---|---|---|---|---|---|---|---|
+| g3i1r3 | 2074 | 176.0 | [1108,1141] | 0.0 | -0.15 | 0-0 | 0/0 | 0/0 |
+| g4i0r0 | 2089 | 176.0 | [1041,1114] | 0.0 | 1.345 | 0-0 | 0/0 | 0/0 |
+| g4i0r2 | 2080 | 209.0 | [1262,1330] | 0.0 | 0.782 | 0-0 | 0/0 | 0/0 |
+| g4i1r0 | 2088 | 739.0 | [1182,1921] | 889.0 | 46.5 | **1-0** | 0/0 | 0/0 |
+| g4i1r1 | 1046 | 1566.0 | [1262,1262] | 0.0 | -8.211 | 0-0 | **2/0** | **1/0** |
+
+1. **`g4i1r0` is the first genuine episode of the night**: 2,088 samples, 739 px of our travel, 889 px of the
+   opponent's, a round won, `fitness 46.5`, and its transition counters are 0/0 - nothing in the row is a jump.
+   One row is one row; it is a result only as an existence proof.
+2. **`g4i1r1` is the two-reads defect in the data, and it carries its own diagnosis**: `id_me_span` 1,566 px
+   against `me_span_range` [1262,1262] = 0 px in the same row, with `p1_155_transitions` **2** and
+   `p1_155_deaths` **1** - the probe's span is a death/respawn jump of our own side. The same signature appears
+   in the new run's first row (`20261205-065611`, `id_me_span` 1,889 against `me_span_range` [1922,1922] = 0,
+   `transitions` 2/1, `deaths` 1). So the probe's span must be reported unusable on any row whose own
+   `transitions` > 0 - the relation holds on both of tonight's cases and on no clean row (all 11 other rows have
+   transitions 0/0 or 1/0 with spans 15-739 px that the samples corroborate or exceed).
+3. **Four of five live rows have `opp_span 0.0`**: live, moving, and the opponent inert. The label is right and
+   the match is not a match; only `g4i1r0` has an opponent that moves. That wall is not entry.
+4. **Credit, with the evidence that rules the other candidates out.** All five live rows were written by trainer pid
+   2303084, started 05:16:42 - before every field or entry change committed today - and their rows carry no
+   `live`/`live_basis` and no `them_span_range`, so the pre-fix module produced them. The `live` field fix and the
+   atomic room read cannot be credited with making a single row live. Inside that one process the thing that
+   changed is the action mix: the windows to `g3i0r3` spent 94-98 % of their samples on `F_attack` and travelled
+   0-142 px; `g4i0r0` spent 20.0 % on `D_right` (176 px) and `g4i1r0` 96.7 % (739 px). The first non-null fitness
+   in the run (`g3i1r3`, -0.15) is what the population could select on; the mix moved one generation later. That
+   is the mechanism and the timing, and it is a correlation across 13 rows, not an experiment.
+5. **Two factual corrections for the record.** `them_span_range` is *absent* from the 051642 rows (trainer started
+   05:16, the field was deployed ~07:45) and *present* in the new run's row (`945.0`, `them_n_pos 1266`): nothing
+   was missing from the write path. `20261205-065611` is the loop's own next run: trainer pid 2511287, ppid
+   2302878 = the loop pid, cycle log `logs/soak_loop_20261205-065607.log`, one row already written - not a stray.
