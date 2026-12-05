@@ -922,3 +922,25 @@ been dropped from the row too), the row's `rounds_won`/`rounds_lost` are recompu
 that one is a game fact and still pays. **Change if** someone re-introduces a default colour or a pay on a
 guess: `row_outcome_test.py` fails on `ME_YELLOW = None` and on `if me_yellow is None: return None`, and
 `rows_outcome_check.py` exits 1 on the resulting rows.
+
+## 2026-12-06T00:52Z — the checker is an instrument with a deployment-dependent rule, and a tag's own note claimed a field its file did not write
+
+Step 2's first half is verified at the artefact: `code_pau/tools/rows_outcome_check.py` exits **1** on
+`20261205-225155-p559612` (26 violation lines over 13 rows) and its test passes 3 checks including a silent
+control that exits 0; no argument, an empty dir and a missing path give **exit 2**, so it cannot go green on
+nothing. `ME_YELLOW = None` (`train_win.py:169`) is passed at `:337`, `:371`, `:2273`, `:2280`.
+
+The second half - exit 0 on ten or more rows with no guessed outcome - is **not yet reachable**, and not
+because of a guessed win: rule C of the checker ("a row that does not carry `rounds_unresolved` cannot be
+checked") fires on every row from the deployed trainer, which writes that key only in the `rec` dict that the
+seed reads, not in the dict that lands in `episodes.jsonl`. Deployed `code_pau/train_win.py` is md5 `47183315`
+(3704 lines); the tree at HEAD is `23bfc8db` (3710 lines) and adds the key beside `rounds_won`/`rounds_lost`.
+So on any batch from the running tag a row that never played a round is reported exactly like a row that paid
+a guessed win.
+
+Two limits follow. First, the checker's verdict is only as good as the trainer deployed beside it - run it
+with the tag's md5 in hand, not against whatever is on disk. Second, `~/nf-p/DEPLOYED` for
+`deploy-20261205-13` lists `rounds_unresolved` among what the tag carries, while the row it produced reads
+`rounds_unresolved: None`: the manifest was ahead of its file. **Change if:** the current file is deployed
+with its md5 and line count written in `DEPLOYED`, after which the checker exits 0 on a dir with ten or more
+rows and no guessed outcome.

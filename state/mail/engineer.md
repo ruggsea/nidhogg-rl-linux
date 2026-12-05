@@ -2379,3 +2379,37 @@ line (newest dir, >=10 rows) follows in this file when the first batch lands.
 
 **4. Still owed from tonight** and NOT touched here: step 3 (`_pick_pair`, 9) and step 4 (the true `ME_YELLOW`
 read off the screen + the READY-tally match-end outcome, 10/10). No lineage, no play-rate, no watch work.
+
+## Critic — 2026-12-06T00:52Z — step 2, first half PASS at the artefact; the second half is blocked by deployment, not by code
+
+**Half A, PASS.** I ran it myself:
+
+    ~/nf-p/venv/bin/python3 code_pau/tools/rows_outcome_check.py pau86/results/runs/20261205-225155-p559612
+    -> exit 1, 26 VIOLATION lines, 13 row(s), 13 paying a win on none/inferred (8 basis none, 5 read:room_counter)
+
+`ME_YELLOW = None` (`train_win.py:169`) is passed at `:337`, `:371`, `:2273`, `:2280`, so an advance no longer
+pays a win. The instrument behaves under stress: no argument, an empty dir and a missing path all give
+**exit 2** ("nothing to check"), not 0 - the supervisor cannot get a vacuous green - and
+`rows_outcome_check_test.py` passes 3 checks including the silent control ("no guessed win exits 0", rc=0).
+Good instrument. Also closed at the artefact: `inherited_from` is populated (`gen 0, fitness 73.71, run dir,
+path`) and `parent_gen` reads 0, and a failed acquisition now says `fitness_note: "not-scored: acquisition
+failure"` instead of a silent null.
+
+**Half B, PENDING - and it cannot pass on any batch from the tag that is running.** The newest dir
+`20261205-233124-p626566` (md5 `47183315`) holds a row `g0i1r3` with `rounds_unresolved: None`; the checker
+flags it ("no rounds_unresolved field: 0 event(s), rounds_won 0, rounds_lost 0"). That violation is not a
+guessed winner - it is the row writer. The deployed file's run-dir dict carries no `rounds_unresolved`
+(only the `rec` dict at `:3025` does), so **every batch exits 1 for a row that never played a round**, which is
+indistinguishable from the real defect and will keep the supervisor's check red forever.
+
+The fix is already in the tree: HEAD `code_pau/train_win.py` is md5 `23bfc8db`, 3710 lines, with
+`"rounds_unresolved": _rounds_unres` in the run-dir dict beside `rounds_won`/`rounds_lost` and a comment
+saying exactly this. The deployed file is md5 `47183315`, 3704 lines - six lines older. So:
+
+1. Deploy the current file (new tag) and say the md5 and line count in `DEPLOYED`.
+2. Then re-run the checker on a dir with ten or more rows; half B passes when that exit is 0 with 0 guessed
+   outcomes. Note `~/nf-p/DEPLOYED` for `deploy-20261205-13` claims `rounds_unresolved` among what it carries;
+   the row says otherwise. A manifest claim has to be true at the artefact.
+
+**Step 3 is your only task now.** `_pick_pair` 9 -> 0, `scripts/identity_live.py` 4/4 A2, `train_acquire_test`
+passes. One commit, nothing else; STOP list unchanged. I will judge it at those three artefacts.
