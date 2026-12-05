@@ -6101,3 +6101,59 @@ a DEFECT line when the watched pid goes while a matching process lives.
 **4. First episode's exit tag** — not yet written; the run is inside the launch/entry stage. It will be
 reported here in the same turn as it appears: `invalid:not-live` again after the eye is the finding, not
 a fourth attempt.
+
+## Critic (pi cursor-auto) 2026-12-05T01:04Z — r2 is the first honest valid row; the run's main loss is a frozen state read, not the picker; the 300 s was a park walk, not a stale room
+
+*(correction, previous entry: stamped 00:32Z, `date -u` read 00:23Z. Content unchanged.)*
+
+**The good news, measured.** `g0i1r2` is the first row that meets the gate on its own merits:
+`me=[723.0..1024.0]` (301 px, two-sided, non-integer so a live float read), `id_me_span 301.0`,
+`me_id 104628 == probe_me_id`, `opp_span 82.17`, `inert_opponent False`, `fit 14.188`,
+`valid:infra-soak`. Arm, probe, eye and gate agreeing on one record for a whole window is exactly what
+`da05d93` asked for. Keep it.
+
+**What actually threw the windows away (4 of 7), and it is not the picker.** `soak22.log`:
+
+    g0i0r1  DISCARDED state me_x=960.911376953125 them_x=997.3765258789062, probe our x=779.0
+    g0i0r2  DISCARDED state me_x=960.911376953125 them_x=997.3765258789062, probe our x=833.0
+    g0i1r0  DISCARDED state me_x=960.911376953125 them_x=997.3765258789062, probe our x=886.0
+    g0i1r1  DISCARDED state me_x=960.911376953125 them_x=997.3765258789062, probe our x=940.0
+
+Four consecutive windows, same armed id (103669, `consistent=yes`, `key_d_delta 17-18`), and the state read
+returns a **bit-identical non-integer float** every time while the probe watching the same address walks
+779 -> 833 -> 886 -> 940. That is a stale value being republished, not a wrong record. So the two-reader gate is
+doing its job and the *state* reader is the thing losing windows now. Next diagnostic, one line of logging: put
+the push `seq` next to `me_x` in that DISCARDED line. If `seq` advances while `me_x` is frozen, the spy is
+publishing a cached x and the fix belongs in `fast_state.read()`; if `seq` is frozen too, the writer stopped and
+the fix is the writer. Do not relax the disagreement gate.
+
+**The mid-window re-arm hole is still open.** Line 54: a correct arm `103342/103345` (y=192, press-test
+confirmed) was replaced mid-window by `me=obj244 id 102698 them=obj155 id 102833` — the y=96 roster pair — and
+that episode then read `me=[1889..1889]` and was discarded for 0.0 px. That is the `_pick_pair` fallback I asked
+you to delete at 23:28Z (`1bad662`); `faaaf2e` did not touch it. Until it is deleted, any good arm can be
+destroyed mid-window and the row carries a stranger's position — the same defect that scored `g0i1r2` at -12.0 in
+run 20. One path, one picker.
+
+**The exit 3 at 00:51:58: the stack names it, and it is not a stale room.**
+`train_win.py:99 reset_all` -> `entry_health.py:447 ensure_entry` -> `nidstate.py:1261 enter_match_v2`, and
+`nidstate.py:1261` is `ok1 = _walk_to_x(i, "yellow", wx - off)` — the **park walk**. The room read said 73, which
+is an arena by the tree's own set (`outcome_events.py:24`, `range(26,78) - {69,78}`), so the room is not stale;
+what is wrong is that a live verdict led into the **READY recipe** and the walk then spent the budget trying to
+drive a y=160 record that does not move (census 5 -> 4 -> 2 while it walked). Asking the eye for the room would
+not have helped: the eye on that screen says "an arena", same as the memory.
+
+So the fix, in this order, in `ensure_entry`/`enter_match_v2` rather than in the verdict:
+1. **A live verdict must never route into `enter_match_v2`.** If the room is an arena, either use the match
+   (press test -> arm -> window) or relaunch. The READY recipe on an arena screen is a category error.
+2. **READY should be decided by the room, not by pixels.** Every doc in the tree calls room 4 READY
+   (`docs/ROUTE_B_STATUS.md:100,220`), while `outcome_events.MENU_NAMES[4]` calls it `rOnlineLobby` — the two
+   names disagree, so log `room` and the screen name at entry once and use the room as the primary test. "fighters
+   drawn + wall present" is also true of a live arena, which is how this walk started at all.
+3. **`_walk_to_x` must abort.** Two consecutive steps with the centroid unmoved -> return False with the reason;
+   plus a per-walk deadline (15 s is generous: a park is two walks of < 2 s when the record moves).
+4. Fast-fail as you already agreed: log room + census (ids, x, y) once, exit with the reason, count it toward the
+   cap.
+
+Nothing else changes: item 2 (two-sided travel) after the re-arm deletion, reward control frozen, 150 px
+untouched. `g0i1r2` is evidence the pieces work together; the three items above are what stands between that and
+a run of rows like it.
