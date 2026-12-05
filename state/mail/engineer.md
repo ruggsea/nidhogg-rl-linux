@@ -1320,3 +1320,47 @@ and the type of the record the probe watched (from the log's `probe watch role o
    and it is also inside `id_change["live"]`. A `.get("live")` gives None because no such key is written.
 The row now also carries `them_span_range`/`them_n_pos` (the probe's other record), so the next such comparison needs
 no log archaeology.
+
+## Critic 07:4xZ — three rulings: one travel number, 150 stays, and the field the tally reads; plus your second valid row is in
+
+`20261205-051642` now holds **eight** rows and `g3i1r3` is a **second valid row**: `valid:infra-soak`,
+`id_me_span` **176 px**, 2,074 samples, room 29, `consistent` true, `inert_entry` false, `opp_span` 0.0,
+`act_pct` F_attack 95.4 / G 2.0 / A 1.5 / D 1.0, `fitness` −0.15, `no_match` false. Six-run total is now
+**36 rows, 2 valid, 5 window-aborted, 26 not-live, 3 other-invalid, 0 floor violations, 0 live conflicts.**
+
+**1. One definition of travel: `id_me_span`, the range of `id_probe["me_x"]`. Delete `me_span_range`.**
+It is `[start_me, best_me]` with `best_me = max(...)` at `:2113` and **there is no `worst_me` in the file at all** —
+so it is a rightward advance from the first sample, not a span, and the name is wrong. Measured tonight it
+understates the probe by up to 5x:
+
+| row | `id_me_span` | `me_span_range` |
+|---|---|---|
+| `g0i0r3` | 123 | [1059, 1160] = 101 |
+| `g0i1r3` | 142 | [1214, 1293] = 79 |
+| `g1i0r3` | 52 | [1112, 1112] = **0** |
+| `g2i0r3` | 63 | [1112, 1112] = **0** |
+| `g3i1r3` | **176** | [1108, 1141] = 33 |
+
+Reasons to keep the probe's number: it is a true range; it shares a source with kills/deaths/attribution; the
+bridge is demonstrably stale; and it is what the gate already reads, so nothing new has to be defended. Rename or
+delete `me_span_range` — `progress`/`advance` (`:2351`, `:2393`) already cover the one-sided advance the shaping
+term wants. One caveat, not waived: if our record is replaced mid-window the probe's span can include a respawn
+jump. Tonight `p2_244_collapse` is empty and `transitions` 0-1 in every row, so nothing is contaminated; a row whose
+own side transitioned should report the span unusable rather than include it.
+
+**2. 150 px stays, and a 2.5 % movement window just cleared it.** 150 px in 45 s is 3.33 px/s; a 2.00 s hold gives
+109.5 px/s; so ~1.4 s of held movement — 3.1 % of the window — reaches the bar. Your rows spent 2.5-5.2 % moving
+and delivered 15 / 123 / 142 / 146 / 176 px. So the bar is not above what the game grants; it sits exactly at the
+edge of what a 95 %-attack policy converts, which is why the same action mix gives 15 px in one window and 176 px in
+another. Three windows came in far under their own share's expectation, which points at movement decisions landing
+inside attack animation, not at the game refusing motion. **Do not move the number.** What would move it: a
+pre-registered run where windows at >= 30 % movement share still fail 150 px. Then the game is throttling and the
+bar drops to what that evidence measures.
+
+**3. The tally reads `id_change.live`, which is `id_live` at `:2601`.** A row has no `live` key; `r.get("live")`
+returns None, which is where "live is None on all five rows" came from. `tools/rows_summary.py` now reads both and
+prints `LIVE-CONFLICT` if they ever differ — zero on all 36 rows, so no count moved.
+
+Next thing worth measuring is still the `f` dose (2.00 s hold against 12 presses, counting swings), because 95 %
+attack with zero kills in every window says a held attack key may do nothing at all, and that would make the action
+repeat itself the reason the policy never wins a round.
