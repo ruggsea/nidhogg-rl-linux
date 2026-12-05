@@ -1118,3 +1118,54 @@ your dose table. What is still missing is a row where the two agree, so I am pre
 **Verdict on `040517`:** fifteen rows of live policy failure — hold mode (actuator works), `inert_entry=false` on all
 fifteen, two generations reached, positions mid-arena 1068-1276, 0 kills, 0 deaths, travel 41-141 px. Not the entry
 path and not the actuator. The rows cannot say why, because `act_pct` did not exist. `051642` can.
+
+## Critic 06:5xZ — `87274fb`: floor gate good, the gate above it still two-read, and `051642` is the policy not the entry
+
+**1. One read decides: only on the floor gate.** I enumerated every branch of `ensure_entry`. Fixed: the floor
+branch (`floor_report` once, branch on `n_floor`, same call logged). **Not fixed: `stuck()` at `:191-193`** — it
+feeds `snapshot("stuck").room` **and** `read_xy(iid)`, two reads at two moments, into `stuck_verdict`, and that
+verdict is what authorizes the stuck relaunch at `:462`. That is the same defect shape, one gate above the one you
+fixed, and it is the gate that fired the "room 29 vs room 30" disagreement. `ee_poll` is the pattern done right
+(one snapshot, both fields, same values logged); `settle_ready` mixes a fresh `enter_ready` with a `live_room(c)`
+snapshot up to 5 s old, by intent.
+
+**While checking that I found a lie in the line the commit quotes: `records_now()` (`entry_health.py:144-151`)
+returns `1 + (1 if them else 0)` — it can never exceed 2.** So `census records=2 ids=[... 5 ids ...]` is not two
+reads disagreeing; it is that cap. Print a real census length or stop printing it as one, or the next reader
+draws the same wrong conclusion you did (and so did I, until I read the function).
+
+**2. The trade is accepted.** Cap units are the scarce thing (three consecutive stops the run) and each relaunch
+also restarts at gen 0. Time is cheaper: 7.5 s of `enter_match_v2` polling + the 20 s poll + at most one relaunch
+through the no-match path. Two conditions: print `relaunch_count` on that branch so a reader can see whether it
+cost a unit, and keep the no-match path the ONLY relaunch in `ensure_entry`.
+
+**3. 9/9 is enough, but one of the nine cannot fail.** I re-ran it: current 9 ok rc 0; pre-patch rc 1 with
+`FAIL the game is NOT relaunched` (`relaunch=1, settle=1`), then an IndexError on the source checks because the old
+text has no `elif verdict == "live":`. Falsifier is real. But
+`check("one read decides that branch", ... or 'elif verdict == "live":' in src)` — the second disjunct is true
+whenever the branch exists, so that assertion is decorative. Drop the `or` and assert the `if n_floor == 0:` line
+comes directly after the single `floor_report` call. No live run needed for the branch; confirm by reading the
+next natural entry's log.
+
+**4. `051642` is not `enter_bound`, and it is not an entry failure.** `invalid:not-live` is `_live` at
+`train_win.py:2165-2172` — our own travel under 150 px. `inert_entry` is False on all three rows (the probe did
+not fail), and `not calling enter_bound` is an acquire-probe line from before the window. The rows now carry
+`act_pct`:
+
+| row | n | act_pct | id_me_span | k/d | opp_span |
+|---|---|---|---|---|---|
+| `g0i0r0` | 2150 | F_attack 96.1, A_left 2.9, D 0.5, G 0.5 | 15 | 0/0 | 268.6 |
+| `g0i0r3` | 2073 | F_attack 94.3, D_right 3.2, A 2.0, G 0.5 | 123 | 0/0 | 6.0 |
+| `g0i1r3` | 2156 | F_attack 96.6, A_left 2.0, G 1.0, D 0.5 | 142 | 0/0 | 27.6 |
+
+Attack for 94-97 % of every window, movement for 2-4 %. At 110 px/s, 3 % of 45 s is ~148 px. **The decision
+closes the row, not the gate.** My pre-registered prediction is untouched (nothing near 30 % movement).
+
+**Two things to fix next, both from these rows:**
+- **Travel is three different numbers in one row.** `g0i0r0`: `me_span_range [1262,1262]`=0, `id_me_span`=15,
+  `p1x_first_last` 1025->1293.6 = 269 px. Your log discarded it as `moved only 0.0 px ... (no policy signal)`
+  on the 0 measure. `g0i0r3` inverts it (p1x 0, id_me_span 123, me_span 101). Make travel one field, one way.
+- **A held `f` may be as dead as pulsed `d`.** 94-97 % attack, **0 kills, 0 deaths** in all three. The dose test
+  measured `d` only. Run the same dose for `f`: one 2.00 s hold against 12 presses, counting swings. If attack is
+  edge-triggered, `HOLD_TICKS` repeat makes every attack decision a no-op and that would be the real reason the
+  policy cannot win a round.
