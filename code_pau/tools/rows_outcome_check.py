@@ -19,8 +19,13 @@ What it checks, per row (`results/runs/<batch>/rows.json*`, or every `*.json` ro
      `outcome_term` (`round_boundary`, `round_boundary+tally`) with row-level
      `outcome_evidence` in ("none", "inferred:*"), is a win-shaped term on an unobserved result.
 
+Where the rows are: the LIVE rows are on the farm, `~/nf-p/pau86/results/runs/<batch>/episodes.jsonl`.
+The repo's own `results/runs` holds no live rows, so with no argument this prints `nothing to check`
+there - that is not a pass. On pippi:
+  ~/nf-p/venv/bin/python3 code_pau/tools/rows_outcome_check.py ~/nf-p/pau86/results/runs/<batch>
+
 Usage:
-  python3 code_pau/tools/rows_outcome_check.py                      # newest run dir
+  python3 code_pau/tools/rows_outcome_check.py                      # newest run dir (see above)
   python3 code_pau/tools/rows_outcome_check.py results/runs/<dir>   # one dir
   python3 code_pau/tools/rows_outcome_check.py --json               # machine-readable on stdout
 Exit: 0 all rows based, 1 a violation, 2 nothing to check.

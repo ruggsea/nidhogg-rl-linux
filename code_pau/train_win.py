@@ -2885,7 +2885,13 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "frozen_agent": bool(frozen_agent),
                     "platform_episode": bool(platform_episode),
                     "max_y": (round(max_y_me, 1) if max_y_me is not None else None),
+                    # THE STORED ROW CARRIES THE UNRESOLVED COUNT TOO. Measured 2026-12-06T00:4xZ on
+                    # the first row of deploy-20261205-13 (`20261205-233124-p626566`, g0i0r0):
+                    # `rec` (the dict the seed and the return value read) had `rounds_unresolved`,
+                    # this one - the row that lands in episodes.jsonl - did not, so the checker read a
+                    # row with the key absent and refused to judge it. Same expression, one writer.
                     "rounds_won": rounds_won, "rounds_lost": rounds_lost,
+                    "rounds_unresolved": _rounds_unres,
                     "cross_verified": cross_verdicts, "loss_verified": loss_verified,
                     "death_acts": death_actions, "gate_px": mgr.gate_px,
                     "id_change": id_summary, "id_reward_invalid": bool(id_reward_invalid),
