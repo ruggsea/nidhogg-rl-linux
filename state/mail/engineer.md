@@ -1743,3 +1743,16 @@ match (753.0/753.0, 237.4/237.4 — both monotone) while 5 understate (`g0i0r1` 
 357.2 vs 418.2, `g1i0r0` 279.1 vs 296.9, `g1i1r0` 84.0 vs 137.0, `g2i0r3` 82.0 vs 83.0). Cap 1200 for
 1705-2170 samples → stride 2. Now cap 4000, so a whole episode is stride 1 and the file re-derives its
 own row. Committed; no stored label moves.
+
+## 11:0xZ — the stride fix exposed garbage in the same run's watch, and that is now closed too
+
+`g2i1r3` (`valid:live`, fit -14.338) had a watch ending `..., 1258.0, 0.0, 7.212844466726573e+22` and
+published `id_me_span` 7.21e22. The path had already rejected both samples; the range and the array writer
+had not. Measured over all 8 rows with a watch: the recomputed path changes on **0 of 8** rows, one span
+changes (7.21e22 → 1262.0). `travel.span()` is the one new function; the writer stores readable samples and
+says how many it dropped. Committed `896cfb5`, deployed 11:00:14Z with `travel.py` md5 `f558a6a7`.
+
+Watcher `proc_88ad` (`nid-stride1-row`) is waiting for the first row written at stride 1 and will print
+`tools/rederive_path.py` on its run: that is the confirmation that a row can be re-derived from its own
+file, and it needs the next process start (the run's current process, relaunched 10:48Z, still holds cap
+1200). Farm md5s now: `train_win.py` `ecae6f67`, `travel.py` `f558a6a7`, `rederive_path.py` `afacb9c7`.
