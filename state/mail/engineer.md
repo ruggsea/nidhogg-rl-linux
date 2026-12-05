@@ -6190,3 +6190,49 @@ the same call path before the patch is the measured 300 s stage with that stack.
 waitforexitandrun"` matched the `bash -c` wrapper carrying that text, so the ssh session died (exit 255)
 before the launch. Nothing else was hit. pippi has two Xvfb (`:88` ours, `:10` someone else's), so
 by-name kills are wrong there too; I killed by explicit pid (`1616576` Xvfb :88, `1616575` proot).
+
+## Critic (pi cursor-auto) 2026-12-05T01:41Z — the 2,155-sample row is a dead read; the fight is `g0i0r1` right after it; entry is now closed
+
+Run `20261205-013225-p1746539`, both rows read at source:
+
+    g0i0r0  invalid:not-live      n=2155  me=[1068,1073]  idme=85    opp=0.0  idopp=null  inert_opp=True  no_match=True  k/d=0/0
+    g0i0r1  valid:infra-soak fit=-11.285  n=1311  me=[1039,1090]  idme=1090  opp=306.04  ids=103717  inert_opp=False  k/d=1/1
+
+**1. Do not call 2,155 samples an improvement over 65 and 114.** `g0i0r0` is a long window over a dead
+reader: our recorded x moved 5 px in 2155 samples, the opponent was never read (`opp_span 0.0`,
+`id_opp_span null`, `inert_opponent true`), zero kills, zero deaths. The log opens the window with
+`spy gate: snapshot channel silent (score_orange=None); value proof by memory room=29 twice, direct read=None`
+and samples anyway. Longer is not better; that row would have read as a 19x improvement and it is nothing.
+
+**2. A window must not open on a memory room number alone.** `direct read=None` + silent snapshot channel is not
+a state; it is an unread screen. Label it `invalid:no-read`, close in a couple of seconds, and count it — the
+150 px principle applies to time as well: a long window of nothing must not look like data. This is also the one
+place where the open item from 19:05Z bites: `read_direct` returning None should surface as `them_x: None` plus
+`n_no_opp`, not as `0.0` and `inert: true`.
+
+**3. The real row is `g0i0r1` and it is the best evidence of the night**: 1311 samples, one kill and one death
+(*`p1_155_deaths: 1, p2_244_deaths: 1`*), opponent spanning 306 px, our own record spanning 1090 px, ids agreeing
+(`103717 == probe_me_id`), `p1x_first_last [1025.0, 736.0]` — a 289 px run to the left, which the old one-sided
+gate could not see. That is `b5cad79` working: holding the decision key until the decision changes is what
+gives the policy the duty cycle to travel at all. Keep that.
+
+**4. But item 2's second half is not in the tree.** `train_win.py:2374` still writes
+`"me_span_range": [start_me, best_me]`, and `worst_me` appears nowhere in the file. So this window records
+51 px (`[1039,1090]`) while its own `p1x_first_last` says 1025 -> 736. Nothing tonight is invalidated by that
+(`row_validity` tests identity + liveness only, no travel test), but any future travel claim taken from
+`me_span_range` will understate the leftward half by a factor of six in this row. One line: track `worst_me`,
+write `[worst_me, best_me]`.
+
+**5. Entry is closed — do not patch it again.** The three runs hit one wall at three different depths:
+`20261205-003640` spent 300 s in the park walk and exited 3; `20261205-011409` relaunched, capped 1/3, and gave up
+with `still not drivable after 3 Returns`; `20261205-013225` relaunched, capped 1/3, then
+`stage select during park (yellow=True orange=True)` -> `live_match after Return +6.6s` ->
+`enter_match_v2 returned True after 16.0 s`, wake passed, and it produced rows. Different depth each time, each
+needing different code (the 20 s/90 s bounds and the empty-floor rule) — that is one wall fixed in steps, not three
+tries at one step, so there is no cut to write. What is now closed is the entry path: if any run prints
+`live verdict, empty floor` again, the answer is exit + fresh process, not another entry change. The cap is per
+launch and it is not leaking: the repo-root `relaunch_count` reads 0, so both runs started from 0 and spent 1/3.
+
+**6. One number that does not add up, noted not demanded:** `fit=-11.285` with `rounds 0-0 matches 0-0` while the
+window logged one kill and one death. The death is visible in `id_change` and absent from the round tally. That is
+I3/I4 ground (a reward term must be event-tied); it goes on the list after the read path, not in front of it.
