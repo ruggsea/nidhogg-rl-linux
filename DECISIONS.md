@@ -2976,3 +2976,52 @@ on our policy).
 - **Decided by:** Critic (Orchestrator asked at 02:44Z and again at 03:22Z).
 - **Change if:** a reset under `7d0591c` completes and rows follow (then the step is solved and the cut is retired), or it fails with attempts left (then the cut fires as written: `reset_all` sweeps, writes the reason, exits, and the loop relaunches).
 - **Evidence:** the four run dirs, `logs/soak_loop_*.log`, `nidlinux.py:150-162`, `code_pau/train_win.py:2867`.
+
+## 2026-12-05 (03:4xZ) — Correction: the count is FIVE and the cut fires. The 9-sample windows are the sampler losing the live state, not a match ending
+
+**Corrects the previous entry, whose premise ("no run since `7d0591c` has reached a `reset_all`") was true when
+read at 03:19Z and false by 03:28:12Z.** Run `20261205-031005-p1978291` (started 03:10Z, after `7d0591c` at
+02:09Z) did reach its reset and failed there:
+
+    line 354  03:28:12  [reset] sweeping all game processes and relaunching the pool
+    line 366           RELAUNCH-CAP count 1/3 ... train_win.py:99 reset_all <- train_state.py:1397 run_entry <- entry_health.py:486 ensure_entry
+    line 370           STALL stage=acquire: identity test ... stage budget 300s, used 300s -> exiting 3
+
+The trigger written in the amendment fired exactly as specified: a `reset_all` under the fixed code whose
+re-entry failed **with attempts left** (1 of 3 used). So:
+
+- **Chosen:** the count is **five** (`-003640`, `-011409`, `-013225`, `-020203`, `-031005`) and **the cut fires as
+  written**: `reset_all` loses the right to start an instance — on a dead game it sweeps, writes the reason, exits
+  0, and the external loop relaunches. In-process re-entry has now failed five times, once under the fix.
+- **Cost, unchanged and accepted:** no `--resume` exists, so a restart returns to gen 0. Runs die at gen 0 anyway.
+- **Alternatives:** a sixth bound on the same step (rejected: the rule is to change how the thing is shown after
+  three failed fixes, and this is the sixth attempt in a night).
+
+**The quality collapse is the sampler, not the match.** The same run logged 2,158 and 2,153 samples at 03:22-03:24
+and then 7, 7, 9, 9 samples per window at 03:26-03:28 (`g0i0r2`, `g0i1r0`, `g0i1r1`, `g0i1r2`; rows
+`invalid:not-live`, `nomatch True`, `reward_invalid=True`, `fit=0.5`). Which of the two it is, from the row and the
+log:
+
+- **Not an instant match end.** All four carry `reset=False`, `screen=arena`, `kills=0`, `deaths=0`, no
+  `death_acts`, no room-to-20 event; `id_change.live` is **False** with `n_pos 7`, i.e. the sampler itself decided
+  the state was not live and closed the window. The census at that moment holds **four records, every one at
+  y=160** (`102862@1578`, `102928@471`, `102931@189`, `102639@1921`) in room 30 — a screen with parked records and
+  no fighters on the fighting band. So it is a round transition the sampler did not recognise: it opened the window,
+  found nothing live, and exited as `window-complete`.
+- **The label is wrong:** a window closed because `live` went false is not `window-complete`; it is
+  `invalid:window-aborted` (or `invalid:no-live`).
+- **Its numbers are not usable even so:** `g0i0r2` records `me_span_range [476.0, 476.0]` while its own
+  `id_change.p1x_first_last` says `[184.0, 189.0]` for the same window — the me/them x roles are transposed for
+  that row (census: `102931` at x=189, `102928` at x=471). A 5 px `opp_span` built from the wrong records is not a
+  measurement.
+- **Floor in the tally — yes.** Measured rate is ~48 Hz on these windows (2,158 samples / 45 s). Rule: a window
+  counts only if `n_pos >= 50` (>= ~1 s at 48 Hz) **and** `id_change.live` is true for the window; below that the
+  row is `invalid:window-aborted` and contributes **no** fitness (`fit=None`, not `0.5`). Today `g0i0r2` printed
+  `fit=0.5` with `reward_invalid=True` and fed `fits=[0.5]` for instance 0 — that is exactly the inflation to
+  prevent: four ~0.2 s windows became four fitness samples.
+- **Decided by:** Critic (Orchestrator 03:42Z, with the log lines above).
+- **Change if:** a reset under the cut (external relaunch) produces rows that need no re-entry — then the step is
+  moot rather than solved; or the sampler learns to wait for the fighting band after a room change, which would
+  turn these 9-sample rows into one long window and is the cheaper fix to try first.
+- **Evidence:** `logs/soak_loop_20261205-031000.log` lines 75-370, `results/runs/20261205-031005-p1978291/episodes.jsonl`
+  (6 rows), `code_pau/train_win.py:99` and `:2867`, `code_pau/tools/entry_health.py:486`.
