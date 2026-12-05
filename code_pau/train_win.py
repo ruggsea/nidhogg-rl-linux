@@ -454,6 +454,39 @@ def read_state(iid):
 
 _FS_ERR_PRINTED = False
 _FS_ID_MISMATCH = None
+_FS_DEAD_PRINTED = False
+
+
+def _dead_x(v):
+    """True when an x is the DEAD SENTINEL rather than a position. `tools/travel.valid_x`'s own rule.
+
+    Measured 2026-12-05T09:0xZ, run 20261205-065611 g6i0r2: the reader published `me_x=0.0` while the
+    spy's own watch of the same record read 1361.47 px, for the whole 10 s the agreement gate waits,
+    and the row was discarded as "the state and the probe disagreed" - the window was thrown away
+    because one channel said 0.0, not because two readers disagreed about a live position. The census
+    fallback below has always guarded this (`me["x"] <= 1.0 and ...`); the pushed and the direct
+    sample did not, so a 0.0 reached the policy as if it were a coordinate.
+    """
+    try:
+        return v is None or abs(float(v)) <= 1.0
+    except (TypeError, ValueError):
+        return True
+
+
+def _our_x_in(d, our_id):
+    """Our fighter's x in a sample dict, matched by the id the press test named (None if not there)."""
+    if d is None:
+        return None
+    if our_id is None:
+        return d.get("me_x")
+    try:
+        if d.get("me_id") is not None and int(d["me_id"]) == int(our_id):
+            return d.get("me_x")
+        if d.get("them_id") is not None and int(d["them_id"]) == int(our_id):
+            return d.get("them_x")
+    except (TypeError, ValueError):
+        return None
+    return None
 
 
 def read_state_direct(iid):
@@ -498,10 +531,23 @@ def read_state_direct(iid):
                 print(f"  fast_state: {d.get('src')} sample describes id {d.get('me_id')} but the "
                       f"press test named {_aid_row}: dropped", flush=True)
             d = None
+        # A DEAD SENTINEL IS NOT A POSITION (measured 2026-12-05T09:0xZ, g6i0r2: me_x 0.0 for 10 s
+        # against the watch's 1361.47 px on the same record). Drop the sample and read the record
+        # again, rather than hand the policy a 0.0 and then discard the window for disagreeing.
+        global _FS_DEAD_PRINTED
+        if d is not None and _dead_x(_our_x_in(d, _aid_row)):
+            if not _FS_DEAD_PRINTED:
+                _FS_DEAD_PRINTED = True
+                print(f"  fast_state: {d.get('src')} sample has OUR x at the dead sentinel "
+                      f"(me_x={d.get('me_x')}, me_id={d.get('me_id')}, them_x={d.get('them_x')}) - "
+                      f"reading the record again instead of steering on it", flush=True)
+            d = None
         if d is None:
             # THE PUSHED FILE IS SILENT ON THIS BUILD (n.state -> None while n.memory works), so read
             # the two armed records directly: two reads instead of a 1.4 s census walk.
             d = _fs.read_direct(iid)
+            if d is not None and _dead_x(_our_x_in(d, _aid_row)):
+                d = None
         if d is not None:
             return d
     except Exception as _e:
@@ -515,7 +561,9 @@ def read_state_direct(iid):
     me, them, _diag = _census_pair(iid)
     if me is None:
         return None
-    if me["x"] <= 1.0 and (them is None or them["x"] <= 1.0):
+    # OUR OWN x MUST BE A POSITION (same rule as above; the pre-2026-12-05 form required BOTH x to be
+    # dead, so a census that read our record as 0.0 while the opponent read fine was handed on).
+    if _dead_x(me["x"]):
         return None
     return {"them_x": them["x"] if them else 0.0, "them_y": them["y"] if them else 0.0,
             "me_x": me["x"], "me_y": me["y"],
