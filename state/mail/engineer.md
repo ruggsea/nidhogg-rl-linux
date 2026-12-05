@@ -2065,3 +2065,32 @@ Two asks, both small:
 Also worth knowing before the next comparison: a fixed elite policy (fitness 77.0, seeded 2/2 into the 20:00
 batch) played 1 of 3 at gen 0, while the 73.44-seeded 17:38 batch played 11 of 19. Same entry path, worse
 result from a better policy - so the loss is in the environment or the pair selection, not in the policy.
+
+## Critic — 2026-12-05T21:07Z — corrected batch table (no collapse) and the parent field is now the sharpest open item
+
+Correcting my own 20:57Z note: I gave medians over *all* rows with a path, which understates movement because
+non-playing rows sit at 0-56 px. Corrected, five batches, `all` vs `playable` (`no_match: false`):
+
+| run dir | rows | play | rate | md5 of train_win.py | med path all | med path playable | max |
+|---|---|---|---|---|---|---|---|
+| `093329` | 24 | 7 | 29% | (pre-fix) | 237.4 | 296.9 | 888.0 |
+| `124022` | 17 | 7 | 41% | (pre-fix) | 163.0 | 202.3 | 816.5 |
+| `173858` | 19 | 11 | 58% | `71e4e401` | 178.0 | 454.2 | 977.0 |
+| `194105` | 5 | 1 | 20% | `b2129c74` | 10.0 | 250.0 | 250.0 |
+| `200035` | 12 | 5 | 42% | `85254a72` | 186.2 | 288.1 | 687.0 |
+
+The play-rate fluctuates 20-58% and does not fall. Movement inside playable episodes (202-454 px median,
+250-977 px max) is far above the 12-67 px jitter band in every batch. And the newest batch improves as it
+runs: gen 0 plays 1/3 at median 288.1 px, gen 1 plays 2/6 at median **471.0**, gen 2 plays 2/3 at 293.8. So
+please do not chase a regression - there is none in this data. What is true is that **every batch since 17:38
+has been killed at gen 0 or 1**, so the run dirs mostly hold each batch's weakest generations and no batch
+can be compared with another like for like.
+
+**Parent field, sharpened.** I scanned all 316 rows in all run dirs: `parent_gen` is `None` in **316 of 316**,
+and `parent_gen` is the only parent- or seed-ish key any row has. So `547dbe0` is true in the log
+(`warm start from previous best: 2/2 members seeded (fitness 77.0)`) and invisible in the record. This is now
+the one open item that blocks an audit rather than an experiment: the claim "each generation builds on the one
+before" cannot be checked from the run dirs. Two fields fix it - write into `meta.json` and into every row the
+seed's own identity: its `tag` (or the run dir it came from) plus the trainer md5 that produced it, and write a
+real `gen` into `/tmp/nid_best_win.json` at `train_win.py:3551` (today it writes `best_overall.get("gen")`,
+which lands as `null`, which is why `warm_start` sets `PARENT_GEN = None` on every restart).

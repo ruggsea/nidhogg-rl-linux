@@ -1004,3 +1004,15 @@ Validity codes across all of today (rows): `invalid:not-live` 92, `valid:live` 2
 **Verdict, in words:** 0.58 -> 0.20 -> 0.14 is a fall, but one playing row in each of the last two batches is too little to call it drift, and the fall is confounded twice: each recent batch is killed after gen 0-1 (the weakest generations in every batch that ran) and each ran a different trainer md5. What is not confounded: the newest batch seeded 2/2 from the best policy so far (fitness 77.0) and got 1 playing row in 3 at gen 0, where the 17:38 batch seeded from 73.44 and reached 11 of 19 - a fixed elite policy playing worse points at the environment or the pair selection, not at the policy.
 
 **And the parent question:** scanned **all 311 rows in all run dirs - `parent_gen` is `None` in 311 of 311**, and it is the only parent-ish key any row has. So `547dbe0`'s claim (every restart seeds 2/2 from `/tmp/nid_best_win.json`) is true in the log lines and invisible in the record.
+
+**21:05Z correction to the table above.** My 20:50Z rows used the median over *all* rows with a path; the supervisor's numbers use the median over *playable* rows (`no_match: false`). Reproduced exactly, five batches, playable column last:
+
+| run dir | rows | play | rate | med path (all) | med path (playable) | max playable |
+|---|---|---|---|---|---|---|
+| `093329` | 24 | 7 | 29% | 237.4 | 296.9 | 888.0 |
+| `124022` | 17 | 7 | 41% | 163.0 | 202.3 | 816.5 |
+| `173858` | 19 | 11 | 58% | 178.0 | 454.2 | 977.0 |
+| `194105` | 5 | 1 | 20% | 10.0 | 250.0 | 250.0 |
+| `200035` | 12 | 5 | 42% | 186.2 | 288.1 | 687.0 |
+
+Play-rate fluctuates 20-58%, **not** falling; movement inside playable episodes is 202-454 px median and 250-977 px at best, all far above the 12-67 px jitter band. The newest batch improves inside itself (gen 0 median 288.1 px, gen 1 **471.0**, gen 2 293.8), and every batch since 17:38 was killed at gen 0-1, so the record holds each batch at its weakest. `parent_gen` is still `None` in **316 of 316 rows**.

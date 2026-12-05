@@ -778,3 +778,39 @@ Two limits found by measuring rather than reasoning (last three run dirs, all ro
 
 **Change if:** a row carries `parent` (tag, gen, md5) and the batch ratio is compared generation against
 generation, with the md5 named beside each number. Then both become checkable from the run dirs alone.
+
+## 2026-12-05T21:05Z — CORRECTION: the play-rate fluctuates (20-58 % across five batches); what declined is movement inside playable episodes
+
+Corrects my own 20:55Z entry and a line the supervisor wrote at 21:47Z ("six of seven rows `no_match`"). Both
+were reading the first rows of a batch that was still running, over different denominators. The full table,
+five batches, measured now from every run dir (316 rows on disk in total):
+
+| run dir | rows | play | rate | with fit | `valid:live` | med `path_px`, all rows | med `path_px`, playable | max playable |
+|---|---|---|---|---|---|---|---|---|
+| `20261205-093329-p2893334` | 24 | 7 | 29 % | 7 | 7 | 237.4 | 296.9 | 888.0 |
+| `20261205-124022-p3366534` | 17 | 7 | 41 % | 7 | 7 | 163.0 | 202.3 | 816.5 |
+| `20261205-173858-p4056808` | 19 | 11 | 58 % | 11 | 11 | 178.0 | 454.2 | 977.0 |
+| `20261205-194105-p134443` | 5 | 1 | 20 % | 1 | 1 | 10.0 | 250.0 | 250.0 |
+| `20261205-200035-p182376` | 12 | 5 | 42 % | 5 | 5 | 186.2 | 288.1 | 687.0 |
+
+`playable` = `no_match: false` with a numeric `path_px`. **Definition matters and is why two readings
+disagreed:** the median over *all* rows with a path (178.0 for `173858`) and the median over *playable* rows
+(454.2) differ by a factor of 2.5, because most non-playing rows have paths of 0-56 px. The supervisor's
+454.2 / 250.0 / 288.1 are the playable column and are reproduced here exactly; my earlier 178.0 / 10.0 / 56.0
+were the all-rows column, which is the wrong quantity for "movement inside a played episode".
+
+**What the table says.** Play-rate over the five batches: 29, 41, 58, 20, 42 % - it fluctuates between 20 %
+and 58 % and does not fall monotonically; the 20 % batch has five rows, one of them playable. Movement inside
+playable episodes: 296.9, 202.3, 454.2, 250.0, 288.1 px median, and 888, 816.5, 977, 250, 687 px at best.
+Both are far above the 12-67 px jitter band measured on a near-stationary fighter, so every one of these
+batches contains real movement. The last two batches sit below the 454.2 of the first post-fix batch, with 1
+and 5 playable rows respectively, so that difference is not separable from batch-to-batch noise either -
+particularly as a batch improves inside itself: in `200035`, gen 0 plays 1 of 3 (median 288.1 px), gen 1 plays
+2 of 6 (median **471.0**), gen 2 plays 2 of 3 (median 293.8). Every batch since 17:38 has been killed at gen 0
+or 1, so the record mostly holds each batch's weakest generations.
+
+**What is limited.** No trend claim about play-rate or movement is available from batches that (a) differ in
+training md5, (b) are compared across different generation ranges, and (c) have 1-5 playable rows. **What is
+not limited:** that playable episodes exist and move 200-450 px in every batch, and that play-rate has not
+collapsed. A reader who takes either my 178.0 or the "six of seven" line alone would conclude the loop had
+regressed; it has not.
