@@ -69,6 +69,26 @@ def path(xs, jump_px=JUMP_PX):
     return out
 
 
+def actor_ok(probe_id, measured_id, consistent):
+    """Is the probed track the fighter the press test measured? (critic FINAL 2026-12-05T08:4xZ)
+
+    Returns (ok, why). `consistent` alone cannot answer this: it compares `me_id` with
+    `probe_me_id`, i.e. the probe with itself, and it returned True on every row of
+    `20261205-065611` - including the three whose probe id (102833, 102698, 102833) differs from
+    the press-measured id (103346, 104158, 104161) while their path read 1,889 px, the width of
+    the arena, on records the census named as non-fighters.
+    """
+    if probe_id is None:
+        return False, "no probe id"
+    if measured_id is None:
+        return False, "no press-measured id"
+    if probe_id != measured_id:
+        return False, "probe id %s != press-measured id %s" % (probe_id, measured_id)
+    if consistent is not True:
+        return False, "ids agree but consistent=%r" % (consistent,)
+    return True, "probe id %s == press-measured id %s, consistent" % (probe_id, measured_id)
+
+
 def capped(xs, cap=1200):
     """(values, stride) with at most `cap` values; `stride` = how many samples each value stands for.
 

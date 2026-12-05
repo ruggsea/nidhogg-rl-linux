@@ -251,3 +251,31 @@ stopped at 06:59 instead of running three generations of windows whose actuator 
 (`train_win.py:2608`), so the five rows keep `valid:infra-soak` in the file permanently - a labeller rename
 cannot fix them retroactively. The labeller is now `valid:live` and the run's mode is its own field
 `run_mode` (`soak|scored`, critic 08:2xZ); readers counting `startswith("valid")` count both alike.
+
+## 149. The actor test is the press-measured id, and it separates the two runs exactly (pippi, 2026-12-05T08:5xZ)
+
+Critic FINAL (DECISIONS 08:4xZ) requires the track to pass an actor test before its path means anything, and
+the test that works is `probe_me_id == actor_id_measured` (plus `consistent`). It separates the two runs with
+no tuning:
+
+| run / row | probe_me_id | press-measured id | actor test | path_px source |
+|---|---|---|---|---|
+| 065611 g0i0r0 | 102833 | 103346 | **fail** | 1,889 px range on a non-fighter record |
+| 065611 g0i0r3 | 104158 | 104158 | pass | 69 px, not live anyway |
+| 065611 g0i1r3 | 102698 | 104158 | **fail** | 1,889 px |
+| 065611 g1i0r3 | 102833 | 104161 | **fail** | 1,889 px, 562 samples |
+| 051642 g4i1r0 (real fight, round won) | 102639 | 102639 | pass | 739 px |
+
+`consistent` is True on every one of those rows, because it compares `me_id` with `probe_me_id` - the probe
+with itself. `tools/travel.py:actor_ok()` now does this test, returns the reason, and `_live` requires it;
+`tools/travel_path_test.py` runs the test on those five real ids and fails if the mismatch check is removed
+(shown: 3 checks red on a copy with the check deleted).
+
+Also landed with it, both from the same ruling:
+- **The label split.** `row_validity` returns `invalid:no-match` for a row that is live and not scorable
+  (`065611` g0i0r0 and g0i1r3 said `live: True` beside `validity: invalid:not-live`, naming the wrong reason),
+  and `invalid:not-live` only for a dead observation.
+- **The hold-liveness verdict, logged not enforced** (`tools/hold_liveness_gate.py`): `live` / `tap-only` /
+  `dead` / `unknown` from the dose arm's two numbers. On tonight's runs it reads `live` for `051642`
+  (hold 230.0, tap 18.0) and `tap-only` for `065611` (hold 0.0, tap -18.0). Enforcement stays a proposal
+  awaiting sign-off, because it is a new gate; the line is in every log from the next cycle on.

@@ -67,6 +67,20 @@ def travel_checks(tv):
     check("a reversal counts as travel (unlike a range)",
           r["path_px"] == 6.0 and (max(r["max_step"], 0) == 2.0), str(r))
 
+    # THE ACTOR TEST, on the real ids of run 20261205-065611 (critic FINAL 08:4xZ): its live-labelled
+    # rows watched a record the press test did not measure, on a path of 1,889 px (the arena width).
+    for tag, probe, meas, ok in (("065611 g0i0r0", 102833, 103346, False),
+                                 ("065611 g0i0r3", 104158, 104158, True),
+                                 ("065611 g0i1r3", 102698, 104158, False),
+                                 ("065611 g1i0r3", 102833, 104161, False),
+                                 ("051642 g4i1r0", 102639, 102639, True)):
+        got, why = tv.actor_ok(probe, meas, True)
+        check("actor test on %s" % tag, got is ok, why)
+    check("no probe id is not our fighter", tv.actor_ok(None, 102639, True)[0] is False)
+    check("no press measurement is not our fighter", tv.actor_ok(102639, None, True)[0] is False)
+    check("agreement without consistency is not our fighter",
+          tv.actor_ok(102639, 102639, False)[0] is False)
+
     c = tv.capped([1000.0 + i for i in range(3000)], cap=1200)
     check("persistence is capped and says its stride",
           len(c["values"]) == 1000 and c["stride"] == 3, "n=%d stride=%d" % (len(c["values"]), c["stride"]))
@@ -77,7 +91,11 @@ def travel_checks(tv):
 def source_checks(tw_path):
     src = Path(tw_path).read_text()
     check("the gate's live test applies the floor to path_px",
-          '_live = bool(_tr["n_valid"] >= 20 and _path >= _dd.P1_X_RANGE_MIN)' in src)
+          '_live = bool(_actor_ok and _tr["n_valid"] >= 20 and _path >= _dd.P1_X_RANGE_MIN)' in src)
+    check("the row writes the actor test and why",
+          '"actor_ok": _actor_ok' in src and '"actor_why": _actor_why' in src)
+    check("a live row that is not scorable is invalid:no-match, not invalid:not-live",
+          'return "invalid:no-match"' in src)
     check("the row writes the five path fields",
           all(('"%s"' % k) in src for k in
               ("path_px", "n_step_jump", "max_step", "n_valid", "n_rejected")))

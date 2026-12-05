@@ -59,7 +59,7 @@ def source_checks(tw_path):
     # floor applies to path_px (`|dx|` over consecutive valid samples, jumps excluded and counted), not
     # to the raw range; the terms are the same two (a valid-sample count and the 150 px floor).
     check("liveness is the path gate's two terms",
-          '_live = bool(_tr["n_valid"] >= 20 and _path >= _dd.P1_X_RANGE_MIN)' in src)
+          '_live = bool(_actor_ok and _tr["n_valid"] >= 20 and _path >= _dd.P1_X_RANGE_MIN)' in src)
     # ONE TRAVEL NUMBER (critic 2026-12-05T07:4xZ): the probe's range of me_x is the travel; the
     # window-samples' `me_span_range` was `[start_me, best_me]`, a one-sided advance whose name
     # promised a span, and it understated the probe by up to 5x. It must not come back.

@@ -31,6 +31,7 @@ import neuro
 import train_state as TS
 from tools.outcome_events import ARENA_ROOMS
 from tools import travel as _travel
+from tools import hold_liveness_gate as _hlg
 
 # Critic 2026-11-29T00:57Z step 4: the death outcome comes from the game's own player
 # instance id (+0xB4, counted through the 0 read), watched live during the episode and
@@ -1246,6 +1247,14 @@ def ident_measure(pid, log=print, tag="?"):
                 log(f"  {tag}: DOSE-ARM hold=2.00s -> {hold2['px']} px ({hold2['key']}); "
                     f"pulse {pulse2['n']} presses in 2.00s -> {pulse2['px']} px ({pulse2['key']}); "
                     f"0.30s press -> {kd} px")
+                # DOES THIS GAME ANSWER A HELD KEY? The one difference between run 20261205-051642
+                # (5 live rows) and 20261205-065611 (0 live, 3 generations spent) was this
+                # measurement: 230.0 px against 0.0 px with a tap still nudging 18 px, on a census
+                # sitting in the READY bands. Logged only - enforcement is a proposal awaiting
+                # sign-off (orchestrator 2026-12-05T08:35Z), so this line changes no behaviour.
+                _hg = _hlg.verdict(hold2["px"], kd)
+                log(f"  {tag}: HOLD-GATE {_hg['verdict']} - {_hg['why']} "
+                    f"[logged only; enforcement proposed, not enabled]")
                 try:                       # undo the excursion before the window opens
                     _n.key(0, ("Left" if _OUR_KEY == "Right" else "a"), hold=0.30)
                     time.sleep(0.4)
@@ -1605,8 +1614,13 @@ def row_validity(ident, live, no_match):
         return "invalid:actor-attribution-unverified"
     if not ident.get("consistent"):
         return "invalid:actor-attribution"
-    if not live or no_match:
+    if not live:
         return "invalid:not-live"
+    if no_match:
+        # ONE STRING, ONE CONDITION (critic 08:4xZ): a row that is live and not scorable is not
+        # "not live". Run `20261205-065611` g0i0r0 and g0i1r3 said `live: True` beside
+        # `validity: invalid:not-live` and the label named the wrong reason.
+        return "invalid:no-match"
     # One valid label. `valid:infra-soak` is gone (critic 2026-12-05T08:2xZ): the run's mode is its
     # own field, `run_mode`, so the label does not smuggle in how the run was launched.
     return "valid:live"
@@ -2310,6 +2324,8 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     _tr = {"path_px": None, "n_step_jump": None, "max_step": None,
            "n_valid": None, "n_rejected": None}
     _path = None
+    _actor_ok = None
+    _actor_why = None
     id_reward_invalid = id_probe is None
     if id_probe is not None:
         try:
@@ -2330,7 +2346,17 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             _tr = _travel.path(_mine)
             _path = _tr["path_px"]
             _rng = (max(_mine) - min(_mine)) if _mine else None
-            _live = bool(_tr["n_valid"] >= 20 and _path >= _dd.P1_X_RANGE_MIN)
+            # THE TRACK MUST BE OUR FIGHTER BEFORE ITS PATH MEANS ANYTHING (critic FINAL 08:4xZ).
+            # A scrolling HUD record has a large path too: `065611` g0i0r0/g0i1r3/g1i0r3 carry
+            # `probe_me_id` 102833/102698/102833 against a press-measured 103346/104158/104161 and a
+            # path of 1,889 px - the width of the arena - on records the census already named as
+            # non-fighters. `consistent` cannot catch this: it compares `me_id` with `probe_me_id`,
+            # i.e. the probe with itself. The test that can is the id the press test measured.
+            _pme_id = ((id_probe or {}).get("ids") or [None, None])[0]
+            _meas_id = (_IDENT or {}).get("actor_id")
+            _actor_ok, _actor_why = _travel.actor_ok(_pme_id, _meas_id,
+                                                     (_IDENT or {}).get("consistent"))
+            _live = bool(_actor_ok and _tr["n_valid"] >= 20 and _path >= _dd.P1_X_RANGE_MIN)
             _live_row = _live
             # Keys name the OBJECT, not a colour (L76: 155 = P1 ours, 244 = P2 opponent).
             id_summary = {"p1_155_deaths": _s["deaths"]["P1"],
@@ -2628,6 +2654,9 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "path_px": _path, "n_step_jump": _tr["n_step_jump"],
                     "max_step": _tr["max_step"], "n_valid": _tr["n_valid"],
                     "n_rejected": _tr["n_rejected"], "run_mode": RUN_MODE,
+                    # THE TRACK PASSED THE ACTOR TEST, and why or why not (critic FINAL 08:4xZ).
+                    "actor_ok": _actor_ok if id_probe is not None else None,
+                    "actor_why": _actor_why if id_probe is not None else None,
                     # ONE CANONICAL LIVENESS FIELD (orchestrator 2026-12-05T07:35Z). Every downstream
                     # reader asked for `live` while the row wrote the value only as `id_live` (plus a
                     # copy inside `id_change`), so `.get("live")` was None on every row and the tally
@@ -2684,8 +2713,8 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     log(f"  {tag}: live={bool(_live_row)} basis=probe path_px "
         f"{_path if _path is not None else 'none'} px vs floor {_dd.P1_X_RANGE_MIN:.0f}, "
         f"range={('%.1f' % _rng) if _rng is not None else 'none'}, "
-        f"n_valid={_tr['n_valid']}, jumps={_tr['n_step_jump']}, max_step={_tr['max_step']} "
-        f"(one field `live`, alias `id_live` for one release)")
+        f"n_valid={_tr['n_valid']}, jumps={_tr['n_step_jump']}, max_step={_tr['max_step']}, "
+        f"actor_ok={_actor_ok} ({_actor_why})")
     log(f"  {tag}: id_change={id_summary} reward_invalid={id_reward_invalid}")
     rec = {"no_match": bool(no_match), "adversary": _adv, "id_change": id_summary,
            "id_reward_invalid": bool(id_reward_invalid),
