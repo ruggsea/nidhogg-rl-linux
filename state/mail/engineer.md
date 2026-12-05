@@ -1545,3 +1545,32 @@ rows, g1 2, g2 1, g3 2 with one live, g4 5 with four live), and `065611` is stil
 rows. The two runs do not disagree yet; they are at different points. What is true: the live rows first appeared at
 gen 3, right after movement share went 0.5-3 % -> 96.7-99 %, and **that has not been reproduced even once**. Do not
 re-tune anything on the assumption that live rows are flaky.
+
+## 08:4xZ — the one difference is the dose arm: in `065611` a 2.00 s hold moves nothing; and the label is written at row time
+
+**The diff, one line:** same argv, same cwd, same reward_terms, same hold mode, same instance prefix; the
+difference is what a held key does. A (`051642`, game 2305059): `DOSE-ARM hold=2.00s -> 230.0 px
+(244@0x190e000); pulse 12 -> 0.0 px; 0.30 s press -> 18.0 px`. B (`065611`, game 2512672):
+**`DOSE-ARM hold=2.00s -> 0.0 px (None); pulse 12 -> 0.0 px; 0.30 s press -> -18.0 px`**.
+
+Everything else follows from it: B's first census lists records at y=95/96/127/128 - the READY/menu bands,
+not the arena floor y=192; its census runs 6-7 records (A: 2-3); its accepted pair is two records of the
+same type (`me=obj155 id 103346, them=obj155 id 102833` at x=1889) where A's is cross-type 244/155; a tap on
+it still nudges 18 px, which is what a menu does. Held keys are what the policy uses (96-98 % of B's
+window), so the fighter never walked, the 1,889 px `me_span` is a jump between records, and all three rows
+are `invalid:not-live`.
+
+Numbers beside it: A = 13 rows / 5 live / 0 deaths, windows 2074-2156 samples; B = 3 rows / 0 live /
+`deaths=1, kills=1` on 2 of 3, windows 1263 and 1305 samples.
+
+**Proposal for sign-off (not done):** entry refuses a "live" match whose 2.00 s hold moves nothing, logging
+the hold and the tap. It is a new gate, so I am not adding it unasked; it would have stopped B at 06:59
+instead of three generations.
+
+**Label:** written into the row at row time (`train_win.py:2608`), so those five rows keep
+`valid:infra-soak` permanently; the change cannot fix them retroactively. Labeller is now `valid:live` with
+`run_mode` its own field. Also landed per the critic's 08:2xZ ruling: travel is `path_px` (|dx| over
+consecutive valid samples, every step over 40 px/sample excluded and counted), with `n_step_jump`,
+`max_step`, `n_valid`, `n_rejected`; the range `id_me_span` stays as the diagnostic; the 150 px floor now
+applies to `path_px`; the watch is persisted per row in `arrays.jsonl` (capped, with its stride).
+`tools/travel_path_test.py` tests it and fails on two planted faults.

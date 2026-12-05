@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Travel is a path over valid samples, not a range (critic 2026-12-05T08:2xZ).
+
+The two cases that forced the change:
+  * `g4i1r1` of run 20261205-051642: the probe's range read 1,566 px while all 1,046 bridge samples
+    sat on x=1262 - a death/respawn jump, scored as travel by the range.
+  * `g4i1r0` of the same run: a real fight, 739 px of range that the samples corroborate.
+Path length with jumps excluded and counted must separate them: >= 739 with 0 jumps, and far below
+1,566 with the jump named.
+
+Run:
+    python3 tools/travel_path_test.py
+    python3 tools/travel_path_test.py --travel /tmp/planted_travel.py --train-win /tmp/planted_tw.py
+
+A planted fault must make it fail (shown once, 2026-12-05T08:4xZ):
+  * a copy of travel.py with JUMP_PX = 1e9 (no jump exclusion) -> the jump checks fail;
+  * a copy of train_win.py whose gate reads the range again -> the source checks fail.
+"""
+import argparse
+import importlib.util
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FAILS = []
+
+
+def check(name, ok, detail=""):
+    print(("ok   " if ok else "FAIL ") + name + (("  " + detail) if detail else ""))
+    if not ok:
+        FAILS.append(name)
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def travel_checks(tv):
+    walk = [1000.0 + 2.0 * i for i in range(101)]          # 200 px of walking
+    r = tv.path(walk)
+    check("a 200 px walk is a 200 px path", r["path_px"] == 200.0, str(r))
+    check("a walk has no jumps", r["n_step_jump"] == 0 and r["max_step"] == 2.0, str(r))
+    check("every sample is valid and counted", r["n_valid"] == 101 and r["n_rejected"] == 0, str(r))
+
+    jump = [1262.0] * 20 + [1889.0] + [1889.0] * 20        # the g4i1r1 shape
+    r = tv.path(jump)
+    check("a 627 px single step is not travel", r["path_px"] == 0.0, str(r))
+    check("the jump is counted, not hidden", r["n_step_jump"] == 1, str(r))
+    check("the largest raw step is reported", r["max_step"] == 627.0, str(r))
+    check("a jump does not reject its samples", r["n_valid"] == 41 and r["n_rejected"] == 0, str(r))
+
+    realshape = [1262.0] * 500 + [1889.0] + [1889.0] * 545  # g4i1r1: range 627, path 0
+    rr = tv.path(realshape)
+    span = max(realshape) - min(realshape)
+    check("range and path disagree on the jump shape",
+          span == 627.0 and rr["path_px"] < 10.0 and rr["n_step_jump"] == 1,
+          "range=%s path=%s jumps=%s" % (span, rr["path_px"], rr["n_step_jump"]))
+
+    r = tv.path([None, 0.0, -1.0, 5000.0, 3000.0, 1262.0])
+    check("sentinels and out-of-band samples are rejected, not summed",
+          r["n_rejected"] == 5 and r["n_valid"] == 1 and r["path_px"] == 0.0, str(r))
+
+    r = tv.path([1000.0, 1002.0, 1000.0, 998.0])
+    check("a reversal counts as travel (unlike a range)",
+          r["path_px"] == 6.0 and (max(r["max_step"], 0) == 2.0), str(r))
+
+    c = tv.capped([1000.0 + i for i in range(3000)], cap=1200)
+    check("persistence is capped and says its stride",
+          len(c["values"]) == 1000 and c["stride"] == 3, "n=%d stride=%d" % (len(c["values"]), c["stride"]))
+    c1 = tv.capped([1.0, 2.0], cap=1200)
+    check("a short array is stored whole, stride 1", c1 == {"values": [1.0, 2.0], "stride": 1}, str(c1))
+
+
+def source_checks(tw_path):
+    src = Path(tw_path).read_text()
+    check("the gate's live test applies the floor to path_px",
+          '_live = bool(_tr["n_valid"] >= 20 and _path >= _dd.P1_X_RANGE_MIN)' in src)
+    check("the row writes the five path fields",
+          all(('"%s"' % k) in src for k in
+              ("path_px", "n_step_jump", "max_step", "n_valid", "n_rejected")))
+    check("the range stays in the row as the diagnostic", '"id_me_span": _rng' in src)
+    check("the watch is persisted with each row", 'arrays.jsonl' in src)
+    check("the one valid label is valid:live", 'return "valid:live"' in src
+          and '"valid:infra-soak"' not in src)
+    check("the run mode is its own field", 'RUN_MODE' in src and '"run_mode": RUN_MODE' in src)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--travel", default=str(HERE / "travel.py"))
+    ap.add_argument("--train-win", default=str(HERE.parent / "train_win.py"))
+    args = ap.parse_args()
+    print("travel.py    :", args.travel)
+    print("train_win.py :", args.train_win)
+    travel_checks(load(args.travel, "tv_under_test"))
+    source_checks(args.train_win)
+    print("\n%d check(s) failed" % len(FAILS) if FAILS else "\nall checks passed")
+    return 1 if FAILS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

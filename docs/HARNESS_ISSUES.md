@@ -214,3 +214,40 @@ The five `valid:infra-soak` rows of `20261205-051642`, verbatim, with the row's 
    05:16, the field was deployed ~07:45) and *present* in the new run's row (`945.0`, `them_n_pos 1266`): nothing
    was missing from the write path. `20261205-065611` is the loop's own next run: trainer pid 2511287, ppid
    2302878 = the loop pid, cycle log `logs/soak_loop_20261205-065607.log`, one row already written - not a stray.
+
+## 148. Why the next run went back to zero live rows: in `065611` a held key moves nothing, and its own dose arm says so (pippi, 2026-12-05T08:3xZ)
+
+Orchestrator 08:35Z asked for the one thing that differs between `20261205-051642` (5 live rows, a round won)
+and `20261205-065611` (3 rows, 0 live). Same argv, same cwd, same `reward_terms`, same hold mode, same
+instance prefix (both `ensure_instance: copied .../template -> .../inst/0`), same wrapper and entry code:
+
+| | `051642` (A) | `065611` (B) |
+|---|---|---|
+| trainer / game pid | 2303084 / 2305059 (05:16) | 2511287 / 2512672 (06:56) |
+| rows / live | 13 / 5 | 3 / 0 |
+| window length | 2074-2156 samples | 1263, 2148, 1305 |
+| deaths (row) | 0 on all 13 | **1** on 2 of 3 (kills 1 on the same rows) |
+| census records per look | 2-3 (26 looks at 2, 27 at 3) | **6-7** (22 at 6, 20 at 7) |
+| first census | floor band, y=192 | **y=95/96/127/128 - the READY/menu bands** |
+| accepted pair | `me=obj244 id 102639, them=obj155 id 102642` | `me=obj155 id 103346, them=obj155 id 102833` (same type twice) |
+| **dose arm** | `hold=2.00s -> 230.0 px (244@0x190e000); pulse 12 -> 0.0 px; 0.30 s press -> 18.0 px` | **`hold=2.00s -> 0.0 px (None); pulse 12 -> 0.0 px; 0.30 s press -> -18.0 px`** |
+
+**The one thing: in B a held movement key moves the fighter 0.0 px where in A the same 2.00 s hold moved it
+230 px.** Everything else in the table follows from it. B's census is full of records at the READY/menu
+heights, its accepted pair is two records of the same type, and a 0.30 s tap on that pair still produces an
+18 px nudge - a menu answers a tap and ignores a hold. Held keys are exactly what the policy uses (96-98 %
+of B's window is a decision hold), so the fighter never walked, `me_span` came from a jump between two
+records (1,889 px), and all three rows are `invalid:not-live`.
+
+So A's breakthrough was not "the policy learned to move": A's game was an arena where a held key walks at
+115 px/s, and B's was a screen where it does not. B's own dose arm measured that at 06:59, one minute after
+launch, and the run spent three generations anyway.
+
+Proposal, not yet done (needs sign-off, it is a new gate): make entry refuse a "live" match whose 2.00 s
+hold moves nothing, logging both the hold and the tap. One measurement, two numbers, and B would have been
+stopped at 06:59 instead of running three generations of windows whose actuator is dead.
+
+**Label question, answered:** `"validity": row_validity(...)` is written into `episodes.jsonl` at row time
+(`train_win.py:2608`), so the five rows keep `valid:infra-soak` in the file permanently - a labeller rename
+cannot fix them retroactively. The labeller is now `valid:live` and the run's mode is its own field
+`run_mode` (`soak|scored`, critic 08:2xZ); readers counting `startswith("valid")` count both alike.

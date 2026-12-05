@@ -30,6 +30,7 @@ import numpy as np
 import neuro
 import train_state as TS
 from tools.outcome_events import ARENA_ROOMS
+from tools import travel as _travel
 
 # Critic 2026-11-29T00:57Z step 4: the death outcome comes from the game's own player
 # instance id (+0xB4, counted through the 0 read), watched live during the episode and
@@ -157,6 +158,8 @@ OUTCOME_TERM = "absent"
 # yellow. The run is still a STOPGAP, not Nidhogg working: no game outcome is readable
 # (outcome_term = "absent"), so the fitness is all shaping and no BEST may be reported from it.
 VALIDITY = "stopgap:roles-244;outcome_term=absent"
+# soak = the standing loop's runs; scored = a graded run. Naming only (critic 2026-12-05T08:2xZ).
+RUN_MODE = os.environ.get("NID_RUN_MODE", "soak")
 
 # ROLES, settled on pixels 2026-11-30 (L89): the record OUR keys move is object **244** (a `d`
 # press moves it +17/+18 px while the drawn yellow travels +8.9 px in the same frames), and object
@@ -1604,7 +1607,9 @@ def row_validity(ident, live, no_match):
         return "invalid:actor-attribution"
     if not live or no_match:
         return "invalid:not-live"
-    return "valid:infra-soak"
+    # One valid label. `valid:infra-soak` is gone (critic 2026-12-05T08:2xZ): the run's mode is its
+    # own field, `run_mode`, so the label does not smuggle in how the run was launched.
+    return "valid:live"
 
 
 def play(mgr, w, seconds, seed, tag, log=print, ep=None):
@@ -2302,6 +2307,9 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     # whose `p1x_range` holds OUR range - critic 06:5xZ).
     _them_rng = None
     _them_n = None
+    _tr = {"path_px": None, "n_step_jump": None, "max_step": None,
+           "n_valid": None, "n_rejected": None}
+    _path = None
     id_reward_invalid = id_probe is None
     if id_probe is not None:
         try:
@@ -2312,9 +2320,17 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             _them_rng = (max(_p1) - min(_p1)) if _p1 else None
             _them_n = len(_p1)
             _mine = id_probe.get("me_x") or []
+            # TRAVEL IS PATH LENGTH, NOT A RANGE (critic 2026-12-05T08:2xZ). A range counts one
+            # teleport as travel: `g4i1r1` of run 20261205-051642 read a 1,566 px range (and so
+            # passed the 150 px floor) while every one of its 1,046 bridge samples sat on x=1262 -
+            # the same row's `p1_155_transitions` is 2 and `p1_155_deaths` 1. `tools/travel.py` sums
+            # |dx| over consecutive valid samples and excludes, and counts, any single step over
+            # 40 px/sample (1,920 px/s at 48 Hz: a respawn, not a walk). The 150 px floor now
+            # applies to `path_px`; the range stays in the row beside it as the diagnostic.
+            _tr = _travel.path(_mine)
+            _path = _tr["path_px"]
             _rng = (max(_mine) - min(_mine)) if _mine else None
-            _live = bool(_rng is not None and _rng >= _dd.P1_X_RANGE_MIN
-                         and len(_mine) >= 20)
+            _live = bool(_tr["n_valid"] >= 20 and _path >= _dd.P1_X_RANGE_MIN)
             _live_row = _live
             # Keys name the OBJECT, not a colour (L76: 155 = P1 ours, 244 = P2 opponent).
             id_summary = {"p1_155_deaths": _s["deaths"]["P1"],
@@ -2456,8 +2472,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         # 0 px while being perfectly drivable, and this run's own next row was exactly that.
         _cg_mv, _cg_key = control_gate(mgr.iid)
         if _cg_mv is not None and _cg_mv >= 3.0:
-            log(f"  {tag}: CONTROL GATE - answered a {_cg_key!r} press by {_cg_mv:.1f} px after a "
-                f"{_me_span_obs:.1f} px window: blocked, not frozen; not discarded")
+            log(f"  {tag}: CONTROL GATE - answered a {_cg_key!r} press by {_cg_mv:.1f} px after a "                f"{_me_span_obs:.1f} px window: blocked, not frozen; not discarded")
             frozen_agent = False
     # ARE WE ON THE MAIN SCREEN AGAIN? Title/menu characters read at x ~1288-1365; an arena is
     # 0..512. This is logged on every episode so the answer never has to be assumed, and such an
@@ -2606,16 +2621,24 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "pulse2_n": (_IDENT or {}).get("pulse2_n"),
                     "room": read_room_now(), "screen_why": _why,
                     "id_live": bool(_live_row), "id_me_span": _rng,
+                    # PATH LENGTH IS THE TRAVEL NUMBER (critic 2026-12-05T08:2xZ): |dx| summed over
+                    # consecutive valid samples, with every step over 40 px/sample excluded and
+                    # counted. `id_me_span` (the range) stays beside it as the diagnostic - a range
+                    # far above the path with n_step_jump >= 1 is the jump signature, named.
+                    "path_px": _path, "n_step_jump": _tr["n_step_jump"],
+                    "max_step": _tr["max_step"], "n_valid": _tr["n_valid"],
+                    "n_rejected": _tr["n_rejected"], "run_mode": RUN_MODE,
                     # ONE CANONICAL LIVENESS FIELD (orchestrator 2026-12-05T07:35Z). Every downstream
                     # reader asked for `live` while the row wrote the value only as `id_live` (plus a
                     # copy inside `id_change`), so `.get("live")` was None on every row and the tally
                     # and the floor disagreed about all of them. `live` is the field; `id_live` is an
                     # alias kept one release; `live_basis` says how it was computed, with its numbers.
                     "live": bool(_live_row),
-                    "live_basis": ("probe me_x range %s px vs floor %.0f, n_pos %s" % (
-                        ("%.1f" % _rng) if _rng is not None else "none",
+                    "live_basis": ("probe path_px %s px vs floor %.0f (range %s, n_valid %s, jumps %s)" % (
+                        _path if _path is not None else "none",
                         _dd.P1_X_RANGE_MIN,
-                        len(id_probe.get("me_x") or []) if id_probe else 0)),
+                        ("%.1f" % _rng) if _rng is not None else "none",
+                        _tr["n_valid"], _tr["n_step_jump"])),
                     "id_live": bool(_live_row),   # ALIAS (one release) of `live`; same value.
                     # BOTH FIGHTERS, BOTH READERS, ONE ROW: `id_me_span` is the gate's number (the
                     # probe's watch of me_x), `opp_span` is the window's own samples, these two are the
@@ -2638,6 +2661,19 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "validity": row_validity(_IDENT, _live_row, no_match),
                     "run_validity": VALIDITY,
                 }) + "\n")
+            # THE WATCH THE TRAVEL NUMBER CAME FROM, capped. Without it no travel number can be
+            # re-derived by anyone, and the 27 invalid:not-live rows of 20261205 are already
+            # undecidable for that reason alone (critic 08:2xZ). One line per row, same order as
+            # episodes.jsonl; `stride` says how many real samples each stored value stands for, so a
+            # path recomputed from the file is a lower bound when stride > 1.
+            if id_probe is not None:
+                _arr = _travel.capped(id_probe.get("me_x") or [])
+                _arrt = _travel.capped(id_probe.get("p1x") or [])
+                with open(_os.path.join(RUN_DIR, "arrays.jsonl"), "a") as _a:
+                    _a.write(_json.dumps({"tag": tag, "stride": _arr["stride"],
+                                          "stride_them": _arrt["stride"],
+                                          "me_x": _arr["values"],
+                                          "them_x": _arrt["values"]}) + "\n")
         except Exception:
             pass
     log(f"  {tag}: exit={exit_reason} samples={real_samples} inert={bool(inert)} "
@@ -2645,9 +2681,10 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         f"opp_span={(_th_span if _th_span is not None else -1):.0f} "
         f"death_acts={death_actions} cross_verified={cross_verdicts} "
         f"reset={_reset_ok} screen={'menu' if is_main_screen else 'arena'}")
-    log(f"  {tag}: live={bool(_live_row)} basis=probe me_x range "
-        f"{('%.1f' % _rng) if _rng is not None else 'none'} px vs floor {_dd.P1_X_RANGE_MIN:.0f}, "
-        f"n_pos={len(id_probe.get('me_x') or []) if id_probe else 0} "
+    log(f"  {tag}: live={bool(_live_row)} basis=probe path_px "
+        f"{_path if _path is not None else 'none'} px vs floor {_dd.P1_X_RANGE_MIN:.0f}, "
+        f"range={('%.1f' % _rng) if _rng is not None else 'none'}, "
+        f"n_valid={_tr['n_valid']}, jumps={_tr['n_step_jump']}, max_step={_tr['max_step']} "
         f"(one field `live`, alias `id_live` for one release)")
     log(f"  {tag}: id_change={id_summary} reward_invalid={id_reward_invalid}")
     rec = {"no_match": bool(no_match), "adversary": _adv, "id_change": id_summary,
