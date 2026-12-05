@@ -1,5 +1,7 @@
 # SWARM PLAN — complete Pau's plan for the Nidhogg training interface
 
+**Stale (2026-12-05).** The Dec-1 lane plan, superseded by the five-step path in `PLAN.md` and the newest Critic plan in `state/mail/engineer.md`. Kept for provenance.
+
 Source of truth for the facts below: `~/pau-tree/docs/TMP_CURRENT_STATE.md` (§2, §4, §7),
 `docs/LAYOUT.md`, and `~/pau-tree/{nidlinux.py,nidstate.py}`. Everything in "GIVENS" is his
 measurement, not ours. Do not re-derive a GIVEN; consume it.

@@ -160,6 +160,6 @@ R1 `docs/PREREG-ROUND-TALLY.md` (`1787f76`, frozen 00:05Z) → R1b (`6ff9d74`, r
 `bf8b55f`) → R1c (`1821442`, PASS `0c92950`, frozen `12a00ec`) → **R1e (this document)**, second
 review PASS on the criterion question with four amendments accepted before any round
 (`docs/reviews/R1e-gemini-judge.md`). Chosen as
-option 1 of `docs/NOON_R1_PACKAGE.md` (`8c7e9aa`) on 2026-12-01T11:27Z; options 2 and 3 stay with
+option 1 of `docs/history/NOON_R1_PACKAGE.md` (`8c7e9aa`) on 2026-12-01T11:27Z; options 2 and 3 stay with
 Ruggero. R1d (`c38948f`) froze the warm-up variant that measurement then closed (LIMITATIONS 105);
 R1e is not that variant — it does not need a won round, only a forfeited one.

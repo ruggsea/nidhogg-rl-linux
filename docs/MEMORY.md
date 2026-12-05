@@ -1,4 +1,4 @@
-> Structured view (objective, method, capabilities, limits): **docs/OVERVIEW.md**
+> Cold entry for a newcomer: **docs/README.md** (this file is the chronological notebook)
 > This file is the chronological lab notebook.
 
 # Process memory: what is proven, what is not

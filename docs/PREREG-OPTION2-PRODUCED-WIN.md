@@ -1,6 +1,6 @@
 # R2 — a produced win: the game's own stage advance out of arena 29, read with Pau's readers
 
-2026-12-01T10:45Z. Approved as option 2 of `docs/NOON_R1_PACKAGE.md` by Ruggero's "1 and 2" (2026-12-01,
+2026-12-01T10:45Z. Approved as option 2 of `docs/history/NOON_R1_PACKAGE.md` by Ruggero's "1 and 2" (2026-12-01,
 11:30 Vienna; `DECISIONS.md` 10:30Z). Written **before any attempt**. Runs on the rig time R1e does not
 use and never delays R1e; if both want the rig at once, R1e wins.
 

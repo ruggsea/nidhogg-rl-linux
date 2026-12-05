@@ -1,5 +1,7 @@
 # Running the real game headless on Linux (Proton)
 
+**Stale (2026-12-05).** Proton notes measured on the Mac laptop (8 cores, UHD 620 + MX150), not the farm. The live host notes are in `docs/MEMORY.md`. Kept for provenance.
+
 Measured on this machine (8 cores, Intel UHD 620 + MX150, btrfs). Everything below is
 numbers from `farm.sh`, not estimates.
 

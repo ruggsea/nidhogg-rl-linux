@@ -1,5 +1,7 @@
 # docs/INTERFACE.md — the contract (skeleton, to be filled)
 
+**Stale (2026-12-05).** A skeleton that was never filled. The state/action contract that actually holds is in `docs/PROVEN.md` and `code_pau/nidstate.py`. Kept for provenance.
+
 **Provenance admits only `proven` / `inferred` / `unknown`.**
 A field is `proven` only if the row names the *stimulus* that reveals it and the *oracle* that
 confirmed it. Everything else stays `unknown`, however plausible it looks.

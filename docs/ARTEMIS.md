@@ -1,5 +1,7 @@
 # Running Nidhogg on artemis (root-free)
 
+**Stale (2026-12-05).** This describes running Nidhogg on artemis; the farm is **pippi** (`~/nf-p/{pau86,code_pau,venv}`). Read `docs/MEMORY.md` and `docs/PAU_TRAIN_SETUP.md` for the live route. Kept for provenance.
+
 The farm route. artemis is Ubuntu 24.04, 384 cores, 1.1 TB RAM, 2x L40S — plenty of machine, but
 **no passwordless sudo**, so anything that needs `apt install` on the host or a setuid helper is out.
 
