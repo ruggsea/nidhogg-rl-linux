@@ -24,3 +24,19 @@ applies unchanged (the publisher leaves `w.v[k]=0` for an out-of-range address).
 Recovery: `git show <commit>^:code_pau/tools/score_var_probe.py`, and the same for each old name above.
 
 ## gml family (folded next)
+
+## gml family (commit "fold gml probes")
+
+| old script | new command | what it measured |
+|---|---|---|
+| `gml_name_probe.py` | `python -m tools.gml name [PID]` | do the GML variable names exist in this Linux build's memory? scans heaps >= 1 MB for ten present names and three macOS-only ones |
+| `gml_hash_probe.py` | `python -m tools.gml hash [PID]` | which candidate 32-bit name hash does the build use? counts hits per function |
+| `gml_slot_probe.py` | `python -m tools.gml slot [PID]` | the variable entries that refer to the known name slots (8-byte pointers) |
+
+All three now take an optional pid; with no argument they use `n._game_pid(0)` exactly as before. `slot` gained the
+missing-pid guard the other two already had (it used to fail with a `TypeError` into `regions(None)`).
+
+These probes produced `LIMITATIONS.md` 70 and 71 — the names exist, the hash route is empty on this build. They are
+kept because that negative result rests on them.
+
+Recovery: `git show <commit>^:code_pau/tools/gml_name_probe.py`, and the same for the other two.
