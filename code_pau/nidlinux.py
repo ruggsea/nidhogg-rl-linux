@@ -599,6 +599,59 @@ def _geometry(i):
         return None
 
 
+def _grab_direct(i, path):
+    """Read the game window straight off the display, with no xdotool at all.
+
+    (win_id, (x, y, w, h)) or None. WHY THIS EXISTS: the whole sight path hangs off `window()` ->
+    `xdotool search --name "[Nn]idhogg"`. When that search comes back empty the eye gives up even
+    though the window is mapped and readable - the critic measured exactly that on this game: python-xlib
+    to :88 reads a 640x480 root with the game window 0x1c00001 at (160,149), 320x200, and the tree's own
+    detectors see the READY screen (wall 159.5). This route needs no helper binary and no name match, and
+    a success here also REPAIRS the window id for every later focus/key call.
+    """
+    try:
+        from Xlib import display as _xdisplay, X
+        from PIL import Image
+    except Exception:
+        return None
+    d = None
+    try:
+        d = _xdisplay.Display(_display_of(i))
+        best = None
+        for w in d.screen().root.query_tree().children:
+            try:
+                if w.get_attributes().map_state != X.IsViewable:
+                    continue
+                g = w.get_geometry()
+                try:
+                    name = w.get_wm_name() or ""
+                except Exception:                           # noqa: BLE001
+                    name = ""
+                score = (100 if "idhogg" in name.lower() else 0) + \
+                        (10 if (g.width, g.height) == (320, 200) else 0)
+                if score < 10:
+                    continue
+                if best is None or score > best[0]:
+                    best = (score, w, g, name)
+            except Exception:                               # noqa: BLE001
+                continue
+        if best is None:
+            return None
+        _, win, g, _name = best
+        img = win.get_image(0, 0, g.width, g.height, X.ZPixmap, 0xFFFFFFFF)
+        Image.frombytes("RGB", (g.width, g.height), img.data, "raw", "BGRX").save(path)
+        return (win.id, (g.x, g.y, g.width, g.height))
+    except Exception as _e:                                  # noqa: BLE001
+        print(f"  grab: direct xlib read failed ({_e!r})")
+        return None
+    finally:
+        if d is not None:
+            try:
+                d.close()
+            except Exception:                               # noqa: BLE001
+                pass
+
+
 def grab(i, path="/tmp/nid_grab.png"):
     """Window screenshot: python-xlib get_image + PIL, with the old routes as fallback.
 
@@ -608,6 +661,15 @@ def grab(i, path="/tmp/nid_grab.png"):
     """
     w = _focus(i)
     if not w:
+        # NO WINDOW ID, BUT THE PIXELS MAY BE RIGHT THERE: read them directly, and repair the id so
+        # `_focus` and every press work from here on (orchestrator 2026-12-05T00:02Z).
+        got = _grab_direct(i, path)
+        if got:
+            _WINDOW_CACHE[i] = (str(got[0]), time.time())
+            _FOCUS_AT.pop(i, None)
+            print(f"  grab: _focus found no window; read it directly: win {got[0]} at "
+                  f"({got[1][0]},{got[1][1]}) {got[1][2]}x{got[1][3]} (id cached)")
+            return path
         _warn_no_window(i)
         return None
     try:
@@ -621,6 +683,11 @@ def grab(i, path="/tmp/nid_grab.png"):
         return path
     except Exception as _e:
         print(f"  grab: xlib screenshot failed ({_e!r}), falling back")
+        got = _grab_direct(i, path)
+        if got:
+            print(f"  grab: direct read worked instead: win {got[0]} at ({got[1][0]},{got[1][1]}) "
+                  f"{got[1][2]}x{got[1][3]}")
+            return path
     global IMPORT
     if IMPORT is None:
         IMPORT = _which("import") or ""
