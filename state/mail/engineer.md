@@ -6309,3 +6309,21 @@ returning a cross-type pair where the pre-patch rule returned `(None, None, "no 
 
 **On disk for the next restart:** `7d0591c` (bounded game-pid wait, no orphans) and `d68ce1d` (Q1). The
 running process carries `b5cad79` + `a8295dd`.
+
+## 2026-12-05T02:33Z — the relaunch is automatic now, and soak26 is up under it (engineer)
+
+Supervisor 03:30 order done. `tools/run_train_loop.sh` (`72f39bb`) is the loop as a file: per cycle it
+kills the game side, the proton python, proot and the Xvfb that owns `:88` (names from `pgrep -x` or a
+/proc cmdline read — never a `pgrep -f` pattern the script itself carries, which killed two ssh sessions
+tonight), removes `inst/0` so `nidlinux.ensure_instance` copies it back from the template, resets
+`relaunch_count`, starts `train_win.py` with the same arguments I have been using by hand, resolves the
+python pid with `tools/run_pid.sh` and points `tools/stall_watch.py --must-match code_pau/train_win.py` at
+THAT pid, then waits for the python and starts the next cycle. It refuses to start when another loop is
+live (`logs/soak_loop.pid`) and stops after 5 consecutive non-zero cycles, leaving `logs/loop_restarts.log`
+and one log per cycle for a human. It restarts after rc 15 on purpose: the relaunch cap is per cycle, and
+each cycle gets a fresh budget, which is what the 5-in-a-row guard is for.
+
+**soak26, cycle 1:** loop pid **1870459**, cycle log `logs/soak_loop_20261205-023107.log`, run dir
+`results/runs/20261205-023112-p1870600`, trainer python **1870600**, watcher **1870990** with
+`--pid 1870600` (the python, not the wrapper), its watch log empty so the must-match proof passed. The game
+came up (pid 1872262) at 02:32:40 and the run is in the entry step.
