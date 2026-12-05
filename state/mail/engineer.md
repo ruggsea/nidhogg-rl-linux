@@ -2230,3 +2230,67 @@ today with `7 events carry outcome "won" with outcome_basis null` — I measured
 
 Not in this commit: lineage / `parent_gen`, refusal messages, watch fields, anything about the valid-row rate
 (1 valid of 4 in each of the two newest batches, recorded, not investigated).
+
+---
+
+## 2026-12-05 22:5xZ — step 2 landed: the row says whether its outcome was READ or INFERRED
+
+**One commit, `ec18992` = `deploy-20261205-12`** (train_win.py md5 `6e659d7d`), deployed and live on the
+cycle that started at 22:51:55.
+
+**1. A stored row whose outcome is traceable, end to end.** `20261205-225155-p559612`, row **`g0i0r0`**:
+
+| field | value |
+|---|---|
+| `outcome_term` | `round_boundary` |
+| `outcome_basis` | `read:room_counter` |
+| `outcome_events` | `[{kind: round_advance, from: 29, to: 30, at_s: 28.9}]` |
+| `rounds_won / rounds_lost` | `1 / 0` |
+| `outcome_source` | `train_win.play: room counter read every tick (read_room_now), classified by tools.outcome_events.round_boundary` |
+| `validity` | `invalid:not-live` (it played and advanced a round; the actor gate is what failed) |
+
+The chain is: the room counter is read every tick → `outcome_events.round_boundary` classifies the pair of
+readings → the event is stored with both room indices and the second of the transition. Nothing in that row
+is inferred.
+
+**2. `absent` before and after**, same field, newest run dirs:
+
+| run dir | rows | `outcome_term: absent` | `outcome_basis` present |
+|---|---|---|---|
+| `20261205-200035-p182376` | 17 | 14 (82%) | no |
+| `20261205-213949-p406610` | 4 | 3 (75%) | no |
+| `20261205-221339-p479815` | 5 | 3 (60%) | no |
+| `20261205-225155-p559612` (live, 22:51:55) | **1** | **0** | yes |
+
+n=1 on the new run dir, so that is a row, not a rate. The batch is left running to gen 7 as the critic asked.
+
+**The classification the row now carries**, one of exactly four values, never a mixture:
+`read:room_counter` · `read:room_counter+ready_tally` · `inferred:room_transition_direction` · `none`.
+The third is the case `20261205-194105-p134443 g0i0r1` was in: `outcome_term: absent`, no events, and its
+`rounds_won/rounds_lost` are `0/0`, so on that row the reward side made no round claim either — its −17.0 is
+shaping. If the reward side ever counts a round with no boundary in the window, the row now says
+`inferred:room_transition_direction` and its `outcome_source` ends "an INFERRED winner, not a read round
+result", because `fitness_delta_on_room_change` reads the counter and infers the winner from its direction.
+
+**Why `round_boundary+tally` had never appeared: the reader could not run on this box.** `scripts/tally.py`
+decoded every grab with `ffmpeg`, and pippi has no ffmpeg (exit 127), so `load()` returned None and every
+read came back `{"ready": None, "why": "decode failed"}` — a dead branch, not an empty screen. It now uses
+ffmpeg when present and Pillow (13.0.0, already in the venv) otherwise, and records the decoder it used in
+`outcome_tally.decoder` and in `outcome_source`.
+
+**Tests (on pippi, all pass).** `row_outcome_test.py` now 59 checks: the four basis values, the inferred case
+labelled inferred, and a 320x200 PNG built with Pillow holding two drawn bars read back with no external
+process (`yellow: 2, ready: true`), with the planted fault — the same bars in the wrong colour — reading zero
+bars and `ready: false`. `train_acquire_test` 41, `warm_start_test`, `sentinel`, `travel_path`, `spy_path`.
+
+**Still not exercised live:** the tally branch itself. `needs_tally` fires only on a match end and this cycle
+has not seen one yet; the reader is proven by fixture, not yet by a READY screen. LIMITATIONS L82 records the
+ffmpeg-on-the-wrong-box mistake.
+
+**And the parent chain is closed, from a row in that same run dir:** meta.json of
+`20261205-225155-p559612` carries `parent_gen: 0` and
+`inherited_from {fitness: 67.0, gen: 0, run_dir: 'results/runs/20261205-221339-p479815', path:
+state/best_win.json}`, i.e. it names the cycle it inherited from and the seed file. The cause of 316/316
+nulls was `play()` hardcoding `"gen": None` and the caller stamping only its scheduled runs, so the RETRY
+row that won `20261205-213949`'s gen 0 wrote a null seed (`547dbe0`'s log line "2/2 members seeded" was
+true; the record could not see it).
