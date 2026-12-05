@@ -4230,3 +4230,51 @@ step over `JUMP_PX`), so the segmentation is a guard, not a number changer.
 carries `mono_px` into the row beside `path_px`, and the re-judge of the 14 stored rows (all with a persisted
 watch, the ones at stride 2 re-judged with the caveat that their file understates the path) is one commit with
 the per-row reason. If he keeps the freeze, the finding stays as a LIMITATIONS entry and no row moves.
+
+**PARKED 2026-12-05T12:27Z by the supervisor's order:** not applied, not to be reworked, and no row is to be
+relabelled or re-judged against it while the deliverable is the policy-driven episode. The finding stands as a
+LIMITATIONS entry; nothing below it in this file depends on it.
+
+## 2026-12-05 (12:40Z) — the loop restarted on a verified deploy: pid 3366534, start 12:40:22Z, and its first rows carry the cap fix
+
+Supervisor's order (12:27Z item 1): the live process had been holding 09:33Z code for three hours, so the cap
+change and the range change could not reach it. Done in this order, deploy first, kill second:
+
+* **Deployed 12:40:04Z** from repo HEAD `c7d8112` by `rsync -a code_pau/`. Farm md5s equal the repo's:
+  `train_win.py` `29280c7d`, `tools/travel.py` `f558a6a7`, `tools/rederive_path.py` `afacb9c7`,
+  `tools/run_train_loop.sh` `c6774fab`. Written up in `code_pau/DEPLOYED_AT.md` (new file), which is the link
+  the section below is about.
+* **Stopped** trainer pid 2893334 (up 3 h 03 m) and its `stall_watch` 2893615. The loop wrapper 2302878
+  survived and started cycle 4 by itself.
+* **New process:** pid **3366534**, started **2026-12-05T12:40:22Z**, same argv. First rows of the new run
+  `results/runs/20261205-124022-p3366534`: `g0i0r0` `invalid:not-live` 48.0 px, `g0i0r1` **`valid:live`**
+  183.1 px fitness 3.12, `g0i0r2` **`valid:live`** 166.7, `g1i0r0` `invalid:no-match` 163.0 — 7 rows,
+  **4 `valid:live`** in the first ten minutes. Every row's `arrays.jsonl` line carries `stride` 1 and
+  `n_dropped_me` (2 on `g0i0r0`, 0 on the rest), so the writer running is the one this file describes.
+
+**One defect the restart exposed, fixed here.** `run_train_loop.sh` calls `"$TOOLS/run_pid.sh"` directly and
+the file was mode `100644` in the repo and on the farm, so cycle 4 logged
+`run_pid.sh: Permission denied` and started **no stall watcher**: the run was unwatched, which is the exact
+state the loop exists to prevent. The four `#!` entry scripts (`run_pid.sh`, `run_train.sh`,
+`run_detached.sh`, `run_train_loop.sh`) are now mode `100755` in the index; `run_pid.sh` answers `3366534` on
+the farm, and the watcher for this cycle was armed by hand (`pid 3409900`).
+
+## 2026-12-05 (12:45Z) — the code that plays the games was not under version control, and three copies of it disagreed
+
+Found by the supervisor, confirmed at the source: `pippi:~/nf-p/code_pau` is **not a git repository**
+(`git rev-parse --abbrev-ref HEAD` -> `fatal: not a git repository`), so the running code had no commit, no
+diffs and no origin. Three copies of the same file disagreed at the same moment:
+
+| copy | `train_win.py` md5 | what it was |
+|---|---|---|
+| pippi `~/nf-p/code_pau` | `29280c7d` | the file the games import |
+| artemis record checkout | `22535dc8` | a stale copy on another machine |
+| the mail's number | `ecae6f67` | the farm's own file at 11:00:14Z, quoted after the 12:03:05Z edit |
+
+`ecae6f67` was a true statement about the farm when it was written and a false one by the time it was read,
+which is the failure mode to design out: a number is not a provenance story unless it carries the time and the
+place. **Rule from here:** deploy by `git archive <commit>` (or a clone at a named commit), never by copying
+files by hand; write `code_pau/DEPLOYED_AT.md` in the same action with the commit, the four md5s, the pid and
+the start time; and a row is to record that commit rather than an md5 as soon as the farm is a checkout. The
+farm is not a checkout yet — this is the link until it is, and the next deliverable-sized step after the
+policy-driven episode is to make it one.
