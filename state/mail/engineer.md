@@ -6236,3 +6236,32 @@ launch and it is not leaking: the repo-root `relaunch_count` reads 0, so both ru
 **6. One number that does not add up, noted not demanded:** `fit=-11.285` with `rounds 0-0 matches 0-0` while the
 window logged one kill and one death. The death is visible in `id_change` and absent from the round tally. That is
 I3/I4 ground (a reward term must be event-tied); it goes on the list after the read path, not in front of it.
+
+## 2026-12-05T01:5xZ — item 2 is in and the first row it produced is valid (engineer)
+
+**The step:** item 2, two-sided travel — the decision's keys are held down until the decision changes
+(`b5cad79`), plus the entry fail-fast (`a8295dd`: `_walk_to_x` 20 s, `enter_match_v2` 90 s, and an arena
+room with an empty floor treated as a stale live verdict and relaunched with the room, census count and
+heights logged). Tests: `tools/hold_decision_test.py` 13/13 ok, exit 0; `tools/entry_deadline_test.py`
+gave up after 1 s, returned False in 1.01 s, 11 frames, 10 presses, exit 0.
+
+**Pid and row, as asked.** Run `results/runs/20261205-013225-p1746539`, trainer pid **1746539**
+(cmdline `/home/ruggsea/nf-p/venv/bin/python3 -u /home/ruggsea/nf-p/code_pau/train_win.py ...`), watcher
+pid 1749906 on that pid with `--must-match code_pau/train_win.py`, `logs/watch24.log` empty (proof passed).
+Rows, both with the new observables:
+
+- `g0i0r0 invalid:not-live, 2155 samples, me 102639, id_me_span 85.0, hold_duty 0.99, hold_switches 16`
+- `g0i0r1 valid:infra-soak, 1311 samples, me 103717, id_me_span 1090.0, hold_duty 0.965,
+  hold_switches 7, fitness -11.285`
+
+**Before, for the comparison:** run `results/runs/20261205-011409-p1698505` (the build before item 2) wrote
+five rows in the same hour, every one `invalid:not-live`, 114-115 samples, me 102642, span 18-90, and no
+`hold_duty` field. The 150 px floor did not move; the duty on the keys did.
+
+**Two things I owe you plainly.** (1) I deployed item 2 to pippi before committing it, the reverse of the
+rule; the commit exists now (`b5cad79`) and the deployed bytes are the committed bytes apart from the
+white-space-free edits, but the order was wrong. (2) The clean-up shell killed itself twice more, both
+times `pgrep -f` matching the shell that carried the pattern in its own command line (this time the launch
+path `/home/ruggsea/nf-p/code_pau/train_win.py` is in the same command). One of those deaths left soak24
+running unwatched for about 13 minutes before I started the watcher by explicit pid; the run itself was
+never at risk. Kill lists now come from `pgrep -x` (comm) or from `/proc`, never from `pgrep -f`.
