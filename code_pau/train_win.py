@@ -53,11 +53,11 @@ except Exception:                                       # pragma: no cover
 
 # THE ROW'S OUTCOME, FROM THE ROW'S OWN OBSERVATIONS (supervisor 2026-12-05T19:23Z). Rows used to
 # carry the module constant `OUTCOME_TERM` even when the episode had watched a round boundary: run
-# 20261205-173858 g1i0r0 read `outcome_term: "absent"` beside `rounds_won: 1`. `round_outcome` turns
+# 20261205-173858 g1i0r0 read `outcome_term: "absent"` beside `rounds_won: 1`. `row_outcome` turns
 # the room transitions the window already watches (plus one READY-screen tally read, only when a
 # transition happened) into the term the row carries.
 try:
-    from tools import round_outcome as _ro
+    from tools import row_outcome as _ro
 except Exception:                                       # pragma: no cover
     _ro = None
 
@@ -159,7 +159,7 @@ ROUND_WIN_W, ROUND_LOSS_W = 60.0, 30.0
 # OUTCOME TERM: A ROW'S OWN OBSERVATION, NOT A RUN-WIDE CONSTANT (supervisor 2026-12-05T19:23Z).
 # The text below was written when no game outcome was readable in this build; the room counter has
 # since been read every tick and the log prints `ROOM_CHANGE 29->30 -> round won` while the row said
-# `outcome_term: "absent"`. Each row now carries the term its own episode earned (`round_outcome`:
+# `outcome_term: "absent"`. Each row now carries the term its own episode earned (`row_outcome`:
 # `room_change`, `room_change+tally`, or `absent` when the episode saw no boundary). OUTCOME_TERM
 # below is the RUN's default only - it is written as `outcome_term_default` in meta.json and is never
 # written as a row's term. A shaping-only fitness still cannot be read as "better at Nidhogg" (L74).
@@ -2237,9 +2237,12 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             next_accept_t = last_round_t + 2.5
             room_pays.append(_pay)
             if _ro is not None:
-                # The transition is the outcome, and it is recorded at the moment it is seen, not
-                # inferred from a counter at the end of the window.
-                outcome_events.append(_ro.event(prev_room, _room, time.time() - t0, _rc))
+                # The transition is the outcome, recorded when it is seen. `row_outcome.event`
+                # returns None unless `outcome_events.round_boundary` says this IS a round (menu
+                # navigation is not), so a navigating room flicker cannot become a row's outcome.
+                _ev = _ro.event(prev_room, _room, time.time() - t0, _rc)
+                if _ev is not None:
+                    outcome_events.append(_ev)
             print(f"  {tag}: ROOM_CHANGE {prev_room}->{_room} -> round {_rc} "
                   f"fit {_pay['fitness_before']:.0f}->{_pay['fitness_after']:.0f} "
                   f"(W{rounds_won}-L{rounds_lost})", flush=True)
@@ -2773,7 +2776,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     _oc = (_ro.outcome(outcome_events, _ro.tally_read(mgr.iid) if outcome_events else None)
            if _ro is not None else
            {"term": OUTCOME_TERM, "events": [], "tally": None,
-            "source": "round_outcome module unavailable"})
+            "source": "row_outcome module unavailable"})
     if RUN_DIR:
         try:
             import os as _os, json as _json

@@ -4482,9 +4482,13 @@ game", which is how six cycles of `0 records` stayed ambiguous.
 ## 2026-12-05T19:4xZ — The row's outcome is the row's; a run default is named as a default
 
 - **Chosen:** Each episode row computes its own `outcome_term` from what that episode watched
-  (`code_pau/tools/round_outcome.py`): `room_change` on one or more room transitions, `room_change+tally`
+  (`code_pau/tools/row_outcome.py`): `room_change` on one or more room transitions, `room_change+tally`
   when a READY-screen tally was also read, `absent` only when the episode saw no boundary. The row carries
-  `outcome_events` (from/to/at_s/names, recorded at the moment of the transition) and `outcome_tally`.
+  `outcome_events` and `outcome_tally`. A boundary is NOT "the room changed": it is classified by
+  `outcome_events.round_boundary`, already in the tree with its own fixture test (arena→arena =
+  `round_advance`, arena→`rMatchStats` = `round_match_end`, anything touching a menu = navigation,
+  not a round), recorded at the moment it is seen. `row_outcome` re-decides none of that and
+  asserts no winner.
   meta.json's two run-level fields are renamed `outcome_term_default` and `run_validity`, and the row's
   `validity` (from `row_validity`) is the authoritative per-row label.
 - **Alternatives:** keep the constant and add the measurement beside it (two fields that can disagree);
@@ -4496,7 +4500,7 @@ game", which is how six cycles of `0 records` stayed ambiguous.
 - **Decided by:** supervisor (2026-12-05T19:23Z, three numbered items) with the mechanism chosen here.
 - **Change if:** a second independent reader of the round result (the ready-screen tally on a labelled
   replay) disagrees with the transition-derived label on any row.
-- **Evidence:** `code_pau/tools/round_outcome_test.py` (16 checks; fails on the planted fault of writing the
+- **Evidence:** `code_pau/tools/row_outcome_test.py` (23 checks; fails on the planted fault of writing the
   constant back into the row block); runs `20261205-173858` rows g0i0r3 (`valid:live`, fitness 15.279,
   path_px 916), g1i0r0 (`rounds_won 1`, fitness 67.66), g1i0r2 (fitness −17.0).
 
@@ -4520,3 +4524,13 @@ game", which is how six cycles of `0 records` stayed ambiguous.
   read in the same second).
 - **Evidence to come:** `grep -c _pick_pair code_pau/train_win.py` → 0, `train_acquire_test.py` still
   passing, and one row whose `me_id`/`them_id` come from `instances_of_type` on a live match.
+
+## 2026-12-05T19:58Z — `state/health.json` is untracked and ignored (critic, item 2 of the supervisor's list)
+
+`tools/doctor.py` rewrites `state/health.json` on every run and the only delta observed today was `ts`
+(935 B, 15:12Z). It is generated, not a record, so it is not tracked: `git rm --cached state/health.json`
+with the file left on disk, plus `state/health.json` in `.gitignore` (line 53) and the reason written in
+`results/README.md`. Landed in `5fa460c`. Verified now: `git ls-files state/health.json` prints nothing and
+`git status --short state/health.json` prints nothing, so no pane sees it as modified. **Change if** a
+human wants the doctor's output kept: then save it under a dated name, not at a path a tool overwrites
+every run.

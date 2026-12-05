@@ -1,0 +1,102 @@
+"""The round outcome a row carries, and the evidence it rests on.
+
+MEASURED 2026-12-05T19:0xZ: a run wrote rows with `outcome_term: "absent"` - a module constant - while
+its own log printed `ROOM_CHANGE 29->... -> round won` and the same row carried `rounds_won: 1`. The
+term is now the row's own observation:
+
+    one or more ROUND boundaries   -> "round_boundary"        (the transition IS the outcome)
+    plus a READY-screen tally read -> "round_boundary+tally"  (the displayed WINS bars are the number)
+    no boundary seen               -> "absent"                (the row says what it did NOT see)
+
+So `absent` is impossible on a row whose episode saw a round boundary, and a row that saw nothing says
+`absent` instead of borrowing the run's default.
+
+A BOUNDARY IS NOT "THE ROOM CHANGED". `outcome_events.round_boundary` (already in the tree, with its own
+fixture test) is the classifier: arena -> a different arena is `round_advance`, arena -> `rMatchStats`
+(20) is `round_match_end`, and anything touching a menu/lobby room is re-entry navigation, not a round.
+This module does not re-decide that; it records which boundaries the episode saw, in order, with their
+times, and it never asserts a winner (the room index does not say who won).
+
+The tally is read ONLY when a boundary was seen: it grabs the window and shells out to ffmpeg, and the
+common path must not pay for it (the same trade as the spy ping in `enter_live.spy_alive`).
+"""
+from __future__ import annotations
+
+import importlib.util
+import os
+import tempfile
+from pathlib import Path
+
+TERM_ABSENT = "absent"
+TERM_ROUND = "round_boundary"
+TERM_ROUND_TALLY = "round_boundary+tally"
+
+_TALLY_PY = Path(__file__).resolve().parent.parent / "scripts" / "tally.py"
+
+
+def boundary(prev_room, cur_room):
+    """The round boundary between two room reads, or None when it is not a round."""
+    try:
+        from tools.outcome_events import round_boundary
+        return round_boundary(prev_room, cur_room)
+    except Exception:
+        return None
+
+
+def event(prev_room, cur_room, at_s, outcome=None, source="train_win.play:room_change"):
+    """One observed ROUND boundary as the row records it, or None if this was not a round.
+
+    `outcome` is the caller's own reading of the transition (`won`/`lost` from the fitness term), kept
+    beside the classified `kind` rather than replacing it.
+    """
+    b = boundary(prev_room, cur_room)
+    if not b:
+        return None
+    b = dict(b)
+    b["at_s"] = round(float(at_s), 2)
+    b["outcome"] = outcome
+    b["source"] = source
+    return b
+
+
+def _load_tally():
+    spec = importlib.util.spec_from_file_location("_ro_tally", _TALLY_PY)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def tally_read(iid=0):
+    """The wins the READY screen displays, through `scripts/tally.py`'s own reader.
+
+    A failure is recorded as `ready: None` with its reason rather than raising: a missing tally must
+    not cost the row (the boundary is the stronger evidence anyway).
+    """
+    try:
+        import nidlinux as _n
+        p = os.path.join(tempfile.mkdtemp(prefix="tally_"), "shot.png")
+        if not _n.grab(iid, p):
+            return {"ready": None, "why": "grab failed"}
+        mod = _load_tally()
+        img = mod.load(p)
+        if img is None:
+            return {"ready": None, "why": "decode failed"}
+        out = dict(mod.read(img))
+        out["source"] = "scripts/tally.py:read"
+        return out
+    except Exception as e:                       # a missing tally must not cost the row
+        return {"ready": None, "why": f"tally unavailable: {type(e).__name__}: {e}"}
+
+
+def outcome(events, tally=None):
+    """The row's outcome: its term, the boundaries it rests on, and the tally when one was read."""
+    ev = list(events or [])
+    out = {"term": TERM_ABSENT if not ev else TERM_ROUND,
+           "events": ev, "tally": tally,
+           "source": ("train_win.play: room counter read every tick (read_room_now), classified by "
+                      "tools.outcome_events.round_boundary"
+                      if ev else "no round boundary observed in the episode window")}
+    if ev and tally and tally.get("ready"):
+        out["term"] = TERM_ROUND_TALLY
+        out["source"] += "; scripts/tally.py:read on the READY screen"
+    return out

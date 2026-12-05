@@ -597,12 +597,60 @@ window watched the room counter and the log printed `ROOM_CHANGE 29->… -> roun
 `20261205-173858` g1i0r0 read `outcome_term: "absent"` beside `rounds_won: 1`: a row that plainly took a
 round was labelled as if nothing had happened.
 
-**Fix.** `code_pau/tools/round_outcome.py` computes the row's term from that episode's own transitions
+**Fix.** `code_pau/tools/row_outcome.py` computes the row's term from that episode's own round boundaries,
+classified by `outcome_events.round_boundary` (arena→arena advance, arena→`rMatchStats` match end; a menu room
+is navigation, not a round)
 (`room_change`), plus one READY-screen tally read through `scripts/tally.py` when a transition happened
 (`room_change+tally`), and `absent` only when the episode saw no boundary. The run's default is renamed in
 meta.json to `outcome_term_default` and is never written as a row's term.
 
-**Still limited.** `round_change` proves a boundary was crossed, not who crossed it: the won/lost label is
+**Still limited.** `round_boundary` proves a boundary was crossed, not who crossed it: the won/lost label is
 the fitness term's own reading of the transition, and a tally read is corroboration, not an independent
 score. No round outcome may be quoted as a skill claim until a second reader (the ready-screen tally on a
 labelled replay) agrees.
+
+## 2026-12-05T19:55Z — the four alarms of today and the one rule they share
+
+Added to the entry below (17:55Z), because all four were checks that read the wrong thing and said so
+convincingly:
+
+1. **`TABLE-MEANS FAILED`** on a file the check had not read. *Not reproducible from this tree:* `grep -rn
+   "TABLE-MEANS"` finds nothing in the Mac repo or in `~/nf-p/pau86/logs` (19:5xZ), so only its shape is
+   recorded here, as reported. Who reported it should name the file it read.
+2. **The loader-vs-loaded-file md5.** Read `code_pau/nidstate.py` (a 26-line loader, `c4d36d32`) and
+   compared it with the repo's `nidstate.py` (`22c113e1`, 1374 lines), concluded the restore was absent.
+   The pair is file+path; comparing across paths was the error.
+3. **"The loop is playing matches"**, read from `pau86/state/rounds.jsonl`: the game's own room-transition
+   log (39 lines, last write 2026-11-26T06:13Z), not the run's record. Ten run dirs held `meta.json`
+   alone while that file looked alive.
+4. **The three census suspects** (no fighters / wrong type ids / identity layer refusing pairs) and the
+   real cause (a nonexistent `LD_PRELOAD` path, ignored silently): the entry below.
+
+**The rule, and it would have caught all four:** a check names the artefact it read (file, path, pid), and
+any dependency that can fail silently is asked to speak on the same line as its number - pid, path, spy
+state beside the census count. Evidence that this works: the one command that settled today was reading
+`/proc/<pid>/environ` and `grep -c nidspy /proc/<pid>/maps` on the game itself.
+
+## 2026-12-05T19:55Z — a row's `fitness` does not follow from the watch it persisted, while `path_px` and `live` do
+
+Question (supervisor, 19:41Z): pick a `no_match: false` episode and check its fitness against
+`arrays.jsonl`. Answer: it cannot be checked, and here is the measurement.
+
+- `code_pau/tools/rederive_path.py` on `20261205-173858-p4056808`: **11 of 11 rows match the frozen travel
+  rule to 0.5 px, exit 0**. So the number that gates `live` (>= 150 px) rests on the artefact.
+- `tools/fitness_rederive.py` (new, read-only) re-derives the trainer's fitness terms
+  (`train_win.py:2596-2650`) from `me_x`/`them_x`: **1 of 8 rows exactly** (`g1i1r3` 10.191 vs 10.191),
+  the other seven off by 1.2 to 26.4. The trainer's own both-fighters-jump reset rule (`SPAWN_JUMP` 90,
+  `train_win.py:2304`) moves two rows by under 0.3, so it is not the cause.
+- Cause, measured: `arrays.jsonl` is not the series the terms were summed from. It holds a filtered series
+  (`n_dropped_them` 40 on `g1i0r1`, 13 on `g1i0r2`) while `real_samples` counts unfiltered ones, and the
+  `start_them` the stored fitness implies is the array's MAX (565 on `g1i0r1`), not its first sample (205):
+  with 205 the terms give territory +44.8 -> clip +12 -> fitness ~ +10.7, while the stored -14.744 needs
+  territory <= -12, which 565 gives.
+
+**What this limits:** a row's fitness is a measurement of a run, not a result that can be rebuilt from the
+run's own files - the same limit already recorded for rows without an md5 block, now measured on the
+fitness itself. **What it does not limit:** the row's `path_px`, `live`/`validity`, `id_me_span` and its
+round/kill counts, which are checkable against the stored watch. **Change if:** the term dict (or
+`start_me`, `start_them`, `sum_me`, `real_samples`, `min_abs_dx`) is written with the row and the stored
+series is the one the terms summed.

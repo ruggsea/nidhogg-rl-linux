@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Does a row that saw a round boundary still say `outcome_term: "absent"`?
+
+The defect: `train_win.py` wrote the module constant `OUTCOME_TERM` into every row, so run
+20261205-173858 g1i0r0 carried `outcome_term: "absent"` beside `rounds_won: 1` while its log printed
+`ROOM_CHANGE 29->... -> round won`. `tools/row_outcome.py` builds the term from the boundaries the
+episode saw (classified by `outcome_events.round_boundary`, which has its own fixture test) plus one
+READY-screen tally read. This test holds the claim - "a completed round can never be absent" - against
+the module and against the writer in `train_win.py` read as text, so an edit back to the constant
+fails here.
+
+    python3 tools/row_outcome_test.py
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from tools import row_outcome as ro   # noqa: E402
+
+FAIL = []
+
+
+def check(name, ok, detail=""):
+    print(f"  {'PASS' if ok else 'FAIL'}  {name}{('  ' + detail) if detail else ''}")
+    if not ok:
+        FAIL.append(name)
+
+
+# ---- the term, from the boundaries the episode saw ----------------------------------------------
+check("no boundary -> absent", ro.outcome([])["term"] == ro.TERM_ABSENT)
+
+adv = ro.event(29, 35, 12.5)                        # arena -> a different arena
+check("an arena advance is a boundary", adv is not None and adv["kind"] == "round_advance",
+      json.dumps(adv))
+check("one boundary -> not absent (a completed round cannot be absent)",
+      ro.outcome([adv])["term"] != ro.TERM_ABSENT, ro.outcome([adv])["term"])
+check("one boundary -> round_boundary", ro.outcome([adv])["term"] == ro.TERM_ROUND)
+
+end = ro.event(29, 20, 40.0, outcome="lost")        # arena -> rMatchStats
+check("arena -> rMatchStats is a match end", end is not None and end["kind"] == "round_match_end")
+check("the caller's own won/lost reading rides beside the classified kind",
+      end["outcome"] == "lost" and end["kind"] == "round_match_end")
+
+check("navigation to a menu is NOT a round", ro.event(29, 4, 1.0) is None)
+check("menu -> arena is NOT a round either", ro.event(4, 29, 1.0) is None)
+check("no room at all is not a round", ro.event(None, 29, 1.0) is None)
+
+two = ro.outcome([adv, end])
+check("two boundaries are kept in order",
+      [e["from"] for e in two["events"]] == [29, 29] and
+      [e["kind"] for e in two["events"]] == ["round_advance", "round_match_end"])
+check("a boundary names both rooms, the time and its classifier",
+      all(k in two["events"][0] for k in ("from", "to", "at_s", "kind", "source",
+                                          "from_name", "to_name")),
+      json.dumps(two["events"][0]))
+
+# ---- the tally, when there is one ---------------------------------------------------------------
+with_tally = ro.outcome([adv], {"ready": True, "yellow": 1, "orange": 0})
+check("a READY tally on top of a boundary -> round_boundary+tally",
+      with_tally["term"] == ro.TERM_ROUND_TALLY, with_tally["term"])
+check("the tally is carried as read", with_tally["tally"]["yellow"] == 1)
+
+failed_tally = ro.outcome([adv], {"ready": None, "why": "grab failed"})
+check("a FAILED tally does not downgrade the boundary, and keeps its why",
+      failed_tally["term"] == ro.TERM_ROUND and "grab failed" in failed_tally["tally"]["why"],
+      failed_tally["term"])
+check("no tally at all -> the boundary alone",
+      ro.outcome([adv], None)["term"] == ro.TERM_ROUND and ro.outcome([adv], None)["tally"] is None)
+
+# ---- the writer in train_win.py, read as text ---------------------------------------------------
+src = (HERE.parent / "train_win.py").read_text()
+row = re.search(r'"tag": tag, "gen": _row_gen.*?"run_validity": VALIDITY,\n', src, re.S)
+check("the episode row block was found", row is not None)
+if row:
+    body = row.group(0)
+    check("the row's outcome_term is NOT the module constant",
+          '"outcome_term": OUTCOME_TERM' not in body)
+    check("the row computes its term per episode", '"outcome_term": _oc["term"]' in body)
+    check("the row carries its evidence",
+          '"outcome_events": _oc["events"]' in body and '"outcome_tally": _oc["tally"]' in body)
+check("a boundary is recorded when it is seen (not inferred at the end)",
+      "_ev = _ro.event(prev_room, _room" in src and "outcome_events.append(_ev)" in src)
+check("the tally is read only when there was a boundary",
+      "_ro.tally_read(mgr.iid) if outcome_events else None" in src)
+check("meta.json names the run default as a default",
+      re.search(r'"outcome_term_default": OUTCOME_TERM', src) is not None)
+check("the row's validity is the row's own label", '"validity": row_validity(' in src)
+
+print(f"\n{len(FAIL)} failure(s)" + (": " + ", ".join(FAIL) if FAIL else ""))
+sys.exit(1 if FAIL else 0)
