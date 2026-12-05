@@ -3241,3 +3241,83 @@ only reading consistent with the dose is that the policy chose a movement key fo
 for the rest. That is a **live failure of the policy's decisions** — the first rows that say "the policy stands
 still" — and they still cannot say *why*, because `act_pct` did not exist when they ran. `051642` is the first run
 that can.
+
+## 2026-12-05 (06:5xZ) — `87274fb` judged: the floor gate is fixed, the gate above it is not; and `051642` is not an entry failure at all
+
+### 1. "One read decides and the same read is logged" does NOT hold on every gate in `entry_health.py`
+
+Enumerated every branch of `ensure_entry` and read each one:
+
+| gate | reads that decide | verdict |
+|---|---|---|
+| floor (`:470-493`) | `floor_report` once; branch on `n_floor`; the same call's `n_floor/heights/n_recs` are logged | **fixed** |
+| `stuck` (`:191-193`) | `snapshot("stuck").room` **and** `read_xy(iid)`, two reads at two moments, both fed to `stuck_verdict` | **NOT fixed** |
+| stuck relaunch (`:462-470`) | decided by the `stuck` verdict above | **NOT fixed** |
+| poll for a late match (`:517-525`) | one `snapshot("ee_poll")`, both fields from it, same values logged | correct pattern |
+| accept (`:571-573`) | one `after` snapshot | fine |
+| `settle_ready` (`:216-230`) | fresh `ns.enter_ready(iid)` **or** `live_room(c)` from a snapshot up to ~5 s old | two reads, by intent |
+
+So the general defect — a decision made from state read more than once — survives in the **first** gate of the
+same function, the one that authorizes the *other* relaunch. The verdict it produced in `051642` was "live
+(room 29)" while the next read said room 30, which is the same transition-in-flight signature the commit fixed
+one gate lower. Fixed one gate, not the class.
+
+**A second, unrelated lie in the same log line, found while checking this:** `records_now()`
+(`entry_health.py:144-151`) returns `0 if me is None else 1 + (1 if them else 0)` — **it can never exceed 2**.
+The line the commit cites as evidence of disagreement, `census records=2 ids=[... 5 ids ...]`, is that cap, not
+two reads of the census. Any reader of these logs will keep misreading `records=` until the function returns a
+real census length or stops being printed as one.
+
+### 2. The trade — walk on a genuinely empty floor — is ACCEPTED
+
+The scarce resource is the cap unit, not the second: three consecutive relaunches stop the run, and each one
+also costs a full restart (gen 0, no `--resume`). The new branch spends time instead: `enter_match_v2`'s own
+7.5 s poll, the 20 s poll, and at most one relaunch through the "no verified match" path. A dead state costs one
+bounded walk more; a transition state costs 15.5 s instead of a restart plus a cap unit. Accepted.
+Two conditions: that branch should print `relaunch_count` so a later reader can see whether it cost a unit, and
+the "no verified match" path must remain the **only** relaunch left in `ensure_entry` — anyone who adds a second
+one puts the wall back.
+
+### 3. `empty_floor_walk_test.py` 9/9 is enough, with one check repaired
+
+Re-run by me on pippi in a scratch copy: current code **9 ok, rc 0**; pre-patch `entry_health.py` **rc 1** with
+`FAIL the game is NOT relaunched` (`relaunch=1, settle=1`) — the planted fault fires, then the run dies at the
+source-inspection check because the pre-patch text has no `elif verdict == "live":`. That is an acceptable
+falsifier.
+
+But one of the nine checks cannot fail: `"one read decides that branch"` is
+`... in src or 'elif verdict == "live":' in src`, and the second disjunct is true whenever the branch exists.
+Drop the disjunct and assert the `if n_floor == 0:` line directly follows the single `floor_report` call.
+No live run required: the stub world proves the branch, the 15.5 s is measured in `051642`'s own log, and a
+wrong decision now costs 15.5 s rather than a cap unit. Confirm by observation on the next natural entry.
+
+### 4. `051642`'s three not-live rows: the same defect as `040517`, now NAMED — not `enter_bound`
+
+`invalid:not-live` does not come from `enter_bound`. It comes from `_live` at `train_win.py:2165-2172`
+(`_rng >= P1_X_RANGE_MIN` on **our own** travel). `inert_entry` is `False` on all three rows, i.e. the entry
+probe did not fail; the `not calling enter_bound` line belongs to the acquire probe, before the window. The three
+rows carry `act_pct` now:
+
+| row | samples | act_pct | our travel (`id_me_span`) | kills/deaths | opp_span |
+|---|---|---|---|---|---|
+| `g0i0r0` | 2,150 | F_attack 96.1, A_left 2.9, D_right 0.5, G_jump 0.5 | 15 | 0/0 | 268.6 |
+| `g0i0r3` | 2,073 | F_attack 94.3, D_right 3.2, A_left 2.0, G_jump 0.5 | 123 | 0/0 | 6.0 |
+| `g0i1r3` | 2,156 | F_attack 96.6, A_left 2.0, G_jump 1.0, D_right 0.5 | 142 | 0/0 | 27.6 |
+
+The policy holds **attack for 94-97 % of every window** and a movement key for 2-4 %. At the measured 110 px/s,
+3 % of 45 s is ~148 px — the gate is not closing these rows, the decision is. The pre-registered prediction
+(`act_pct[D|A] >= 30 % -> travel >= 150 px`) is untouched: no row came near 30 % movement.
+**So the wall as stated is down: entry produced three windows of ~2,150 samples in room 29 with
+`inert_entry=false`. What fails now is the policy's action distribution, and that is a different defect.**
+
+### 5. Two new findings that fall out of the same rows
+
+- **The row's travel is three different numbers in one row.** `g0i0r0`: `me_span_range [1262,1262]` (0 px),
+  `id_me_span 15`, `p1x_first_last 1025->1293.6` (269 px). The log discarded that row as
+  `moved only 0.0 px in 2150 samples (no policy signal)` on the 0 measure while the fighter moved 269 px.
+  `g0i0r3` inverts it: `p1x` 0, `id_me_span` 123, `me_span_range` 101. Until travel is one field computed one
+  way, every travel verdict — including the 150 px gate and the 0.0 px discard — is a choice of measure.
+- **Holding `f` may be as wrong as the old pulse mode was for `d`.** 94-97 % attack with **0 kills** in all three
+  rows means a held attack key produces nothing. The dose test measured `d` only. The same measurement is owed
+  for `f`: one 2.00 s hold against 12 presses, counting swings (anim word changes or attack animations), because
+  if attack is edge-triggered the `HOLD_TICKS` action repeat makes every attack decision a no-op.
