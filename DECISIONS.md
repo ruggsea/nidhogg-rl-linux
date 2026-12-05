@@ -4324,3 +4324,49 @@ it is the md5 of the **root** `train_win.py` in this repo (54,989 B, mtime 2026-
 file at a different path, the one plan row 42 keeps. `ecae6f67` matches no tracked file in the repo. So
 three "copies that disagree" are two different files plus a hash with no home, and the deployed
 `code_pau/train_win.py` agrees byte for byte with the record.
+
+## 2026-12-05 (15:1xZ) — the identity layer came back from upstream, and our `nidstate`/`nidlinux` stopped being second copies
+
+Supervisor's order (13:07Z item 1), verified at the source before acting.
+
+**What was wrong, counted.** Our HEAD did not contain the four functions the plan is built on —
+`type_of_record`, `instances_of_type`, `instance_chain`, `_u64` — nor the node constants; they exist only
+in `origin/main:nidstate.py` (upstream tip `b5fc1c4`, 2026-11-12, "reset: a single write does not survive —
+physics rewrite"). Our `code_pau/nidstate.py` was a 1,346-line divergent variant, the tree's root
+`nidstate.py` was a different 567-line file, and the copy actually running on pippi was a **third** variant
+(md5 `b17bb328`, equal to neither). `scripts/identity_live.py` — the acceptance test for the anchor — was not
+in the tree at all.
+
+**What is now true (start from upstream, never from our variant).**
+
+* Root `nidstate.py` = `origin/main:nidstate.py` **verbatim** (1,329 lines) plus one marked extras block:
+  `ARENA_ROOMS` (inlined as `frozenset(range(26, 78)) - {69, 78}` so Pau's module does not import our
+  `tools/`), `room_index`, `live_match`. Those are the only names our deployment calls that upstream does
+  not define — established by walking every `nidstate.<attr>` use outside the file and subtracting upstream's
+  module-level names, not by guessing.
+* Root `nidlinux.py` = `origin/main:nidlinux.py` verbatim (691 lines) plus a marked extras block:
+  `ensure_instance`, `XDO_TIMEOUT` (= 10.0, the project's "timeout 10 on X" rule as a constant),
+  `GamePidTimeout`, `_wait_game_pid`, `_xdo`, `_display_of`, `_display_owner`, `_holds_x11_socket`.
+* `code_pau/nidstate.py` and `code_pau/nidlinux.py` are now 20-line loaders of `../<file>`. One source of
+  truth, the same relative rule on the laptop and on the farm (`repo/code_pau/x.py` -> `repo/x.py`;
+  `~/nf-p/code_pau/x.py` -> `~/nf-p/x.py`), and no second copy of the identity layer — two copies of it is
+  how three md5s of the same file came to exist on three machines this morning.
+* `scripts/` refreshed from `origin/main` (29 files, byte-identical to upstream, checked with `cmp`); the
+  tree's `scripts` is a symlink to `code_pau/scripts`, which is the deployed location.
+* **Deploy rule (this is what the commit hash now guarantees):**
+  `git archive <tag> nidstate.py nidlinux.py code_pau scripts | tar -x -C ~/nf-p/`, then
+  `code_pau/DEPLOYED_AT.md` records the tag. A row will carry the tag once the farm is a checkout.
+* Verified on the farm before committing: `nidstate` imports from the loader, the four identity functions
+  and `TYPE_LIST_HEAD` are present, the extras are present (`ARENA_ROOMS` 26..77, `XDO_TIMEOUT` 10.0),
+  `nidlinux`'s extras are present.
+
+**The custom pair-picker is retired in the commit that follows this one**, replaced by Pau's
+`instances_of_type`/`instance_chain`. What the custom one did differently: it chose from the bridge's
+*census of records* by a heuristic — cross-type pairs ordered by distance from the fighting height (192 px,
+band 24), a moving-id pool, a floor rule at y>=170, and a refusal when a press-measured id had left the
+census — because we had no way to ask the engine which records were the live players. With the instance list
+that question has an authoritative answer, so a pair is picked iff the engine's list holds exactly two live
+instances of the fighter type; the actor test (`probe_me_id == actor_id_measured`) is untouched and the
+travel rule stays frozen at `f6ead71`. A reader should expect fewer refusals (`probe not started ...`) on
+rows where the census was empty or the measured id had been recycled, and no change to which pairs get
+bound in a normal round.
