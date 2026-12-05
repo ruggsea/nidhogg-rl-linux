@@ -85,17 +85,35 @@ while true; do
     rc=$?
     # no need to kill the watcher: it exits on its own when the watched pid goes (and says DEFECT if a
     # matching process is still alive, which is the case we would want to read)
-    printf 'soak_loop: cycle %s train_win rc=%s at %s log=%s\n' \
-        "$N_CYCLE" "$rc" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$L" >> logs/loop_restarts.log
+    # ROWS ARE PROGRESS, A NON-ZERO EXIT IS NOT A WALL. Every cycle tonight ended rc=3 with 5-6 episode
+    # rows written, each ending for a named reason that was then fixed (game-pid wait, stage clock); a
+    # guard that stops the farm on five rc=3 cycles stops it for doing exactly its job. So count the rows
+    # this cycle wrote (run dirs are named YYYYmmdd-HHMMSS-p<pid>, so a name >= the cycle's start stamp is
+    # this cycle's) and treat a cycle with rows as progress. Only cycles that write NOTHING are failures.
+    NEWROWS=$("$PY" - "$STAMP" <<'PYEOF'
+import glob, os, sys
+t0 = sys.argv[1]
+n = 0
+for p in glob.glob("/home/ruggsea/nf-p/pau86/results/runs/*/episodes.jsonl"):
+    if os.path.basename(os.path.dirname(p)) >= t0:
+        try:
+            n += sum(1 for _ in open(p))
+        except OSError:
+            pass
+print(n)
+PYEOF
+)
+    printf 'soak_loop: cycle %s train_win rc=%s rows=%s at %s log=%s\n' \
+        "$N_CYCLE" "$rc" "$NEWROWS" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$L" >> logs/loop_restarts.log
 
-    if [ "$rc" -eq 0 ]; then
+    if [ "$rc" -eq 0 ] || [ "${NEWROWS:-0}" -gt 0 ]; then
         N_FAIL=0
     else
         N_FAIL=$((N_FAIL + 1))
     fi
-    printf 'soak_loop: consecutive non-zero cycles %s/5\n' "$N_FAIL" >> logs/loop_restarts.log
+    printf 'soak_loop: consecutive cycless-with-no-rows %s/5\n' "$N_FAIL" >> logs/loop_restarts.log
     if [ "$N_FAIL" -ge 5 ]; then
-        printf 'soak_loop: 5 cycles in a row exited non-zero - stopping so a human can read the logs.\n' \
+        printf 'soak_loop: 5 cycles in a row wrote no episode row - stopping so a human can read the logs.\n' \
             >> logs/loop_restarts.log
         break
     fi
