@@ -4370,3 +4370,33 @@ instances of the fighter type; the actor test (`probe_me_id == actor_id_measured
 travel rule stays frozen at `f6ead71`. A reader should expect fewer refusals (`probe not started ...`) on
 rows where the census was empty or the measured id had been recycled, and no change to which pairs get
 bound in a normal round.
+
+## 2026-12-05 (14:4xZ) — the warm start had never worked with `--pop 2`, so every generation started from nothing
+
+Found by reading the log line the supervisor quoted; reproduced in a unit test.
+
+**The defect.** `train_win.py`'s warm-start block was `for i in range(1, 4)` — a literal four, ignoring
+`--pop`. Every cycle of `run_train_loop.sh` passes `--pop 2`, so it wrote `pop.W[2]`, numpy raised
+`IndexError: index 2 is out of bounds for axis 0 with size 2`, and the surrounding `except Exception`
+printed `warm start skipped: ...` and continued. Every generation therefore started from a fresh random
+population, discarding `/tmp/nid_best_win.json` — which the same file writes after every generation
+(`train_win.py` ~:3435). This is not cosmetic: it is the reason "a valid row becomes a training step" was
+not true, because nothing carried across generations.
+
+**The fix.** `warm_start(pop, seed, path=WARM_SEED, jitter=0.06)`, a function that reads the size from
+`pop.W.shape[0]`, seeds member 0 with the previous best and every other member with a jittered copy. A
+one-member population is not an error; a missing seed returns 0 and logs `warm start: no previous best at
+/tmp/nid_best_win.json (fresh farm or first cycle)`; a seed whose shape does not match this net **raises**
+instead of being half-applied; and a success logs `warm start from previous best: N/N members seeded`.
+
+**Evidence.** `code_pau/tools/warm_start_test.py` on pippi: sizes 1, 2, 3, 4, 8 each seed N of N with a
+bounded perturbation and no out-of-range write; a missing seed returns 0; a wrong-shape seed raises
+ValueError. Run against the old code the size-1, size-2 and size-3 cases fail — that is the planted fault.
+The line to look for in the next cycle's log is `warm start from previous best: 2/2 members seeded`.
+
+**What this changes about what we know.** Every row recorded since the loop's first cycle was produced by a
+population seeded from the scripted seeds only, generation after generation. Nothing in any previous
+comparison between generations is a statement about inheritance. A generation-over-generation improvement
+claimed before this fix is not evidence of learning; the first honest one is the first run that shows the
+`2/2 members seeded` line, and the warm start must be shown to move the fitness before any such claim is
+made.

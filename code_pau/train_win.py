@@ -572,6 +572,39 @@ def read_state_direct(iid):
             "roles_set": True}          # _pick_pair already put OUR record in me: do not swap again
 
 
+WARM_SEED = "/tmp/nid_best_win.json"
+
+
+def warm_start(pop, seed, path=WARM_SEED, jitter=0.06, verbose=True):
+    """Seed `pop` from the previous best policy; return how many members were written (0 = none).
+
+    THE SIZE COMES FROM THE POPULATION, NOT FROM A LITERAL (supervisor 2026-12-05T14:08Z). The loop
+    here used to be `for i in range(1, 4)`, assuming a population of at least four. Every cycle of
+    `run_train_loop.sh` passes `--pop 2`, so it wrote `pop.W[2]`, numpy raised
+    `IndexError: index 2 is out of bounds for axis 0 with size 2`, and the caller's `except Exception`
+    printed `warm start skipped: ...` and carried on: every cycle seeded nothing, so the previous best
+    was thrown away at the start of every generation and no generation could build on the one before.
+    A two-member population now seeds 2 of 2, and a one-member population is not an error.
+
+    A refusal is loud rather than silent: a seed whose shape does not match this net raises (a stale
+    seed must not be half-applied), and the log line names how many members were written.
+    """
+    if not os.path.exists(path):
+        return 0
+    prev = json.load(open(path))
+    w0 = np.array(prev["weights"], dtype=float)
+    if w0.shape != pop.W.shape[1:]:
+        raise ValueError(f"seed has {w0.shape} weights, this net takes {pop.W.shape[1:]}")
+    n = pop.W.shape[0]
+    pop.W[0] = w0
+    for i in range(1, n):
+        pop.W[i] = w0 + np.random.default_rng(seed + i).normal(0, jitter, w0.shape)
+    if verbose:
+        print(f"warm start from previous best: {n}/{n} members seeded "
+              f"(fitness {prev.get('fitness')}, outcome_term {prev.get('outcome_term')})", flush=True)
+    return n
+
+
 def _pick_pair(recs, measured_id=None, measured_type=None, moving_ids=None):
     """(me, them) from the records: the record that ANSWERED our key wins, then the fighting height.
 
@@ -3249,20 +3282,15 @@ def main():
         f.write(open(TS.MUTED_PREFS).read())
 
     pop = neuro.Population(size=args.pop, seed=args.seed)
-    # warm start: if a previous run left a best policy, seed the population with it
-    import os as _os
-    seed_path = "/tmp/nid_best_win.json"
-    if args.init and _os.path.exists(seed_path):
+    # warm start: if a previous run left a best policy, seed the whole population with it
+    if args.init:
         try:
-            prev = json.load(open(seed_path))["weights"]
-            w0 = np.array(prev, dtype=float)
-            if w0.shape[0] == neuro.N_WEIGHTS:
-                pop.W[0] = w0
-                for i in range(1, 4):
-                    pop.W[i] = w0 + np.random.default_rng(args.seed + i).normal(0, 0.06, w0.shape)
-                print(f"warm start from previous best (fitness {json.load(open(seed_path)).get('fitness')})", flush=True)
+            n = warm_start(pop, args.seed)
+            if not n:
+                print(f"warm start: no previous best at {WARM_SEED} (fresh farm or first cycle)",
+                      flush=True)
         except Exception as exc:
-            print("warm start skipped:", exc, flush=True)
+            print(f"warm start REFUSED ({type(exc).__name__}): {exc}", flush=True)
     start_watchdog()
     stage("main: launch the game instance")
     mgrs = [TS.InstanceManager(iid=i) for i in range(args.instances)]

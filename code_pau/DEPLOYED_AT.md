@@ -1,5 +1,22 @@
 # What is running on the farm, and from where
 
+**Deploy is by tag: `git archive <tag> nidstate.py nidlinux.py code_pau scripts | tar -x -C ~/nf-p/`.**
+The box writes its own record at `~/nf-p/DEPLOYED` (commit, tag, six md5s, `date -u`) in the same action.
+
+## 2026-12-05T14:11Z - tag `deploy-20261205-1` (commit b648435) - the identity layer restored from origin/main
+
+Root `nidstate.py` = `origin/main:nidstate.py` (b5fc1c4) verbatim + a marked extras block;
+root `nidlinux.py` the same; `code_pau/nidstate.py` and `code_pau/nidlinux.py` are **loaders** of
+`../<file>` (so the same relative rule holds on the laptop and on the farm), `scripts/` from origin/main.
+`md5 nidstate.py` `22c113e1`, `nidlinux.py` `308db78f`, `code_pau/nidstate.py` `c4d36d32` (loader),
+`code_pau/nidlinux.py` `07663ce0` (loader).
+
+**A trap for the next audit:** `md5 code_pau/nidstate.py` must be compared against the *repo's*
+`code_pau/nidstate.py` (both loaders, both `c4d36d32`), and the four identity functions live in the
+*loaded* file `~/nf-p/nidstate.py` (`grep -c 'def type_of_record'` = 1 there, 0 in the loader, which is
+correct and not a sign of stale code). The in-process check is
+`python3 -c "import nidstate; print(nidstate.__file__, nidstate.instances_of_type)"`.
+
 The farm root that plays the games is `pippi:~/nf-p/pau86`; the code it imports is
 `pippi:~/nf-p/code_pau`. **That directory is not a git checkout** (checked 2026-12-05T12:45Z by the
 supervisor: `git rev-parse --abbrev-ref HEAD` -> `fatal: not a git repository`), so a row cannot name the
