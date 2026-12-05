@@ -386,7 +386,7 @@ def read_state(iid):
     # puts 102642 at 1112 and 102639 at 1058 - and every row came out
     # validity='invalid:actor-attribution', reward_invalid=True and no_match=True. So when the press test
     # has named our object, the direct read is the source and the file is the fallback, not the reverse.
-    if _MEASURED_TYPE in (155, 244):
+    if _measured_type() in (155, 244):      # this episode's measurement, else the last one
         direct = read_state_direct(iid)
         if direct is not None:
             return direct
@@ -553,6 +553,20 @@ def _pick_pair(recs, measured_id=None, measured_type=None, moving_ids=None):
     return me, them
 
 
+def _measured_type():
+    """The type word of the fighter we command: this episode's measurement, else the last one.
+
+    ONE SOURCE FOR FOUR READERS. `_pick_pair` used `measured_type or 155` as its last resort, so a
+    launch whose object is 244 (measured at entry, id then gone from the census) read the OBJ155
+    record as ours and wrote the opponent's travel into `me_*` (see `ident_measure`). The entry
+    measurement is the stronger one and `_MEASURED_ACTOR` already survives a no-measure episode, so
+    the type word it carries is the right last resort - 155 only when nothing has ever been measured.
+    """
+    if _MEASURED_TYPE in (155, 244):
+        return _MEASURED_TYPE
+    return (_MEASURED_ACTOR or {}).get("type") or 155
+
+
 def _census_pair(iid):
     """(me, them, diag) from the records themselves: the one read both state helpers fall back to.
 
@@ -587,7 +601,7 @@ def _census_pair(iid):
         # and within a few hundred px of each other; the nearest cross-type pair is that pair.
         me, them = _pick_pair(recs,
                               measured_id=(_MEASURED_ACTOR or {}).get("id"),
-                              measured_type=_MEASURED_TYPE, moving_ids=_MOVING_IDS)
+                              measured_type=_measured_type(), moving_ids=_MOVING_IDS)
         diag = {"pid": gp, "ids": [(r["id"], r["type"], round(r["x"]), round(r["y"]))
                                   for r in recs]}
         return me, them, diag
@@ -1102,10 +1116,20 @@ def ident_measure(pid, log=print, tag="?"):
                     - a0["recs"].get(actor, {}).get("x", 0.0))) if actor else None
     span_a = abs(backed.get(actor)) if actor in backed else None
     global _MEASURED_TYPE, _MEASURED_ACTOR
-    try:
-        _MEASURED_TYPE = int(typ) if typ in ("155", "244") else None
-    except Exception:
-        _MEASURED_TYPE = None
+    # A NO-MEASURE EPISODE MUST NOT FORGET WHICH OBJECT IS OURS. This used to clear _MEASURED_TYPE
+    # whenever the episode's press test measured nothing, while KEEPING _MEASURED_ACTOR by design (see
+    # the comment below). The pair then disagreed: _pick_pair's measured-id branch missed (the id was
+    # gone from the census), `measured_type` was None, it fell through to `ours = measured_type or 155`,
+    # and every sample described the OBJ155 record as us. Measured 2026-12-05T02:1xZ, run
+    # 20261205-020203-p1808029 row g0i0r2: the probe said "me obj244 id 102939" while the row's own
+    # sample said "src=census me_id=102936 them_id=102939 me_x=460.0" - 102936 is the obj155 record at
+    # x=460, so the sample read the opponent's position as ours, the window's guard saw state and probe
+    # disagree, and the row was discarded. Both globals now last until something MEASURES again.
+    if typ in ("155", "244"):
+        try:
+            _MEASURED_TYPE = int(typ)
+        except Exception:
+            pass
     # The record that answered our own `d`, by id. Cleared when this episode measured none, so a
     # dead process's id is never carried into the next one.
     global _MOVING_IDS
@@ -1414,7 +1438,7 @@ def _probe_rearm(mgr, id_probe, tag="", log=print, stale_s=2.0):
         else:
             return False                     # both watched records are present and moving: nothing to do
         me, them = _pick_pair(recs, measured_id=(_MEASURED_ACTOR or {}).get("id"),
-                              measured_type=_MEASURED_TYPE, moving_ids=_MOVING_IDS)
+                              measured_type=_measured_type(), moving_ids=_MOVING_IDS)
         if not (me and them):
             return False
         if _dd.set_watch(gp, _probe_watch_addrs(me, them)):
