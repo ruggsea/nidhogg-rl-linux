@@ -1756,3 +1756,12 @@ Watcher `proc_88ad` (`nid-stride1-row`) is waiting for the first row written at 
 `tools/rederive_path.py` on its run: that is the confirmation that a row can be re-derived from its own
 file, and it needs the next process start (the run's current process, relaunched 10:48Z, still holds cap
 1200). Farm md5s now: `train_win.py` `ecae6f67`, `travel.py` `f558a6a7`, `rederive_path.py` `afacb9c7`.
+
+## 11:1xZ — VERIFIED: a stride-1 row re-derives its own travel number
+
+`20261205-093329` row `g3i1r3`, written at `stride` 1, read back by `tools/rederive_path.py`:
+`row path_px=118.0 recomputed=118.0 delta=+0.0 stride=1 jumps=1 max_step=9.0 n=972 -> MATCH`. Claim recorded
+with the command and its falsifier. The seven stride-2 rows of the same run stay lower bounds (up to 70 px
+low: `g2i1r3` 310.0 vs 380.0, `g0i0r2` 357.2 vs 418.2). Run totals now: 11 rows, 5 `valid:live`.
+`g3i1r3` predates the range change by ten minutes, so it has no `n_dropped_*` field; the rows after 11:00Z
+carry it along with a range built only from readable samples — that is the last piece to see.

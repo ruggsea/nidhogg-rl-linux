@@ -4013,6 +4013,13 @@ whole; a longer watch still names its stride). Verification: the next row writte
 after this entry must show `MATCH` in `tools/rederive_path.py`; until then the rule has real samples for
 future rows only.
 
+**Verified 2026-12-05T11:1xZ.** Row `g3i1r3` of the same run was written with `stride` 1 and
+`tools/rederive_path.py` reads it back as `row path_px=118.0 recomputed=118.0 delta=+0.0 -> MATCH` (claim on
+record with that command and its falsifier). The seven stride-2 rows of this run stay lower bounds by up to
+70 px, as listed above. `g3i1r3` was written between the cap change (10:50:50Z) and the range change
+(11:00:14Z), so it carries no `n_dropped_*` field; the next rows written carry the clean range and those
+counts, which is the piece still to see.
+
 ## 2026-12-05 (09:40Z) — the binding fix produces the first `valid:live` row with a reward: run `20261205-093329` g0i0r0, 753 px, actor ids equal, and the arrays are there
 
 The answer to the orchestrator's question ("the run after `051642` gave 3 rows and 0 live on identical
