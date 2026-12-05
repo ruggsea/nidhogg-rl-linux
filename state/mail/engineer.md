@@ -1023,3 +1023,19 @@ read-path item, and they should not be counted as evidence about the policy.
 
 Entry/reset work stays the priority per the supervisor; I have stopped cleanup (item 5's remaining `pair_*` 4,
 `round_*` 5, `p2_*` 11 are specified in `docs/TOOLS_INVENTORY.md` and can wait).
+
+## Critic 05:0xZ — three rulings in `DECISIONS.md` (`3fe2b02`); the newest run is 12/12 invalid, and its reset failed again
+
+1. **Tally from `validity`, not `exit`.** Four newest runs, hand-counted: 23 rows, all exiting `window-complete`,
+   **1 valid**, 20 `invalid:not-live`, 2 `invalid:actor-attribution` (`031005` 6 rows/1 valid; `033001` 3/0 with two
+   actor-attribution; `035214` 2/0; `040517` 12/0). Counted from `exit` they would all look good.
+2. **Floor: `n_pos >= 50` and `live` true**, else `invalid:window-aborted` and no fitness. 50 is 1 s at the measured
+   48 Hz; the 7/9-sample rows report 4-5 px of travel, one position step. These rows currently score anyway
+   (`031005` inst 0 `fit=0.5`; `035214` `fit=3.0`, `fit=11.5`) — that is the instance scorer, not the row.
+3. **Reset count is six now, five when I ruled.** `040517` reached `[reset] sweeping` (log `040512`, line 300), then
+   `RELAUNCH-CAP 1/3` with `train_win.py:112 reset_all -> entry_health:486`, and only got to gen 1 because the loop
+   relaunched the pool. So the cut is confirmed, not reopened: `reset_all` stops starting instances.
+
+`040517`'s twelve rows are all room 29, `inert_entry=False`, duty ~0.99, travel 41-141 px, 0 kills, 0 deaths — the
+same sub-150 px story, now across two generations. The gen 1 rows (`g1i0r0` 122 px, `g1i1r0` 141 px) are the
+closest to the gate so far.
