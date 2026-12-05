@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""One liveness field per episode row, and the tally reads it (orchestrator 2026-12-05T07:35Z).
+"""One field per concept in an episode row, and the tally reads them (orchestrator 2026-12-05T07:35Z,
+critic 07:4xZ).
 
-Before this fix the row wrote the computed liveness only as `id_live` (plus a copy inside
+Liveness: before this fix the row wrote the computed value only as `id_live` (plus a copy inside
 `id_change`), so every downstream `.get("live")` returned None and the tally and the floor
-disagreed about every row. The row now writes `live` (with `live_basis` naming the numbers),
-keeps `id_live` as an alias for one release, and prints the value into the row log line.
+disagreed about every row. The row now writes `live` (with `live_basis` naming the numbers), keeps
+`id_live` as an alias for one release, and prints the value into the row log line.
+Travel: one number, `id_me_span` (the probe's range of me_x). The window-samples' `me_span_range`
+was a one-sided advance misnamed as a span and must stay deleted.
 
 Run:
     python3 tools/live_field_test.py
@@ -12,6 +15,7 @@ Run:
 
 A planted fault must make it fail (shown once, 2026-12-05T07:5xZ):
   * a copy of train_win.py with the `"live": bool(_live_row),` line removed -> the source checks fail;
+  * a copy with the `"me_span_range"` field put back -> the travel check fails;
   * a copy of rows_summary.py whose live_of() returns None -> the functional checks fail.
 """
 import argparse
@@ -55,6 +59,13 @@ def source_checks(tw_path):
     check("liveness is still the gate's own two terms",
           "_live = bool(_rng is not None and _rng >= _dd.P1_X_RANGE_MIN" in src
           and "and len(_mine) >= 20)" in src)
+    # ONE TRAVEL NUMBER (critic 2026-12-05T07:4xZ): the probe's range of me_x is the travel; the
+    # window-samples' `me_span_range` was `[start_me, best_me]`, a one-sided advance whose name
+    # promised a span, and it understated the probe by up to 5x. It must not come back.
+    check("the row's travel is id_me_span", '"id_me_span": _rng' in src)
+    check("the misnamed me_span_range is not written to a row",
+          '"me_span_range":' not in src,
+          "found at %s" % [i + 1 for i, l in enumerate(src.splitlines()) if '"me_span_range":' in l])
 
 
 def functional_checks(rs):

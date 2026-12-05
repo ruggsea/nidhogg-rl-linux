@@ -2561,7 +2561,14 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     # that is mostly F_attack/G_jump holds keys down and cannot travel.
                     "act_pct": _act_pct,
                     "inert_opponent": bool(inert_opponent),
-                    "opp_span": _th_span, "me_span_range": [start_me, best_me],
+                    "opp_span": _th_span,
+                    # NO `me_span_range`: it was `[start_me, best_me]`, a one-sided rightward advance from
+                    # the first sample with no `worst_me` anywhere in the file, and the name promised a
+                    # span. Measured it understated the probe's true range by up to 5x (`g1i0r3` 52 vs 0,
+                    # `g3i1r3` 176 vs 33). Travel is `id_me_span` - the probe's range of me_x - one number,
+                    # one source, the same one the gate and kills/deaths read (critic 2026-12-05T07:4xZ).
+                    # `opp_span` below is the samples' advance for the other fighter; `them_span_range` is
+                    # the probe's true range of it.
                     "kills": them_deaths, "deaths": me_deaths,
                     # the objects killed and lost follow THIS launch's measured actor
                     "kill_obj": (155 if (_MEASURED_TYPE or 244) == 244 else 244),
@@ -2611,7 +2618,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                         len(id_probe.get("me_x") or []) if id_probe else 0)),
                     "id_live": bool(_live_row),   # ALIAS (one release) of `live`; same value.
                     # BOTH FIGHTERS, BOTH READERS, ONE ROW: `id_me_span` is the gate's number (the
-                    # probe's watch of me_x), `me_span_range` and `opp_span` are the window's own
+                    # probe's watch of me_x), `opp_span` is the window's own samples, these two are the
                     # samples, these two are the probe's watch of the other record. Run
                     # 20261205-051642 needed log archaeology to put our range beside the opponent's.
                     "them_span_range": (round(_them_rng, 1) if _them_rng is not None else None),
