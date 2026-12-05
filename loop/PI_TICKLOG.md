@@ -984,3 +984,23 @@ Same generator (`tools/cycle_report.py --markdown`, run on pippi). Columns are `
 Notes. `20261205-194105-p134443` was at 4 rows when the supervisor looked and is at **5** now, so it is still being written to (that cycle is the one item 1 checked). `20261205-173858-p4056808` reached **19 rows**. The 17:32:34 and 17:19:06 cycles were both killed from outside, and both would have read as healthy from the wrapper log alone - `files = meta.json` is what shows it. The 20:00:35 cycle is the one running now.
 
 **20:32Z one line, as asked:** the batches are **not** unrelated soaks - every restart seeds 2/2 from `/tmp/nid_best_win.json`, and the seeded fitness runs 73.44 (17:03-19:39) then 77.0 (19:41, 20:00) - but no row can name its parent (`parent_gen: None` on all of them, because the seed writes `gen: null`), and the seed went **77.0 -> 12.0** inside the 20:00 batch, so a worse batch can hand the next restart a worse seed. The trainer md5 also differs at every restart (`71e4e401`, `b2129c74`, `85254a72`). Recorded in `LIMITATIONS.md` (20:30Z).
+
+## 2026-12-05 20:50Z — batch ratio, last three run dirs (supervisor's question: is the play-rate falling?)
+
+`rows` = rows written, `playing` = `no_match: false`, `with_fit` = rows carrying a fitness, `live` = `validity valid:live`, `med_path` = median `path_px` over rows that have one:
+
+| run dir | rows | playing | with_fit | live | med_path | play-rate |
+|---|---|---|---|---|---|---|
+| `20261205-173858-p4056808` | 19 | 11 | 11 | 11 | 178.0 | 0.58 |
+| `20261205-194105-p134443` | 5 | 1 | 1 | 1 | 10.0 | 0.20 |
+| `20261205-200035-p182376` | 7 | 1 | 1 | 1 | 56.0 | 0.14 |
+
+Per generation, the newest dir: gen 0 has 3 rows, 1 playing, median path 56.0 (`valid:live` 1, `invalid:not-live` 2); gen 1 has 4 rows, **0 playing**, median path 66.5 (`invalid:no-match` 1, `invalid:not-live` 1, `invalid:actor-attribution` 2). The 17:38 dir, by generation: gen 0 1/3 playing, gen 1 4/6, gen 2 2/3, gen 3 1/2, gen 4 3/5 - a batch gets better as it runs, and every batch since has been killed after one or two generations.
+
+**What the failures actually are, in the newest dir (7 rows):** 1 plays (`g0i0r1`, path 288.1, fitness 12.0); 1 is live with no opponent (`g1i0r0`, path 182.0, velocity fine, `invalid:no-match`); 2 are actor-layer refusals (`invalid:actor-attribution`); 3 are not-live (path 0.0, 24.0, 56.0, on 7, 1715 and 172 samples). Median episode length is full (1676 samples, max 2170), so episodes are not dying - it is the pairs that are missing, for three different reasons.
+
+Validity codes across all of today (rows): `invalid:not-live` 92, `valid:live` 29, `valid:infra-soak` 12, `invalid:actor-attribution` 11 (first seen 03:30, before the spy fix), `invalid:no-match` 4 (first seen 12:40, before the spy fix). Nothing new appears after the fix.
+
+**Verdict, in words:** 0.58 -> 0.20 -> 0.14 is a fall, but one playing row in each of the last two batches is too little to call it drift, and the fall is confounded twice: each recent batch is killed after gen 0-1 (the weakest generations in every batch that ran) and each ran a different trainer md5. What is not confounded: the newest batch seeded 2/2 from the best policy so far (fitness 77.0) and got 1 playing row in 3 at gen 0, where the 17:38 batch seeded from 73.44 and reached 11 of 19 - a fixed elite policy playing worse points at the environment or the pair selection, not at the policy.
+
+**And the parent question:** scanned **all 311 rows in all run dirs - `parent_gen` is `None` in 311 of 311**, and it is the only parent-ish key any row has. So `547dbe0`'s claim (every restart seeds 2/2 from `/tmp/nid_best_win.json`) is true in the log lines and invisible in the record.

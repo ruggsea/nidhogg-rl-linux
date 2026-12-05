@@ -755,3 +755,26 @@ into the seed; then `parent_gen` becomes a real parent and the chain is readable
 `71e4e401` (17:38 batch), `b2129c74` (19:41), `85254a72` (20:00) - so the batches run different code as well
 as different seeds, and a fitness comparison across two of them compares two programs. `meta.json` records
 the md5, so this is checkable per batch; no row records it.
+
+## 2026-12-05T20:55Z — the play-rate across batches cannot be read as a trend yet, and no row names its parent
+
+Two limits found by measuring rather than reasoning (last three run dirs, all rows today).
+
+1. **Play-rate 0.58 -> 0.20 -> 0.14 across the last three batches, and it is not yet a trend.** The last two
+   batches are 5 and 7 rows with one playing row each, and both were killed after one or two generations -
+   the generations that are weakest in every batch that ran to completion (`20261205-173858`: gen 0 played
+   1 of 3, gen 1 4 of 6, gen 4 3 of 5). Each batch also ran a different trainer md5. So the comparison
+   confounds the batch with the generation range and with the code. **What is not confounded:** the newest
+   batch seeded 2 of 2 from the best policy so far (fitness 77.0) and its gen 0 played 1 of 3, while the
+   17:38 batch seeded from 73.44 and played 11 of 19 across gens 0-4 - a fixed elite policy playing worse
+   points at the environment or the pair selection, not at the policy. The three failures in the newest dir
+   are of three different kinds (not-live 3, live-with-no-opponent 1, actor-layer refusal 2), and the median
+   episode is full length (1676 samples), so nothing is dying: the pairs are missing.
+2. **No row names its parent, anywhere.** All 311 rows in all run dirs carry `parent_gen: None`; it is the
+   only parent-ish key. The seed file's own `gen` is `null` (`train_win.py:3551` writes
+   `best_overall.get("gen")`), so `warm_start` sets `PARENT_GEN = None` and every restart's inheritance is
+   visible only in a log line. Until a row names what it was seeded from, "the loop is a chain" is a claim
+   about logs, not about the record - the same shape as the `state/rounds.jsonl` reading earlier today.
+
+**Change if:** a row carries `parent` (tag, gen, md5) and the batch ratio is compared generation against
+generation, with the md5 named beside each number. Then both become checkable from the run dirs alone.

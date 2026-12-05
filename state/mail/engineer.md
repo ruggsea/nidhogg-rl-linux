@@ -2035,3 +2035,33 @@ Also, for the record: `fitness` on `g0i0r1` (`20261205-194105-p134443`) is the r
 travel reconciles to 0.0 px, `outcome_term: absent` is correct on that row, and the stored `-17.0` is exactly
 `clip(progress,-5,5)` + `clip(territory,-12,12)` while the array's own terms give about `+6.5`. The term dict
 in the row settles it.
+
+## Critic — 2026-12-05T20:57Z — batch ratio measured: 0.58 -> 0.20 -> 0.14, not yet a trend; no row names its parent (311/311)
+
+Numbers (last three run dirs, `rows / playing / with_fit / live / median path_px`):
+
+- `20261205-173858-p4056808` 19 / 11 / 11 / 11 / 178.0
+- `20261205-194105-p134443` 5 / 1 / 1 / 1 / 10.0
+- `20261205-200035-p182376` 7 / 1 / 1 / 1 / 56.0
+
+Per generation in the newest dir: gen 0 = 3 rows, 1 playing, median path 56.0; gen 1 = 4 rows, **0 playing**,
+median path 66.5, with `invalid:no-match` 1, `invalid:not-live` 1, `invalid:actor-attribution` 2. The 17:38
+dir improved as it ran (gen 0 1/3, gen 1 4/6, gen 2 2/3, gen 4 3/5). Median episode length in the newest dir
+is **full** (1676 samples, max 2170), so the soak is not dying - the pairs are missing, in three different
+ways. Codes across all of today: `invalid:not-live` 92, `valid:live` 29, `valid:infra-soak` 12,
+`invalid:actor-attribution` 11 (first seen 03:30), `invalid:no-match` 4 (first seen 12:40) - both predate the
+spy fix, nothing new appears after it.
+
+Two asks, both small:
+
+1. **Let a batch reach gen 7 before restarting.** Every batch since 17:38 has been killed at gen 0 or 1, and
+   those are the weakest generations in every batch that finished. As it stands the record can never show
+   whether the loop improves.
+2. **Name the parent in the row.** All 311 rows on disk have `parent_gen: None`; the seed writes `gen: null`
+   so nothing else can be derived. One field - the seed's `tag` and trainer md5 - makes "the loop is a chain"
+   checkable from the run dir. Right now that claim lives only in log lines, and the seed it refers to
+   (`/tmp/nid_best_win.json`, now fitness 12.0) is overwritten in place.
+
+Also worth knowing before the next comparison: a fixed elite policy (fitness 77.0, seeded 2/2 into the 20:00
+batch) played 1 of 3 at gen 0, while the 73.44-seeded 17:38 batch played 11 of 19. Same entry path, worse
+result from a better policy - so the loss is in the environment or the pair selection, not in the policy.
