@@ -2297,6 +2297,11 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     id_summary = None
     _live_row = False
     _rng = None
+    # THE OPPONENT'S TRACK FROM THE SAME PROBE (orchestrator 2026-12-05T07:12Z asked for our range
+    # beside the opponent's on the same row; the only trace of it was `p1x_first_last`, in a dict
+    # whose `p1x_range` holds OUR range - critic 06:5xZ).
+    _them_rng = None
+    _them_n = None
     id_reward_invalid = id_probe is None
     if id_probe is not None:
         try:
@@ -2304,6 +2309,8 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             # LIVENESS IS ABOUT OUR FIGHTER. Testing p1x tested the opponent (155) and called
             # a frozen 244 "live" while the statue moved - critic 17:38Z item 1.
             _p1 = id_probe["p1x"]          # 155 = them, kept for the staleness comparison
+            _them_rng = (max(_p1) - min(_p1)) if _p1 else None
+            _them_n = len(_p1)
             _mine = id_probe.get("me_x") or []
             _rng = (max(_mine) - min(_mine)) if _mine else None
             _live = bool(_rng is not None and _rng >= _dd.P1_X_RANGE_MIN
@@ -2592,6 +2599,12 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "pulse2_n": (_IDENT or {}).get("pulse2_n"),
                     "room": read_room_now(), "screen_why": _why,
                     "id_live": bool(_live_row), "id_me_span": _rng,
+                    # BOTH FIGHTERS, BOTH READERS, ONE ROW: `id_me_span` is the gate's number (the
+                    # probe's watch of me_x), `me_span_range` and `opp_span` are the window's own
+                    # samples, these two are the probe's watch of the other record. Run
+                    # 20261205-051642 needed log archaeology to put our range beside the opponent's.
+                    "them_span_range": (round(_them_rng, 1) if _them_rng is not None else None),
+                    "them_n_pos": _them_n,
                     # WHICH IDS THIS ROW IS ABOUT. Measured need 2026-12-04T21:0xZ: answering
                     # "is me_span our fighter?" took log archaeology across three files. The row
                     # now names the record it sampled as me, the record under them, and the id the

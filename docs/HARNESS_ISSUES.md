@@ -120,3 +120,26 @@ So the dichotomy splits by row, and neither half is a 4 px story:
   cycle: exactly TWO records, `155@0x1907800 id 102766 at y=160 x 1344->1329` (a platform, moves) and
   `244@0x190e000 id 102639 at y=192 x=1040` (the floor, **0.0 px over 10 s**). One record per type, so the flip is
   not "two records of our type": it is the pick choosing the 155 over the 244 that is on the floor.
+
+## 145. The per-episode identity was already in the row (`hold2_key`), and the census shows our fighter's TYPE WORD changes between episodes (pippi, 2026-12-05T07:5xZ)
+
+- **`hold2_key` is the per-episode identity, already measured, once per process.** It names the record that answered
+  a 2.00 s movement hold, and for the run's first episode it is the same record as the row's `probe_me_id`:
+  `g0i0r0 hold2_px=230.0 hold2_key=244@0x190e000`, `probe_me_id=102639` (102639 is the id at 0x190e000). So in that
+  episode the press record and the gate's record agree, the binding is verified, and the row's travel was **0 px
+  with `act_pct` F_attack 96.1** - the decision, not the binding.
+- **Then the type word changes.** Read-only `tools/census_ghost_probe.py`, 7 looks over ~2 min in a later episode,
+  no key presses: the only movable record is `155@0x1907800 id=102766 y=160` (x 1344 -> 1308 -> 1343, i.e. 36 px
+  one way then 35 px back, the shape of a policy alternating A/D) and `244@0x190e000 id=102639 y=192` is **0.0 px for
+  the whole probe**; two looks read 0 records (a transition). So our fighter is the **155** record by then, on a
+  platform, and the 244 record is standing still - while the run's first episode had the 244 answering our movement
+  hold. Rows `g1i1r2/g1i0r3/g2i0r3` watch a 155 record; on this evidence that may be correct, and their
+  `invalid:actor-attribution` label is the labeller disagreeing with the drawn sprite (`g1i1r2`: `key_d=-15`
+  against `drawn_yellow=+62.4`), not proof of a wrong pick.
+- **What the bar needs, in the same units.** 150 px in 45 s is 3.33 px/s. Measured movement rates: a 0.30 s press
+  moves 15-18 px (~55 px/s instantaneous), a 2.00 s hold 230 px (~115 px/s), while the windows' movement share was
+  2.0-5.2 % of the samples and produced 79-142 px (72-101 px/s effective inside those bursts). So the bar is reached
+  by 3.0-4.6 % of the window spent moving; the observed rows sat at 2.0-5.2 %, one of them short by 8 px.
+- **Row fields added** (`train_win.py`, provenance only, no behaviour): `them_span_range` and `them_n_pos`, the
+  probe's watch of the other record, so the next row carries our range beside the opponent's from both readers
+  without log archaeology (`id_me_span` = gate/probe, `me_span_range` + `opp_span` = window samples).
