@@ -4482,7 +4482,7 @@ game", which is how six cycles of `0 records` stayed ambiguous.
 ## 2026-12-05T19:4xZ — The row's outcome is the row's; a run default is named as a default
 
 - **Chosen:** Each episode row computes its own `outcome_term` from what that episode watched
-  (`code_pau/tools/row_outcome.py`): `room_change` on one or more room transitions, `room_change+tally`
+  (`code_pau/tools/row_outcome.py`): `round_boundary` on one or more round boundaries, `round_boundary+tally`
   when a READY-screen tally was also read, `absent` only when the episode saw no boundary. The row carries
   `outcome_events` and `outcome_tally`. A boundary is NOT "the room changed": it is classified by
   `outcome_events.round_boundary`, already in the tree with its own fixture test (arena→arena =
