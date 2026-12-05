@@ -4183,3 +4183,50 @@ passed, `read_xy_test`, `state_sentinel_test`, `train_acquire_test` 39/39 green.
   stride 2); row timestamps from the rows' own `ts` (`g3i1r3` 11:15:52, `g4i0r3` 11:34:16 stride 2,
   `g5i0r1` 11:44:48 stride 2, `g5i0r2` 11:47:36 stride 2); `travel.py:29-41,96-120`;
   `train_win.py:2812-2822`; `code_pau/tools/win_probe_machinery_test.py:73`.
+
+## 2026-12-05 (12:1xZ) — PROPOSAL, not applied: measure travel as the largest advance in one direction (`mono_px`), keeping the 150 px bar, and what that does to every stored row
+
+Written before any code moves, as the freeze at `f6ead71` requires (orchestrator 2026-12-05T12:01Z). Nothing
+below is applied and no stored label changes until the orchestrator says so; the freeze on the definition, the
+bar, the actor test and the relabelling is his.
+
+**The proposal.** `path_px` sums every sub-40 px step, so it counts jitter as travel: row `g1i1r0` of run
+`20261205-093329` has a 6.0 px range over 44.2 s and a `path_px` of 137.0, 91% of the floor, while `g5i0r2`
+with the same 6.0 px range over the same length reads 12.0. The proposed quantity is `mono_px`, computed over
+the same valid samples and inside one contiguous run (a step over `JUMP_PX` starts a new run, so a teleport or
+respawn cannot be counted as an advance): the largest value of `x_j - x_i` over ordered pairs `i < j`, and the
+mirror `x_i - x_j`, whichever is larger. `path_px` stays in the row beside it as the diagnostic, and the bar
+stays 150 px on whichever quantity is the measure.
+
+**What it lets through that `path_px` rejects: nothing, on every stored row of this run.** No row has
+`path_px < 150` with `mono_px >= 150`, so no `invalid:not-live` row recovers, and in particular the three the
+orchestrator asked about do not:
+
+| row | `path_px` | `mono_px` | range | window | label | under the proposal |
+|---|---|---|---|---|---|---|
+| `g3i1r3` | 118.0 | **19.0** | 19.0 | 20.2 s | invalid:not-live | stays not-live |
+| `g4i0r3` | 104.0 | **50.0** | 50.0 | 43.7 s | invalid:not-live | stays not-live |
+| `g2i0r3` | 82.0 | **66.0** | 66.0 | 43.5 s | invalid:not-live | stays not-live |
+
+**What it rejects that `path_px` keeps: one row, and its label does not move.** `g0i0r1` reads `path_px`
+218.1 and `mono_px` 137.1 (81 px of reversal), i.e. it passes the bar today but would not under the proposal.
+It is already labelled `invalid:actor-attribution`, so no row's label changes: **0 of 14 stored rows flip**,
+in either direction, from this change alone.
+
+**The live row the orchestrator asked about stays live.** `g0i0r0` (the first `valid:live`, fitness 72.59):
+`path_px` 753.0, `mono_px` **693.0**, range 693.0 — a real traverse, and it clears 150 px on either measure.
+Every other `valid:live` row of the run also clears it (`g1i0r0` 279.1/193.0, `g1i1r3` 237.4/237.0, `g2i1r3`
+310.0/220.0, `g3i0r0` 260.3/192.0, `g5i0r1` 219.4/173.0, `g5i1r3` 888.0/888.0). The mechanism the change
+exists for is `g1i1r0`: 137.0 px of path from 6.0 px of movement becomes 6.0.
+
+**What it blocks, and its own weakness.** It blocks a row whose path is jitter-inflated from being called
+live, which is the only reason 150 px on `path_px` is uncomfortable. Its weakness is the mirror: a fighter who
+walks 300 px forward and 300 px back is credited with 300, not 600, so it measures the advance rather than the
+effort; and a slow monotone creep is credited in full, as `path_px` credits it. Both are stated here rather
+than discovered later. Segmented and unsegmented `mono_px` are equal on all 14 rows (no stored watch has a
+step over `JUMP_PX`), so the segmentation is a guard, not a number changer.
+
+**Change if:** the orchestrator lifts the freeze — then this entry is the advance statement, the code change
+carries `mono_px` into the row beside `path_px`, and the re-judge of the 14 stored rows (all with a persisted
+watch, the ones at stride 2 re-judged with the caveat that their file understates the path) is one commit with
+the per-row reason. If he keeps the freeze, the finding stays as a LIMITATIONS entry and no row moves.

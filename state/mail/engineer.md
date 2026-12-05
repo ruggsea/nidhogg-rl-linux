@@ -1826,3 +1826,26 @@ be scored**, it is the expected shape rather than a policy failure, and it is la
 `invalid:actor-attribution` or `invalid:no-match`, **never** `invalid:not-live`. `065611`'s rows are not that
 case — complete windows, one arena, watching the HUD pair — so they are a defect, and the binding half is
 already fixed.
+
+## 12:1xZ — the entry the freeze required is written, and the answer is that the change is label-neutral today
+
+`DECISIONS.md` 12:1xZ, before any code moved. The proposed quantity is `mono_px`: the largest advance in one
+direction over ordered pairs, inside one contiguous run (a step over the 40 px jump filter starts a new run,
+so a respawn cannot count as an advance), bar unchanged at 150 px, `path_px` kept in the row as the diagnostic.
+
+* Lets through what `path_px` rejects: **nothing** — no row has path < 150 and mono >= 150, so no
+  `invalid:not-live` row recovers. The three you named: `g3i1r3` 118.0 → **19.0**, `g4i0r3` 104.0 → **50.0**,
+  `g2i0r3` 82.0 → **66.0**. The not-live rows are not-live on the monotone measure too.
+* Rejects what `path_px` keeps: **one**, `g0i0r1` (218.1 → 137.1, 81 px of reversal), already
+  `invalid:actor-attribution`. **0 of 14 stored labels move** in either direction.
+* The 753 px live row `g0i0r0`: `path_px` 753.0, `mono_px` **693.0** — stays live, cheap.
+* The case it exists for: `g1i1r0`, 137.0 px of path from 6.0 px of movement → 6.0.
+
+Not applied: the freeze is the orchestrator's, so this sits as a proposal with what it lets through and what
+it blocks written in advance, plus its own weakness (a 300 px walk out and back is credited 300, not 600).
+
+**First clean row (`n_dropped_*` + range from readable samples):** the run's process (pid 2893334) has not
+restarted since before the 11:00:14Z deploy, so no row carries the field yet; the code now on disk is
+`train_win.py` md5 `29280c7d` (12:03:05Z) and the first row written after the next process start — next
+relaunch or next run dir — carries it. Watch `proc_ac74` (`nid-spanfix-row`) is armed on exactly that test
+and prints the row, its span beside its path, and its re-derivation when it lands.
