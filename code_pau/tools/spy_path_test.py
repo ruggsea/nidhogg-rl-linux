@@ -11,52 +11,60 @@ fails; against `_spy_path` it passes.
 
 The module's `__file__` is repointed at a fake tree, so this needs no farm, no game and no .so.
 """
+import importlib.util
 import os
 import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import nidlinux as n  # noqa: E402
+# LOAD THE ROOT MODULE BY PATH, not `import nidlinux`. `code_pau/nidlinux.py` is a LOADER for the root
+# file, so a plain import can hand you the shim: patching the shim's `__file__` does nothing to
+# `_spy_path`, which reads the `__file__` of the module that DEFINES it. The first version of this test
+# did exactly that and its two positive cases failed for a reason that had nothing to do with the code.
+ROOT = Path(__file__).resolve().parent.parent.parent / "nidlinux.py"
 
-REAL = n.__file__
+
+def load_root():
+    spec = importlib.util.spec_from_file_location("nidlinux_root_under_test", ROOT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert "_spy_path" in mod.__dict__, f"{ROOT} does not define _spy_path: this test would be vacuous"
+    return mod
 
 
-def with_tree(root):
-    n.__file__ = os.path.join(root, "nidlinux.py")
+def with_tree(mod, root):
+    mod.__file__ = os.path.join(root, "nidlinux.py")
 
 
 def main():
-    print("spy path: both build locations, and a loud refusal when neither exists")
+    print(f"spy path: both build locations, and a loud refusal when neither exists ({ROOT})")
+    n = load_root()
     fails = []
 
     with tempfile.TemporaryDirectory() as d:
-        with_tree(d)
+        with_tree(n, d)
         try:
             got = n._spy_path()
             fails.append(f"no .so anywhere but _spy_path returned {got}")
         except FileNotFoundError as exc:
             if "nidspy.so not found" not in str(exc) or "build.sh" not in str(exc):
                 fails.append(f"the refusal does not say what is missing or how to build it: {exc}")
-        else:
-            pass
 
     with tempfile.TemporaryDirectory() as d:
-        with_tree(d)
+        with_tree(n, d)
         (Path(d) / "spy").mkdir()
         (Path(d) / "spy/nidspy.so").write_bytes(b"x")
         if str(n._spy_path()) != os.path.join(d, "spy/nidspy.so"):
-            fails.append("the repo-root spy/ copy is not preferred")
+            fails.append(f"the repo-root spy/ copy is not preferred: {n._spy_path()}")
 
     with tempfile.TemporaryDirectory() as d:
-        with_tree(d)
+        with_tree(n, d)
         (Path(d) / "code_pau/spy").mkdir(parents=True)
         (Path(d) / "code_pau/spy/nidspy.so").write_bytes(b"x")
         got = n._spy_path()
         if str(got) != os.path.join(d, "code_pau/spy/nidspy.so"):
             fails.append(f"the code_pau/spy copy (the farm's layout) is not found: {got}")
 
-    n.__file__ = REAL
     if fails:
         for f in fails:
             print(f"  FAIL {f}")
