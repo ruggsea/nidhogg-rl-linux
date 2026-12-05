@@ -662,3 +662,43 @@ with `events: []`; `g0i0r2` `round_boundary` beside `invalid:actor-attribution`.
 next thing to fix, in its own fields: the two advance boundaries each paid a grab and an ffmpeg decode to
 read `tally: {ready: false, yellow: 0, orange: 0}` — an arena→arena advance leaves the arena on screen, so
 no tally is drawn there. The tally is now read only on a `round_match_end` (`row_outcome.needs_tally`).
+
+## 2026-12-05T20:10Z — a live row's `fitness` cannot be produced by the arithmetic over its own stored watch (`g0i0r1`, run `20261205-194105-p134443`)
+
+Checked at the artefact, the way item 1 asked. The row is the first live one from a match (`no_match false`,
+`validity valid:live`, `exit window-complete`).
+
+**What reconciles exactly.** `code_pau/tools/rederive_path.py` on this run dir: 3 of 3 rows match to 0.0 px
+(`g0i0r0` 10.0, `g0i0r1` 250.0, `g0i0r2` 0.0). For `g0i0r1` the row's own numbers agree with `arrays.jsonl`:
+`n_valid 2056` = 2056 samples, `n_dropped_me/them 0`, `id_me_span 238.0` = 1262 - 1024, `them_span_range 30.0`
+= 1113 - 1083, `live_basis` range 238.0 and floor 150 both consistent. So the row's travel, its range, and the
+`live` decision rest on the stored watch.
+
+**What does not reconcile.** `me_x` in the array runs 1024 -> 1262 (mean 1213.8); `them_x` first 1108,
+min 1083, max 1113. With the trainer's own terms (`train_win.py:2583-2660`, `SHAPING` 1.0) that gives
+progress +2.08, advance +1.90, conceded 0.25, pushed 0.05, closeness 1.0, territory about +4.4, so fitness
+about **+6.5**. The row stores **-17.0**, and -17.0 is exactly the term floor: `clip(progress, -5, 5)` at -5
+plus `clip(territory, -12, 12)` at -12. No arithmetic over this array reaches the floor - territory at -12
+needs `conceded` about 4.4 m = 440 px against a measured opponent span of 30 px, and progress at -5 needs
+`best_me - start_me` to trail `best_them - worst_them` by 100 px, while the array gives it a 208 px lead.
+
+**What that leaves.** One of three, and this row cannot tell which: (a) the terms were summed from a series
+that is not the persisted one, (b) `start_me`/`start_them`/`best_*`/`worst_*` were carried in from an earlier
+episode while `sum_me`/`real_samples` restarted (they share the initialisation block at
+`train_win.py:2044-2077`, so this needs the code read, not assumed), or (c) the row's `fitness` is not this
+episode's value. Yesterday's run showed the mirror image: stored -14.744 where the array's terms give +10.7.
+Two rows, opposite signs, both at or beyond a clip.
+
+**What this limits.** Until the term dict is persisted with the row, no `fitness` from this tree may be read
+as evidence about an episode - not its sign, not its size, not a comparison between two rows. **What it does
+not limit:** `path_px`, `range`, `live`/`validity`, `n_valid`, `n_dropped_*`, `id_me_span`, `them_span_range`
+and the round/kill counts, which are all checkable against the stored watch, as above. **Change if:** the row
+carries its own terms (five numbers) or the trainer writes them into `arrays.jsonl` beside the series; then a
+floor value is visibly a floor value and this question answers itself in one line.
+
+**Also correct in this row, checked because it looked like the defect:** `outcome_term: absent`. The row's own
+counters agree (`rounds_won 0`, `rounds_lost 0`, `exit window-complete`: a 45 s window in which no boundary was
+observed), and the value is now computed per row (`train_win.py:2886-2891`) rather than inherited from the
+run default. `absent` is right here. Its weakness is only that it cannot distinguish "no boundary happened"
+from "the boundary observer failed": the row does not name the observer or say how many candidates it saw and
+rejected. Same rule as the census line - ask the dependency to speak beside its number.

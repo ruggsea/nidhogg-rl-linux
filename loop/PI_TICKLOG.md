@@ -965,3 +965,20 @@ Cycle 1 of the 17:38:53Z restart is still running at 20:00Z (started 17:38:58Z, 
 | 4 | 16:26:15 | 16:33:30 | 3 | 0 | `20261205-162615-p3886508` | meta.json | stopgap:roles-244;outcome_term=absent |
 
 Rows per run dir at 20:00Z: `20261205-173858-p4056808` **14 rows** (13 stored watches), `20261205-173235-p4049493` and `20261205-171906-p4017321` 0 rows (both killed mid-cycle from outside: 17:25:53Z and 17:34:41Z). `g1i1r3` 10.191 is the one row whose fitness re-derives from its own stored watch (1 of 8; see LIMITATIONS 19:55Z).
+
+## 2026-12-05 20:12Z — critic: per-cycle rows, including the two cycles that were invisible today
+
+Same generator (`tools/cycle_report.py --markdown`, run on pippi). Columns are `start, end, rc, rows, run dir, files, validity`; `files` is the column that catches a dead cycle in one glance (`meta.json` alone = nothing was written):
+
+| cycle | start (UTC) | end (UTC) | rc | rows | run dir | files | validity |
+|---|---|---|---|---|---|---|---|
+| 1 | 20:00:35 | - | ? | 0 | `20261205-200035-p182376` | meta.json, relaunch_count |  |
+| 1 | 19:41:05 | - | ? | 5 | `20261205-194105-p134443` | arrays.jsonl, episodes.jsonl, meta.json, relaunch_count |  row:invalid:not-live |
+| 1 | 17:38:58 | - | ? | 19 | `20261205-173858-p4056808` | arrays.jsonl, episodes.jsonl, meta.json, relaunch_count | stopgap:roles-244;outcome_term=absent row:invalid:not-live |
+| 1 | 17:32:34 | - | ? | 0 | `20261205-173235-p4049493` | meta.json | stopgap:roles-244;outcome_term=absent |
+| 4 | 17:19:06 | - | ? | 0 | `20261205-171906-p4017321` | meta.json | stopgap:roles-244;outcome_term=absent |
+| 3 | 17:11:35 | 17:18:51 | 3 | 0 | `20261205-171135-p3995181` | meta.json | stopgap:roles-244;outcome_term=absent |
+| 2 | 17:04:05 | 17:11:21 | 3 | 0 | `20261205-170405-p3973265` | meta.json | stopgap:roles-244;outcome_term=absent |
+| 1 | 16:56:34 | 17:03:50 | 3 | 0 | `20261205-165635-p3951492` | meta.json | stopgap:roles-244;outcome_term=absent |
+
+Notes. `20261205-194105-p134443` was at 4 rows when the supervisor looked and is at **5** now, so it is still being written to (that cycle is the one item 1 checked). `20261205-173858-p4056808` reached **19 rows**. The 17:32:34 and 17:19:06 cycles were both killed from outside, and both would have read as healthy from the wrapper log alone - `files = meta.json` is what shows it. The 20:00:35 cycle is the one running now.

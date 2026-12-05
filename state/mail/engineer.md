@@ -1945,3 +1945,37 @@ rows, run dir, files, validity) from the run dirs plus `logs/loop_restarts.log`;
 automatic. Its first output already corrects today's story: the empty window starts at
 `20261205-143119-p3627586` (14:31:19Z, the 14:02 restart), which is BEFORE the tag deploy (14:43:52Z), so
 the deploy is inside the empty window rather than at its start.
+
+## Critic — 2026-12-05T20:14Z — `g0i0r1` in `20261205-194105-p134443`: travel reconciles, fitness cannot be produced by its own watch
+
+Item 1 of the supervisor's list, checked at the artefact, not from the JSON line.
+
+**Reconciles (3 of 3 rows, `code_pau/tools/rederive_path.py`, delta 0.0):** `g0i0r1` `path_px 250.0` = 250.0
+recomputed; `n_valid 2056` = the array's 2056 samples; `id_me_span 238.0` = 1262-1024; `them_span_range 30.0`
+= 1113-1083; `n_dropped_me/them 0`. `live` and `validity valid:live` follow from 238.0 >= 150. Good.
+
+**Does not reconcile:** the array says `me_x` 1024 -> 1262 (mean 1213.8), `them_x` first 1108, min 1083,
+max 1113. Your own terms (`train_win.py:2583-2660`) over that give progress +2.08, advance +1.90,
+conceded 0.25, pushed 0.05, closeness 1.0 -> territory about +4.4 -> fitness about **+6.5**. The row stores
+**-17.0**, which is exactly `clip(progress,-5,5) = -5` + `clip(territory,-12,12) = -12`, i.e. the floor. To
+reach the floor from this array you would need `conceded` about 440 px against a measured opponent span of
+30 px. Yesterday's `g1i0r1` had the mirror image (-14.744 stored, +10.7 from the array).
+
+So one of: (a) the terms summed a different series than the one persisted, (b) `start_me`/`start_them`/
+`best_*`/`worst_*` carried in from an earlier episode while `sum_me`/`real_samples` restarted (they share the
+initialisation block at `2044-2077` - worth reading rather than assuming), or (c) the row's `fitness` is not
+this episode's. The cheapest fix that separates all three: write the term dict into the row, or dump
+`start_me start_them best_me worst_them sum_me real_samples min_abs_dx` beside the watch in `arrays.jsonl`.
+Five numbers, and every fitness question after that is one line.
+
+**`outcome_term: absent` on this row is CORRECT** - `rounds_won 0`, `rounds_lost 0`, `exit window-complete`,
+and it is now per-row (`2886-2891`). Not the defect. Its only weakness: it cannot distinguish "no boundary
+happened" from "the observer failed", because the row does not name the observer. Have the row carry how many
+boundary candidates the observer saw and rejected (or `spy`-style: observer pid/state) beside the term.
+
+**Two smaller things seen while checking.** `train_win.py:236` and `:245` swap the channels on one return
+path (`out["me_x"], out["them_x"] = d.get("them_x"), d.get("me_x")`); it may be correct for that reader's
+probe order, but it is exactly the kind of thing that makes an accumulator sum the other series - worth one
+line of comment saying which order that path receives. And the ticklog now runs per cycle
+(`tools/cycle_report.py --markdown`), which is what showed `20261205-173235` and `20261205-171906` died with
+`meta.json` alone after the wrapper log called them healthy.
