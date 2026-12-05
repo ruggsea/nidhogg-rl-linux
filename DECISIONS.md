@@ -3960,3 +3960,46 @@ fixtures and mine.
 the frozen one moves exactly 12 of them in the demote direction (3 demoted, 9 unchecked) — so a fifth rule is
 allowed only with a declaration of the specific rows it newly admits or rejects; a rule whose commit message cannot
 name that set is drift with a rationale on top.
+
+## 2026-12-05 (09:40Z) — the binding fix produces the first `valid:live` row with a reward: run `20261205-093329` g0i0r0, 753 px, actor ids equal, and the arrays are there
+
+The answer to the orchestrator's question ("the run after `051642` gave 3 rows and 0 live on identical
+argv"): the difference was **which record the probe watched**, not the policy and not the argv. Run
+`20261205-065611` (pi 2511287) watched the y=96 HUD pair (probe ids 102833/102698 against press-measured
+104158/104161) on three rows and a roster record on the 031005 shape; the first run launched on the fixed
+picker (`eceab07`, deployed 08:53Z) wrote this row.
+
+| run / row | validity | travel | actor ok | samples | fitness | events |
+|---|---|---|---|---|---|---|
+| `20261205-093329-p2893334` g0i0r0 | **valid:live** | **path_px 753.0** (floor 150, n_valid 2135, jumps 0, max_step 8.0) | **True** — probe id 103352 == press-measured id 103352, `consistent` true | 2,135 | **72.59** | rounds 1-0, kills 0, deaths 0 |
+
+`arrays.jsonl` exists in this run dir (17 kB, `stride` 2) — the first row in the project whose travel number
+can be recomputed from stored inputs, which is what the orchestrator's item 2 asked for. `no_match` false,
+`id_reward_invalid` false, `live_basis` = "probe path_px 753.0 px vs floor 150".
+
+**What this is not.** The reward is shaping only: `run_validity: stopgap:roles-244;outcome_term=absent`, and
+`rounds_won 1` contributed nothing to the 72.59 (the reward-term defect open since 19:05Z). It is a live,
+scored row; it is not yet a game result.
+
+**Module attribution, stated because the deploy was mid-run.** Trainer pid 2904736 started 09:33:29Z and
+imported the module on disk then — `eceab07` (md5 `2ec1c2d8`). The sentinel fix `525b03f` (md5 `030980da`) was
+deployed at 09:37:45Z, so this row is the **picker** fix's, not the sentinel fix's; every row of this process
+is `eceab07`, and the next process is the first on `030980da`.
+
+## 2026-12-05 (09:40Z) — `read_state_direct`: a dead x is not a position (`525b03f`)
+
+New evidence, same run as the failure: episodes `g6i0r2`, `g6i1r0`, `g6i1r1` of `20261205-065611` left the
+reader's own line `ACTOR-FALLBACK ... me_x=0.0 them_x=1058.0` while the spy's watch of the same record read
+1361.47 px on the same 45 s, and each was then discarded with `DISCARDED - the state and the probe disagreed
+for 10 s (..., closest 303.47)`. The census fallback has always refused a dead x (`me["x"] <= 1.0`); the
+pushed sample and the direct record read did not, so one channel's 0.0 blinded the policy **and** cost the
+window. The reader now drops a sample whose x for the press-measured actor fails `travel.valid_x`'s sentinel
+rule and falls through push -> direct record read -> census, with the first drop logged and its values.
+
+This is a **reader** change, not a rule change: travel, the 150 px bar, the actor test, the two-reader
+agreement guard (a stale file still disagrees on a *plausible* x) and every row label are untouched, so
+nothing the orchestrator froze at `f6ead71` moves. What it lets through, stated in advance: a window in which
+the push or direct channel publishes the sentinel for our own record but the census reads it — previously
+discarded as a disagreement, now scored from the census. Tests: `tools/state_sentinel_test.py` 6/6, planted
+fault fails 3; `read_xy_test`, `fast_state_test`, `live_field_test`, `travel_path_test`, `travel_test`,
+`travel_stride_test`, `train_acquire_test` (37/37) all green.

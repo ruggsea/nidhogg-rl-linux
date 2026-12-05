@@ -1649,3 +1649,26 @@ outright.
 times — so the pattern is generation-indexed, which points at the binding path (`eceab07`) rather than flakiness.
 Also `g5i0r3` (08:52:48Z, 385 samples, span 1,889) is the HUD artefact again, so that signature is not a one-run
 accident.
+
+## 09:40Z — FIRST `valid:live` ROW WITH A REWARD, and it is the binding fix that produced it
+
+Run `20261205-093329-p2893334` (trainer pid 2904736, started 09:33:29Z), row **g0i0r0**:
+`validity valid:live`, `path_px 753.0` px (floor 150, n_valid 2135, 0 jumps, max_step 8.0),
+`actor_ok True` (probe id 103352 == press-measured id 103352, consistent), 2,135 samples,
+`fitness 72.59`, rounds 1-0, kills 0, deaths 0, `no_match False`, and **`arrays.jsonl` exists** (stride 2) —
+the first row in the project whose travel number can be recomputed from stored inputs.
+
+Answer to the orchestrator's question: `065611` gave 3 rows / 0 live on identical argv because the probe
+watched the y=96 HUD pair (probe ids 102833/102698 vs press-measured 104158/104161). Not the policy, not the
+argv. Module: this row is `eceab07`'s (the picker, deployed 08:53Z); the trainer imported the module at
+09:33, and the sentinel fix `525b03f` was deployed 09:37:45Z, so the next process is the first on it.
+
+Also landed: **`525b03f`** — `read_state_direct` dropped a sample with our x at the 0.0 sentinel only in the
+census branch; `g6i0r2`/`g6i1r0`/`g6i1r1` of `065611` show the push/direct path handing `me_x=0.0` to the
+policy for 10 s and the window then discarded as a disagreement. Now push -> direct -> census, first drop
+logged. Reader only; travel, bar, actor test, agreement guard and labels untouched.
+
+Mechanism that made these three previous runs' rows dead, for the record: the census in `065611` held one
+record at y=192 (the 244) and the press test named a 155 at y=160 that answered `d` by -18 px; the old picker
+took the two closest cross-type records, which were a HUD pair 33 px apart, so the watch saw a record the
+press test never touched.
