@@ -3716,3 +3716,53 @@ from `run_validity` (`outcome_term=absent` means shaping only). Tonight that giv
 round event (`g4i1r0`), 1 with a kill event (`g4i1r1`), 4 with no event**, against 27 `invalid:not-live`,
 5 `invalid:window-aborted`, 3 other-invalid. Renaming changes no count today; it stops the count from being
 unreadable, and it is the precondition for the drift denominator meaning anything.
+
+## 2026-12-05 (08:4xZ) — FINAL on travel: path length over actor-verified samples. Both existing numbers are out, and `065611` shows why (1,889 px admitted as live off a non-fighter record)
+
+`20261205-065611` (still running, 3 rows, all gen 0) decides this. Two of its rows carry `live: True` on
+`id_me_span` **1,889 px** while their own `act_pct` allows about **138 px** of walking:
+
+    g0i0r0  live True  id_me_span 1889  me_span_range [1922,1922]  samples 1263  F_attack 96.8  A_left 2.8
+    g0i1r3  live True  id_me_span 1889  me_span_range [1889,1889]  samples 1305  F_attack 98.6  A_left 0.5
+
+2.8 % of a 45 s window is 1.26 s; at the measured 109.5 px/s that is **<= 138 px**. A reported span of 1,889 px is
+**13.7x the most the action mix can produce** — and 1,889 px is the width of the arena. Both rows are bound to
+records the 03:45Z census already named as **non-fighters**: `g0i0r0` has `me_id 102833`, `g0i1r3` has `me_id 102698`
+(both recurring y=96 HUD/roster ids). The x moved; the fighter did not.
+
+So, in order:
+
+1. **`id_me_span` (range of endpoints) is out.** It admitted 1,889 px as a live observation on a track that walked
+   ~138 px at most. It also cannot decide `g4i1r1` (1,566 px, half-length window, kill, bridge pinned) — a range
+   cannot tell a walk from a spawn, a teleport, a scroll or one bad read.
+2. **`me_span_range` (bridge advance) is out.** It read a constant in four independent windows — [1922,1922],
+   [1889,1889], [1262,1262], [1112,1112] — while the probe saw movement in some and none in others. It was also
+   `[start, max]` with no `worst_me`, so it could never see leftward travel.
+3. **Path length alone is not enough either**, because a scrolling HUD record has a large path too. The track must
+   first pass an actor test, and the existing one cannot: `consistent` compares `me_id` with `probe_me_id`, i.e. the
+   probe with itself, and returned True in both rows above — and `me_id` flipped from `102833` (P1) to `102698` (P2)
+   between two episodes of the same instance while `consistent` stayed True.
+
+**The measurement of record** is therefore: from the probe's `me_x` array, keep only samples whose record passes
+the actor test (not a known non-fighter id, y in the fighter band, stable across the window); reject out-of-band and
+sentinel values (`valid_x`); sum |dx| between consecutive kept samples; exclude any single step above **40 px per
+sample** (~1,920 px/s at 48 Hz) from the sum and count it. Row fields: `path_px`, `n_step_jump`, `max_step`,
+`n_valid`, `n_rejected`, `actor_ok`, `actor_why`. The **150 px bar stays** and applies to `path_px` with
+`actor_ok` required. Consequence, declared: path >= range always, so this can only admit movement that range
+missed; the 27 `invalid:not-live` rows cannot be re-judged because their arrays were never persisted, and arrays
+must be persisted from now on.
+
+### Label defect found while checking this, same family as `afd8d03`
+
+`065611 g0i0r0` and `g0i1r3` carry **`live: True` and `validity: invalid:not-live`**. The cause is `no_match` being
+True — `row_validity` (`:1605`) returns `invalid:not-live` for `not live **or** no_match`, so the string names the
+wrong reason. A row that is live and not scorable is `invalid:no-match`; a row whose observation is dead is
+`invalid:not-live`. One string, two conditions, exactly the defect ruled on at 08:3xZ.
+
+### Reproducibility: not "one run in two" — `065611` is at generation 0 and still running
+
+`051642` produced **no live row before generation 3**: g0 (3 rows), g1 (2), g2 (1), g3 (2: one live, one not),
+g4 (5: four live). `065611` is still running at **generation 0** with 3 rows and 0 live. So the two runs do not
+disagree yet; they are at different points. What the record must say: the first live rows appeared at generation 3,
+after the policy's movement share went from 0.5-3 % to 96.7-99 %, and **that has been reproduced zero times so far**.
+A rule about what a live row looks like is provisional until a second run reaches generation 3.
