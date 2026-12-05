@@ -876,7 +876,7 @@ def _wall_x(i, name="wall"):
     return float(max(groups, key=len).mean())
 
 
-def _walk_to_x(i, which, target, tol=None, max_steps=None):
+def _walk_to_x(i, which, target, tol=None, max_steps=None, deadline_s=20.0):
     """Walk colour blob to target x. tol/steps scale with frame width (READY often 320 or 640).
 
     Critic 01:03: at fw=640, pad hitbox can fire stage-select before centroid hits target±tol;
@@ -891,7 +891,17 @@ def _walk_to_x(i, which, target, tol=None, max_steps=None):
         tol = 8.0 * scale
     if max_steps is None:
         max_steps = int(30 * scale) + 20
+    t0 = time.time()
     for _ in range(int(max_steps)):
+        if time.time() - t0 > deadline_s:
+            # MEASURED 2026-12-05T00:52Z: the stage died with
+            #   STALL stage=acquire: identity test ... used 300s
+            # and the stack named this loop (nidstate.py:911 <- enter_match_v2:1261 <-
+            # entry_health.py:447): a park walk in a stale "live" arena room with no fighter on the
+            # floor moved nothing, satisfied nothing, and never gave up. Bounded now.
+            print(f"  _walk_to_x: gave up on {which} after {time.time() - t0:.0f}s "
+                  f"(tol={tol:.1f}); nothing was parked", flush=True)
+            return False
         a = frame(i, f"wx_{which}")
         if a is None:
             return False
@@ -949,7 +959,13 @@ def enter_match(i, verbose=True, stand=1.6, tries=3):
 
     Returns True only when a live match is verified by input.
     """
+    t_start = time.time()
     for attempt in range(tries):
+        if time.time() - t_start > deadline_s:
+            if verbose:
+                print(f"  enter_match_v2: gave up after {time.time() - t_start:.0f}s "
+                      f"(attempt {attempt} of {tries}); nothing was parked")
+            return False
         if not enter_ready(i):
             if verbose:
                 print("  could not reach READY")
@@ -1223,7 +1239,7 @@ def live_match(i, name="lm"):
     return bool(in_match(i, name) and room_index(i) in ARENA_ROOMS)
 
 
-def enter_match_v2(i, verbose=True, stand=1.6, tries=2):
+def enter_match_v2(i, verbose=True, stand=1.6, tries=2, deadline_s=90.0):
     """The measured recipe. Returns True only for a verified live match.
 
     READY -> park both at wall ∓ 0.333 W -> hold ~1.5 s -> stage select -> Return -> match.

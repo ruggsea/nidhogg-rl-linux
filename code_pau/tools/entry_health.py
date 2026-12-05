@@ -393,6 +393,20 @@ def fighter_on_floor(iid=IID):
         return False
 
 
+def floor_report(iid=IID):
+    """(count, heights, n_records) of the census: how many records stand at or above FLOOR_Y."""
+    try:
+        from tools.enter_live import census
+        p = pid(iid)
+        if not p:
+            return 0, [], 0
+        recs = census(p)
+        heights = sorted(round(float(r.get("y", 0.0)), 1) for r in recs)
+        return sum(1 for h in heights if h >= FLOOR_Y), heights, len(recs)
+    except Exception:
+        return 0, [], 0
+
+
 def unpause(iid=IID):
     """Close the pause menu: Escape then Return (measured 2026-12-03T11:0xZ: `me_x 1141 -> 1156` after
     the pair, where Return alone, space, m, n and Escape alone all left `d` doing nothing).
@@ -441,6 +455,25 @@ def ensure_entry(iid=IID, log=None):
         _st("relaunch (stuck)")
         relaunch(iid)
         _st("settle_ready after relaunch")
+        settle_ready(iid)
+    elif verdict == "live" and not (fighter_on_floor(iid) or fighter_on_floor(iid)):
+        # THE ROOM COUNTER ALONE IS NOT A LIVE TEST (orchestrator 2026-12-05T00:59Z). Measured in run
+        # results/runs/20261205-003640-p1616448: `stuck()` said "live (room 73 is an arena)" while
+        # every census read held only parked sprites at y=96/160 and nothing on the floor, so
+        # ensure_entry called enter_match_v2, whose park walk moved nothing - the stack from the alarm
+        # named it: nidstate.py:911 _walk_to_x <- nidstate.py:1261 enter_match_v2 <- entry_health.py:447
+        # - and the stage died at "used 300s", exiting 3. In a live arena a record at y~192 is always
+        # present (row 31: 10,752 samples; every ROUND LIVE line in runs 20-22), so an arena room with
+        # an empty floor is the stale-live signature the room counter cannot see. Two reads: a one-off
+        # census miss must not relaunch a live match.
+        n_floor, heights, n_recs = floor_report(iid)
+        c_room = snapshot("efloor", iid).get("room")
+        log("ensure_entry: verdict live but the floor is empty (room=%s, census %s records, heights %s,"
+            " %s at or above y>=%.0f) -> stale live verdict, relaunching instead of walking into "
+            "enter_match_v2" % (c_room, n_recs, heights, n_floor, FLOOR_Y))
+        _st("relaunch (live verdict, empty floor)")
+        relaunch(iid)
+        _st("settle_ready after empty-floor relaunch")
         settle_ready(iid)
     _st("enter_match_v2 call")
     _t_emv = time.time()
