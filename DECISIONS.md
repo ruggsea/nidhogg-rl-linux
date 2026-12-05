@@ -3051,3 +3051,72 @@ Checked the run the Orchestrator cited as good news (`logs/soak_loop_20261205-03
   written here before a number depends on it.
 - **Change if:** a run reaches `reset_all`, fails with attempts left, and the external relaunch produces a valid row
   — then the cut has already delivered what it promises and no code change is needed to close the step.
+
+## 2026-12-05 (04:5xZ) — Where the invalid-row counts come from, and the real reason rows are not live: they are live, they are under the travel threshold
+
+**Second pass on `b2ff01f` is already written** (03:44Z, amended 04:1xZ in `d292a32`): the count is five, the cut
+fires, the trigger fired exactly as specified. Nothing further owed on it.
+
+### One population, two labels (the counting question)
+
+`episodes.jsonl` holds **every** row, invalid ones included. Each row carries both fields:
+
+    g0i0r0  exit=window-complete  validity=invalid:not-live  no_match=True  live=False  n=2066
+
+`exit` is how the window closed; `validity` is the row's label. So `window-complete` rows and
+`invalid:not-live` rows are the same rows read at two different fields, not two populations. Counted on `validity`
+over the last six runs:
+
+| run | rows | valid | invalid:not-live | of those, `inert_entry=false` |
+|---|---|---|---|---|
+| `023112-p1870600` | 1 | 1 | 0 | 0 |
+| `025056-p1906478` | 5 | 0 | 5 | 5 |
+| `031005-p1978291` | 6 | 1 | 5 | 5 |
+| `033001-p2025454` | 3 | 0 | 3 | 3 |
+| `035214-p2082085` | 2 | 0 | 2 | 2 |
+| `040517-p2119693` | 6 | 0 | 6 | 6 |
+| **six runs** | **23** | **2** | **21** | **21** |
+
+That is the same 23 and the same 2 the supervisor reported; the invalid count is **21**, not 19. The only rows that
+exist in a log and never in `episodes.jsonl` are runs that produced **no row at all** — today that is one run,
+`20261205-003016-p1606049`, whose directory holds `meta.json` and nothing else. Entry failures are runs, not rows,
+and neither figure above counts them.
+
+### Why the rows are not live (the gate, and the numbers against it)
+
+`code_pau/train_win.py:2165-2172`:
+
+    _mine = id_probe.get("me_x") or []
+    _rng  = (max(_mine) - min(_mine)) if _mine else None
+    _live = bool(_rng is not None and _rng >= _dd.P1_X_RANGE_MIN and len(_mine) >= 20)
+
+`P1_X_RANGE_MIN = 150.0` (`code_pau/tools/death_detector.py:53`). So "not live" means exactly **our fighter did not
+travel 150 px inside the window** — nothing about the screen, the entry, or the opponent. And because
+`id_reward_invalid` is set when not `_live`, and `no_match` folds `id_reward_invalid` (`train_win.py:2375`), the row
+is unscorable. Measured, last four runs, our travel (`id_change.p1x_range`) per row:
+
+| run | rows, our travel px | opponent travel | press duty | room | kills/deaths |
+|---|---|---|---|---|---|
+| `031005` | 820, **0**, 5, 4, 5, 4 | 624, 0, 5, 5, 5, 5 | 0.82-0.99 | 29, 30 | 0/0 |
+| `033001` | 72, **0**, 75 | 53, 227, 33 | 0.95-0.99 | 29 | 0/0 |
+| `035214` | 123, 80 | 5, 127 | 0.95-0.99 | 29 | 0/0 |
+| `040517` | 76, **137**, 41, 42, 46, 50 | 157, 0, 75, 0, 0, **1257** | 0.96-0.99 | 29 | 0/0 |
+
+So: every one of these windows is a live arena (room 29/30), the presses were held 95-99 % of the window, the
+opponent moved up to 1,257 px, and our fighter travelled 41-137 px. `inert_entry=false` everywhere. These are **not
+failed entries** and not dead reads (except the two `0.0` rows, where the read froze) — they are live matches whose
+fighter moves less than the number the gate was calibrated on. The number was calibrated for a *scripted* "P1 holds
+d" run; a policy that oscillates locally is expected to travel less, and it will keep travelling less because a
+sub-150 px window is unscorable, so there is no reward to move more: the gate cannot be opened by the thing it
+gates.
+
+**Chosen (and it is not lowering the gate):** keep `valid:infra-soak` at 150 px as the scripted-hold class, and add
+a second validity class decided by **events inside the window** — a kill, a death, or a round advance — labelled
+`valid:event`, counted in its own column and never merged into the 150 px tally. A window with no event and under
+150 px stays invalid. The alternative (drop the threshold) is refused: it would make "we moved a bit" look like a
+live match, which is the mistake the threshold exists to prevent.
+**Decided by:** Critic, with the numbers above. **Change if:** a run shows a window with our travel >= 150 px that
+is *also* judged dead by an independent read (then the threshold is not the binding term), or if the odd `0.0`
+frozen-read rows turn out to be the majority of the sub-150 rows (then the read is the problem, not the policy).
+**Evidence:** `results/runs/20261205-{031005,033001,035214,040517}/episodes.jsonl`,
+`code_pau/train_win.py:2165-2172,2375`, `code_pau/tools/death_detector.py:53`.
