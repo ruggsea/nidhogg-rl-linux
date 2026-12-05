@@ -3766,3 +3766,48 @@ g4 (5: four live). `065611` is still running at **generation 0** with 3 rows and
 disagree yet; they are at different points. What the record must say: the first live rows appeared at generation 3,
 after the policy's movement share went from 0.5-3 % to 96.7-99 %, and **that has been reproduced zero times so far**.
 A rule about what a live row looks like is provisional until a second run reaches generation 3.
+
+### AUDIT of the four travel commits — appended to the FINAL entry under supervisor order (09:33Z)
+
+**The rule is frozen as of `f6ead71` and is tested, not improved.** Implementation under test:
+`code_pau/tools/travel.py` (`656aca7`, `41cc5d7`). Test: `code_pau/tools/travel_test.py`, 22 checks, run on pippi
+in `~/nf-p/venv`, **22 passed 0 failed, rc 0**.
+
+| case | planted input | required answer | measured | verdict |
+|---|---|---|---|---|
+| 1 pinned fighter, real actor | 2,088 samples all at x=1200 | path ~0, `actor_ok` true, **not live** | `path_px 0.0`, `n_valid 2088`, `n_step_jump 0`, `actor_ok true`, live **False** | PASS |
+| 2 dead read | empty list; then 2,088 sentinels (None, −1, 0, 1e38, 5000, −3000) | `n_valid` ~0, `actor_ok` false with a reason, never live | empty: `n_valid 0 path 0.0`; sentinels: `n_valid 0 n_rejected 2088 path 0.0`; `actor_ok false "no probe id"`; wrong id `102833 != 103346` false | PASS (8 checks) |
+| 3 real episode `051642 g4i1r0` | a 739 px walk at the measured 109.5 px/s over 2,088 samples | low hundreds minimum, `actor_ok` true, **live**, inside the action-mix bound | `path_px 736.3` (0.4 % under, from the 46.4 Hz sample grid), `n_step_jump 0`, `max_step 2.4`, `actor_ok true`, live **True**; bound 0.967 × 45 s × 109.5 = **4,765 px**, so 739 passes | PASS |
+| 3b the `065611 g0i0r0` shape | 600 samples at x=54 then 663 at x=1943 (range 1,889) | the jump must not count as travel, and 1,889 must fail the action-mix arithmetic | `path_px 0.0`, `n_step_jump 1`, `max_step 1889.0`, not live; bound 0.028 × 45 s × 109.5 = **138 px**, and 1,889 > 138 | PASS |
+
+Two limits of the test, stated rather than hidden. **3c:** the fixture is a uniform walk, and at `capped()`
+stride 2 the recomputed path came out exactly 736.3 (a linear walk halves both the step and the count, so the sum
+survives); the docstring's "stored path is a lower bound" applies to non-uniform motion, which this fixture does not
+exercise. And case 3 uses a **reconstruction** of `g4i1r0`, not its real samples, because that run's array was
+never persisted — the rule cannot be checked against its own showcase row today. That gap closes the moment the
+watch is persisted per row (`capped`), which `656aca7` adds and which no row produced yet carries.
+
+**Label audit: nothing to revert, because nothing was relabelled.** The four commits are documentation only —
+`fd621b3`, `bc0e43e`, `2af9537`, `f6ead71` each touch **`DECISIONS.md` and no other file** (insertions only, verified
+with `git show --stat`). A stored row's `validity` is written by `train_win.py` at run time, so a documentation
+commit cannot change it. Checked directly over every run on pippi (57 runs, **236 rows**):
+**0 rows carry `path_px` or `actor_ok`** — the new rule has labelled no stored row, and the implementations
+(`ff12cc3`, `656aca7`, `41cc5d7`) are newer than every run on disk. The 27 `invalid:not-live` rows of the 05:xx runs
+were labelled by the old gate (`_rng >= 150 and len(_mine) >= 20`) and have never been recomputed. **No revert is
+required; what is forbidden is recomputing them now, and that prohibition stands.**
+
+What *has* relabelled stored rows is the sample floor in the tally, and the direction is one-way:
+**89 of 236 rows differ between the writer's label and the tally's**, and every one is invalid → invalid —
+56 rows `invalid:not-live` / `invalid:actor-attribution` → `invalid:window-aborted` (5-10 samples, below `FLOOR_N=50`;
+inputs present in every row as `samples`), and 33 rows from 2026-11-26 that carry **no** `validity` field at all and
+print `?`. **Zero rows were promoted to valid by any rule in this chain.** The floor's reason-override does erase the
+writer's reason on those 56 rows, which is correct under its own premise (too few samples to judge either way) but
+means the writer's label must not be read for sub-floor rows.
+
+**What the frozen rule lets through that the old gate did not:** a row is live only with `actor_ok` true *and*
+`path_px >= 150`; the old gate accepted a 1,889 px span off a non-fighter record (`065611 g0i0r0`, `g0i1r3`). **What
+it rejects that the old gate accepted:** those same rows, and any track whose travel is one jump.
+
+**Why no fifth rule may follow without a declaration:** four rules in one hour moved no stored row and no count, so
+the only thing a fifth can legitimately claim is a *specific* set of rows it newly admits or rejects — and a rule
+that cannot name that set in its own commit message is not a correction, it is drift with a rationale on top.
