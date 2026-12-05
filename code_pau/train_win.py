@@ -51,6 +51,16 @@ try:
 except Exception:                                       # pragma: no cover
     _rsp = None
 
+# THE ROW'S OUTCOME, FROM THE ROW'S OWN OBSERVATIONS (supervisor 2026-12-05T19:23Z). Rows used to
+# carry the module constant `OUTCOME_TERM` even when the episode had watched a round boundary: run
+# 20261205-173858 g1i0r0 read `outcome_term: "absent"` beside `rounds_won: 1`. `round_outcome` turns
+# the room transitions the window already watches (plus one READY-screen tally read, only when a
+# transition happened) into the term the row carries.
+try:
+    from tools import round_outcome as _ro
+except Exception:                                       # pragma: no cover
+    _ro = None
+
 
 def _f32u(u):
     """u32 watch value -> float32 (player x lives at +0xEC)."""
@@ -146,12 +156,13 @@ CROSS_MAX_STEP = 60.0
 # Was range(26, 78), which wrongly counted room 69 (L45); do not redefine it here.
 ROUND_WIN_W, ROUND_LOSS_W = 60.0, 30.0
 
-# OUTCOME TERM ABSENT (critic 2026-11-30T06:09Z, route (b)). No game outcome is readable in this
-# build: no kill can be produced, so `kills`/`deaths` never move, the round/score variables are
-# named but unread (L70-L73), and rounds_won/rounds_lost are unmeasured. Every run record therefore
-# says `outcome_term: "absent"` beside the fitness, and the reward below is ALL SHAPING: a term that
-# pays for a measurable behaviour, not for the game's own result. A shaping-only fitness cannot be
-# read as "better at Nidhogg" (L74).
+# OUTCOME TERM: A ROW'S OWN OBSERVATION, NOT A RUN-WIDE CONSTANT (supervisor 2026-12-05T19:23Z).
+# The text below was written when no game outcome was readable in this build; the room counter has
+# since been read every tick and the log prints `ROOM_CHANGE 29->30 -> round won` while the row said
+# `outcome_term: "absent"`. Each row now carries the term its own episode earned (`round_outcome`:
+# `room_change`, `room_change+tally`, or `absent` when the episode saw no boundary). OUTCOME_TERM
+# below is the RUN's default only - it is written as `outcome_term_default` in meta.json and is never
+# written as a row's term. A shaping-only fitness still cannot be read as "better at Nidhogg" (L74).
 OUTCOME_TERM = "absent"
 # VALIDITY (Route (b) stopgap, relaunched 2026-11-30T09:40Z with the ROLES CORRECTED). L75 was
 # withdrawn: the driven pair IS the drawn pair, and what was wrong is that the code called 244
@@ -159,7 +170,7 @@ OUTCOME_TERM = "absent"
 # label the x that obs_vector, the territory terms and the fitness read is P1 = 155, the drawn
 # yellow. The run is still a STOPGAP, not Nidhogg working: no game outcome is readable
 # (outcome_term = "absent"), so the fitness is all shaping and no BEST may be reported from it.
-VALIDITY = "stopgap:roles-244;outcome_term=absent"
+VALIDITY = "stopgap:roles-244;outcome_term=per-row"
 # soak = the standing loop's runs; scored = a graded run. Naming only (critic 2026-12-05T08:2xZ).
 RUN_MODE = os.environ.get("NID_RUN_MODE", "soak")
 
@@ -2024,6 +2035,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     me_deaths = them_deaths = 0          # TOTAL deaths this episode (for shaping)
     prev_flags = None
     rounds_won = rounds_lost = 0
+    outcome_events = []          # the room transitions THIS episode saw (the row's outcome)
     me_crossed = them_crossed = False
     me_armed = them_armed = False
     last_round_t = 0.0
@@ -2224,6 +2236,10 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             last_round_t = time.time()
             next_accept_t = last_round_t + 2.5
             room_pays.append(_pay)
+            if _ro is not None:
+                # The transition is the outcome, and it is recorded at the moment it is seen, not
+                # inferred from a counter at the end of the window.
+                outcome_events.append(_ro.event(prev_room, _room, time.time() - t0, _rc))
             print(f"  {tag}: ROOM_CHANGE {prev_room}->{_room} -> round {_rc} "
                   f"fit {_pay['fitness_before']:.0f}->{_pay['fitness_after']:.0f} "
                   f"(W{rounds_won}-L{rounds_lost})", flush=True)
@@ -2753,6 +2769,11 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     _row_ep = ep
     if _row_ep is None and None not in (_row_iid, _row_rep):
         _row_ep = _row_iid * REPS_THIS_RUN + _row_rep
+    # THE OUTCOME THE ROW CARRIES: its own transitions, and a tally read only if there was one.
+    _oc = (_ro.outcome(outcome_events, _ro.tally_read(mgr.iid) if outcome_events else None)
+           if _ro is not None else
+           {"term": OUTCOME_TERM, "events": [], "tally": None,
+            "source": "round_outcome module unavailable"})
     if RUN_DIR:
         try:
             import os as _os, json as _json
@@ -2858,7 +2879,15 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     # come from this watch, so the row names its two ids (slot 4 = us, slot 5 = them).
                     "probe_me_id": ((id_probe or {}).get("ids") or [None, None])[0],
                     "probe_them_id": ((id_probe or {}).get("ids") or [None, None])[1],
-                    "outcome_term": OUTCOME_TERM,
+                    # THE ROW'S OUTCOME, NOT THE RUN'S DEFAULT. `outcome_term` is computed here from
+                    # the transitions this episode saw; `outcome_events` is that evidence (from/to/at_s/
+                    # names) and `outcome_tally` the displayed WINS bars when a READY screen was read.
+                    # The run-level default lives in `run_validity` / meta.json's
+                    # `outcome_term_default` and is NEVER written as this row's term.
+                    "outcome_term": _oc["term"],
+                    "outcome_events": _oc["events"],
+                    "outcome_tally": _oc["tally"],
+                    "outcome_source": _oc["source"],
                     "validity": row_validity(_IDENT, _live_row, no_match),
                     "run_validity": VALIDITY,
                 }) + "\n")
@@ -3264,8 +3293,12 @@ def main():
         _here = os.path.dirname(os.path.abspath(__file__))
         _json.dump({"argv": sys.argv, "started": time.time(),
                     "cwd": os.getcwd(),
-                    "outcome_term": OUTCOME_TERM,
-                    "validity": VALIDITY,
+                    # A ROW'S OUTCOME IS THE ROW'S (supervisor 2026-12-05T19:23Z): these two are the
+                    # RUN's defaults, named as such, so a reader comparing rows cannot mistake the
+                    # default for a measurement. Each row carries its own `outcome_term` and its
+                    # per-row `validity`.
+                    "outcome_term_default": OUTCOME_TERM,
+                    "run_validity": VALIDITY,
                     "reward_terms": REWARD_TERMS,
                     # WHICH CODE IS RUNNING (supervisor 2026-12-05T16:23Z). Three times today a run was
                     # described as "running the fix" while the process had older files loaded; a hash

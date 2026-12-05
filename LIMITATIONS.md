@@ -566,3 +566,43 @@ block yet). They are consistent with the same cause and are not attributed to it
 
 **Change if:** `_census_pair` prints the spy state beside the census count, and `meta.json` keeps writing
 the `md5` block it now writes.
+
+## L77 (2026-12-05) — A SYMPTOM WAS READ AS A CAUSE, FOUR TIMES IN ONE DAY
+
+**The limit.** Four readings today were each consistent with the failing behaviour and each was wrong.
+They cost roughly six hours between the first and the fix.
+
+| read as the cause | what it actually was |
+|---|---|
+| "no fighters in the arena" | the census returned `[]` **before scanning** (no spy attached) |
+| "the type ids changed in this build" | never measured: the scan that would produce ids never ran |
+| "the restored identity layer refuses pairs" | the identity layer was byte-identical to the tree that worked |
+| "the pair-picker refuses a stranger" | the picker refused correctly; there was nothing to pair |
+
+**Why they were all consistent.** Every one of them predicts "0 rows" and nothing else, and the only
+artefact being read was the log line `census look: 0 records []`, which cannot separate "no game" from "no
+spy" from "no fighters". A reading that is consistent with the failure is not evidence for a cause.
+
+**What would have separated them in one command each.** `grep -c nidspy /proc/<pid>/maps` (measured 0),
+the game's own `LD_PRELOAD` from `/proc/<pid>/environ` (named a file that does not exist), and the run
+dir's file list. All three were asked only after the fourth guess.
+
+**Change if:** a "no rows" investigation starts from a code path traced to its first I/O call and from one
+`/proc` fact, instead of from a log line that several causes can produce.
+
+## L78 (2026-12-05) — THE OUTCOME TERM WAS A CONSTANT, SO A FINISHED ROUND READ AS ABSENT
+
+**The limit.** Until this date every row carried `outcome_term: "absent"` from a module constant, while the
+window watched the room counter and the log printed `ROOM_CHANGE 29->… -> round won`. Run
+`20261205-173858` g1i0r0 read `outcome_term: "absent"` beside `rounds_won: 1`: a row that plainly took a
+round was labelled as if nothing had happened.
+
+**Fix.** `code_pau/tools/round_outcome.py` computes the row's term from that episode's own transitions
+(`room_change`), plus one READY-screen tally read through `scripts/tally.py` when a transition happened
+(`room_change+tally`), and `absent` only when the episode saw no boundary. The run's default is renamed in
+meta.json to `outcome_term_default` and is never written as a row's term.
+
+**Still limited.** `round_change` proves a boundary was crossed, not who crossed it: the won/lost label is
+the fitness term's own reading of the transition, and a tally read is corroboration, not an independent
+score. No round outcome may be quoted as a skill claim until a second reader (the ready-screen tally on a
+labelled replay) agrees.

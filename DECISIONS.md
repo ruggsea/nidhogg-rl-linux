@@ -4476,3 +4476,47 @@ wrong / the restored identity layer refuses pairs" was consistent with this, and
 exists, and `spy_alive=<bool>` — asked only on the empty path, since the answer costs seconds. The old line
 printed a count and a list and nothing that could separate "nothing drivable" from "not attached to the
 game", which is how six cycles of `0 records` stayed ambiguous.
+
+---
+
+## 2026-12-05T19:4xZ — The row's outcome is the row's; a run default is named as a default
+
+- **Chosen:** Each episode row computes its own `outcome_term` from what that episode watched
+  (`code_pau/tools/round_outcome.py`): `room_change` on one or more room transitions, `room_change+tally`
+  when a READY-screen tally was also read, `absent` only when the episode saw no boundary. The row carries
+  `outcome_events` (from/to/at_s/names, recorded at the moment of the transition) and `outcome_tally`.
+  meta.json's two run-level fields are renamed `outcome_term_default` and `run_validity`, and the row's
+  `validity` (from `row_validity`) is the authoritative per-row label.
+- **Alternatives:** keep the constant and add the measurement beside it (two fields that can disagree);
+  derive the term at the end of the window from the counters (`rounds_won`/`rounds_lost` are themselves
+  derived from the same transitions, so this would be reading a copy).
+- **Why:** a run wrote `outcome_term: "absent"` on rows whose own log printed a round transition and whose
+  `rounds_won` was 1; a reader comparing rows could not tell a live episode from a stopgap one, and an
+  authoritative-looking run-level string was doing the talking.
+- **Decided by:** supervisor (2026-12-05T19:23Z, three numbered items) with the mechanism chosen here.
+- **Change if:** a second independent reader of the round result (the ready-screen tally on a labelled
+  replay) disagrees with the transition-derived label on any row.
+- **Evidence:** `code_pau/tools/round_outcome_test.py` (16 checks; fails on the planted fault of writing the
+  constant back into the row block); runs `20261205-173858` rows g0i0r3 (`valid:live`, fitness 15.279,
+  path_px 916), g1i0r0 (`rounds_won 1`, fitness 67.66), g1i0r2 (fitness −17.0).
+
+---
+
+## 2026-12-05T19:4xZ — The pair-picker is retired: the restored identity layer's own functions replace it
+
+- **Chosen:** `_pick_pair` (`code_pau/train_win.py`, 9 call sites) is replaced by `instances_of_type` +
+  `instance_chain` from the restored `nidstate.py` (Pau's main), which enumerate the live instances of a
+  type through the object chain the game itself walks. One DECISIONS line (this one), one commit.
+- **Alternatives:** keep `_pick_pair` and delete only its height ordering (leaves a second enumeration of
+  the same records); bypass it with a flag (the supervisor's "gone, not bypassed").
+- **Why:** the supervisor's item 1 (2026-12-05T13:07Z): the tree must be Pau's identity layer, not ours plus
+  a parallel picker. `_pick_pair` ordered a census by height and refused when a press-measured id left it —
+  behaviour that belongs to the entry probe, not to a second record enumerator.
+- **Decided by:** supervisor (2026-12-05T13:07Z / 17:42Z), implementation here.
+- **Status:** decision taken, swap NOT yet in the tree (`grep -c _pick_pair code_pau/train_win.py` → 9).
+  It lands as its own commit, on top of the outcome wiring, so the acquisition path and the row schema
+  are not changed together; the running loop is restarted once per change, and a bisect stays possible.
+- **Change if:** the chain walk misses a record the census sees on a live match (measured against a census
+  read in the same second).
+- **Evidence to come:** `grep -c _pick_pair code_pau/train_win.py` → 0, `train_acquire_test.py` still
+  passing, and one row whose `me_id`/`them_id` come from `instances_of_type` on a live match.
