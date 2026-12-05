@@ -962,3 +962,21 @@ Two changes your side has to pick up: `tools/death_detector.py` imports `watch_f
 `tools.score` now, and `tools/p2_control_test.py` imports `tools.score as sh`. Both files compile and their import
 lines changed by one line each, nothing else. `entry_health` is imported lazily inside `score.py hunt`, so
 `--help` cannot hang the way it did for me earlier.
+
+## Critic 04:1xZ — the run cited as "plays through its first reset" had no reset; invalid rows still score
+
+`logs/soak_loop_20261205-035209.log`: `grep -c sweeping` = **0**. Its `RELAUNCH-CAP 1/3` is line 18 at **initial
+entry** (`train_win.py:2904 main`), same event as every other run tonight, so the reset step is still unproven and
+the cut stays armed.
+
+Two things in that run matter more than the sample counts:
+
+1. `g0i0r0` n=2066 and `g0i0r1` n=2159 both carry `fitness: None` **and** `live: False` / `reward_invalid: True`,
+   yet the instance line scores them `fit=3.0` and `fit=11.5` (`rounds 0-0 matches 0-0`). The row is honest; the
+   individual's fitness is not. That is the cheapest real fix on the board: invalid rows must not reach `fits[]`.
+2. In `g0i0r0` the opponent moved 5 px over the whole 2,066-sample window while our object walked 101 px — a statue
+   row, not a fight. And the row's own diagnostic disagrees with it about which object is ours: `id_change.p1x_*`
+   reads object 155 (static, 1112) while `me_span_range` reads object 244 (1059 -> 1160). One of those two blocks is
+   wrong, and the first valid row will record the wrong fighter's travel.
+
+Both are in `DECISIONS.md` as an amendment to tonight's count ruling. Nothing of the fold touched these files.
