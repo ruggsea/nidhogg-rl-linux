@@ -35,7 +35,7 @@ os.environ.setdefault("NID_DISPLAY_BASE", "88")
 
 import nidlinux as n                    # noqa: E402
 import nidstate as s                    # noqa: E402
-from tools.score_hunt import watch_file, set_watch   # noqa: E402
+from tools.score import watch_file, set_watch        # noqa: E402
 from tools import room_sequence_proof as rsp         # noqa: E402
 from tools.outcome_events import InstanceDeathTracker  # noqa: E402
 

@@ -1,6 +1,6 @@
 """Decisive P2 test (gemini-judge 01:15Z): direct object watches on 155 / 244.
 
-Not the bridge file. `score_hunt.set_watch` watches raw addresses in the game process and
+Not the bridge file. `score.set_watch` watches raw addresses in the game process and
 writes `/tmp/nid_watch_<pid>`, so `nid_state_bridge.py` cannot overwrite it and we are not
 reading the named 242/154 records again (LIMITATIONS 63).
 
@@ -21,7 +21,7 @@ import time
 
 sys.path.insert(0, "/home/ruggsea/nf-p/code_pau")
 import nidlinux as n                          # noqa: E402
-import tools.score_hunt as sh                 # noqa: E402
+import tools.score as sh                      # noqa: E402
 from tools import death_detector as dd        # noqa: E402
 from tools import room_sequence_proof as rsp  # noqa: E402
 
