@@ -3870,3 +3870,93 @@ measured-actor correction was computed, logged and thrown away because `_objs` w
 
 Decoder for the row fields is unchanged; the row keeps the same schema, so nothing in the frozen travel rule
 moves.
+
+### CRITIC'S INDEPENDENT CONFIRMATION of the frozen travel rule, and the two corrections the engineer's ledger needs (orchestrator 09:42Z)
+
+Test attacked: `code_pau/tools/travel.py` (`656aca7` 07:28:53Z, `41cc5d7` 07:57:20Z). Two suites:
+`tools/travel_test.py` (the engineer's, 22 checks) and `tools/travel_stride_test.py` (mine, 13 checks, added by
+this entry). Both run on pippi in `~/nf-p/venv`; the copies I ran are **byte-identical to HEAD** (md5
+`dfddad26…` for `travel.py`, `f3a6e72e…` for `travel_test.py`).
+
+**1. Rerun: 22 passed, 0 failed, rc 0.** Independently reproduced, in the same environment, on the same bytes.
+The engineer's suite is what it says it is.
+
+**2. What case 3's reconstruction makes unfalsifiable.** The fixture is built at the measured 109.5 px/s and
+monotone, so its expected value is its own input: 739 px in, 736.3 px out (0.4 % from the 46.4 Hz sample grid) is an
+arithmetic identity. It can fail only if the code is broken in a trivial way, so it is not evidence that the rule
+works on **real** samples. Untestable today, and it must stay said until a run writes arrays:
+
+- that real `me_x` yields `path_px >= 150` for a row that won a round — never run on real data;
+- whether `JUMP_PX = 40` suits the real poll cadence; the fixture is evenly spaced, so a legitimate fast move
+  excluded by an irregular cadence cannot be seen;
+- the specific falsifier this whole chain exists for — "a row claims more travel than its action mix allows"
+  (`1,889 > 138`) — which has only ever been checked against synthetic input, never against a real sample array;
+- `actor_ok` against benign id churn, e.g. a round transition that recreates the record.
+
+**3. The stride attack (`travel_stride_test.py`, 13 passed 0 failed).** Four motions, archive versus truth:
+
+| case | motion | `path_px` on the row | `path_px` re-derived at stride 2 | verdict |
+|---|---|---|---|---|
+| A | slow episode, one 240 px glide | 238.4 | **238.4** (0.0 px lost) | the realistic shape survives |
+| B | ±3 px shuffle, 2,088 samples | 6,261.0 | **0.0** | strict lower bound, and the row drops under 150 |
+| C | 25 px/sample = 1,160 px/s (dash) | 1,425.0, jumps 0 | **0.0, `n_step_jump` 28, `max_step` 50** | the archive manufactures a teleport |
+| D | ceiling | 1,856 px/s representable | **3,712 px/s representable** | stride 2 halves the speed it can represent |
+
+So the Orchestrator's case A answer is: the promise holds for a slow episode with one long glide, exactly —
+**238.4 px in, 238.4 px out**. The two failures are in the archive, not in the live path: (B) a live row re-derived
+from a file becomes `invalid:not-live`; (C) a 1,160 px/s dash re-derived from a file reads `path_px 0.0` with
+`n_step_jump 28`, the opposite signature. Therefore **a count rebuilt from stored files is a floor, never the
+number, and `n_step_jump` / `max_step` are evidence of a teleport only at stride 1.** The measured walk is
+2.4 px/sample, far under both ceilings, so walking is never at risk — only fast motion is.
+
+**4. The demotions: same test (pass), applied to too few rows (fail).** The three `065611` demotions
+(`g0i0r0` 102833 vs 103346, `g0i1r3` 102698 vs 104158, `g1i0r3` 102833 vs 104161) fail exactly the frozen
+`actor_ok` on the id inequality, so the ledger's ground is the same test the rule defines — **PASS on the question
+asked**. Applying that test to **all 237 stored rows** is where the ledger falls short:
+
+- **18 rows fail on an id mismatch** and **9 more fail as `no probe id`** (2026-12-04 rows with
+  `me_id: None`, `probe_me_id: None`, `consistent: True` and the repeated float32 span 185.056640625) = 27 rows.
+- Of the **21 stored `valid:infra-soak` rows**: **9 pass** the actor test, **3 are demoted on ids**, **9 are
+  unverifiable** (`no probe id`; the honest label is `invalid:actor-attribution-unverified`, which
+  `row_validity` already provides).
+- The three stored-valid demotions the ledger does **not** name: `20261205-013225 g0i0r1` (span 1,090, 1,311
+  samples, 103717 vs 102639), `20261205-023112 g0i0r0` (span 1,566, 1,259 samples, 102772 vs 102642), and
+  `20261205-051642 g4i1r1` (span 1,566, 1,046 samples, 102738 vs 102642). All three are short windows with a
+  1,090-1,566 px span, so this is one defect family, and all three are decidable from persisted fields.
+- **The ledger calls `g4i1r1` a withdrawal on travel grounds; the frozen rule actually demotes it on the actor
+  test.** A withdrawal is "we can no longer tell"; a demotion is "it is not our fighter". They are not the same
+  finding, and the second one is the one that is checkable.
+
+**5. `actor_ok`'s residual hole, whose fix is free.** The function compares ids and `consistent` only; it has no
+height term. `actor_ok(102833, 102833, True)` and `actor_ok(102698, 102698, True)` both return **True**, and those are
+the two recurring **y=96** records the 03:45Z census named and the 08:4xZ ruling was written about. Tonight's three
+wrong bindings were caught only because the press measurement happened to disagree. Adding the fighting-height band
+(192 ± 24, the constant `fast_state.py` already owns, and the probe already carries `y`) would refuse a y=96
+roster/HUD record outright.
+
+**6. What the frozen rule lets through and what it rejects.** It lets through a row whose actor test passes and
+whose `path_px >= 150` — normal walking anywhere in the 0-1,943 px arena, up to 3,712 px/s at stride 2. It rejects
+(a) any row whose probe id differs from the press-measured id, even when the travel is plausible
+(`g4i1r1` 1,566 px, a kill, rejected), (b) any travel that is a single step over 40 px, and (c) any row whose actor
+was never measured, whatever its travel. **(b) and (c) are brand-new rejections of rows that were not previously
+rejected, and they are the "what it lets through" declaration the supervisor asked for: it lets through walking and
+only walking, and it rejects 3 currently-labelled-valid rows and 9 currently-unverifiable ones.**
+
+**7. Reproducibility is answered, positively, and it changes the count's shape.** `065611` now has 13 rows and
+**two are valid**: `g3i1r3` (gen 3, 08:14:36Z, 174 px, 2,062 samples) and `g4i1r0` (gen 4, 08:22:46Z,
+**825.53 px**, 2,080 samples, **room 30**). `051642` produced no live row before gen 3 either. **Two runs, same
+pattern: nothing before generation 3, live rows at 3-4, and the big-travel rows in room 30.** The 08:37Z "produced
+once, not reproducible" is superseded — it is reproducible and generation-indexed, which is a different finding
+(the binding/entry path, `eceab07`, not flakiness). Also recurring: `065611 g5i0r3` (08:52:48Z, 385 samples, live
+True, span 1,889) is the HUD artefact again, so the 1,889 signature is not a one-run accident.
+
+**8. And the arrays are still absent, which is the only reason any of this is still unverified.** No row of either
+run carries `path_px`, `actor_ok` or `arrays`, including the 08:52Z row: `065611` started 06:56:11Z and imported its
+module before `656aca7` (07:28:53Z), so the live process runs the old gate. The first row with arrays will be the
+first row of the next run, and until then the frozen rule has **no real input** in the store — only the engineer's
+fixtures and mine.
+
+**The one sentence on a fifth rule.** Four rules in an hour moved no stored row and no count, and this entry shows
+the frozen one moves exactly 12 of them in the demote direction (3 demoted, 9 unchecked) — so a fifth rule is
+allowed only with a declaration of the specific rows it newly admits or rejects; a rule whose commit message cannot
+name that set is drift with a rationale on top.
