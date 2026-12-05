@@ -584,7 +584,14 @@ def read_state_direct(iid):
             "roles_set": True}          # _pick_pair already put OUR record in me: do not swap again
 
 
-WARM_SEED = "/tmp/nid_best_win.json"
+# WHERE THE PREVIOUS BEST LIVES (supervisor 2026-12-05T21:15Z item 2). This file is the only carrier
+# of learning ACROSS batches, and it lived in `/tmp`, which is wiped on reboot: a durable path under
+# the tree, with the old location still read (once) so today's best is not thrown away. Every row and
+# every meta.json names what it inherited and from where (`INHERIT`), because a warm start whose row
+# cannot say what it inherited is a warm start nobody can audit.
+WARM_SEED = os.environ.get("NID_WARM_SEED") or os.path.join("state", "best_win.json")
+WARM_SEED_LEGACY = "/tmp/nid_best_win.json"
+INHERIT = {}          # {gen, fitness, run_dir, path} of the seed this process started from
 # WHICH GENERATION SEEDED THIS ONE (supervisor 2026-12-05T16:23Z: "the row naming its parent
 # generation"). warm_start() sets it from the seed file; every row then carries `parent_gen` and
 # meta.json carries it too, so a generation's rows say what they were built on without reading another
@@ -616,10 +623,18 @@ def warm_start(pop, seed, path=WARM_SEED, jitter=0.06, verbose=True):
     A refusal is loud rather than silent: a seed whose shape does not match this net raises (a stale
     seed must not be half-applied), and the log line names how many members were written.
     """
-    if not os.path.exists(path):
+    global PARENT_GEN, INHERIT
+    used = path
+    if not os.path.exists(used) and path == WARM_SEED and os.path.exists(WARM_SEED_LEGACY):
+        used = WARM_SEED_LEGACY
+        print(f"warm start: {WARM_SEED} does not exist yet, reading the old location "
+              f"{WARM_SEED_LEGACY} (it is written back to {WARM_SEED})", flush=True)
+    if not os.path.exists(used):
+        INHERIT = {}
         return 0
-    global PARENT_GEN
-    prev = json.load(open(path))
+    prev = json.load(open(used))
+    INHERIT = {"gen": prev.get("gen"), "fitness": prev.get("fitness"),
+               "run_dir": prev.get("run_dir"), "path": used}
     PARENT_GEN = prev.get("gen")
     w0 = np.array(prev["weights"], dtype=float)
     if w0.shape != pop.W.shape[1:]:
@@ -631,11 +646,12 @@ def warm_start(pop, seed, path=WARM_SEED, jitter=0.06, verbose=True):
     if verbose:
         print(f"warm start from previous best: {n}/{n} members seeded "
               f"(parent_gen {prev.get('gen')}, fitness {prev.get('fitness')}, "
-              f"outcome_term {prev.get('outcome_term')})", flush=True)
+              f"outcome_term {prev.get('outcome_term')}, from {used}"
+              + (f", run {prev.get('run_dir')}" if prev.get("run_dir") else "") + ")", flush=True)
     return n
 
 
-def _pick_pair(recs, measured_id=None, measured_type=None, moving_ids=None):
+def _pick_pair(recs, measured_id=None, measured_type=None, moving_ids=None, in_arena=False):
     """(me, them) from the records: the record that ANSWERED our key wins, then the fighting height.
 
     MEASURED 2026-12-03T04:1x-04:4xZ. In a live round the type word does not name the fighter:
@@ -701,17 +717,28 @@ def _pick_pair(recs, measured_id=None, measured_type=None, moving_ids=None):
         # furthest record from the fighting height first, then the nearer of the two, then distance
         a, b = min(pairs, key=lambda p: (max(_h(p[0]), _h(p[1])), _h(p[0]) + _h(p[1]),
                                          abs(p[0]["x"] - p[1]["x"]) + abs(p[0]["y"] - p[1]["y"])))
-        if measured_id is not None and max(_h(a), _h(b)) > _LIVE_Y_BAND:
-            # OUR MEASURED FIGHTER IS GONE AND EVERY PAIR LEFT IS OFF THE FLOOR: refuse. The record
-            # this would bind (a roster sprite, a HUD digit) is not a fighter, and a row describing
-            # it is worse than a row that says no probe could be started.
+        if (measured_id is not None and max(_h(a), _h(b)) > _LIVE_Y_BAND and not in_arena):
+            # OUR MEASURED FIGHTER IS GONE AND EVERY PAIR LEFT IS OFF THE FLOOR: refuse - but ONLY
+            # OUTSIDE AN ARENA. The refusal was written to keep a row off a roster sprite (y=160)
+            # or the HUD pair (y=96) in a MENU, and it was firing inside arenas too: measured
+            # 2026-12-05T20:0xZ, cycle `soak_loop_20261205-200030`, the census held exactly two
+            # records - (103748, 155, x1440, y160) and (102639, 244, x1136, y192), one per type -
+            # and `pair pick: measured id 102752 left the census and the best pair (103748,102639)
+            # is 32 px off y=192 -> REFUSED` repeated for the whole cycle: 6 of 7 rows no_match.
+            # Inside an arena this is wrong, and this file's own measurement says so: fighters
+            # stand at y=160 in a fresh entry (round_pick docstring, 2026-12-03T04:06Z, the opponent
+            # at y=160 while we stood at y=192). Two cross-type records in an arena are the two
+            # fighters; the height now orders the choice and never vetoes it, exactly as an earlier
+            # critic ruled for a measurement-less READY pair.
             _PICK_WHY = (f"measured id {measured_id} left the census and the best pair "
-                         f"({a['id']},{b['id']}) is {max(_h(a), _h(b)):.0f} px off y={_LIVE_Y:.0f}")
+                         f"({a['id']},{b['id']}) is {max(_h(a), _h(b)):.0f} px off y={_LIVE_Y:.0f}"
+                         f"; outside an arena that pair is refused, inside it it binds")
             return None, None
         _PICK_WHY = (f"cross-type pair {a['id']}/{b['id']} "
                      f"{[round(_h(a)), round(_h(b))]} px off y={_LIVE_Y:.0f}"
                      + ("" if max(_h(a), _h(b)) <= _LIVE_Y_BAND
-                        else "; off the fighting height, left to the press test"))
+                        else ("; inside an arena, so the height orders rather than vetoes"
+                              if in_arena else "; off the fighting height, left to the press test")))
         return ((a, b) if a["type"] == ours else (b, a))
     _PICK_WHY = f"no cross-type pair (types {sorted({r.get('type') for r in recs})})"
     me = min([r for r in recs if r.get("type") == ours] or recs, key=_h)
@@ -773,9 +800,14 @@ def _census_pair(iid):
         # episode, inert_opponent=true, no_match=true, reward_invalid=true - there was no match
         # because the read was watching a statue. Two fighters in a round stand at the same height
         # and within a few hundred px of each other; the nearest cross-type pair is that pair.
+        try:
+            _room = read_room_now(iid)
+        except Exception:
+            _room = None
         me, them = _pick_pair(recs,
                               measured_id=(_MEASURED_ACTOR or {}).get("id"),
-                              measured_type=_measured_type(), moving_ids=_MOVING_IDS)
+                              measured_type=_measured_type(), moving_ids=_MOVING_IDS,
+                              in_arena=(_room in ARENA_ROOMS))
         if _PICK_WHY:
             print(f"pair pick: {_PICK_WHY}" + ("  -> REFUSED" if not (me and them) else ""),
                   flush=True)
@@ -1749,7 +1781,8 @@ def _probe_rearm(mgr, id_probe, tag="", log=print, stale_s=2.0):
         else:
             return False                     # both watched records are present and moving: nothing to do
         me, them = _pick_pair(recs, measured_id=(_MEASURED_ACTOR or {}).get("id"),
-                              measured_type=_measured_type(), moving_ids=_MOVING_IDS)
+                              measured_type=_measured_type(), moving_ids=_MOVING_IDS,
+                              in_arena=(room_now() in ARENA_ROOMS))
         if not (me and them):
             return False
         if _dd.set_watch(gp, _probe_watch_addrs(me, them)):
@@ -2791,6 +2824,10 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             with open(_os.path.join(RUN_DIR, "episodes.jsonl"), "a") as _f:
                 _f.write(_json.dumps({
                     "tag": tag, "gen": _row_gen, "parent_gen": PARENT_GEN,
+                    # WHAT THIS PROCESS INHERITED, and from which file (supervisor 2026-12-05T21:45Z):
+                    # `parent_gen: null` alone cannot be audited - it does not say "no seed" versus
+                    # "a seed whose gen was never written".
+                    "inherited_from": dict(INHERIT),
                     "iid": _row_iid, "ind": _row_iid,
                     "rep": _row_rep, "ep": _row_ep,
                     "no_match": bool(no_match), "exit": exit_reason,
@@ -2951,7 +2988,13 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
            "rounds_lost": rounds_lost, "matches_won": matches_won,
            "matches_lost": matches_lost, "progress": round(progress, 2),
            "room_pays": room_pays,
-           "trace": trace, "tag": tag, "weights": w.tolist()}
+           "trace": trace, "tag": tag, "weights": w.tolist(),
+           # WHICH GENERATION THIS RESULT IS AND WHAT IT WAS BUILT ON. Neither key existed, so
+           # `best_overall.get("gen")` in the seed writer was always None and every row of every
+           # batch after a restart read `parent_gen: null` - a warm start whose row does not say
+           # what it inherited cannot be audited. The caller sets both (`gen`, `parent_gen`); these
+           # are the defaults for a direct call.
+           "gen": None, "parent_gen": None}
     log(f"  {tag} (inst {mgr.iid}): fit={fitness:.1f} rounds {rounds_won}-{rounds_lost} "
         f"matches {matches_won}-{matches_lost}")
     # END-OF-EPISODE RESTART. A round ends when the episode ends, and the state file then
@@ -3322,6 +3365,8 @@ def main():
                     # taken at process start makes that checkable from the run dir instead of by hand
                     # across two machines. Missing files hash to None rather than failing the run.
                     "parent_gen": PARENT_GEN,
+                    "inherited_from": dict(INHERIT),
+                    "warm_seed": {"path": WARM_SEED, "legacy": WARM_SEED_LEGACY},
                     "md5": {"train_win.py": _md5_of(os.path.join(_here, "train_win.py")),
                             "tools/travel.py": _md5_of(os.path.join(_here, "tools", "travel.py")),
                             "tools/rederive_path.py":
@@ -3375,7 +3420,8 @@ def main():
         try:
             n = warm_start(pop, args.seed)
             if not n:
-                print(f"warm start: no previous best at {WARM_SEED} (fresh farm or first cycle)",
+                print(f"warm start: no previous best at {WARM_SEED} or {WARM_SEED_LEGACY} "
+                      f"(fresh farm or first cycle)",
                       flush=True)
         except Exception as exc:
             print(f"warm start REFUSED ({type(exc).__name__}): {exc}", flush=True)
@@ -3466,6 +3512,15 @@ def main():
                                  gen * 997 + i * 7 + rep, f"g{gen}i{i}r{rep}",
                                  ep=i * getattr(args, "reps", 2) + rep)
                             for rep in range(getattr(args, "reps", 2))]
+                    # EVERY RESULT NAMES ITS GENERATION AND ITS PARENT (supervisor
+                    # 2026-12-05T21:45Z). Neither key existed on a result, so the seed writer's
+                    # `best_overall.get("gen")` wrote None, the next batch's `warm_start` read
+                    # `parent_gen None`, and every row of every batch after a restart said
+                    # `parent_gen: null` - a warm start whose row cannot say what it inherited.
+                    for _r in runs:
+                        if _r:
+                            _r["gen"] = gen
+                            _r["parent_gen"] = PARENT_GEN
                     valid = [r for r in runs if r and not r.get("no_match")]
                     if not valid:
                         results[i] = runs[0] if runs else None
@@ -3548,10 +3603,16 @@ def main():
             with open(LOG, "a") as f:
                 f.write(json.dumps(r) + "\n")
         if best_overall:
-            with open("/tmp/nid_best_win.json", "w") as f:
+            os.makedirs(os.path.dirname(WARM_SEED) or ".", exist_ok=True)
+            with open(WARM_SEED, "w") as f:
                 json.dump({"fitness": best_overall["fitness"],
-                           "gen": best_overall.get("gen"),
-                           "outcome_term": OUTCOME_TERM,
+                           # THE PARENT OF THE NEXT BATCH IS THIS GENERATION'S BEST, and the run
+                           # dir is named so the next batch's rows can point back at the file that
+                           # seeded them (supervisor 2026-12-05T21:45Z item 1).
+                           "gen": best_overall.get("gen", gen),
+                           "run_dir": RUN_DIR,
+                           "parent_gen": PARENT_GEN,
+                           "outcome_term": best_overall.get("outcome_term") or OUTCOME_TERM,
                            "validity": VALIDITY,
                            "weights": best_overall["weights"],
                            "rounds_won": best_overall["rounds_won"],

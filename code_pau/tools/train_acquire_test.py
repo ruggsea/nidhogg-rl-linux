@@ -218,6 +218,32 @@ class PickPairAtTheFightingHeight(unittest.TestCase):
         self.assertIn("left the census", TW._PICK_WHY)
         self.assertIn("off y=192", TW._PICK_WHY)
 
+    def test_the_same_census_INSIDE_an_arena_is_the_fighter_pair(self):
+        """Measured 2026-12-05T20:0xZ, cycle `soak_loop_20261205-200030`: the census held exactly two
+        records, (103748, 155, x1440, y160) and (102639, 244, x1136, y192) - one per type - and the
+        picker refused for the whole cycle (`measured id 102752 left the census and the best pair is
+        32 px off y=192`), 6 of 7 rows `no_match`. Inside an arena that is wrong: this file's own
+        `round_pick` docstring records fighters at y=160 in a fresh entry (2026-12-03T04:06Z, the
+        opponent at y=160 while we stood at y=192). The height ORDERS the pair; it cannot veto it
+        inside an arena."""
+        arena = [{"id": 103748, "type": 155, "x": 1440.0, "y": 160.0},
+                 {"id": 102639, "type": 244, "x": 1136.0, "y": 192.0}]
+        me, them = TW._pick_pair(arena, measured_id=102752, measured_type=244, in_arena=True)
+        self.assertEqual({me["id"], them["id"]}, {103748, 102639})
+        self.assertEqual(me["type"], 244, "the measured type still names which of the pair is ours")
+        self.assertIn("orders rather than vetoes", TW._PICK_WHY)
+
+    def test_the_refusal_still_returns_BOTH_none(self):
+        """The refusal branch must RETURN, not merely set `_PICK_WHY`: a patch on 2026-12-05T22:1xZ
+        dropped the return, so every refusal in every room fell through to the pair branch and was
+        reported as an acceptance with the refusal text overwritten - the assertion above caught it."""
+        select = [{"id": 102931, "type": 155, "x": 186.0, "y": 160.0},
+                  {"id": 102928, "type": 244, "x": 1200.0, "y": 160.0}]
+        me, them = TW._pick_pair(select, measured_id=103346, measured_type=155, in_arena=False)
+        self.assertIsNone(me, "a refusal must return None for me")
+        self.assertIsNone(them, "a refusal must return None for them")
+        self.assertIn("left the census", TW._PICK_WHY)
+
     def test_a_cross_type_pair_off_the_floor_still_arms_when_nothing_was_measured(self):
         """Height ORDERS, it never vetoes without a measurement (critic 2026-12-04T23:41Z): a READY
         screen with both fighters at y=128 is legitimate and must still be watched."""

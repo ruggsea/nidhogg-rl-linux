@@ -814,3 +814,30 @@ training md5, (b) are compared across different generation ranges, and (c) have 
 not limited:** that playable episodes exist and move 200-450 px in every batch, and that play-rate has not
 collapsed. A reader who takes either my 178.0 or the "six of seven" line alone would conclude the loop had
 regressed; it has not.
+
+**L79 (2026-12-05) — THE PAIR REFUSAL WAS FIRING INSIDE ARENAS.** Measured on cycle
+`soak_loop_20261205-200030` (run `20261205-200035-p182376`): the census held exactly two records —
+`(103748, 155, x1440, y160)` and `(102639, 244, x1136, y192)`, one per type — and the picker printed
+`pair pick: measured id 102752 left the census and the best pair (103748,102639) is 32 px off y=192 ->
+REFUSED` for the whole cycle. 6 of the first 7 rows were `no_match`, and `absent` on every row of that
+batch was honest for the same reason: `grep -c ROOM_CHANGE` in the cycle log = **0**. The refusal was
+written to keep a row off a menu's roster sprite (y=160) or the HUD pair (y=96); inside an arena it is
+wrong, and this file's own `round_pick` docstring records the counter-example (2026-12-03T04:06Z: the
+opponent stood at y=160 while we stood at y=192). The height now orders the pair inside an arena and
+vetoes it only outside one (`in_arena`), with both directions pinned in `train_acquire_test.py`.
+
+**L80 (2026-12-05) — THE PARENT GENERATION WAS NEVER WRITTEN.** Every row of every batch after a restart
+carried `parent_gen: null` while the log said `2/2 members seeded`. Cause: `play()`'s result dict had no
+`gen` key, so the seed writer's `best_overall.get("gen")` wrote `None` into `/tmp/nid_best_win.json`, and
+the next batch read that `None` as its parent. The result dict now carries `gen` and `parent_gen` (stamped
+by the generation loop, which is the only place that knows the number), the seed names its `run_dir`, and
+each row and meta.json carry `inherited_from` — gen, fitness, run dir and the file it came from — so a warm
+start can be audited from a row instead of from a log line. The seed also moves out of `/tmp` (wiped on
+reboot) to `state/best_win.json`, with the old location read once.
+
+**L81 (2026-12-05) — A PATCH OF MINE TURNED EVERY REFUSAL INTO AN ACCEPTANCE.** The edit that scoped the
+height refusal to non-arena rooms dropped the branch's `return None, None`, so the refusal set `_PICK_WHY`
+and then fell through to the pair branch, which overwrote the message and returned a pair. The existing
+test `test_a_measured_record_that_left_the_census_is_not_replaced_by_a_roster_record` failed on the first
+run and is the reason this did not ship; a second case now asserts the refusal returns *both* `None`, so
+the specific mistake cannot pass again.

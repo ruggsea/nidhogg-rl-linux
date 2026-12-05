@@ -66,13 +66,35 @@ def check_provenance():
         open(f, "wb").write(b"a\n")
         assert TW._md5_of(f) == hashlib.md5(b"a\n").hexdigest(), "md5 of a file is not its bytes"
         assert TW._md5_of(os.path.join(d, "nope.py")) is None, "a missing file must read None"
+    # `INHERIT` is what the row and meta.json name, so it has to be set by the same call that reads
+    # the seed - otherwise a restart inherits 2/2 members and leaves no trace of from where.
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "best.json")
+        w = np.arange(neuro.N_WEIGHTS, dtype=float) / 1000.0
+        json.dump({"weights": list(w), "fitness": 73.44, "gen": 4, "run_dir": "results/runs/x-y"},
+                  open(p, "w"))
+        TW.INHERIT = {}
+        TW.warm_start(neuro.Population(size=2, seed=3), 3, path=p, verbose=False)
+        assert TW.INHERIT.get("gen") == 4 and TW.INHERIT.get("fitness") == 73.44, TW.INHERIT
+        assert TW.INHERIT.get("run_dir") == "results/runs/x-y",             "the row cannot name the run it inherited from"
+        assert TW.INHERIT.get("path") == p, "the row cannot name the file it inherited from"
+        json.dump({"weights": list(w), "fitness": 1.0}, open(p, "w"))   # gen-less seed
+        TW.warm_start(neuro.Population(size=2, seed=3), 3, path=p, verbose=False)
+        assert TW.PARENT_GEN is None, "a gen-less seed must reset parent_gen to None"
+    # the seed's home is durable, and the old /tmp location is only read, never written
+    assert TW.WARM_SEED != "/tmp/nid_best_win.json", "the seed is back in /tmp (wiped on reboot)"
+    assert TW.WARM_SEED_LEGACY == "/tmp/nid_best_win.json"
     # the writers have to carry the fields: a row or a meta.json without them is a silent hole
     src = open(TW.__file__).read()
     for needle in ('"parent_gen": PARENT_GEN', '"md5": {"train_win.py"',
-                   '"gen": best_overall.get("gen")'):
+                   '"gen": best_overall.get("gen", gen)',
+                   '"inherited_from": dict(INHERIT)',
+                   '"warm_seed": {"path": WARM_SEED',
+                   '_r["gen"] = gen', '_r["parent_gen"] = PARENT_GEN'):
         assert needle in src, f"train_win.py no longer writes {needle}"
-    print("  parent_gen carried from the seed (gen-less seed -> None); md5 of a missing file -> None; "
-          "row and meta.json writers carry both  OK")
+    print("  parent_gen carried from the seed (gen-less seed -> None); INHERIT names gen/fitness/"
+          "run_dir/path; the seed is not in /tmp; md5 of a missing file -> None; row and meta.json "
+          "writers carry all of it  OK")
 
 
 def main():
