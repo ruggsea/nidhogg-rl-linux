@@ -702,3 +702,16 @@ observed), and the value is now computed per row (`train_win.py:2886-2891`) rath
 run default. `absent` is right here. Its weakness is only that it cannot distinguish "no boundary happened"
 from "the boundary observer failed": the row does not name the observer or say how many candidates it saw and
 rejected. Same rule as the census line - ask the dependency to speak beside its number.
+
+**Follow-up, measured on the same day** (supervisor 2026-12-05T21:02Z, three items): (1) a row that played
+and saw no boundary keeps `outcome_term: absent` and now says in the row why — `fitness_kind:
+"shaping-only"` and `outcome_note: "no round boundary observed in this episode's window…"`; borrowing an
+outcome it did not observe would be the same defect in the other direction. (2) An outcome is READ, never
+inferred: `outcome_events` carries the room counter values (`from`/`to`), the classified `kind`, `at_s` and
+the classifier's name, and a match end read at the window's close is labelled `at_window_close: True` —
+which is a different, weaker observation than a transition seen inside the window, and the row says which
+it is. (3) The row-level `validity` was already authoritative (`valid:live` on g0i0r3; `invalid:not-live`,
+`invalid:actor-attribution` elsewhere); meta.json's run-level strings are `run_validity` and
+`outcome_term_default`, renamed so a reader comparing rows cannot mistake them for per-row labels. There is
+no row-level field literally called `valid` — the label is `validity`, and if a reader greps for `valid`
+they find `validity`, `run_validity` and the `valid:*` values.

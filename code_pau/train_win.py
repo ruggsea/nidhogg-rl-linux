@@ -2772,8 +2772,14 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     _row_ep = ep
     if _row_ep is None and None not in (_row_iid, _row_rep):
         _row_ep = _row_iid * REPS_THIS_RUN + _row_rep
-    # THE OUTCOME THE ROW CARRIES: its own boundaries, and a tally read only at a MATCH END (the only
-    # boundary that puts a READY screen up).
+    # THE OUTCOME THE ROW CARRIES: its own boundaries, a MATCH END read at the window's close (the
+    # stats screen is still up then, and that is where a READY tally is drawn), and a tally read only
+    # when such a boundary exists. A window that closes on the arena adds nothing: running out of time
+    # inside a round is not a round end.
+    if _ro is not None:
+        _close_ev = _ro.close_event(prev_room, read_room_now(mgr.iid))
+        if _close_ev is not None:
+            outcome_events.append(_close_ev)
     _oc = (_ro.outcome(outcome_events, _ro.tally_read(mgr.iid) if _ro.needs_tally(outcome_events) else None)
            if _ro is not None else
            {"term": OUTCOME_TERM, "events": [], "tally": None,
@@ -2892,6 +2898,13 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "outcome_events": _oc["events"],
                     "outcome_tally": _oc["tally"],
                     "outcome_source": _oc["source"],
+                    # WHICH KIND OF FITNESS THIS IS (supervisor 2026-12-05T21:02Z items 1-2). A row
+                    # that played and saw no boundary keeps `outcome_term: absent` (it must not
+                    # borrow an outcome it did not observe) and says here that its fitness is shaping
+                    # only, so `absent` beside a fitness reads as a statement, not as an oversight.
+                    "fitness_kind": ("shaping+outcome" if _oc["events"] else "shaping-only"),
+                    "outcome_note": (_ro.outcome_note(_oc["events"], None if no_match else fitness)
+                                     if _ro is not None else None),
                     "validity": row_validity(_IDENT, _live_row, no_match),
                     "run_validity": VALIDITY,
                 }) + "\n")

@@ -1979,3 +1979,28 @@ probe order, but it is exactly the kind of thing that makes an accumulator sum t
 line of comment saying which order that path receives. And the ticklog now runs per cycle
 (`tools/cycle_report.py --markdown`), which is what showed `20261205-173235` and `20261205-171906` died with
 `meta.json` alone after the wrapper log called them healthy.
+
+## 2026-12-05T21:2xZ (operator) — the spy fix, twelve empty cycles, and the row's own outcome
+
+**The outage is closed.** Root `nidlinux.py` preloaded a path that has never existed
+(`/home/ruggsea/nf-p/spy/nidspy.so`; the artifact is `code_pau/spy/nidspy.so`), the loader ignores a
+missing `LD_PRELOAD` silently, `enter_live.census` returns `[]` without scanning when the spy is not
+attached, and twelve run dirs held `meta.json` alone. Proved on the live process, not from the log: pid
+4058843 carried `LD_PRELOAD=/home/ruggsea/nf-p/code_pau/spy/nidspy.so` (exists) and `grep -c nidspy
+/proc/4058843/maps` = 4. `0 records` is now printed with `pid=` and `spy_alive=`, so it cannot be read as
+"no fighters" again. LIMITATIONS L77 records the four wrong readings of the symptom.
+
+**Episodes with a fitness are back.** Run `20261205-173858-p4056808`: g0i0r3 `valid:live` fitness 15.279
+path_px 916; g1i0r0 fitness 67.66 with `rounds_won 1`; g1i0r2 −17.0. `parent_gen` and the md5 block are in
+every row and in meta.json (the md5s were already in since b085400 — they were not owed).
+
+**Step 2 has started, with the row's own evidence.** `code_pau/tools/row_outcome.py` computes each row's
+`outcome_term` from that episode's own round boundaries, classified by the existing
+`outcome_events.round_boundary` (an arena→arena advance is `round_advance`, arena→`rMatchStats` is
+`round_match_end`, a menu room is navigation, not a round). Run `20261205-194105-p134443`:
+`g0i0r0 outcome_term=round_boundary` event `round_advance 29→30 at 29.18 s outcome=won`; `g0i0r1
+valid:live fitness −17.0 outcome_term=absent events=[]`; `g0i0r2 round_boundary` beside
+`invalid:actor-attribution`. The run also showed the next fix in its own fields (two advances each paid a
+grab to read `tally {ready: false}` on an arena screen): the tally is now read only at a match end, and a
+match end read at the window's close is recorded as `at_window_close: True`. 39 checks in
+`tools/row_outcome_test.py`; pyflakes unchanged at 11.

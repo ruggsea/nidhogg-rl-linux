@@ -4499,8 +4499,11 @@ game", which is how six cycles of `0 records` stayed ambiguous.
   authoritative-looking run-level string was doing the talking.
 - **Decided by:** supervisor (2026-12-05T19:23Z, three numbered items) with the mechanism chosen here.
 - **Change if:** a second independent reader of the round result (the ready-screen tally on a labelled
-  replay) disagrees with the transition-derived label on any row.
-- **Evidence:** `code_pau/tools/row_outcome_test.py` (23 checks; fails on the planted fault of writing the
+  replay) disagrees with the transition-derived label on any row. An outcome is READ, never inferred: the
+  event carries the room counter values, the classified `kind`, the time and the classifier's name, and a
+  match end read at the window's close is labelled `at_window_close: True`. A row that played and saw no
+  boundary keeps `absent` and says `fitness_kind: "shaping-only"` with an `outcome_note` saying why.
+- **Evidence:** `code_pau/tools/row_outcome_test.py` (39 checks; fails on the planted fault of writing the
   constant back into the row block); runs `20261205-173858` rows g0i0r3 (`valid:live`, fitness 15.279,
   path_px 916), g1i0r0 (`rounds_won 1`, fitness 67.66), g1i0r2 (fitness −17.0).
 

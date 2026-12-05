@@ -57,10 +57,35 @@ check("a boundary names both rooms, the time and its classifier",
                                           "from_name", "to_name")),
       json.dumps(two["events"][0]))
 
+# ---- a match end READ at the window's close ------------------------------------------------------
+close_end = ro.close_event(29, 20)
+check("a window closing on rMatchStats is a match end", close_end is not None and
+      close_end["kind"] == "round_match_end", json.dumps(close_end))
+check("it is labelled as read at the close, not as a transition seen in the window",
+      close_end.get("at_window_close") is True)
+check("it names both rooms", close_end["from"] == 29 and close_end["to"] == 20)
+check("a window closing on the arena adds NOTHING (running out of time is not a round end)",
+      ro.close_event(29, 29) is None and ro.close_event(29, 35) is None)
+check("no room read at all adds nothing", ro.close_event(29, None) is None)
+# The other half of that case: the stats screen IS the evidence, so a close on it counts even when
+# the window never managed a previous room read - and it says `from: None` rather than inventing one.
+_bare = ro.close_event(None, 20)
+check("a close on rMatchStats with no previous read is still a match end, from=None",
+      _bare is not None and _bare["from"] is None and _bare["to"] == 20, json.dumps(_bare))
+
+# ---- why a played row may still say absent ------------------------------------------------------
+note = ro.outcome_note([], -17.0)
+check("a row with a fitness and no boundary says why it is absent",
+      note is not None and "shaping only" in note, str(note))
+check("a row WITH a boundary needs no note", ro.outcome_note([adv], 5.0) is None)
+check("a row with no fitness needs no note either", ro.outcome_note([], None) is None)
+
 # ---- the tally is only worth a grab at a match end ----------------------------------------------
 check("an arena advance does NOT ask for a tally", ro.needs_tally([adv]) is False)
 check("a match end DOES ask for a tally", ro.needs_tally([end]) is True)
 check("no boundary, no tally", ro.needs_tally([]) is False)
+check("a match end read at the close DOES ask for a tally",
+      ro.needs_tally([close_end]) is True)
 
 # ---- the tally, when there is one ---------------------------------------------------------------
 with_tally = ro.outcome([adv], {"ready": True, "yellow": 1, "orange": 0})
@@ -93,6 +118,12 @@ check("the tally is read only at a match end",
 check("meta.json names the run default as a default",
       re.search(r'"outcome_term_default": OUTCOME_TERM', src) is not None)
 check("the row's validity is the row's own label", '"validity": row_validity(' in src)
+check("the window close is read for a match end",
+      "_close_ev = _ro.close_event(prev_room, read_room_now(mgr.iid))" in src)
+check("the row says which kind of fitness it carries",
+      '"fitness_kind": ("shaping+outcome" if _oc["events"] else "shaping-only")' in src)
+check("the row says why an absent term still has a fitness",
+      '"outcome_note": (_ro.outcome_note(' in src)
 
 print(f"\n{len(FAIL)} failure(s)" + (": " + ", ".join(FAIL) if FAIL else ""))
 sys.exit(1 if FAIL else 0)

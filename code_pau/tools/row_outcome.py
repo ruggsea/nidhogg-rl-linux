@@ -35,6 +35,14 @@ TERM_ROUND_TALLY = "round_boundary+tally"
 _TALLY_PY = Path(__file__).resolve().parent.parent / "scripts" / "tally.py"
 
 
+def _room_name(room):
+    try:
+        from tools.outcome_events import room_name
+        return room_name(room)
+    except Exception:
+        return "?"
+
+
 def boundary(prev_room, cur_room):
     """The round boundary between two room reads, or None when it is not a round."""
     try:
@@ -60,6 +68,35 @@ def event(prev_room, cur_room, at_s, outcome=None, source="train_win.play:room_c
     return b
 
 
+def close_event(prev_room, cur_room, stats_room=20):
+    """A match end observed AT WINDOW CLOSE, when the window ended on the stats/READY screen.
+
+    READ, NOT INFERRED: `cur_room` is the room counter read at the close and `prev_room` the last room
+    the window saw, so the event names both. Labelled `at_window_close` because the transition itself
+    fell between two reads rather than inside one, and a reader is entitled to know which kind of
+    observation this is. A window that closes on the arena gets None - an episode that ran out of time
+    inside a round has not seen a round end, whatever its fitness says.
+    """
+    b = boundary(prev_room, cur_room)
+    if b is not None and b.get("kind") == "round_match_end":
+        b = dict(b)
+        b["at_window_close"] = True
+        return b
+    if cur_room == stats_room:
+        return {"kind": "match_end_at_close", "from": prev_room, "to": cur_room,
+                "from_name": _room_name(prev_room), "to_name": _room_name(cur_room),
+                "at_window_close": True}
+    return None
+
+
+def outcome_note(events, fitness):
+    """Why a row with a fitness may still say `absent` - in the row, not in a reader's memory."""
+    if events or fitness is None:
+        return None
+    return ("no round boundary observed in this episode's window: any fitness on this row is "
+            "shaping only, not a game result")
+
+
 def needs_tally(events):
     """Is a READY-screen tally worth a grab? Only a MATCH END puts one on the screen.
 
@@ -68,7 +105,8 @@ def needs_tally(events):
     first deployed run proved it: two advance boundaries each paid a grab and an ffmpeg decode to
     read `ready: False, yellow: 0, orange: 0`, which is a fact about the screen, not the score.
     """
-    return any(e.get("kind") == "round_match_end" for e in (events or []))
+    return any(e.get("kind") in ("round_match_end", "match_end_at_close")
+               for e in (events or []))
 
 
 def _load_tally():
