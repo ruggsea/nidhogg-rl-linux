@@ -2697,6 +2697,15 @@ def main():
             return
 
     os.environ["NID_ORDERS"] = "1"
+    # THE INSTANCE PREFIX MUST EXIST BEFORE THE PREFS WRITE BELOW. Measured 2026-12-05T00:30Z, run
+    # 20261205-003016-p1606049: after `rm -rf inst/0` (the MEMORY.md:329 recipe) the launch died in
+    # 13 s with FileNotFoundError on inst/0/pfx/.../prefs.ini, because nothing created the instance
+    # until start_ids(), far below. ensure_instance() is the same reflink copy start_ids() uses.
+    try:
+        import nidlinux as _nl0
+        _nl0.ensure_instance(0)
+    except Exception as _e:
+        print(f"ensure_instance failed: {_e!r}")
     os.system('pkill -f "Nidhogg.exe" 2>/dev/null')
     # (removed) this used to run `pkill -f train_win.py`, whose pattern matches the very
     # process running it - starting a training run killed itself a moment later.

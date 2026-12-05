@@ -295,6 +295,30 @@ def clean_farm(fresh=False):
     return killed
 
 
+def ensure_instance(i, quiet=False):
+    """Create FARM/inst/<i> from the template when it is missing, and return the prefix path.
+
+    WHY THIS IS ITS OWN FUNCTION (orchestrator 2026-12-05T00:44Z): `train_win.main` writes
+    `TS.PREFS` into the instance prefix BEFORE `start_ids()` ever runs, so a farm whose `inst/<i>`
+    had been deleted - the documented stale-wineserver recipe, `code_pau/docs/MEMORY.md:329` - died
+    13 s into the launch with
+
+        FileNotFoundError: .../inst/0/pfx/drive_c/users/steamuser/AppData/Roaming/Nidhogg/prefs.ini
+
+    (run results/runs/20261205-003016-p1606049), and the template copy that would have fixed it was
+    two hundred lines further down. The copy is a btrfs reflink of the initialised template: instant,
+    ~0 bytes.
+    """
+    (FARM / "inst").mkdir(parents=True, exist_ok=True)   # cp needs the parent to exist
+    prefix = FARM / f"inst/{i}"
+    if not prefix.exists():
+        subprocess.run(["cp", "-a", "--reflink=always", str(FARM / "template"), str(prefix)],
+                       check=True)
+        if not quiet:
+            print(f"  ensure_instance: copied {FARM / 'template'} -> {prefix}", flush=True)
+    return prefix
+
+
 def start_ids(ids, fresh=False):
     clean_farm(fresh=fresh)
     (FARM / "inst").mkdir(parents=True, exist_ok=True)   # cp needs the parent to exist
@@ -303,14 +327,10 @@ def start_ids(ids, fresh=False):
     for i in ids:
         disp = f":{DISPLAY_BASE + i}"
         _ensure_display(disp)
-        prefix = FARM / f"inst/{i}"
+        prefix = ensure_instance(i)                      # create-if-missing, one recipe
         if prefix.exists():
             for lock in ("pfx.lock", "pfx/dosdevices/z:"):
                 (prefix / lock).unlink(missing_ok=True)
-        else:
-            # reflink copy of the initialised template: instant, ~0 bytes on btrfs
-            subprocess.run(["cp", "-a", "--reflink=always", str(FARM / "template"), str(prefix)],
-                           check=True)
         env = dict(os.environ)
         env.pop("WAYLAND_DISPLAY", None)
         env.update(DISPLAY=disp,
