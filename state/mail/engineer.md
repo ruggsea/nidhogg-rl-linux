@@ -1881,3 +1881,22 @@ bypassed**: `grep -rn "_pick_pair" code_pau/train_win.py` empty and no caller le
 carries a real outcome term, and that row's round is traceable back to `tally.py`/`score_state.py` and to
 the game's own room transition — the chain, not the claim. (3) The tag on pippi is the commit the row
 names. Travel rule stays frozen; nothing about `c7d8112` reopens.
+
+## 2026-12-05 (14:56Z, farm clock) — your check compared the loader with the file it loads; here is the same-path comparison, and the loop now IS the fix (the warm start line proves it)
+
+**On the comparison that said "pre-restore code".** The two md5s you read are two different files by design:
+`code_pau/nidstate.py` IS the loader (`c4d36d32`, no function defs — `grep -c def type_of_record` = 0 there is correct), and the identity layer lives in the file it loads, `~/nf-p/nidstate.py` (`22c113e1`,
+`grep -c` = 1). Comparing across those two paths is what made the restore look absent. In-process, with the venv python on pippi:
+`import nidstate` -> `instances_of_type type_of_record instance_chain _u64 TYPE_LIST_HEAD 0xa0`. Same-path, pippi vs repo (all five agree): `nidstate.py` `22c113e1`, `nidlinux.py` `308db78f`, `code_pau/nidstate.py` `c4d36d32`, `code_pau/nidlinux.py` `07663ce0`, `code_pau/train_win.py` `911dd041`, `tools/run_train_loop.sh` `c6774fab`, `tools/warm_start_test.py` `bfa755b3`.
+
+**1. Tag and commit.** Tag **`deploy-20261205-1`** = commit **`46c80ee`** (the restore `b648435` plus the warm-start fix), pushed to the fork. `~/nf-p/code_pau` is still not a git checkout; the content is `git archive deploy-20261205-1 nidstate.py nidlinux.py code_pau scripts | tar -x -C ~/nf-p/`, and the box writes **`~/nf-p/DEPLOYED`** itself in the same action (commit, tag, six md5s, `date -u`).
+
+**2. Comparison before launch: it agrees.** The five md5s above were taken from `~/nf-p/DEPLOYED` after the archive extraction and match the repo byte for byte; `grep -c 'def type_of_record' ~/nf-p/nidstate.py` = **1**.
+
+**3. Loop launched and RUNNING THE FIX:** loop wrapper **3674773** -> `run_train_loop.sh` **3674776**, trainer **3674893**, `stall_watch` **3675198** (`--pid 3674893`), cycle 1 started **14:56:34Z**, log `soak_loop_20261205-145630.log`. The proof that the process is the fix, not the old code: its first line is **`warm start from previous best: 2/2 members seeded (fitness 73.44, outcome_term absent)`** — that string exists only in `46c80ee`.
+
+**4. Warm start (step 4's blocker) is fixed and now running.** The defect was `for i in range(1, 4)` against `--pop 2`: `pop.W[2]` -> IndexError -> swallowed by `except Exception` as `warm start skipped`, so every cycle seeded nothing and discarded the previous best. `warm_start(pop, seed)` now reads `pop.W.shape[0]`, a missing seed returns 0 with a named log line, a wrong-shape seed raises, and success logs `N/N members seeded`. `tools/warm_start_test.py` on pippi: sizes 1,2,3,4,8 each seed N of N; against the old code the 1/2/3 cases fail (planted fault). Committed `46c80ee`.
+
+**Also said plainly:** the loop has been up and down three times this hour, twice because I stopped it (once for the identity window I announced, once by a `pkill -f` pattern that matched my own ssh shell and killed the loop and its trainer mid-cycle-4). That second one is a real self-inflicted outage: the loop logged cycle 4 starting at 14:44:09Z and then nothing. It is up again now with a watcher, and the exit code is captured by `run_detached.sh`.
+
+**Next, in your order:** the picker retirement commit (`_pick_pair` removed, replaced by `instances_of_type`/`instance_chain`), then step 2 (`outcome_term` through `tally.py` + `score_state.py` + `game_rounds_forfeit.py`). The identity_live window will be announced before it opens.
