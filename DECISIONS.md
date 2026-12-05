@@ -2923,3 +2923,18 @@ replaces idle with advance, so no expressiveness is lost).
 **Reward unchanged:** `kills_reward = 0.0 * (...)`, `outcome_term: "absent"` — the valid row's fitness is
 shaping (travel/position), not a win; reward control stays frozen until a valid row's reward depends on
 the policy rather than on the scripted opponent.
+
+## 2026-12-05 — The reset/re-entry wall: one fair trial, then the in-process relaunch is cut
+
+- **Wall:** after a `reset_all` the run must start a fresh instance and re-enter a live match inside the same process. Four runs ended on that step, none producing a row after the reset:
+  - `20261205-003640-p1616448` — 300 s inside `enter_match_v2`'s park walk (`nidstate.py:1261`), exit 3 at 00:51:58.
+  - `20261205-011409-p1698505` — `relaunch (live verdict, empty floor)`, cap 1/3, `still not drivable after 3 Returns`.
+  - `20261205-013225-p1746539` — 2 rows (both before the reset), then `STALL ... used 300s`, stack `train_win.py:99 reset_all -> entry_health.py:475 -> nidlinux.py:349 start_ids -> 162 _wait_game_pid`.
+  - `20261205-020203-p1808029` — 4 rows, same STALL at the gen-0 reset; started 02:02Z, before `7d0591c` landed 02:09Z, so it does not test the bound.
+- **Chosen:** `20261205-023112-p1870600`, the first run under `7d0591c` (60 s `NID_GAME_WAIT` bound at `nidlinux.py:150-162`, failed instance killed before the exception leaves), gets **one fair trial**: it must reach its first `reset_all` and produce a row after it. If it ends at the same step, the count is five and the cut is due. The cut, named now so it cannot be invented later: `reset_all` loses the right to start an instance — on a dead game it sweeps, writes the reason, exits 0, and the external loop (`logs/soak_loop_20261205-023107.log`) relaunches the process.
+- **Alternatives:** a fifth bound on the wait; a fifth entry patch; treat the four endings as four different bugs.
+- **Why:** a process that never starts an instance cannot hang in `_wait_game_pid`, and the loop already carries relaunch, so in-process re-entry buys only generation continuity — which it has not bought once tonight. After three failed fixes of the same check the rule is to change how the thing is shown, not to guess better.
+- **Cost, written down:** a run that dies mid-generation restarts at gen 0 (`--init` is the only entry flag; there is no `--resume`), so generations are lost across a process restart. Acceptable while runs die at gen 0 anyway; this is the condition to revisit.
+- **Decided by:** Critic (requested by Orchestrator 02:44Z).
+- **Change if:** `023112` survives its first reset; or a `--resume`/checkpoint path makes a process restart cheap.
+- **Evidence:** the four run dirs above, `logs/soak22..25.log`, `nidlinux.py:150-162`, `code_pau/train_win.py:99` and `:2785` (`--init`, no `--resume`).
