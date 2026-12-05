@@ -61,3 +61,29 @@
 
 - `NID_MULTI=1` skips launch pkill so sibling instances survive.
 - Measured: 2 pids, fresh sps 17.27+17.32=34.59 aggregate. `results/runs/plan13_scale.json`.
+
+## 143. Three-read gates, an actor pick that is unstable inside a live round, and a test file red for hours (pippi, 2026-12-05T06:4xZ)
+
+- **`stuck()` read the room twice** (`entry_health.py`): room from `snapshot("stuck")`, xy from a separate `read_xy`
+  a moment later, and the log printed a room from a third read. `ensure_entry` now takes ONE room from its
+  `ee_before` snapshot and passes it in (`stuck(iid, room=..., xy=...)`), so the verdict line and the floor line
+  cannot disagree. This is the pair that read `stuck verdict live (room 29 is an arena)` / `floor is empty
+  (room=30 ...)` in run `20261205-051642` and looked like a contradiction.
+- **`records_now()` returned a cap, not a count**: `1 + (1 if them else 0)`, never more than 2, printed next to
+  the full id list, so `census records=2 ids=[... 5 ids ...]` read as two reads disagreeing (critic 06:5xZ). It
+  returns `len(diag["ids"])` now.
+- **`tools/entry_health_test.py` was RED 3/12 on HEAD** before this change, proven by running it against
+  `git show HEAD:code_pau/tools/entry_health.py`: its `relaunch` stub returned `append`'s None, which `ensure_entry`
+  reads as "no game pid -> instance failed" and returns False (`7d0591c`), so the expected retry never happened.
+  14/14 with the stub returning True and the falsy case given its own test.
+- **The row-closing gate is applied to a record that is not the round's fighter.** `play()`'s liveness floor
+  (`train_win.py:2298-2311`, `id_me_span >= 150.0`) closed `g0i0r0/g0i0r3/g0i1r3` (id_span 15/123/142) and
+  `g1i0r3` (52) on records `102639`/`102642`, while the same seconds' census held a SECOND record of our type on
+  the floor and moving (`:91 [(102750,155,1222,192),(102949,244,988,192),(102639,244,1262,192)]`, `:124` same two,
+  `:268 [(102880,244,981,192),(102639,244,1151,192)]`) - the one `acquire: ROUND LIVE` names as us (`102949`
+  x 934->1164 = 230 px, `102880` x 927->1123 = 196 px). Row `g0i0r0`'s own samples read x=1262.0 for all 2150
+  samples, the static record. `g1i1r2` was labelled `invalid:actor-attribution` with probe `102752`, and the run's
+  log tail shows the roles flipped on a later episode (`g2i0r2: probe watch role order: me obj155 id 102760,
+  them id 102639` - a 155 record watched as "me"). The identity pick is unstable inside a live round, one layer
+  under the entry defect fixed in `87274fb`; the policy is separately attack-heavy (act_pct F_attack 94-98 %), so
+  even the right object would move little under this decision.

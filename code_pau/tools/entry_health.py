@@ -146,7 +146,12 @@ def records_now(iid=IID):
     try:
         import train_win as TW
         me, them, diag = TW._census_pair(iid)
-        return 0 if me is None else (1 + (1 if them else 0)), diag.get("ids")
+        ids = diag.get("ids") or []
+        # THE REAL CENSUS LENGTH. This returned `1 + (1 if them else 0)` - a count that can never
+        # exceed 2 - and the caller printed it beside the full id list, so `census records=2
+        # ids=[... 5 ids ...]` read as two reads disagreeing (critic 2026-12-05T06:5xZ). The ids ARE
+        # the census.
+        return (len(ids) if ids else (0 if me is None else 1)), ids
     except Exception:
         return None, None
 
@@ -182,15 +187,23 @@ def stuck_verdict(room, xy, prev, now, quiet_s=60.0):
 _STUCK_MEM = {}                          # iid -> (key, since)
 
 
-def stuck(iid=IID, quiet_s=60.0):
+def stuck(iid=IID, quiet_s=60.0, room=None, xy=None):
     """The ONLY function that decides relaunch. -> ("live"|"unknown"|"stuck", reason).
 
+    ONE OBSERVATION PER VERDICT (critic 2026-12-05T06:5xZ: the defect shape of `87274fb` one gate up).
+    This used to take the room from `snapshot("stuck")` and the xy from a separate `read_xy(iid)` a
+    moment later, so the verdict fired on the room read while the log printed a room from a THIRD
+    read: `ensure_entry: stuck verdict live (room 29 is an arena)` was followed by `the floor is empty
+    (room=30 ...)`, and that pair read as a contradiction when it was three reads. A caller that
+    already holds a fresh room (ensure_entry's `before`) passes it in and no second read happens.
     Reads the room counter and the direct read and remembers the last observation per instance.
     Callers relaunch on "stuck" and do nothing on "live"/"unknown".
     """
-    room = snapshot("stuck", iid).get("room")
-    verdict, why, _STUCK_MEM[iid] = stuck_verdict(room, read_xy(iid), _STUCK_MEM.get(iid),
-                                                 time.time(), quiet_s)
+    if room is None:
+        room = snapshot("stuck", iid).get("room")
+    if xy is None:
+        xy = read_xy(iid)
+    verdict, why, _STUCK_MEM[iid] = stuck_verdict(room, xy, _STUCK_MEM.get(iid), time.time(), quiet_s)
     return verdict, why
 
 
@@ -455,7 +468,9 @@ def ensure_entry(iid=IID, log=None):
     _st("snapshot before")
     before = snapshot("ee_before", iid)
     _st("stuck verdict")
-    verdict, why = stuck(iid)                    # ONE stuck rule; nothing else may relaunch
+    # ONE room read feeds the whole gate (critic 2026-12-05T06:5xZ): the room printed here is the room
+    # the verdict used, so this line and the floor line below cannot disagree about the room.
+    verdict, why = stuck(iid, room=before.get("room"), xy=read_xy(iid))
     _n, _ids = records_now(iid)
     log("ensure_entry: stuck verdict %s (%s); census records=%s ids=%s"
         % (verdict, why, _n, _ids))
@@ -469,7 +484,7 @@ def ensure_entry(iid=IID, log=None):
         settle_ready(iid)
     elif verdict == "live":
         n_floor, heights, n_recs = floor_report(iid)
-        c_room = snapshot("efloor", iid).get("room")
+        c_room = before.get("room")
         if n_floor == 0:
             # WALK, DO NOT RELAUNCH (2026-12-05T06:1xZ, run 20261205-051642, log
             # logs/soak_loop_20261205-051637.log lines 15-18, verbatim):

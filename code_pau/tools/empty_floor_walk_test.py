@@ -36,7 +36,7 @@ def main():
     # the world of the failing run: verdict live on an arena room, the census read that decides sees
     # nothing at y>=170 (the print of the read that gated the old branch)
     eh.snapshot = lambda name, iid=0, **kw: {"room": 30, "fv": True}
-    eh.stuck = lambda iid=0: ("live", "room 29 is an arena")
+    eh.stuck = lambda iid=0, **kw: ("live", "room 29 is an arena")
     eh.records_now = lambda iid=0: (0, [(102756, 155, 1781, 160.0)])
     eh.floor_report = lambda iid=0: (0, [160.0, 160.0, 160.0, 160.0], 4)
     eh.relaunch = lambda iid=0: bump("relaunch")
@@ -67,9 +67,39 @@ def main():
     seg = src.split('elif verdict == "live":', 1)[1].split('_st("enter_match_v2 call")', 1)[0]
     check("that branch calls no relaunch()", "relaunch(" not in seg, seg.count("relaunch("))
     check("that branch logs the read that decided it", "NOT relaunching" in seg)
-    check("one read decides that branch",
-          "elif verdict == \"live\":\n        n_floor, heights, n_recs = floor_report(iid)" in src
-          or 'elif verdict == "live":' in src)
+    # NOT DECORATIVE (critic 2026-12-05T06:5xZ): the old form ORed in `'elif verdict == "live":' in
+    # src`, which is true whenever the branch exists, so it passed on any code. Assert the one read
+    # is the first statement of the branch and that the branch tests its own result.
+    check("one floor_report call opens that branch, and n_floor decides it",
+          'elif verdict == "live":\n        n_floor, heights, n_recs = floor_report(iid)' in src
+          and "if n_floor == 0:" in src)
+
+    # ---- the two defects the critic found around this one, same shape: a decision from two reads ----
+    # (a) stuck(): the room must come from the caller's read, not a second one.
+    seen = {"snapshot": 0}
+    eh.snapshot = lambda tag, iid=0, **kw: (seen.__setitem__("snapshot", seen["snapshot"] + 1),
+                                            {"room": 29})[1]
+    eh.read_xy = lambda iid=0: (1.0, 2.0)
+    v_given = eh.stuck(0, room=29, xy=(1.0, 2.0))
+    check("stuck() with a room given reads the screen zero times", seen["snapshot"] == 0,
+          f"snapshot calls={seen['snapshot']}")
+    check("stuck() with a room given still returns the arena verdict", v_given[0] == "live", str(v_given))
+
+    # (b) records_now(): the count is the census length, not a cap of 2. Run in a FRESH interpreter:
+    # replacing sys.modules["train_win"] inside this process is not reliable because the ensure_entry
+    # call above already imported the real module (a fresh process measured the same code at 5).
+    import subprocess
+    code = (
+        "import sys, types; sys.path.insert(0, %r)\n"
+        "from tools import entry_health as eh\n"
+        "f = types.ModuleType('train_win')\n"
+        "f._census_pair = lambda iid=0: ({'x':1.0},{'x':2.0},{'ids':[1,2,3,4,5]})\n"
+        "sys.modules['train_win'] = f\n"
+        "print(eh.records_now(0)[0])\n" % (os.path.dirname(os.path.dirname(os.path.abspath(__file__))),)
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    check("records_now() reports the whole census (5), not its old cap of 2",
+          r.stdout.strip() == "5", (r.stdout.strip() or r.stderr.strip()[-160:]))
 
     print("EMPTY FLOOR WALK:", "OK" if ok else "FAIL")
     return 0 if ok else 1

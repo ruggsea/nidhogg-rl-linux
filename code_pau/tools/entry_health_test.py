@@ -74,7 +74,10 @@ class EnsureEntry(unittest.TestCase):
         eh.time = FakeTime()
         self.calls = []
         self.xy = (100.0, 200.0)
-        eh.relaunch = lambda iid=0: self.calls.append("relaunch")
+        # A RELAUNCH THAT WORKS RETURNS TRUE (7d0591c). The stub used to return None (append's
+        # value), which the code reads as "no game pid -> this instance failed" and returns False,
+        # so three tests here were red for hours while the rig ran. The falsy case has its own test.
+        eh.relaunch = lambda iid=0: (self.calls.append("relaunch"), True)[1]
         eh.settle_ready = lambda iid=0, max_loops=12: {}
         eh.read_xy = lambda iid=0: self.xy
         eh.drivable_now = staticmethod(lambda iid=0: True)     # wake step becomes a no-op
@@ -94,6 +97,24 @@ class EnsureEntry(unittest.TestCase):
         self._stub(entered=False)
         self.assertFalse(eh.ensure_entry(0))
         self.assertEqual(self.calls, ["enter", "relaunch", "enter"])
+
+    def test_relaunch_that_yields_no_pid_is_false_and_does_not_retry(self):
+        """7d0591c: a failed INSTANCE is not a dead run. relaunch() False -> ensure_entry False with
+        no second enter attempt into the same dead instance."""
+        self._make_stuck()
+        self._stub(entered=False)
+        eh.relaunch = lambda iid=0: (self.calls.append("relaunch"), False)[1]
+        self.assertFalse(eh.ensure_entry(0))
+        self.assertEqual(self.calls, ["relaunch"])
+
+    def test_live_arena_empty_floor_walks_not_relaunches(self):
+        """87274fb: the floor gate is one read and the walk is the cheap answer. In run
+        20261205-051642 a relaunch cost a game restart and 1 of 3 cap units, and the walk the branch
+        refused then took 15.5 s."""
+        self._stub(entered=True, default={"fv": False, "room": 29}, ee_after={"fv": True})
+        eh.floor_report = lambda iid=0: (0, [160.0, 160.0], 2)
+        self.assertTrue(eh.ensure_entry(0))
+        self.assertEqual(self.calls, ["enter"], "the empty floor must not relaunch")
 
     def test_stuck_memory_relaunches_then_enters(self):
         self._make_stuck()
