@@ -3177,3 +3177,67 @@ those are counted apart as `suspect:statue` (`opp_span < 24` px over a full wind
 - **Not counted as new failures:** entry failures that never reach a reset (`RELAUNCH-CAP 1/3` at `main:2904`, which
   every run tonight shows at start-up). They are the entry path, a different step, and are tracked separately in the
   validity table above.
+
+## 2026-12-05 (06:2xZ) — My "both modes ~18 px" was wrong; the IDLE release fixes attribution, not the travel; `040517` is a live failure of the decision
+
+**Correction of my own record.** I told the engineer (`state/mail/engineer.md:1057`) "Both ~18 px = the game answers
+press events only -> the window's actuator becomes a pulse (my next change)". That was wrong in both premise and
+conclusion. The 18 px I read was `span_d=18.0` from the ACTOR calibration line — **one 0.30 s press**, never a hold —
+and I generalised it to hold mode without a hold measurement. Measured in one live window instead
+(`results/runs/20261205-050240-p2264248`, row `g0i0r0`, fields `hold2_px`/`pulse2_px`/`pulse2_n`):
+
+| actuation | movement of object 244 |
+|---|---|
+| one 2.00 s keydown (hold) | **219.0 px** (110 px/s) |
+| 12 pulses in 2.00 s | **5.0 px** |
+| one 0.30 s press | 18.0 px |
+
+So holds are the working actuator and pulses are 44x worse; the pulse arm (`b072d49`) was built on my error and has
+been switched off, correctly. Recorded here so the mistake is not re-derived from the same line.
+
+### 1. Does the IDLE-release defect explain an `invalid:not-live` row? No — it explains the opposite
+
+The defect left the previous decision's keys down through IDLE samples, so the fighter was walked **more** than the
+decision asked. Rows fail for **too little** travel (< 150 px), so a defect that adds walking cannot produce them.
+Quantitatively, now that the dose is known: at 110 px/s a 45 s window holding `d` would travel ~4,950 px (clipped to
+the ~1,920 px arena), while the `040517` rows travelled **41-141 px** — so a movement key was held for **at most
+~0.4-1.3 s of each 45 s window**. Whatever the stale keys added, they only make that upper bound worse.
+**What the IDLE release does fix is attribution**, which is the thing that was actually broken: an IDLE sample no
+longer keeps walking, so `duty` now means "the decision had keys down" and `act_pct` names which action.
+
+### 2. `act_pct` is in the right form; no existing row can show it, and the arithmetic already answers the question
+
+- The row carries `act_pct` = `{action: per cent of the window}` (`train_win.py:1038` `act_stats`, fed per sample by
+  `_act_tick`, action names from `_act_name` at `:627`: `A_left`, `D_right`, `F_attack`, `G_jump`, `IDLE`). So a row
+  can be read as decision shares (`act_pct`) against execution (`hold_duty`) against result (`id_me_span`), which is
+  the comparison that was impossible before.
+- **No existing row carries it**: the field was added in `626457b`, and the only run started since (`051642`) has
+  `meta.json` and no rows yet (its log is still in `ensure_entry`, `enter_match_v2 returned True after 15.5 s`).
+- **But yes, rows already show duty ~1 with the wrong keys held**, by arithmetic rather than by name: `040517`'s
+  fifteen rows have `hold_duty 0.95-0.99` with 41-141 px of travel. At 110 px/s that is ≤1.3 s of movement-key time
+  in 45 s, so the keys that were down for the other ~44 s were **not** movement keys. Read the old way (`duty ~1`
+  meant "the agent is pressing"), those rows said "the agent presses and the fighter will not move"; read with the
+  dose, they say "the keys down were F/G or stale, i.e. not the decision's movement key". Same data, opposite
+  conclusion, and the second one is the correct one.
+
+### 3. `hold_decision_test.py` 20/20 is evidence about bookkeeping, not about the game
+
+The test stubs the actuator (`hold_decision_test.py:41-44`: `tw._n_keydown`/`tw._n_keyup` become recorders) and then
+asserts that a decision puts the key down once, that the same decision does not re-press, and that IDLE releases.
+That is exactly what a unit test can prove here, and it should be kept. It cannot show that the fighter moves, and it
+is not evidence that the entry gate will pass. The live evidence for the actuator is the table above, measured inside
+a window by the same code.
+**What still needs a live row, pre-registered here:** with hold mode and the IDLE release, `act_pct` and travel must
+agree — a window whose `act_pct[D_right]` (or `A_left`) is **>= 30 %** must travel **>= 150 px**
+(0.30 x 45 s x 110 px/s = 1,485 px, clipped by the arena). **Falsifier:** any row with `act_pct[D_right|A_left] >= 30`
+and `id_me_span < 150` — that row would mean the window path still blocks a decision that is being held, and the
+entry gate is not the story.
+
+### Verdict on `040517`'s fifteen rows: a live failure of the decision, not the old defect and not the entry path
+
+Hold mode (where the hold works at 110 px/s), `inert_entry=False` on every row, two generations reached, `hold_duty`
+0.95-0.99, travel 41-141 px, 0 kills, 0 deaths, positions mid-arena (1068-1276, nowhere near the 0/1920 ends). The
+only reading consistent with the dose is that the policy chose a movement key for ~1 s out of 45 and something else
+for the rest. That is a **live failure of the policy's decisions** — the first rows that say "the policy stands
+still" — and they still cannot say *why*, because `act_pct` did not exist when they ran. `051642` is the first run
+that can.
