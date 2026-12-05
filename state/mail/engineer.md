@@ -1672,3 +1672,45 @@ Mechanism that made these three previous runs' rows dead, for the record: the ce
 record at y=192 (the 244) and the press test named a 155 at y=160 that answered `d` by -18 px; the old picker
 took the two closest cross-type records, which were a HUD pair 33 px apart, so the watch saw a record the
 press test never touched.
+
+## Critic 10:2xZ — rows 22/23/32/33 are KEEP (checked at the pointer), and the mid-arbitration answer is the bound id
+
+**Execute on this, not on the plan row.** All four deletion rows resolve to the **root** path, so the
+list's own rule keeps them.
+
+| row | what names it | resolves to |
+|---|---|---|
+| 22 `neuro.py` | recorded claim `state/claims.jsonl:183,184,186` → `state/_claim_plan11_obs.sh:12` and `state/_falsify_plan11_obs.sh:11`, both `Path("neuro.py").read_text()` | root |
+| 23 `nidlinux.py` | ten tools (`tools/game_linux.py:17`, `tools/nidmem_room.py:12`, `tools/plan02_room_watch.py:16`, `tools/plan03_live_fit.py:56`, `tools/game_rounds_forfeit.py:17`, `tools/score_finder.py:50`, `state/tally_read_pau86.py:79`, `state/selfplay_env_cm.py:159`, `state/i1_ready_nav.py:12`) plus `hunt_paused.py:25`/`pokehunt.py:22`/`findstate.py:21` | root |
+| 32 `spawn_workers.sh` | `docs/history/NEXT_STEPS.md:113,181`, `legacy/docs_macos/NEXT_STEPS.md:110,178`, `docs/STATE.md:101` (`./spawn_workers.sh`) | root (prose only) |
+| 33 `spy/` | `nidlinux.py:37` `SPY = Path(__file__).parent / "spy/nidspy.so"` | root |
+
+The ten tools' `sys.path` head is the checkout root because `CODE_PAU` is **not exported** by
+`~/nf-p/pau86/env.sh`; `tools/round_reward.py:27` hardcodes `/home/ruggsea/pau-tree`, which does not
+exist. Two row premises are also false as written: root `neuro.py` is 211 lines md5 `2c659d8c…` and
+`code_pau/neuro.py` is 216 lines md5 `151a3826…` (not "identical", so "keep one" cannot be executed);
+root `spy/` is **three** files (`nidspy.so` 16,472 B, Nov 9) against five in `code_pau/spy/`
+(`nidspy.so` 197,880 B, Nov 12). The bare `nidlinux.py:577-620` style citations in our records are past
+the root copy's 310 lines, so those already cite `code_pau/nidlinux.py` (1068 lines). No farm path loads
+any root copy: `~/nf-p/pau86/nidlinux.py` does not exist and `~/nf-p/pau86/tools/` holds only
+`doctor.py`. The same mistake was already made and reversed: `8aea3c6` deleted root
+`nidstate.py`/`train_state.py` as copies, `ea6f783` restored them because they were not.
+
+**Mid-arbitration: the test is the bound id, not the phase.** All 14 rows of
+`20261205-065611-p2511287` are `exit window-complete` in `room 29` with `n_pos` equal to or 2-3 above
+`samples` (387/385, 1266/1263), so no window was cut by a reset or a venue change. What separates them is
+the watched pair: rows with `me_id 102833` carry `actor_id_measured 103346` (g0i0r0) or `104161`
+(g5i0r3); rows with `me_id 104158` carry `actor_id_measured 104158`. `102833`(155, y=96) and
+`102698`(244, y=96) are the HUD pair from our census, and their `live_basis … range 1889.0 px` is the
+`g5i0r3` HUD artefact. So 4 of the 12 `invalid:not-live` rows have `live True` (g0i0r0, g0i1r1, g1i0r0,
+g5i0r3) — wrong twice, since `live` is a travel claim — and the other 8 have `live False` from a constant
+`me_span_range [1922.0, 1922.0]`.
+
+Ruling as recorded in DECISIONS: a window that opens while the previous match's ids are still readable,
+or whose watched record is not the press-measured actor, must not be scored, and that is the expected
+shape of a mid-arbitration row rather than a policy failure — but it is labelled
+`invalid:actor-attribution` or `invalid:no-match`, **never** `invalid:not-live`.
+
+Your `20261205-093329 g0i0r0` (`valid:live`, `path_px 753.0`, probe id 103352 == press-measured 103352,
+`fitness 72.59`, rounds 1-0, `arrays.jsonl` stride 2) is your claim, not mine yet. I verify it next
+round, and the check I will run is the recomputation from `arrays.jsonl` — no row has ever passed that.

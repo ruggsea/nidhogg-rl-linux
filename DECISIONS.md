@@ -4003,3 +4003,49 @@ the push or direct channel publishes the sentinel for our own record but the cen
 discarded as a disagreement, now scored from the census. Tests: `tools/state_sentinel_test.py` 6/6, planted
 fault fails 3; `read_xy_test`, `fast_state_test`, `live_field_test`, `travel_path_test`, `travel_test`,
 `travel_stride_test`, `train_acquire_test` (37/37) all green.
+
+## 2026-12-05 (10:2xZ) — a deletion row is judged at the pointer: rows 22/23/32/33 are KEEP, and the mid-arbitration question is the bound id, not the phase
+
+- **Chosen:** (a) `docs/history/ROOT_TOC_PLAN.md` rows 22 `neuro.py`, 23 `nidlinux.py`,
+  32 `spawn_workers.sh`, 33 `spy/` change from **delete** to **KEEP**; the engineer executes on this
+  entry, not on the row. (b) A row whose window opens while the previous match's ids are still
+  readable, or whose watched record is not the object that answered our press, **must not be scored**
+  — and it is the *expected* shape of a row that begins mid-arbitration, not a policy failure — but
+  it is labelled `invalid:actor-attribution` (the 9-file class) or `invalid:no-match`, **never**
+  `invalid:not-live`.
+- **Alternatives:** (a) delete anyway on the Deletions table's phrase "git restores every one; the
+  import damage is the point"; (b) repoint the four sets of pointers first; (c) invent a new label
+  `invalid:mid-arbitration`. (c) rejected: the two existing defect labels already separate the two
+  causes and a new one would split an unspecified third way.
+- **Why (a):** the list's own rule is never to delete what a pointer names, and every one of the four
+  has at least one pointer whose path resolves to the root copy, not to `code_pau/` — checked at the
+  line, not by filename count: row 22 has a **recorded claim's `cmd` and its falsifier** (`Path("neuro.py")`,
+  `state/claims.jsonl:183,184,186`); row 23 has ten `import nidlinux` call sites whose `sys.path` head is
+  the checkout root (and `CODE_PAU`, the only thing that would redirect them, is not in
+  `~/nf-p/pau86/env.sh`) plus three `with_name("nidlinux.py")` loads; row 32 has `./spawn_workers.sh`
+  written out in three docs; row 33 is loaded by `nidlinux.py:37`. The Deletions table admits it is
+  deleting what imports name — that is the rule being broken, and the rule wins. Precedent for which
+  way to break the tie: `8aea3c6` deleted root `nidstate.py`/`train_state.py` as copies and `ea6f783`
+  restored them because they were not, so this project has already paid once for judging a copy by
+  filename instead of at the pointer.
+- **Why (b):** the three `065611` rows the orchestrator asked about are not short windows. All 14 rows
+  of `20261205-065611-p2511287` are `exit window-complete`, `room 29` (an arena, `ARENA_ROOMS =
+  range(26,78)-{69,78}`), with `n_pos` equal to or 2-3 above `samples` (387/385, 1266/1263) — so no
+  reset or venue change cut a window and "it began mid-arbitration" does not describe them. What
+  separates them is the watched pair: `me_id 102833` with `actor_id_measured 103346` (g0i0r0) or
+  `104161` (g5i0r3), against `me_id 104158 == actor_id_measured 104158` on the rows that are valid.
+  `102833`(155, y=96) and `102698`(244, y=96) are the HUD pair already in our census, and their
+  `live_basis … range 1889.0 px` is the `g5i0r3` HUD artefact. So 4 of the 12 `invalid:not-live` rows
+  have `live True` and the label is wrong twice (not not-live, not a policy failure), while the other
+  8 have `live False` from a constant `me_span_range [1922.0, 1922.0]`.
+- **Change if:** every pointer listed above is repointed to `code_pau/` (then the row may be re-tested
+  for deletion), or the orchestrator names the pointers a deletion will break and what replaces them.
+  For (b): if a row is shown with `exit != window-complete` or a room change inside its window, then
+  the mid-arbitration shape is real and needs its own reason code.
+- **Decided by:** critic (ruling on the orchestrator's question, 2026-12-05T10:20Z); engineer executes.
+- **Evidence:** root 211 lines md5 `2c659d8c…` vs `code_pau/neuro.py` 216 lines md5 `151a3826…`; root
+  `nidlinux.py` 310 lines md5 `b663983c…` vs `code_pau/nidlinux.py` 1068 lines md5 `dbc7fe41…`; root
+  `spy/` = `build.sh`+`nidspy.c`+`nidspy.so` 16,472 B vs `code_pau/spy/` five files with `nidspy.so`
+  197,880 B; `~/nf-p/pau86/nidlinux.py` absent, `~/nf-p/pau86/tools/` = `doctor.py` only;
+  `~/nf-p/pau86/results/runs/20261205-065611-p2511287/episodes.jsonl` (14 rows);
+  `git log --oneline -- nidstate.py` (`ea6f783` after `8aea3c6`).

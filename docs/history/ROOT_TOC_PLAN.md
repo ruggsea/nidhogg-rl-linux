@@ -8,8 +8,15 @@ prefs live in `bin/`.
 **The root has 45 entries, not 53.** The 00:00Z cleanup already handled eight: four `prefs_*.ini`
 and three `run_*.sh` moved to `bin/` (`7329618`), nine tracked `.bak` files and two stale module
 copies deleted (`4a35e34`, `8aea3c6`), `docs/SESSION_LOG.jsonl.gz` deleted as a true duplicate
-(`ceb05d2`). `train_state.py` and `nidstate.py` are gone from root; see §Duplicates for what that
-broke.
+(`ceb05d2`). `train_state.py` and `nidstate.py` were removed from root (`8aea3c6`) and **restored** (`ea6f783`,
+"which `8aea3c6` removed as 'copies' and were not"); **both are present at root today** (this header
+line was stale). See §Duplicates.
+
+**Rule for a deletion row:** a row may say *delete* only when every pointer to that path resolves to
+`code_pau/`. A pointer is anything that names the path — a recorded claim's `cmd` or `falsifier`, an
+`import`, a `with_name(...)` load, a root listing in a doc. The §Deletions phrase "the import damage is
+the point" is not an exception. Tested at the pointer on 2026-12-05T10:2xZ (critic); rows 22, 23, 32
+and 33 all resolve to the **root**, so all four are **KEEP** until the pointers are repointed.
 
 **Rule for the root:** a first-time reader meets only the entry points — `README.md`, `AGENTS.md`,
 and the three records a reader must open first (`PLAN.md`, `DECISIONS.md`, `LIMITATIONS.md`) — plus
@@ -41,8 +48,8 @@ sits at root.
 | 19 | `LIMITATIONS.md` | **stays** | limitation record, reader |
 | 20 | `loop/` | **stays** | loop driver lives |
 | 21 | `nav.py` | `archive/` | menu nav, superseded |
-| 22 | `neuro.py` | **delete** | identical second copy |
-| 23 | `nidlinux.py` | **delete** | stale 310-line copy |
+| 22 | `neuro.py` | **KEEP — pointers resolve to the root path, and the premise is false** (critic 2026-12-05T10:2xZ) | Not identical: root is 211 lines, md5 `2c659d8c…`; `code_pau/neuro.py` is 216 lines, md5 `151a3826…` — "keep one" cannot be executed as written. A recorded claim's `cmd` **and falsifier** read the root name: `state/claims.jsonl:183,184,186` (`bash state/_claim_plan11_obs.sh`, rc 0 at `sha d7cb86c1…`), and `state/_claim_plan11_obs.sh:12` / `state/_falsify_plan11_obs.sh:11` both do `Path("neuro.py").read_text()` with cwd at the repo root. `train_win.py:21`, `evaluate.py:13`, `play_vs_agent.sh:28`, `tools/check_env.py:31` import the same name. The live trainer does not use this copy (`code_pau/train_win.py:30` imports `code_pau/neuro.py`), but the cleanup may not edit recorded claim commands, so the file stays. |
+| 23 | `nidlinux.py` | **KEEP — pointers resolve to the root path** (critic 2026-12-05T10:2xZ) | Ten root tools load it by name — `tools/game_linux.py:17`, `tools/nidmem_room.py:12`, `tools/plan02_room_watch.py:16`, `tools/plan03_live_fit.py:56`, `tools/game_rounds_forfeit.py:17`, `tools/score_finder.py:50`, `state/tally_read_pau86.py:79`, `state/selfplay_env_cm.py:159`, `state/i1_ready_nav.py:12`, all `sys.path.insert(0, os.environ.get("CODE_PAU", str(_REPO)))` with `_REPO` the checkout root and `CODE_PAU` **not exported** by `~/nf-p/pau86/env.sh`; `tools/round_reward.py:27` hardcodes `/home/ruggsea/pau-tree`, which does not exist. Three root miners load it by path: `hunt_paused.py:25`, `pokehunt.py:22`, `findstate.py:21` (`Path(__file__).with_name("nidlinux.py")`). The bare line citations in our own records (`nidlinux.py:349`, `:404-440`, `:503`, `:577-620`; `DECISIONS.md:1288,1295,1320,1536`) are **past this file's 310 lines**, so they already cite `code_pau/nidlinux.py` (1068 lines, md5 `dbc7fe41…`). No farm path loads the root copy: `~/nf-p/pau86/nidlinux.py` does not exist and `~/nf-p/pau86/tools/` holds only `doctor.py`. Delete only with the ten imports and three miners repointed. |
 | 24 | `NOTES.md` | **stays** | runbook, 15+ refs |
 | 25 | `out/` | **stays** | run outputs live |
 | 26 | `PLAN.md` | **stays** | plan record, reader |
@@ -51,8 +58,8 @@ sits at root.
 | 29 | `pokehunt.py` | `archive/` | used only by hunt_paused |
 | 30 | `README.md` | **stays** | entry point, reader |
 | 31 | `results/` | **stays** | rows, runs, logs |
-| 32 | `spawn_workers.sh` | **delete** | duplicate of canonical |
-| 33 | `spy/` | **delete** | duplicate of canonical |
+| 32 | `spawn_workers.sh` | **KEEP — pointers are prose, but they write the root path** (critic 2026-12-05T10:2xZ) | No executable names it: the only code-file mention is root `nidstate.py:8`, a docstring line ("Environment (set by spawn_workers.sh)"), and `code_pau/nidstate.py` ships its own. The root-path form is written in `docs/history/NEXT_STEPS.md:113,181` (`./spawn_workers.sh a b c`, and the root listing `farm.sh nidlinux.py nidstate.py spy/ spawn_workers.sh briefs/ tools/`), the same two lines in `legacy/docs_macos/NEXT_STEPS.md:110,178`, and `docs/STATE.md:101`. Weakest of the four: if it is to be deleted, the decision must name those five lines and what replaces them. |
+| 33 | `spy/` | **KEEP — not a duplicate, and it is what the root `nidlinux.py` loads** (critic 2026-12-05T10:2xZ) | The row says "same five in `code_pau/spy/`"; the root holds **three** — `build.sh` 201 B, `nidspy.c` 4,627 B, `nidspy.so` 16,472 B (Nov 9, md5 differs) — against five in `code_pau/spy/` (`nidspy.zig` 23,273 B, `selftest.py` 8,158 B, `nidspy.so` 197,880 B, Nov 12). Two builds, not two copies of one. Loader: `nidlinux.py:37` `SPY = Path(__file__).parent / "spy/nidspy.so"` (root) vs `code_pau/nidlinux.py:42` (canonical). Its fate follows row 23's. |
 | 34 | `state/` | **stays** | mail, claims, status |
 | 35 | `stop_agent.sh` | **moved** to `bin/stop_agent.sh` | launcher, NOTES reference |
 | 36 | `stop_game.sh` | **moved** to `bin/stop_game.sh` | launcher, NOTES reference |
