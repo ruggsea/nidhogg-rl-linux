@@ -2340,3 +2340,42 @@ supervisor will run:
 should be until 1 and 2 are done. Also seen and NOT investigated, per the steer: `-17.0` appears twice in the
 newest dir (`g1i0r1`, `g1i1r0`, both `rw=0 rl=0`), the same term-floor fingerprint recorded in LIMITATIONS
 21:05Z, and `20261205-225155` is still being written (10 rows now).
+
+---
+
+## 00:35Z (2026-12-05T23:35Z farm clock) step 2: the instrument exists, the guess is no longer paid, exit 1 on tonight's dir
+
+**1. `code_pau/tools/rows_outcome_check.py` exists** (`d9586ef`, reads rows where they are: `episodes.jsonl`,
+`5fb6ba5`). What it prints and what it refuses is in its docstring; the exit codes:
+
+```
+$ ~/nf-p/venv/bin/python3 code_pau/tools/rows_outcome_check.py ~/nf-p/pau86/results/runs/20261205-225155-p559612
+20261205-225155-p559612: 10 row(s), 19 violation(s), 10 row(s) paying a win on none/inferred:
+  rows outcome_basis none: 6
+  rows outcome_basis read:room_counter: 4
+  events read:None: 5
+  VIOLATION episodes.jsonl[0][0]: outcome 'won' with outcome_basis None - a win paid on something that was not read from ('left-arena', 'ready-tally')
+  VIOLATION episodes.jsonl[0][0]: round_advance 29->30 carries outcome 'won' - the room index does not say who won
+  VIOLATION episodes.jsonl[0]: no rounds_unresolved field: 1 event(s), rounds_won 1, rounds_lost 0 - counted, not assumed, cannot be checked
+  ... (16 more of the same two shapes)
+EXIT=1
+```
+
+**2. The default is gone** (`2cbd136`): `room_change_round(prev, cur, me_yellow=None)` and a module constant
+`ME_YELLOW = None`, so a within-arena advance with no colour read returns None — no winner claimed, nothing
+paid (it used to add +60 on `cur > prev`, with `me_yellow` defaulted True and never passed: 7 events on disk
+all read `round_advance ... advanced_right: true, outcome: "won"`). Leaving an arena still returns `"lost"`
+and still pays: that one is read from the room, not guessed. The boundary event is now recorded whether or
+not it pays, the row's counts come from its own events (`row_outcome.outcome_counts`) and
+`rounds_unresolved` carries the boundaries that resolved nothing, so
+`rounds_won + rounds_lost + rounds_unresolved == len(outcome_events)`. `row_outcome_test.py` pins each line;
+`rows_outcome_check_test.py` feeds it tonight's on-disk shape and gets rc 1, and a read-based row and gets
+rc 0.
+
+**3. Deployed** `deploy-20261205-13` = `5fb6ba5` at 23:29:12Z (train_win.py md5 `47183315b3d034ce04ebe6c08dc1fdd7`,
+row_outcome.py `da0be28f58bf80933917ec517d79d177`, rows_outcome_check.py `19db35438442b81dafee4a5c355543e5`).
+The cycle that was on `-12` (pid 559612) was killed at 23:31:12Z and the loop relaunched on `-13`; the exit-0
+line (newest dir, >=10 rows) follows in this file when the first batch lands.
+
+**4. Still owed from tonight** and NOT touched here: step 3 (`_pick_pair`, 9) and step 4 (the true `ME_YELLOW`
+read off the screen + the READY-tally match-end outcome, 10/10). No lineage, no play-rate, no watch work.

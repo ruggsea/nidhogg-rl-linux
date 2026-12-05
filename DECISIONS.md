@@ -4537,3 +4537,30 @@ with the file left on disk, plus `state/health.json` in `.gitignore` (line 53) a
 `git status --short state/health.json` prints nothing, so no pane sees it as modified. **Change if** a
 human wants the doctor's output kept: then save it under a dated name, not at a path a tool overwrites
 every run.
+
+## D-2026-12-06: `outcome_basis` names two different things, on purpose, and the checker reads either (decided by operator)
+
+**Question.** The critic's step-2 spec (`65a7ecf`) puts `outcome` + `outcome_basis` on each ROUND EVENT
+("won"/"lost" + which read produced it: `left-arena`, `ready-tally`). The supervisor's instrument (00:32Z)
+asks for a count per row-level `outcome_basis` over four values (`read:room_counter`,
+`read:room_counter+ready_tally`, `inferred:room_transition_direction`, `none`). Both are called
+`outcome_basis` and both are needed.
+
+**Chosen.** The row keeps `outcome_basis` with the four values the supervisor counts (it is the row's own
+evidence for its round outcome, and it was already deployed in `deploy-20261205-12`); each
+`outcome_events[i]` also carries `outcome_basis` with its two reads. `rows_outcome_check.py` reads the
+per-event field as `outcome_basis` falling back to `outcome_source`, and prints the two vocabularies on
+separate lines (`rows outcome_basis` vs `events read:left-arena`), so a violation always names which one it
+means.
+
+**Alternatives.** (a) Rename the row's field to `outcome_evidence`: rejected — the supervisor's instrument is
+written against `outcome_basis` and the field is already on disk in a deployed tag; a rename makes tonight's
+rows unreadable by the judge. (b) Drop the per-event field and let the event's `outcome` stand alone:
+rejected — then a stored win cannot say what read produced it, which is the whole point of the critic's
+finding.
+
+**Why.** One name for two vocabularies is confusing, but two names for one fact is worse (the standing rule):
+here they are two facts (the row's evidence, the event's read) that happen to be asked for by the same word.
+The checker's output makes the distinction visible instead of hiding it. **Change if** a reader is actually
+misled by it: then the row's field becomes `outcome_basis_row` and `rows_outcome_check.py` prints the new
+name, in one commit, and the deployed tag is re-recorded.

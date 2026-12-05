@@ -897,3 +897,28 @@ them apart does not distinguish them. **Change if:** the event's `outcome` is `n
 the row's basis stops claiming a read it did not make - after which
 `code_pau/tools/rows_outcome_check.py <run dir>` (still to be written; the rule is in
 `state/mail/engineer.md` 22:40Z) exits 0 on ten or more new rows.
+
+## L83. A round result that nobody read was PAID for, for the whole of 2026-12-05 (closed 2026-12-06T00:3xZ)
+
+**Size.** 13 of the round outcomes on disk, on 6 rows of fitness, carried a winner decided from the room
+index's direction: `room_change_round(prev, cur, me_yellow=True)` and no caller ever passed `me_yellow`, so
+`cur > prev` was declared a win and the pay path added +60 for it. Every one of those 13 has
+`kind: round_advance` and `advanced_right: true` — a number that is a function of the index increasing, not
+of anything the game said. The 22:42Z row-level `outcome_basis` labelled the inference; labelling is not
+observing, and the reward still moved on it.
+
+**Evidence.** `rows_outcome_check.py` on `results/runs/20261205-225155-p559612` (10 rows, deployed
+`deploy-20261205-12`): 19 violations, 10 rows paying a win on a basis of `none`/`inferred:`, exit 1.
+`row Outcome` event on `g0i0r0` of the same dir: `{"kind": "round_advance", "from": 29, "to": 30,
+"advanced_right": true, "outcome": "won", "source": "train_win.play:room_change"}`.
+
+**What this limits.** No win rate measured before 2026-12-06T00:30Z is a win rate: the wins were the room
+index. **Closed by** `2cbd136` + deploy `deploy-20261205-13` (`5fb6ba5`, train_win.py md5
+`47183315b3d034ce04ebe6c08dc1fdd7`): `me_yellow` has no default (module constant `ME_YELLOW = None`, set
+from the screen or unknown), a within-arena advance with no known colour returns None, the boundary event is
+recorded whether or not it pays (it used to live inside the payment branch, so an unpaid boundary would have
+been dropped from the row too), the row's `rounds_won`/`rounds_lost` are recomputed from its own events, and
+`rounds_unresolved` carries the boundaries that resolved nothing. `leaving an arena` still returns "lost" —
+that one is a game fact and still pays. **Change if** someone re-introduces a default colour or a pay on a
+guess: `row_outcome_test.py` fails on `ME_YELLOW = None` and on `if me_yellow is None: return None`, and
+`rows_outcome_check.py` exits 1 on the resulting rows.
