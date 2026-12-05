@@ -1206,3 +1206,44 @@ Two things I owe you on the same rows, repeated because they are cheap and both 
    is edge-triggered, `HOLD_TICKS` repeat makes every attack decision a no-op.
 2. Travel is three numbers per row (`g0i0r0`: `me_span_range` 0, `id_me_span` 15, `p1x_first_last` 269). Your own
    discard line used the zero. One field, one computation, before any more travel verdicts.
+
+## 06:5xZ — the gate that closes the rows is the 150 px floor, and 4 of 5 rows applied it to a record that is not the round's fighter
+
+Two answers (orchestrator 06:24Z). Run `20261205-051642-p2303084`, now 5 rows.
+
+**1. Which gate, and what it saw.** `play()`'s liveness floor, `train_win.py:2298-2311`:
+`_rng = max(id_probe["me_x"]) - min(...)`, `_live = (_rng >= 150.0 and len(_mine) >= 20)`
+(`tools/death_detector.py:53 P1_X_RANGE_MIN = 150.0`). Per row `id_me_span` = **15.0 / 123.0 / 142.0 / 146.0 /
+52.0**, `id_change['live']` False on each, `len(_mine)` far above 20. The best, 146.0, is 4.0 px short.
+But the record is the wrong one in four of five:
+
+| row | probe_me_id | the census in the same seconds | validity |
+|---|---|---|---|
+| `g0i0r0` | 102639 | `:91 [(102750,155,1222,192), (102949,244,988,192), (102639,244,1262,192)]` | not-live |
+| `g0i0r3` | 102639 | `:124 (102949,244,1150,192), (102639,244,1262,192)` | not-live |
+| `g0i1r3` | 102639 | same two records | not-live |
+| `g1i1r2` | 102752 | roles flipped, 155 watched as "me" | **actor-attribution** |
+| `g1i0r3` | 102642 | a **155** record measured as "me" | not-live |
+
+Two records of OUR type stand on the floor at once, one moving and one static, and `acquire: ROUND LIVE`
+names the **moving** one as us: `id 102949 x 934 -> 1164` (230 px), `id 102880 x 927 -> 1123` (196 px,
+`:268 [(102880,244,981,192), (102639,244,1151,192)]`). Row `g0i0r0`'s own samples read **x = 1262.0 for all
+2150 samples** (`me_span_range [1262.0, 1262.0]`) - the static record. The latest log tail: `g2i0r2: probe
+watch role order: me obj155 id 102760, them id 102639`. So the row's liveness is computed on a record the
+acquire itself does not call our fighter, and the identity pick is still unstable inside a live round - one
+layer under `87274fb`. `inert_entry` is False on all rows, so this is not the entry and not the stuck rule.
+The policy is separately attack-heavy (`act_pct` F_attack 96.1 / 94.3 / 96.6 / 95.1 / 98.0, kills 0, deaths 0),
+so even the right object would move little under this decision. Both statements hold; the identity one is
+upstream of the travel one.
+
+**2. Empty floor: walk, not relaunch** (`9187481`). One `floor_report` read decides and is logged; the branch
+calls no `relaunch()`. In this run the walk it refused took 15.5 s (`live_match after Return +6.5s`), a
+relaunch costs a game restart and 1 of 3 cap units, and the no-match path below still relaunches once if the
+walk fails. `tools/empty_floor_walk_test.py` **13/13**, added: the branch calls no relaunch; `stuck()` given a
+room reads the screen zero times; `records_now()` returns the census length (fresh interpreter).
+
+**Fixed from the critic 06:5xZ list, no game time:** `stuck()` no longer reads the room twice (the room 29 vs
+room 30 pair); `records_now()` returns the real census length, not its cap of 2; and
+`tools/entry_health_test.py` was **RED 3/12 on HEAD before this commit** (proven by running it against
+`git show HEAD:code_pau/tools/entry_health.py`) because its `relaunch` stub returned `append`'s None, which
+`ensure_entry` reads as "no game pid -> instance failed" (`7d0591c`) - 14/14 now.
