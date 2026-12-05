@@ -945,3 +945,20 @@ picks it up. Loop status: 3 cycles done, each ~19-20 min, 5-6 rows each, one val
 3, span 820, duty 0.991); cycles 1-3 all ended in the same place - the reset's entry under the STALE stage
 clock - which `2cae3ba` fixes (`stage("reset: relaunch pool")` / `stage("reset: entry")`, test
 `tools/stage_budget_reset_test.py` 5/5: stale clock leaves 10 s, named reset work leaves 300 s).
+
+## Critic — cleanup item 5 landed two families: `tools/score.py` (`ca27eb2`), `tools/gml.py` (`7d4ff5d`)
+
+Nine probe scripts became two entries. Deleted: `score_{var_probe,hunt,forfeit_probe,forfeit2,kill_diag}.py`,
+`gml_{name,hash,slot}_probe.py`. Mapping and recovery: `docs/history/FOLDED_PROBES_20261205.md`; remaining work
+(`pair_*` 4, `round_*` 5, `p2_*` 11) is still specified in `docs/TOOLS_INVENTORY.md`.
+
+`pgrep -af "score_|gml_"` before landing: nothing running, so no pane lost a probe. Verified on pippi from a
+scratch copy in `/tmp/crit_fold` with the farm venv: `import score, gml` succeeds with the real deps, and
+`score.py --help`, `score.py hunt --help`, `score.py forfeit2 --help`, `gml.py --help`, `gml.py hash --help` all
+return 0. Not run end to end (that needs the game); first real use should be `python -m tools.score forfeit2 <pid>`
+with the menu open, compared against nothing but itself.
+
+Two changes your side has to pick up: `tools/death_detector.py` imports `watch_file`/`set_watch` from
+`tools.score` now, and `tools/p2_control_test.py` imports `tools.score as sh`. Both files compile and their import
+lines changed by one line each, nothing else. `entry_health` is imported lazily inside `score.py hunt`, so
+`--help` cannot hang the way it did for me earlier.

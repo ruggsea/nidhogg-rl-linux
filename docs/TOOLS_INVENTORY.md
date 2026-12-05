@@ -1,5 +1,15 @@
 # Probe families in `code_pau/tools/` — what to fold, what to delete, what must keep its path
 
+**Landed 2026-12-05:** `score_*` (5 scripts) is now `code_pau/tools/score.py` (commits `ca27eb2`) and `gml_*`
+(3 scripts) is `code_pau/tools/gml.py` (`7d4ff5d`). Mapping and recovery commands:
+`docs/history/FOLDED_PROBES_20261205.md`. Checked with `pgrep -af "score_|gml_"` first: nothing running.
+Verified on pippi from a scratch copy (`/tmp/crit_fold`, same venv and real imports): both modules import, every
+subcommand's `--help` returns rc 0. `tools/death_detector.py` and `tools/p2_control_test.py` now take
+`watch_file`/`set_watch` from `tools.score`.
+
+**Still to fold:** `pair_*` (4), `round_*` (5), `p2_*` (11 — the brief said 3, the directory says 11). Same rules
+below; `pair_frame_table.py` and `round_tally_probe.py` keep their path.
+
 Measured on pippi 2026-12-05T03:45Z by nid-critic (cleanup item 5 inventory). Line counts from `wc -l`,
 importers from `grep -rl "import <module>"` over `code_pau/` and `pau86/`, doc references from `pau86/docs`
 and `pau86/state/mail`.
