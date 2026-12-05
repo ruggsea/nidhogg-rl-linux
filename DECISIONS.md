@@ -3454,3 +3454,71 @@ Split the one gate into two columns and keep them apart:
 Do not feed the 20 straight into the reward: with our own travel near zero their `progress` term is near constant,
 which is the "term that cannot depend on the policy" defect already flagged at `train_win.py:2395`, now at scale.
 The gap that matters is 20 real fights against 1 scorable one, and that is the number the drift argument should use.
+
+## 2026-12-05 (07:4xZ) — one travel number (`id_me_span`), 150 px stays, and the tally reads `id_live`; the count of record is now 36 rows / 2 survivors
+
+**First, the count of record moved while we were ruling.** `20261205-051642` now holds **eight** rows, and
+`g3i1r3` is a **second valid row**: `valid:infra-soak`, `id_me_span` **176 px** (the bar is 150), 2,074 samples,
+room 29, `consistent` true, `inert_entry` false, `opp_span` 0.0, `act_pct` F_attack 95.4 / G_jump 2.0 / A_left 1.5 /
+D_right 1.0, `fitness` −0.15, `no_match` false. So the table is **36 rows, 2 live, 5 below the floor, 2 survive**
+(`031005 g0i0r0` 820 px; `051642 g3i1r3` 176 px). The earlier "32 / 1" is superseded by rows arriving, not by a
+change of rule. Under the loose observation test (floor + identity + arena room + *someone* moved >= 24 px) 27 of 36
+pass; that test is deliberately loose — it asks whether the game gave us a round, not whether our policy did
+anything.
+
+### 1. One definition of travel: `id_me_span`, the range of `id_probe["me_x"]`. `me_span_range` is not a range
+
+`me_span_range` is `[start_me, best_me]` where `best_me = max(...)` (`train_win.py:2113`) and there is **no
+`worst_me` in the file at all** — so it is a rightward advance from the first sample, not a span, and its name is
+wrong. It comes from `read_state`'s bridge file, which understates by up to 5x in the rows measured tonight:
+
+| row | `id_me_span` (probe, max−min) | `me_span_range` (bridge, `[start, max]`) |
+|---|---|---|
+| `g0i0r3` | 123 | [1059, 1160] = 101 |
+| `g0i1r3` | 142 | [1214, 1293] = 79 |
+| `g1i0r3` | 52 | [1112, 1112] = **0** |
+| `g2i0r3` | 63 | [1112, 1112] = **0** |
+| `g3i1r3` | **176** | [1108, 1141] = 33 |
+
+**`id_me_span` is the measurement of record.** Reasons, in order: it is a true range; it is the same source as kills,
+deaths and actor attribution, so one row has one source; the bridge is demonstrably stale (two windows read 1112
+twice while the fighter moved 52 and 63 px); and it is the number the gate already uses, so adopting it adds no new
+number to defend. `me_span_range` should be deleted, or renamed `bridge_rightward_advance` and kept only as the
+diagnostic its role duplicates — `progress`/`advance` already exist at `:2351`/`:2393` for the shaping term that
+genuinely wants a one-sided advance. **The two must stop being quoted side by side.**
+Caveat written down, not waived: the probe's span can include a respawn jump if our record is replaced mid-window.
+Tonight `p2_244_collapse` is empty and `transitions` 0-1 in every row above, so no jump is in these numbers; a row
+whose own side transitioned should report the span as unusable rather than quietly include it.
+
+### 2. 150 px stays. It is not above what the game grants — it sits exactly at the edge of what this policy converts
+
+The arithmetic: 150 px over 45 s is 3.33 px/s average; a 2.00 s hold moves 219 px (109.5 px/s), so 150 px needs
+~1.4 s of held movement, **3.1 % of the window**. Tonight's movement share and resulting travel:
+
+| row | movement share (`act_pct` A+D) | travel | travel if movement were fully effective |
+|---|---|---|---|
+| `g0i0r0` | 3.4 % | 15 | 168 |
+| `g0i0r3` | 5.2 % | 123 | 256 |
+| `g0i1r3` | 2.5 % | 142 | 123 |
+| `g1i1r2` | 3.6 % | 146 | 177 |
+| `g3i1r3` | 2.5 % | **176** | 124 |
+
+So the answer to the dichotomy is **both, and the second explains the first**: the policy genuinely barely moves
+(94-98 % of every window is `F_attack`), and the bar sits right at the edge of what that barely-moving policy
+converts, which is why the same action mix yields 15 px in one window and 176 px in another. A window at 2.5 %
+movement cleared the bar, so the bar is reachable; three windows fell far below their own share's expectation,
+which says the movement decisions often land inside attack animation where movement does not apply, not that the
+game refuses motion. **Therefore the number does not change tonight.** Changing it now would move the count on the
+strength of one row and would not fix the coin flip.
+What would justify a change, named now so it cannot be invented later: a pre-registered run in which windows with
+**>= 30 % movement share** (by `act_pct`) still fail to reach 150 px. Then the game is throttling motion and the bar
+drops to the floor that evidence measures. Not before, and never to let a particular row through.
+
+### 3. The tally reads `id_change.live` (= `id_live`), never `row["live"]`
+
+`live` is not a row field; `.get("live")` on the row returns `None`, which is what produced the "live is None on all
+five" reading. The value is written twice from one computation: `id_summary["live"] = _live`
+(`train_win.py:2329`) and the row-level `"id_live": bool(_live_row), "id_me_span": _rng` (`:2601`). The tally
+(`tools/rows_summary.py`) reads `id_change.live` and treats a **missing** value as not judgeable rather than false.
+To make disagreement impossible it now also reads `id_live` and shouts `LIVE-CONFLICT` when the two differ; on
+tonight's rows they are identical, so no count moves.
