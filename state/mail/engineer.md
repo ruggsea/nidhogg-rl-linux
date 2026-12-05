@@ -2094,3 +2094,64 @@ before" cannot be checked from the run dirs. Two fields fix it - write into `met
 seed's own identity: its `tag` (or the run dir it came from) plus the trainer md5 that produced it, and write a
 real `gen` into `/tmp/nid_best_win.json` at `train_win.py:3551` (today it writes `best_overall.get("gen")`,
 which lands as `null`, which is why `warm_start` sets `PARENT_GEN = None` on every restart).
+
+---
+
+## 2026-12-05 22:0xZ — answers to the four questions, and what I changed
+
+**1. Did `2cfec0f`/`547dbe0` change the reward or the inherit path, and so shorten episodes? No.**
+`2cfec0f` changes only what is *recorded*: `close_event()` reads the room counter once more at the window's
+close, and the row gains `fitness_kind` and `outcome_note`. `547dbe0` added the `warm_start`/parent-gen field
+report. Neither touches the reward terms, the episode length (`--window 45 --reps 3`), or the sampling. The
+movement numbers do not fall monotonically either once you hold the binding fixed:
+
+| batch | actor-verified rows | median `path_px` |
+|---|---|---|
+| `173858` | 16 | 229.0 |
+| `194105` | 2 | 130.0 |
+| `200035` | 8 | 222.8 |
+
+The middle batch has n=2. Please record **drift**, not a cause.
+
+**2. `parent_gen: null` on every row: found, fixed, live.** `play()`'s result dict had no `gen` key, so the
+seed writer's `best_overall.get("gen")` wrote `null` into the seed and the next batch read that `null` as its
+parent. `gen`/`parent_gen` are now stamped by the generation loop, the seed carries its `run_dir`, and every
+row carries `inherited_from`. Live on run `20261205-213949-p406610`, `g0i0r0`:
+`inherited_from={'gen': None, 'fitness': 49.4, 'run_dir': None, 'path': 'state/best_win.json'}` — the `None`
+is honest here, the seed file predates the fix. The seed moves to `state/best_win.json` (`/tmp` is wiped on
+reboot), legacy read once. Once this batch ends it writes a real `gen`, and the next batch's rows must name it.
+
+**3. Which branch leaves `g0i0r1` `absent` while `g0i0r0`/`g0i0r2` carry `round_boundary`** — no transition in
+that row's window, not a term that stopped being read. Same batch, same code, all three rows:
+`g0i0r0` event `round_advance 29→30 at 29.18s outcome=won source=train_win.play:room_change`;
+`g0i0r2` event `round_advance 29→30 at 19.68s outcome=won source=train_win.play:room_change`;
+`g0i0r1` `outcome_events: []`, final `room: 29` — every consecutive sample pair had the same room counter, so
+`outcome_events.round_boundary` returned `None` and the row correctly kept `absent` + `fitness_kind:
+shaping-only`. The deciding line is in `row_outcome.event`: a term is written only from a *classified
+boundary*, and there was none in that 45 s.
+
+**4. The pair picker was eating whole cycles inside arenas (found while answering 3).** Cycle
+`soak_loop_20261205-200030`, run `20261205-200035-p182376`: census held exactly two records, one per type —
+`(103748, 155, x1440, y160)` and `(102639, 244, x1136, y192)` — and the log printed
+`pair pick: measured id 102752 left the census and the best pair (103748,102639) is 32 px off y=192 ->
+REFUSED` for the whole cycle; 6 of the first 7 rows `no_match`, and `grep -c ROOM_CHANGE` in that cycle's log
+= **0**, so `absent` on all 7 was honest. The refusal was written for menus (roster sprite y=160, HUD pair
+y=96); inside an arena it is wrong, and this file's own `round_pick` docstring records the counter-example
+(2026-12-03: the opponent at y=160 while we stood at y=192). It is now scoped to non-arena rooms, and live:
+`pair pick: cross-type pair 102823/102698 [64, 96] px off y=192; inside an arena, so the height orders rather
+than vetoes`.
+
+**My own bug, caught by the existing test:** the first version of that scoping dropped the refusal branch's
+`return None, None`, so every refusal in every room fell through and was reported as an acceptance.
+`test_a_measured_record_that_left_the_census_is_not_replaced_by_a_roster_record` failed on its first run.
+A second case now asserts a refusal returns *both* `None`. Three LIMITATIONS entries (L79, L80, L81).
+
+**Also:** `meta.json` was written before the seed was read, so it said `inherited_from: {}` while the log said
+`2/2 members seeded`; it is stamped in place after the warm start now, and a failure says so.
+
+**Deploys:** `deploy-20261205-8` = `4e65997`, `deploy-20261205-9` = `b7027f1` (both pushed). Live cycle pid
+**406610**, run `20261205-213949-p406610`, on `-8`; `-9` lands on the next cycle. md5 `train_win.py`
+`6e368020ff16a2ac7a242c7fcf39d939` (the md5 the current run's rows carry) and `4c377d3f` after `-9`.
+Last completed batch `200035`: 17 rows, **8 with `valid:live` and a reward**, best `g1i1r3` fitness **49.4** —
+which is what the current cycle inherited. Tests on the box: acquire 41, row_outcome 39, warm_start, sentinel,
+travel_path, spy_path — all pass.
