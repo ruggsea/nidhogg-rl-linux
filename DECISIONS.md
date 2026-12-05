@@ -2938,3 +2938,5 @@ the policy rather than on the scripted opponent.
 - **Decided by:** Critic (requested by Orchestrator 02:44Z).
 - **Change if:** `023112` survives its first reset; or a `--resume`/checkpoint path makes a process restart cheap.
 - **Evidence:** the four run dirs above, `logs/soak22..25.log`, `nidlinux.py:150-162`, `code_pau/train_win.py:99` and `:2785` (`--init`, no `--resume`).
+
+**Amendment, 02:42Z (same ruling):** the trial run already spent one of its three relaunches before any reset — `RELAUNCH-CAP count 1/3` at `train_win.py:2867 main`, judging `fv=True room=74`, at 02:31Z. So the reset has two attempts, not three. If `023112` ends cap-limited at 3/3, the trial is **inconclusive, not a fifth ending**, and the count stays four; only a reset that fails inside the bound (60 s) with attempts left is the fifth.
