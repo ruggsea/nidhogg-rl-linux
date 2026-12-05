@@ -4107,3 +4107,24 @@ fault fails 3; `read_xy_test`, `fast_state_test`, `live_field_test`, `travel_pat
   197,880 B; `~/nf-p/pau86/nidlinux.py` absent, `~/nf-p/pau86/tools/` = `doctor.py` only;
   `~/nf-p/pau86/results/runs/20261205-065611-p2511287/episodes.jsonl` (14 rows);
   `git log --oneline -- nidstate.py` (`ea6f783` after `8aea3c6`).
+
+## 2026-12-05 (11:0xZ) — the row's range and its persisted watch are built from the samples the rule keeps
+
+Collection and diagnostic only: **no `path_px` and no label moves**. What it lets through, stated in
+advance: a future row whose watch contains an unreadable sample (the dead band `|x|<5`, or anything at or
+beyond ±3000) publishes a range and a file built from the readable samples, with `n_dropped_me` /
+`n_dropped_them` saying how many were dropped. Rows written before this entry keep whatever they wrote.
+
+Found while checking the new stride-1 persistence on run `20261205-093329` row `g2i1r3`, which is
+`valid:live` with `fitness -14.338`: its watch ends `..., 1258.0, 0.0, 7.212844466726573e+22`, and the row
+published `id_me_span` **7.21e22** — a number nobody can use — while `travel.path` had already rejected
+both samples as invalid. `travel.valid_x` has always refused them for the *path*; the range
+(`max - min` over the raw list) and the array writer did not, so the garbage reached the row and the file.
+
+Measured over all 8 rows of that run with a persisted watch: dropping the invalid samples changes the
+recomputed path on **0 of 8** rows (the steps they form are over `JUMP_PX` and counted as jumps already),
+and changes one span, `g2i1r3` 7.21e22 → 1262.0. `travel.span(xs)` is the one new function; `train_win`
+uses it for our range and the opponent's, and the writer now stores the valid samples plus the counts
+dropped. Tests: `travel_path_test.py` gains three checks on the garbage watch (planted fault, `span` back
+to raw max-min: the check fails with 7.21e22); `travel_test.py` 22 passed, `travel_stride_test.py` 13
+passed, `read_xy_test`, `state_sentinel_test`, `train_acquire_test` 39/39 green.

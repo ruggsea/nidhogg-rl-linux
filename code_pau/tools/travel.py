@@ -89,6 +89,19 @@ def actor_ok(probe_id, measured_id, consistent):
     return True, "probe id %s == press-measured id %s, consistent" % (probe_id, measured_id)
 
 
+def span(xs):
+    """The diagnostic range over VALID samples only: a dead or garbage read must not become a row's range.
+
+    Measured 2026-12-05T10:5xZ, run `20261205-093329` row `g2i1r3`: the watch ended `..., 1258.0, 0.0,
+    7.212844466726573e+22` and the row published `id_me_span` 7.21e22, while its own path had already
+    rejected both samples (`valid_x` refuses the dead band and anything at or beyond +-3000). The path
+    was untouched - both steps were over JUMP_PX and counted as jumps - so this changes no travel number
+    and no label; it stops an unreadable sample from being published as the row's range.
+    """
+    v = [float(x) for x in (xs or []) if valid_x(x)]
+    return (max(v) - min(v)) if v else None
+
+
 def capped(xs, cap=4000):
     """(values, stride) with at most `cap` values; `stride` = how many samples each value stands for.
 

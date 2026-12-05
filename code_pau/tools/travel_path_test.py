@@ -87,6 +87,18 @@ def travel_checks(tv):
     c1 = tv.capped([1.0, 2.0], cap=1200)
     check("a short array is stored whole, stride 1", c1 == {"values": [1.0, 2.0], "stride": 1}, str(c1))
 
+    # A RANGE IS A DIAGNOSTIC AND MUST NOT BE BUILT FROM A READ THAT IS NOT A POSITION. Measured
+    # 2026-12-05T10:5xZ, run 20261205-093329 row g2i1r3: the watch ended `1258.0, 0.0,
+    # 7.212844466726573e+22` and the row published id_me_span 7.21e22 while `path` had already rejected
+    # both samples. The path is unchanged by this; the range is no longer garbage.
+    _garbage = [1042.0, 1045.0, 1258.0, 0.0, 7.212844466726573e+22]
+    check("the range ignores dead and garbage reads", tv.span(_garbage) == 216.0, str(tv.span(_garbage)))
+    check("the path already rejected them and still does",
+          tv.path(_garbage)["n_rejected"] == 2 and tv.path(_garbage)["path_px"] == 3.0
+          and tv.path(_garbage)["n_step_jump"] == 1 and tv.path(_garbage)["max_step"] == 213.0,
+          str(tv.path(_garbage)))
+    check("a watch of nothing but garbage has no range", tv.span([0.0, 7.2e22, None]) is None)
+
     # A ROW'S TRAVEL MUST BE RE-DERIVABLE FROM ITS OWN FILE (orchestrator 2026-12-05T09:35Z). Measured
     # 2026-12-05T10:4xZ on run 20261205-093329: at the old default cap of 1200 an episode of 1705-2170
     # valid samples was stored at stride 2, and the rule recomputed from the file came out BELOW the

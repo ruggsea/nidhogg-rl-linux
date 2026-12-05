@@ -2438,9 +2438,16 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             # LIVENESS IS ABOUT OUR FIGHTER. Testing p1x tested the opponent (155) and called
             # a frozen 244 "live" while the statue moved - critic 17:38Z item 1.
             _p1 = id_probe["p1x"]          # 155 = them, kept for the staleness comparison
-            _them_rng = (max(_p1) - min(_p1)) if _p1 else None
-            _them_n = len(_p1)
             _mine = id_probe.get("me_x") or []
+            # THE RANGE AND THE FILE USE THE SAMPLES THE RULE KEEPS (2026-12-05T10:5xZ). The watch's tail
+            # can carry an unreadable read: row `g2i1r3` of run 20261205-093329 ended `..., 1258.0, 0.0,
+            # 7.212844466726573e+22` and published `id_me_span` 7.21e22 while `_travel.path` had already
+            # rejected both samples. Nothing the rule measures moves; the span stops being garbage and
+            # the persisted watch stops carrying reads that are not positions.
+            _minev = [x for x in _mine if _travel.valid_x(x)]
+            _themv = [x for x in _p1 if _travel.valid_x(x)]
+            _them_rng = _travel.span(_p1)
+            _them_n = len(_themv)
             # TRAVEL IS PATH LENGTH, NOT A RANGE (critic 2026-12-05T08:2xZ). A range counts one
             # teleport as travel: `g4i1r1` of run 20261205-051642 read a 1,566 px range (and so
             # passed the 150 px floor) while every one of its 1,046 bridge samples sat on x=1262 -
@@ -2450,7 +2457,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             # applies to `path_px`; the range stays in the row beside it as the diagnostic.
             _tr = _travel.path(_mine)
             _path = _tr["path_px"]
-            _rng = (max(_mine) - min(_mine)) if _mine else None
+            _rng = _travel.span(_mine)
             # THE TRACK MUST BE OUR FIGHTER BEFORE ITS PATH MEANS ANYTHING (critic FINAL 08:4xZ).
             # A scrolling HUD record has a large path too: `065611` g0i0r0/g0i1r3/g1i0r3 carry
             # `probe_me_id` 102833/102698/102833 against a press-measured 103346/104158/104161 and a
@@ -2801,11 +2808,17 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             # episodes.jsonl; `stride` says how many real samples each stored value stands for, so a
             # path recomputed from the file is a lower bound when stride > 1.
             if id_probe is not None:
-                _arr = _travel.capped(id_probe.get("me_x") or [])
-                _arrt = _travel.capped(id_probe.get("p1x") or [])
+                # THE VALID SAMPLES, which is what the rule reads: a stored garbage read cannot be
+                # re-judged by anyone and made a row unreadable once (2026-12-05T10:5xZ).
+                _vm = [x for x in (id_probe.get("me_x") or []) if _travel.valid_x(x)]
+                _vt = [x for x in (id_probe.get("p1x") or []) if _travel.valid_x(x)]
+                _arr = _travel.capped(_vm)
+                _arrt = _travel.capped(_vt)
                 with open(_os.path.join(RUN_DIR, "arrays.jsonl"), "a") as _a:
                     _a.write(_json.dumps({"tag": tag, "stride": _arr["stride"],
                                           "stride_them": _arrt["stride"],
+                                          "n_dropped_me": len(id_probe.get("me_x") or []) - len(_vm),
+                                          "n_dropped_them": len(id_probe.get("p1x") or []) - len(_vt),
                                           "me_x": _arr["values"],
                                           "them_x": _arrt["values"]}) + "\n")
         except Exception:
