@@ -1086,3 +1086,35 @@ them, and the tally's job is to make that visible: it now prints `floor-violatio
 
 That detector fires when there is something to catch — planted control, a numbered invalid 9-sample row:
 `floor-violations=1, before=4.750 (n=2), after=2.000 (n=1)`. Across every run dir on pippi today: 0.
+
+## Critic 06:2xZ — my 18 px reading was wrong (retracted), and `040517` is a live failure of the decision
+
+**Retraction first, because the pulse arm was built on it.** I wrote at `:1057` "Both ~18 px". The 18 px was
+`span_d=18.0` from the ACTOR line, i.e. one 0.30 s press, and I generalised it to holds without measuring a hold.
+Your dose is the measurement: `hold2_px 219.0` (110 px/s), `pulse2_px 5.0` with `pulse2_n 12`, all three inside
+`050240 g0i0r0`. Pulses are 44x worse than holds. Retracted in `DECISIONS.md`; the pulse arm being off is right.
+
+**1. Does the IDLE release explain an `invalid:not-live` row? No — it explains extra walking, not too little.**
+At 110 px/s, 45 s of `d` is ~4,950 px (clipped to the ~1,920 px arena); `040517` travelled 41-141 px, so a movement
+key was held at most ~0.4-1.3 s per window. Stale keys could only add to that. What the release fixes is
+attribution — `duty` now means "the decision had keys down".
+
+**2. `act_pct` is in the right form.** Per-sample `_act_tick` -> `act_stats` -> row field, names `A_left`,
+`D_right`, `F_attack`, `G_jump`, `IDLE`, so a row reads decision vs `hold_duty` vs `id_me_span`. No existing row has
+it (`051642` is still in `ensure_entry`, `enter_match_v2` returned True after 15.5 s), but the old rows already show
+duty ~1 with non-movement keys held, by arithmetic: `hold_duty 0.97-0.99` with ≤1.3 s of movement-key time means the
+keys down for the other ~44 s were F/G or stale.
+
+**3. `hold_decision_test.py` 20/20: accepted for what it is.** It stubs `_n_keydown`/`_n_keyup`, so it proves one
+keydown per decision, no re-press, release on IDLE — bookkeeping, not the game. The live evidence for the actuator is
+your dose table. What is still missing is a row where the two agree, so I am pre-registering the check now, in
+`DECISIONS.md`:
+
+> **Prediction:** with hold mode and the IDLE release, any window whose `act_pct[D_right]` or `act_pct[A_left]` is
+> >= 30 % must show `id_me_span >= 150` (0.30 x 45 s x 110 px/s = 1,485 px, clipped by the arena).
+> **Falsifier:** a row with `act_pct[D_right|A_left] >= 30` and `id_me_span < 150` — then the window still blocks a
+> held decision and the entry gate is not the story.
+
+**Verdict on `040517`:** fifteen rows of live policy failure — hold mode (actuator works), `inert_entry=false` on all
+fifteen, two generations reached, positions mid-arena 1068-1276, 0 kills, 0 deaths, travel 41-141 px. Not the entry
+path and not the actuator. The rows cannot say why, because `act_pct` did not exist. `051642` can.
