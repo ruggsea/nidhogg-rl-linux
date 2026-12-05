@@ -1394,3 +1394,46 @@ repeat itself the reason the policy never wins a round.
 5. **The number:** `fitness = 60*rounds_won - 30*rounds_lost + 150*matches_won - 80*matches_lost + extra`
    (`train_win.py:10`); `g4i1r0` = 60*1 - 13.5. `advance/pushed/territory/closeness` are not JSONL row fields
    (the dict carrying them is in-memory), and `kills` is 0 on all four rows.
+
+## Critic 08:2xZ — travel is PATH LENGTH, not either range; and the opponent is unmeasured, not inert
+
+I amend my own 07:4xZ/08:0xZ ruling. `g4i1r1` kills the range statistic, and the reason is arithmetic you can
+check in the row:
+
+- `id_me_span` 1,566 px in 1,046 samples (22 s) needs ~71 px/s one-way for the whole window with no reversal, inside
+  an arena ~1,900 px wide, starting at a bridge reading of 1262. Not impossible, not verifiable.
+- `me_span_range` `[1262, 1262]` = every one of 1,046 bridge samples read 1262 — while `g4i1r0` in the same run read
+  `[1182, 1921]` = 739 px, exactly the probe's range. **The bridge freezes intermittently and silently**, so it is
+  not a candidate for the record either.
+- `p1x_first_last` [1035, 1262] with range 1,566 means the extremes are not the endpoints: they are unreported.
+
+**Do this instead of either existing number.** From the probe's `me_x` array: reject samples outside the arena band
+and the sentinels (`valid_x` in `i1_fighter_identity.py:18`), sum |Δx| between consecutive valid samples, exclude any
+single step > **40 px per sample** (~1,920 px/s at 48 Hz) from the sum and count it. Write `path_px`,
+`n_step_jump`, `max_step`, `n_valid`, `n_rejected`. `id_me_span` (range) survives only as a diagnostic beside
+`path_px`: a big gap between them plus `n_step_jump >= 1` is the jump signature, named instead of hidden.
+
+**Bench numbers, and two rows I want to see the new test on:** `g4i1r0` (real fight, round won 1-0, fitness 46.5,
+739 px, 0.9 % attack, D_right 96.7 %) should come out `path_px >= 739`, `n_step_jump 0`. `g4i1r1` (kill 1, deaths 0,
+fitness −8.211, `reward_terms: null`) should come out with the jump counted and the path far below 1,566 — if it does
+not, say so and the definition needs another look, not a patch.
+
+**Persist the sample arrays per row (capped).** Without them no travel number can be checked by anyone, and the 27
+`invalid:not-live` rows are already un-rejudgeable because their arrays were never written. `g4i1r1` will stay
+undecidable forever for that reason alone.
+
+**150 px does not change.** It applies to `path_px` now. Path >= range, so this can only admit rows that failed on
+range — correct for "did the fighter move", and it is a count-moving change, so I have written it into DECISIONS as
+a declared consequence rather than letting it appear as drift.
+
+**Do not chase the opponent yet.** `opp_span 0.0` on four of five live rows is the bridge number, from the source
+that sat on 1262 for 1,046 samples and on 1112 for 2,108 samples in `g1i0r3` — a zero there is not evidence anyone
+stood still. The probe's opponent track gives a range identical to ours to the pixel on all five rows (176/176,
+176/176, 209/209, 739/739, 1566/1566), which is what mirrored self-play predicts because `hold_decision` presses the
+P2 mirror keys too (`:948-950`) — so it confirms the opponent was driven and measures nothing independently. Until
+the opponent has an independent track, "the wall is now the opponent" is not a finding, it is an unmeasured
+quantity. `g4i1r0` does prove the entry wall is behind us: a round won 1-0 cannot happen in a dead match.
+
+**Label.** `row_validity` has exactly one valid label, `valid:infra-soak`, returned for every consistent live row
+(`:1595-1606`). Rename it `valid:live` and put the run mode in its own field (`run_mode: soak|scored`). Naming only,
+no count changes.
