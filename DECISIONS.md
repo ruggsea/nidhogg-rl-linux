@@ -3522,3 +3522,79 @@ five" reading. The value is written twice from one computation: `id_summary["liv
 (`tools/rows_summary.py`) reads `id_change.live` and treats a **missing** value as not judgeable rather than false.
 To make disagreement impossible it now also reads `id_live` and shouts `LIVE-CONFLICT` when the two differ; on
 tonight's rows they are identical, so no count moves.
+
+## 2026-12-05 (08:0xZ) — travel is `id_me_span` for a definition reason, 150 px stands with the band corrected to 2.9-3.1 %, the tally reads `live`; the policy walked and the rows went live
+
+The engineer pre-empted parts of the 07:4xZ ruling (`33f16e2`) and landed the field fix (`02b163e`, `ff12cc3`).
+Same conclusions, so this records the reasoning rather than a change of mind — with one arithmetic correction and
+two consequences the engineer did not state.
+
+### 1. `id_me_span` is the record, and the reason is that `me_span_range` measures a different thing
+
+Deleting a number that can differ by 176 vs 33 inside one row needs a reason that survives the bridge being made
+fresher. This one does: **`me_span_range` was never a range.** It was `[start_me, best_me]` with
+`best_me = max(...)` and no `worst_me` anywhere in the file, so it answered "how far right of the first sample did
+the fighter get". Two structural failures follow, neither a sampling artefact: a window that walks 400 px left
+reports 0, and a window whose first sample is the fighter's rightmost position reports 0 for the rest of its life.
+No repair to the bridge write path can fix either.
+
+Second, independent reason — the bridge is the same path that froze, and the freeze is not the probe mis-binding.
+`g1i0r3` and `g2i0r3` carry `me_span_range` `[1112, 1112]`; since `best_me` is the maximum over **all 2,108 and
+2,173 samples**, that means every bridge sample read 1112 for 45 s, while the probe's trace of the same record
+covered 52 and 63 px. Both rows have `consistent: true`, i.e. `me_id` equals `probe_me_id`: same object, different
+position trace. That rules out "the probe followed the wrong fighter" and leaves a write/staleness defect in the
+bridge path.
+
+Positive reason, not convenience: `id_me_span` is max−min of `me_x` from the record that the gate, the kill and
+death counters and the actor-attribution check already read. One row, one oracle for travel, kills, deaths and
+identity. `me_span_range` made the row quote travel from one view of the fight and kills from another.
+
+**Half-done, and it must be said:** `them_span_range` is `None` on every row of `20261205-051642`, so the opponent
+side still holds only `opp_span` — the same one-sided advance under a name that does not promise a range. Until
+`them_span_range` is populated, no row may be read as saying how far the opponent ranged.
+
+### 2. 150 px stands. The engineer's band is too wide and the correction makes the failing rows worse, not the bar
+
+`150 px / 45 s = 3.33 px/s` is right. The hold measurement is 219 px per 2.00 s on the pippi dose arm (109.5 px/s);
+the engineer's 230 px (115 px/s) is the same dose read generously. So the bar needs `150 / 115 = 1.30 s` = **2.90 %**
+of a 45 s window, or 1.37 s = **3.04 %** at 109.5 px/s. The band is **2.9-3.1 %**, not "3-4.6 %": nothing in the
+dose arm supports 4.6 %, which would need 72 px/s, a speed never measured.
+
+The correction matters because it removes the excuse. `g0i0r0` spent 3.4 % of the window moving — above the
+2.9-3.1 % requirement — and delivered **15 px, 9 % of expectation**. `g0i0r3` spent 5.2 %, twice the requirement,
+and delivered 123 px, 48 %. So the shortfall is not "the bar sits above what the game grants"; at a movement share
+that should clear it twice over, most of those frames produced no motion at all. That is the attack-animation lock,
+and it is the same fact as 95 % `F_attack` with zero kills.
+
+The bar is now also demonstrably passable below the requirement. In the same run, after generation 4:
+
+| row | `act_pct` dominant | `id_me_span` | result |
+|---|---|---|---|
+| `g4i1r0` | D_right 96.7 | **739 px** | **rounds_won 1**, fitness 46.5 |
+| `g4i1r1` | D_right 99.0 | **1566 px** | 1 kill (see §4) |
+
+So the pre-registered test from 07:04Z — movement share >= 30 % must give `id_me_span` >= 150 — **held on both
+rows, and its falsifier (>= 30 % share with < 150 px) did not fire.** The 150 px number does not move; what moved is
+the policy. This also settles the drift question with evidence rather than argument: the episodes were not live
+because the policy was attacking and not walking. When it walked, the same gate produced 739 and 1,566 px rows, a
+won round and a kill.
+
+### 3. The tally reads one field: `live` (canonical), `id_live` alias, `id_change.live` old schema
+
+`train_win.py:2614` writes `"live": bool(_live_row)` with `live_basis`; `:2619` keeps `id_live` as a one-release
+alias; the computed value remains the gate's own two terms (`_rng >= P1_X_RANGE_MIN and len(_mine) >= 20`,
+`:2315-2317`). `tools/rows_summary.py`'s `live_of()` reads all three, returns the canonical value, counts
+`live-missing` for rows that carry none rather than calling them false, and counts `LIVE-CONFLICT` when the three
+disagree. That is better than my 07:4xZ patch, which stopped at two fields and no missing count; the engineer's
+version stands and mine is superseded.
+
+### 4. Count of record: 41 rows, 6 valid. And a defect in the row that finally won
+
+`20261205-051642` now has 13 rows: **5 valid**, 7 `invalid:not-live`, 1 `invalid:not-scored: acquisition failure`.
+Six-run total: **41 rows, 6 valid, 5 window-aborted, 27 not-live, 3 other-invalid, 6 non-null fitness, 0 floor
+violations, 0 live conflicts, 0 live-missing.** The single-step table from 07:0xZ (32/1) is superseded twice over.
+
+New defect, from the row carrying the night's only kill: `g4i1r1` has `kills 1, deaths 0, rounds 0-0`, travel
+1,566 px, and **`fitness -8.211` with `reward_terms: null`**. A kill cannot cost fitness, and a scored row that
+cannot be decomposed cannot be diagnosed. Both halves go on the reward-term defect already open since 19:05Z; they
+now matter, because for the first time there is a scored row with an event in it.
