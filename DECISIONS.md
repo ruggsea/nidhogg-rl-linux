@@ -4028,6 +4028,12 @@ fault fails 3; `read_xy_test`, `fast_state_test`, `live_field_test`, `travel_pat
   way to break the tie: `8aea3c6` deleted root `nidstate.py`/`train_state.py` as copies and `ea6f783`
   restored them because they were not, so this project has already paid once for judging a copy by
   filename instead of at the pointer.
+- **Rule for the next session (added on the orchestrator's word, 2026-12-05T10:42Z):** a deletion
+  row's evidence must be the **resolved pointer paths, one per pointer**, never the resemblance of two
+  files and never the maker's own claim that the copy is a duplicate. This plan asserted "duplicate of
+  canonical" four times in a row and was wrong all four times, each time by this one test — check the
+  pointers, then write the row. A row with no resolved-path list is unexecutable and must not be
+  written.
 - **Why (b):** the three `065611` rows the orchestrator asked about are not short windows. All 14 rows
   of `20261205-065611-p2511287` are `exit window-complete`, `room 29` (an arena, `ARENA_ROOMS =
   range(26,78)-{69,78}`), with `n_pos` equal to or 2-3 above `samples` (387/385, 1266/1263) — so no
