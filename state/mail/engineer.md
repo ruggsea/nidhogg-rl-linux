@@ -6265,3 +6265,27 @@ times `pgrep -f` matching the shell that carried the pattern in its own command 
 path `/home/ruggsea/nf-p/code_pau/train_win.py` is in the same command). One of those deaths left soak24
 running unwatched for about 13 minutes before I started the watcher by explicit pid; the run itself was
 never at risk. Kill lists now come from `pgrep -x` (comm) or from `/proc`, never from `pgrep -f`.
+
+## 2026-12-05T02:1xZ — every run ends at the first `reset_all`, inside the relaunch, not in play (engineer)
+
+The ending is one shape, and the alarm's own stack names it (the `faaaf2e` dump is what made this
+readable): `train_win.py:3063 <module> -> 2981 main -> 99 reset_all -> train_state.py:1397 run_entry ->
+entry_health.py:475 ensure_entry -> 314 relaunch -> nidlinux.py:349 start_ids -> 162 _wait_game_pid`.
+Run `results/runs/20261205-013225-p1746539` (item 2, two rows including a valid one, span 1090 at duty
+0.965) died there: after `g0i1r2` was discarded for a state/probe disagreement, gen 0 reset the pool and
+the relaunch's fresh instance (wrapper `1789986`) never produced a game pid; the wait was 180 s, the stage
+budget 300 s, `STALL stage=acquire ... used 300s - exiting 3`, and the instance stayed up holding `:88`
+(game `1792275`). `soak23` ended in the sibling shape (`ensure_entry: still not drivable after 3 Returns`,
+relaunch-capped). `a8295dd` bounded the park walk and the entry, but not this wait.
+
+**Fixed (`7d0591c`):** `_wait_game_pid` default 60 s; `start_ids` raises `GamePidTimeout` when no pid
+appears and calls `stop_id(i)` first, so a failed instance is killed before the exception leaves (no
+orphans); `entry_health.relaunch()` catches it, prints `RELAUNCH FAILED (no game pid): ...` and returns
+False; its post-wait loop is 90 s; all three `relaunch()` calls in `ensure_entry` return False at once when
+the relaunch failed. Test `tools/game_pid_timeout_test.py` 6/6 ok: wait returns None in 1.00 s at a 1 s
+bound, `start_ids` raises and kills first (source check), `relaunch()` returns False in 2.00 s on the
+stubbed timeout, and the run's `relaunch_count` stayed 0.
+
+**Relaunched while patching, as ordered:** run `results/runs/20261205-020203-p1808029`, trainer pid
+**1808029**, watcher on that pid (`--must-match code_pau/train_win.py`), `logs/watch25.log` empty, so it
+carries `b5cad79` (held keys) + `a8295dd` (bounded entry) + `7d0591c` is on disk for the next restart.
