@@ -654,3 +654,11 @@ fitness itself. **What it does not limit:** the row's `path_px`, `live`/`validit
 round/kill counts, which are checkable against the stored watch. **Change if:** the term dict (or
 `start_me`, `start_them`, `sum_me`, `real_samples`, `min_abs_dx`) is written with the row and the stored
 series is the one the terms summed.
+
+**Measured on the first run after the fix** (`20261205-194105-p134443`, deploy-20261205-5): the rows
+carry their own outcome — `g0i0r0` `outcome_term: round_boundary`, event `round_advance 29→30` at 29.18 s
+with `outcome: won` from the fitness term; `g0i0r1` `valid:live`, fitness −17.0, `outcome_term: absent`
+with `events: []`; `g0i0r2` `round_boundary` beside `invalid:actor-attribution`. The same run showed the
+next thing to fix, in its own fields: the two advance boundaries each paid a grab and an ffmpeg decode to
+read `tally: {ready: false, yellow: 0, orange: 0}` — an arena→arena advance leaves the arena on screen, so
+no tally is drawn there. The tally is now read only on a `round_match_end` (`row_outcome.needs_tally`).

@@ -17,7 +17,8 @@ fixture test) is the classifier: arena -> a different arena is `round_advance`, 
 This module does not re-decide that; it records which boundaries the episode saw, in order, with their
 times, and it never asserts a winner (the room index does not say who won).
 
-The tally is read ONLY when a boundary was seen: it grabs the window and shells out to ffmpeg, and the
+The tally is read ONLY when a MATCH-END boundary was seen (`needs_tally`), because that is the only
+boundary that puts a READY screen up: it grabs the window and shells out to ffmpeg, and the
 common path must not pay for it (the same trade as the spy ping in `enter_live.spy_alive`).
 """
 from __future__ import annotations
@@ -57,6 +58,17 @@ def event(prev_room, cur_room, at_s, outcome=None, source="train_win.play:room_c
     b["outcome"] = outcome
     b["source"] = source
     return b
+
+
+def needs_tally(events):
+    """Is a READY-screen tally worth a grab? Only a MATCH END puts one on the screen.
+
+    Same rule as everywhere else here: do not pay for a measurement that cannot be there. An
+    arena -> arena advance leaves the arena on screen (no tally drawn, no READY screen), and the
+    first deployed run proved it: two advance boundaries each paid a grab and an ffmpeg decode to
+    read `ready: False, yellow: 0, orange: 0`, which is a fact about the screen, not the score.
+    """
+    return any(e.get("kind") == "round_match_end" for e in (events or []))
 
 
 def _load_tally():

@@ -2772,8 +2772,9 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     _row_ep = ep
     if _row_ep is None and None not in (_row_iid, _row_rep):
         _row_ep = _row_iid * REPS_THIS_RUN + _row_rep
-    # THE OUTCOME THE ROW CARRIES: its own transitions, and a tally read only if there was one.
-    _oc = (_ro.outcome(outcome_events, _ro.tally_read(mgr.iid) if outcome_events else None)
+    # THE OUTCOME THE ROW CARRIES: its own boundaries, and a tally read only at a MATCH END (the only
+    # boundary that puts a READY screen up).
+    _oc = (_ro.outcome(outcome_events, _ro.tally_read(mgr.iid) if _ro.needs_tally(outcome_events) else None)
            if _ro is not None else
            {"term": OUTCOME_TERM, "events": [], "tally": None,
             "source": "row_outcome module unavailable"})

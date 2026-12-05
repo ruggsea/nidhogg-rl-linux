@@ -57,6 +57,11 @@ check("a boundary names both rooms, the time and its classifier",
                                           "from_name", "to_name")),
       json.dumps(two["events"][0]))
 
+# ---- the tally is only worth a grab at a match end ----------------------------------------------
+check("an arena advance does NOT ask for a tally", ro.needs_tally([adv]) is False)
+check("a match end DOES ask for a tally", ro.needs_tally([end]) is True)
+check("no boundary, no tally", ro.needs_tally([]) is False)
+
 # ---- the tally, when there is one ---------------------------------------------------------------
 with_tally = ro.outcome([adv], {"ready": True, "yellow": 1, "orange": 0})
 check("a READY tally on top of a boundary -> round_boundary+tally",
@@ -83,8 +88,8 @@ if row:
           '"outcome_events": _oc["events"]' in body and '"outcome_tally": _oc["tally"]' in body)
 check("a boundary is recorded when it is seen (not inferred at the end)",
       "_ev = _ro.event(prev_room, _room" in src and "outcome_events.append(_ev)" in src)
-check("the tally is read only when there was a boundary",
-      "_ro.tally_read(mgr.iid) if outcome_events else None" in src)
+check("the tally is read only at a match end",
+      "_ro.tally_read(mgr.iid) if _ro.needs_tally(outcome_events) else None" in src)
 check("meta.json names the run default as a default",
       re.search(r'"outcome_term_default": OUTCOME_TERM', src) is not None)
 check("the row's validity is the row's own label", '"validity": row_validity(' in src)
