@@ -1039,3 +1039,24 @@ Entry/reset work stays the priority per the supervisor; I have stopped cleanup (
 `040517`'s twelve rows are all room 29, `inert_entry=False`, duty ~0.99, travel 41-141 px, 0 kills, 0 deaths — the
 same sub-150 px story, now across two generations. The gen 1 rows (`g1i0r0` 122 px, `g1i1r0` 141 px) are the
 closest to the gate so far.
+
+## 04:5xZ — 040517 is 14/14 `invalid:not-live`; entry fine; ONE test kills both the label and the reward; four
+## rows moved 0.0 px in the window and the gate moved them 18/52/52/76 px with a single press
+
+- `20261205-040517-p2119693`, 14 rows (2 gens): 14 `invalid:not-live`, 0 valid, all `inert_entry=False`,
+  `exit=window-complete`, 2073-2164 samples. The entry and the reset are not the step that dies.
+- The step is one test after the window, `train_win.py:2207-2245`: `_live = (probe me_x range >= 150 px)`.
+  Travel here is 0-141 px, so `id_live=False` (that is the `invalid:not-live` label) and, in the same block,
+  `id_reward_invalid=True` -> `no_match=True` -> `fitness=None`. One number, both outcomes: no label, no reward.
+- Why travel is short while the decision is held: FOUR of the 14 rows have `me_span_range` **0.0 px** over
+  2073-2155 samples with `hold_duty` 0.95-0.99 and 7-19 switches, and each was followed by the control gate:
+  `g0i0r3 answered a 'a' press by 18.0 px after a 0.0 px window`, `g1i0r1 'd' by 52.0`, `g1i0r2 'a' by 52.0`,
+  `g1i1r0 'd' by 76.0`. A press moves the fighter; the hold does not.
+- Dose arm (cf98974 + pulse arm, deployed 04:39Z, runs in the NEXT cycle's process): `hold2_px` = px moved by one
+  2.00 s keydown, `pulse2_px` = px moved by ~15-20 presses over the same 2.00 s, `pulse2_n` = the press count.
+  Both ~18 px = the game answers press events only -> the window's actuator becomes a pulse (my next change);
+  pulse >> hold = the hold works at entry and something in the window blocks it (the next question).
+- Cleanup note, not acted on: `/home/ruggsea/nf-p/pau86/train_win.py` is a Nov-26 snapshot (57,580 B) and nothing
+  reads it — the loop runs the absolute `/home/ruggsea/nf-p/code_pau/train_win.py` (md5 `70d9331f` matches this
+  checkout), and Python puts the SCRIPT's directory on `sys.path`, not the cwd, so `import train_win` in tools
+  resolves to `code_pau`. No name in `code_pau`/`pau86` refers to the pau86 copy.
