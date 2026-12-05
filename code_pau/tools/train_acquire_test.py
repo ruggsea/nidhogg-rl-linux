@@ -227,6 +227,33 @@ class PickPairAtTheFightingHeight(unittest.TestCase):
         self.assertEqual({me["id"], them["id"]}, {103276, 103158})
         self.assertIn("press test", TW._PICK_WHY)
 
+    def test_the_opponent_is_the_other_type_word_even_when_our_own_type_is_nearer(self):
+        """Measured 2026-12-05T09:4xZ, run `20261205-093329` g0i1r3: our actor 104158 (244, y=192) and
+        the nearest other record a 244 at (975,160), 82 px away, while the real opponent 103820 (155)
+        stood 294 px away. The pair then held one type, `_by` collapsed to a single key and the log said
+        `probe not started (pair is not one 155 and one 244)` - no travel, no reward.
+
+        Falsifier: with the pre-patch rule (nearest of any type) `them` is 103158, same type as us.
+        """
+        census = [{"id": 104158, "type": 244, "x": 1025.0, "y": 192.0},
+                  {"id": 103158, "type": 244, "x": 975.0, "y": 160.0},
+                  {"id": 103820, "type": 155, "x": 763.0, "y": 160.0},
+                  {"id": 103977, "type": 244, "x": 513.0, "y": 128.0}]
+        me, them = TW._pick_pair(census, measured_id=104158, measured_type=244)
+        self.assertEqual(me["id"], 104158)
+        self.assertEqual(them["id"], 103820)
+        self.assertEqual(them["type"], 155)
+        # and the caller can now build the two-key mapping it needs
+        self.assertEqual({me["type"], them["type"]}, {155, 244})
+
+    def test_a_census_with_no_cross_type_partner_still_returns_our_record(self):
+        """One type word only: `them` is the nearest other record, and the caller's own check refuses it."""
+        same = [{"id": 1, "type": 244, "x": 10.0, "y": 192.0},
+                {"id": 2, "type": 244, "x": 20.0, "y": 160.0}]
+        me, them = TW._pick_pair(same, measured_id=1, measured_type=244)
+        self.assertEqual(me["id"], 1)
+        self.assertEqual(them["id"], 2)
+
 
 class RoundPick(unittest.TestCase):
     """The two round guards, on the census measured 2026-12-03T06:2xZ (room 29)."""

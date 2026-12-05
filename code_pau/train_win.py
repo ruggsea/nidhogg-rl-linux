@@ -604,14 +604,22 @@ def _pick_pair(recs, measured_id=None, measured_type=None, moving_ids=None):
             others = [r for r in recs if r is not hit]
             if not others:
                 return hit, None
+            # THE OPPONENT IS THE OTHER TYPE WORD (measured 2026-12-05T09:4xZ, run 20261205-093329
+            # g0i1r3: our actor 104158 (244, y=192) with the nearest other record being 103158, also a
+            # 244 at y=160, 82 px away against the real opponent 103820 (155) 294 px away). The pair
+            # then held two records of one type, `_by` keyed by type collapsed them, and the log said
+            # `probe not started (pair is not one 155 and one 244)` - no travel, no reward, one more
+            # not-live row. `tools/fast_state.pick_pair` has always filtered cross-type here; this
+            # function did not.
+            cross = [r for r in others if r.get("type") != hit.get("type")]
             # THE OPPONENT IS A RECORD THAT MOVES WITH THE GAME. Measured 2026-12-03T05:4xZ
             # (supervisor): the opponent 103568 stood at y=160 while we stood at y=192, so a floor test
             # alone cannot find it, and a roster sprite can be nearer in x (sprite 999001 at (1210,136)
             # is 65 px from us against the opponent's 213). So: prefer records seen moving, then records
             # on the round floor over the select overlay's sprites (y=96..160), then the nearest.
-            pool = [r for r in others if r["id"] in moving_ids] if moving_ids else []
+            pool = [r for r in cross if r["id"] in moving_ids] if moving_ids else []
             if not pool:
-                pool = others
+                pool = cross or others
             try:
                 from tools.entry_health import FLOOR_Y as _FLOOR_Y
                 floor = [r for r in pool if r["y"] >= _FLOOR_Y]
