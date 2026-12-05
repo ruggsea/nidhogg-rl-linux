@@ -38,6 +38,15 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 
+VK_TO_KEYSYM = {
+    13: "Return", 27: "Escape", 32: "space",
+    65: "a", 68: "d", 83: "s", 87: "w",
+    70: "f", 71: "g",       # F = attack, G = jump (were unmapped -> written to a file the game never reads)
+    77: "m", 78: "n",       # P2 attack / jump (P2 walk/sword are the arrows above)
+    37: "Left", 38: "Up", 39: "Right", 40: "Down",
+}
+
+
 def instance_app(iid):
     """Each instance runs its OWN copy of the bundle.
 
@@ -682,13 +691,7 @@ class InstanceManager:
         # through nidlinux.key (xdotool/spy) with a short hold so GameMaker sees them.
         if sys.platform != "darwin":
             import nidlinux as n
-            _map = {
-                13: "Return", 27: "Escape", 32: "space",
-                65: "a", 68: "d", 83: "s", 87: "w",
-                70: "f", 71: "g",   # F = attack, G = jump (were unmapped -> written to a file the game never reads)
-                77: "m", 78: "n",   # P2 attack / jump (P2 walk/sword are the arrows above)
-                37: "Left", 38: "Up", 39: "Right", 40: "Down",
-            }
+            _map = VK_TO_KEYSYM          # one map; train_win's hold path reads the same constant
             codes = code if isinstance(code, tuple) else (code,)
             for part in codes:
                 keysym = _map.get(int(part), None)

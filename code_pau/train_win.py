@@ -847,6 +847,120 @@ def _acquire_episode(mgr, log=print):
 _P2_MIRROR = {65: 37, 68: 39, 70: 77, 71: 78}   # P1 a->P2 Left, d->Right, f->attack m, g->jump n
 
 
+# ---------------------------------------------------------------- item 2: two-sided travel
+# The decision is put on the keys and LEFT THERE until it changes. `mgr.press()` is keydown +
+# 0.12 s + keyup, issued once per HOLD_TICKS=8 samples, so at ~2.5 samples/s the keys were down
+# about 4% of the window and our fighter travelled 26-84 px in 45 s against the liveness floor of
+# 150 px (run 20261204-225848-p1449932: id_me_span 84.0/27.0/29.0). Held instead of tapped, the same
+# decisions give roughly 100% duty. Keys are released on every exit path (episode start, the READY
+# accept press, episode end) and are never put down outside `nidmem.ARENA_ROOMS` (rule 2: D/A in a
+# menu are sliders and language, and a held key keeps acting while a menu is up).
+_HELD = {}          # iid -> tuple of keysyms down right now
+_HOLD_S = {}        # iid -> seconds with at least one key down (duty numerator)
+_HOLD_TOT = {}      # iid -> seconds this accounting observed
+_HOLD_SW = {}       # iid -> decision changes that moved a key
+_HOLD_LAST = {}     # iid -> monotonic time of the last change
+
+
+def _decision_vks(code):
+    """The decision's VK codes plus the P2 mirror of each one (both fighters are driven, both live)."""
+    vks = list(code if isinstance(code, (tuple, list)) else (code,))
+    out = []
+    for v in vks:
+        out.append(v)
+        try:
+            p2 = _P2_MIRROR.get(int(v))
+        except (TypeError, ValueError):
+            p2 = None
+        if p2 is not None and p2 not in out:
+            out.append(p2)
+    return out
+
+
+def _keysyms_for(code):
+    out = []
+    for part in _decision_vks(code):
+        try:
+            k = TS.VK_TO_KEYSYM.get(int(part))
+        except (TypeError, ValueError):
+            k = None
+        if k and k not in out:
+            out.append(k)
+    return out
+
+
+def _account(iid, t):
+    el = t - _HOLD_LAST.get(iid, t)
+    if el > 0:
+        _HOLD_TOT[iid] = _HOLD_TOT.get(iid, 0.0) + el
+        if _HELD.get(iid):
+            _HOLD_S[iid] = _HOLD_S.get(iid, 0.0) + el
+    _HOLD_LAST[iid] = t
+
+
+def hold_decision(mgr, code):
+    """Put `code` on the keys and leave them down. False when the room is not an arena."""
+    iid = mgr.iid
+    try:
+        from nidmem import ARENA_ROOMS as _AR
+        r = read_room_now(iid)
+        inside = r is not None and int(r) in _AR
+    except Exception:
+        inside = False
+    if not inside:
+        release_held(mgr)
+        return False
+    want = tuple(sorted(_keysyms_for(code)))
+    have = _HELD.get(iid, ())
+    t = time.monotonic()
+    _account(iid, t)
+    if have != want:
+        for k in have:
+            if k not in want:
+                _n_keyup(iid, k)
+        for k in want:
+            if k not in have:
+                _n_keydown(iid, k)
+        _HELD[iid] = want
+        _HOLD_SW[iid] = _HOLD_SW.get(iid, 0) + 1
+    return True
+
+
+def release_held(mgr):
+    """Release everything this instance holds (episode start, READY accept, episode end)."""
+    iid = mgr.iid
+    t = time.monotonic()
+    _account(iid, t)
+    for k in _HELD.pop(iid, ()):
+        _n_keyup(iid, k)
+
+
+def reset_hold(mgr):
+    """Start an episode's hold accounting from zero."""
+    release_held(mgr)
+    iid = mgr.iid
+    _HOLD_S[iid] = 0.0
+    _HOLD_TOT[iid] = 0.0
+    _HOLD_SW[iid] = 0
+    _HOLD_LAST[iid] = time.monotonic()
+
+
+def hold_stats(iid):
+    """(duty = seconds held / seconds observed, switches) for the episode row."""
+    tot = _HOLD_TOT.get(iid, 0.0)
+    return (round(_HOLD_S.get(iid, 0.0) / tot, 3) if tot > 0 else None, _HOLD_SW.get(iid, 0))
+
+
+def _n_keydown(iid, keysym):
+    import nidlinux as _n
+    _n.keydown(iid, keysym)
+
+
+def _n_keyup(iid, keysym):
+    import nidlinux as _n
+    _n.keyup(iid, keysym)
+
+
 def _mirror_p2(mgr, code):
     """Press the P2 key that mirrors a P1 action. Neutral (0) presses nothing."""
     try:
@@ -1606,6 +1720,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     _stuck_checked = 0.0        # the rule reads the screen, so ask it at most every 2 s
     from tools import entry_health as _eh   # the ONE stuck rule (DECISIONS 2026-12-03T01:25Z)
     _eh.forget(mgr.iid)                     # a new episode starts from a fresh observation
+    reset_hold(mgr)                         # no key from the last episode stays down (rule 2)
     # ONE STUCK RULE (Ruggero 2026-12-03T02:20 Vienna "Cleanup and refactoring"; ruling in
     # DECISIONS 2026-12-03T01:25Z). This loop no longer holds a threshold of its own: it asks
     # `entry_health.stuck`, which decides on the game's own room counter plus the direct read
@@ -1969,6 +2084,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         # the next round, which is the only way to get more than ONE round of signal
         # into a 45 s window (measured: every episode was exactly 1 round, 42/42).
         if next_accept_t and time.time() >= next_accept_t:
+            release_held(mgr)                 # never accept a round with a direction key down
             mgr.press(13)
             next_accept_t = 0.0
         # relative approach speed, for strike timing (see neuro.obs_vector input 5)
@@ -1989,9 +2105,12 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             hold_left = HOLD_TICKS
         hold_left -= 1
         if held_code:
-            mgr.press(held_code)
-            _mirror_p2(mgr, held_code)
+            hold_decision(mgr, held_code)     # item 2: the keys stay down until the decision changes
         time.sleep(0.02)
+
+    release_held(mgr)                       # the window is over; nothing may stay down
+    _h_duty, _h_sw = hold_stats(mgr.iid)
+    print(f"  {tag}: hold_duty={_h_duty} hold_switches={_h_sw}", flush=True)
 
     # ID-CHANGE OUTCOME (critic 00:57Z step 4; fixes critic 09:40Z defects 1-3). P1 = object
     # 155 = us (drawn yellow), P2 = object 244 = them (drawn orange), roles corrected
@@ -2249,6 +2368,8 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "rep": _row_rep, "ep": _row_ep,
                     "no_match": bool(no_match), "exit": exit_reason,
                     "samples": real_samples, "inert_entry": bool(inert),
+                    # item 2 (two-sided travel): how much of the window a key was actually down
+                    "hold_duty": _h_duty, "hold_switches": _h_sw,
                     "inert_opponent": bool(inert_opponent),
                     "opp_span": _th_span, "me_span_range": [start_me, best_me],
                     "kills": them_deaths, "deaths": me_deaths,
