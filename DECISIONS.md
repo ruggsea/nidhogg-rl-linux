@@ -3120,3 +3120,60 @@ is *also* judged dead by an independent read (then the threshold is not the bind
 frozen-read rows turn out to be the majority of the sub-150 rows (then the read is the problem, not the policy).
 **Evidence:** `results/runs/20261205-{031005,033001,035214,040517}/episodes.jsonl`,
 `code_pau/train_win.py:2165-2172,2375`, `code_pau/tools/death_detector.py:53`.
+
+## 2026-12-05 (05:0xZ) — Three short rulings: how the tally is counted, the sample floor, and the count is six (five at the ruling)
+
+### 1. The tally is counted from `validity`, and a `window-complete` exit with `invalid:not-live` is a failure
+
+- **`episodes.jsonl` holds every row**, invalid ones included. A failed entry that never opened a window writes no row;
+  the only rows in a log and not in the file belong to runs with **no row at all** (`20261205-003016` holds
+  `meta.json` only). Entry failures are therefore counted as *runs without rows*, never folded into a row count.
+- **The valid-row count is taken from the row's `validity` field**, never from `exit`. `exit` says how the window
+  closed (`window-complete`, `stall`, …) and is true of good and bad rows alike; `validity` says whether the row may
+  be used. Every row also carries both, e.g. `exit=window-complete validity=invalid:not-live`.
+- **Anything whose `validity` does not start with `valid:` is a failure**, whatever its `exit` was. A
+  `window-complete` window carrying `invalid:not-live` is a failure and counts as one. `invalid:actor-attribution` is
+  also a failure (the identity of the fighter was unmeasured or inconsistent), counted under its own label so the
+  reasons stay separable.
+- **The four newest runs, counted by hand from `validity`** (read on pippi 05:0xZ, not from `exit`):
+
+| run | rows | `valid:*` | `invalid:not-live` | `invalid:actor-attribution` | `window-complete` exits |
+|---|---|---|---|---|---|
+| `031005-p1978291` | 6 | 1 | 5 | 0 | 6 |
+| `033001-p2025454` | 3 | 0 | 1 | 2 | 3 |
+| `035214-p2082085` | 2 | 0 | 2 | 0 | 2 |
+| `040517-p2119693` | 12 | 0 | 12 | 0 | 12 |
+| **four runs** | **23** | **1** | **20** | **2** | **23** |
+
+Every one of those 23 rows exited `window-complete`; if the count were taken from `exit` it would read 23 good rows
+instead of 1. That is the whole reason for this ruling.
+
+### 2. Sample floor: yes — `n_pos >= 50` and `live` true, below that no fitness
+
+A row counts in the tally only if `len(me_x) >= 50` **and** the row's liveness test passed. Below that it keeps the
+label `invalid:window-aborted` and contributes **no** fitness value (not `0.5`, not a default).
+
+Why 50: the measured rate on these windows is ~48 Hz (2,158 samples in a 45 s window; 2,066 in 45 s), so 50 is
+about **one second**. Under one second the row's own statistics are noise, measured: the 7- and 9-sample windows of
+`031005` reported our travel as 5.0, 4.0, 5.0, 4.0 px, which is the size of one position step, and `033001`'s
+1,740-sample row reported 75 px. A floor at 1 s admits a legitimate short window (a 3 s window is ~144 samples) and
+rejects the four rows above. It matters because those rows are currently scored anyway: `031005` gave instance 0
+`fit=0.5`, and `035214` gave `fit=3.0` and `fit=11.5`, all from `reward_invalid=True` rows.
+The floor is not the only test — a 2,066-sample window with `opp_span=5` px passes it and is still a statue row, so
+those are counted apart as `suspect:statue` (`opp_span < 24` px over a full window) rather than as valid.
+
+### 3. The reset count is six, and it was five when I ruled; `031005` is the fifth and `040517` is the sixth
+
+- **Five at the ruling (03:44Z)**, `20261205-031005` being the fifth: it started 03:10Z after `7d0591c`, reached
+  `[reset] sweeping` at 03:28:12, and the re-entry then failed with `RELAUNCH-CAP 1/3` — attempts left — and the
+  300 s stage budget spent. The trigger written in the amendment was met exactly.
+- **It has since happened again, so the count is now six**: `20261205-040517` (log `soak_loop_20261205-040512.log`)
+  reached `[reset] sweeping` at line 300, then `RELAUNCH-CAP 1/3` with the stack `train_win.py:112 reset_all ->
+  entry_health.py:486 ensure_entry`, and continued to gen 1 only because the external loop relaunched the pool.
+- **So the ruling does not change, it is confirmed**: `reset_all` loses the right to start an instance — sweep, write
+  the reason, exit 0, and let the loop relaunch. What is left to do is to write that, not to decide it. The run also
+  shows why: after the failed in-process re-entry the external relaunch produced gen 1 rows (`g1i0r0` travel 122 px,
+  `g1i1r0` 141 px, `inert_entry=False`, room 29), i.e. the pool relaunch is the thing that works.
+- **Not counted as new failures:** entry failures that never reach a reset (`RELAUNCH-CAP 1/3` at `main:2904`, which
+  every run tonight shows at start-up). They are the entry path, a different step, and are tracked separately in the
+  validity table above.
