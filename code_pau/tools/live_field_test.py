@@ -51,14 +51,15 @@ def source_checks(tw_path):
     check("`live_basis` names the numbers behind the value",
           '"live_basis"' in src and "_dd.P1_X_RANGE_MIN" in src.split('"live_basis"', 1)[1][:300])
     check("the row log line prints the value",
-          "live={bool(_live_row)} basis=probe me_x range" in src)
+          "live={bool(_live_row)} basis=probe path_px" in src)
     check("the gate and the basis use the same constant",
           src.count("_dd.P1_X_RANGE_MIN") >= 2,
           "count=%d" % src.count("_dd.P1_X_RANGE_MIN"))
-    # The value must still be the gate's own terms, not a new one.
-    check("liveness is still the gate's own two terms",
-          "_live = bool(_rng is not None and _rng >= _dd.P1_X_RANGE_MIN" in src
-          and "and len(_mine) >= 20)" in src)
+    # The value must still be the gate's own terms, not a new one. Since the critic's 08:2xZ ruling the
+    # floor applies to path_px (`|dx|` over consecutive valid samples, jumps excluded and counted), not
+    # to the raw range; the terms are the same two (a valid-sample count and the 150 px floor).
+    check("liveness is the path gate's two terms",
+          '_live = bool(_tr["n_valid"] >= 20 and _path >= _dd.P1_X_RANGE_MIN)' in src)
     # ONE TRAVEL NUMBER (critic 2026-12-05T07:4xZ): the probe's range of me_x is the travel; the
     # window-samples' `me_span_range` was `[start_me, best_me]`, a one-sided advance whose name
     # promised a span, and it understated the probe by up to 5x. It must not come back.
