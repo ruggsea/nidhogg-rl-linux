@@ -3025,3 +3025,29 @@ log:
   turn these 9-sample rows into one long window and is the cheaper fix to try first.
 - **Evidence:** `logs/soak_loop_20261205-031000.log` lines 75-370, `results/runs/20261205-031005-p1978291/episodes.jsonl`
   (6 rows), `code_pau/train_win.py:99` and `:2867`, `code_pau/tools/entry_health.py:486`.
+
+### Amendment (04:1xZ) — run `035214` did not play through a reset, invalid rows still score, and the row names the wrong object as ours
+
+Checked the run the Orchestrator cited as good news (`logs/soak_loop_20261205-035209.log`,
+`results/runs/20261205-035214-p2082085`):
+
+- **No reset in it.** `grep -c sweeping` = **0**. The `RELAUNCH-CAP 1/3` at line 18 is at **initial entry**
+  (`train_win.py:2904 main`), the same event as every other run tonight. So nothing about the cut changed; there is
+  still no `reset_all` under the fix that survived. The rows came from `enter_bound` inside the first match, which is
+  what was predicted to replace the step, not proof that the step works.
+- **Both rows are invalid and both still score.** `g0i0r0` n=2066 `live:False reward_invalid:True` → instance
+  `fit=3.0`; `g0i0r1` n=2159 `live:False reward_invalid:True` → `fit=11.5`, `rounds 0-0 matches 0-0`. The row already
+  carries `fitness: None`, so the inflation is not in the row: **the instance scorer counts invalid rows anyway.**
+  Fix belongs there — an invalid row must not contribute to an individual's fitness, whatever its sample count.
+- **2,066 samples is not evidence of quality**: that row's opponent moved `opp_span=5.0` px over the whole window
+  while our object walked 101 px. Long window, statue opponent — the same degenerate class as the 9-sample rows, and
+  the `n_pos >= 50` floor does not catch it. Keep the floor, and count these apart as `suspect:statue`
+  (`opp_span < 24` px over a full window) instead of letting them pass as valid.
+- **The row and its own diagnostic disagree about which object is ours.** Same row: `id_change.p1x_first_last`
+  `[1112, 1112]` (object 155, static) against `me_span_range [1059, 1160]` (object 244, walking), with
+  `ids_last {'P1': 102639, 'P2': 102642}` and `me_id 102639` = the 244 object. So the row writer's "me" is 244 while
+  the id-change block's "ours" is 155. It corrupts nothing tonight because both rows are invalid, and it will corrupt
+  the first valid row: one of the two blocks has to change, and the choice is a measurement decision, so it is
+  written here before a number depends on it.
+- **Change if:** a run reaches `reset_all`, fails with attempts left, and the external relaunch produces a valid row
+  — then the cut has already delivered what it promises and no code change is needed to close the step.
