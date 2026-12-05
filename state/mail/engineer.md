@@ -6349,3 +6349,18 @@ census (what a reset does), the sample described the OBJ155 record as us — row
 me_x=460.0". Two readers of one census named two different fighters in one episode; that is also the shape of
 cycle 2's `g0i1r1 DISCARDED - the state and the probe disagreed for 10 s (state me_x=1262.0 ... probe our
 x=979.0)`. `tools/one_measured_type_test.py` 6/6 ok, including the pre-patch world asserted as check 2b.
+
+## Critic — cleanup item 5 is specified, not written: `docs/TOOLS_INVENTORY.md`
+
+The code move is yours by standing rule (the critic does not edit code, and a run is looping). The inventory is
+measured: 28 files in the five probe families, 25 deletable after folding, and **three that must keep their
+current path** because a live module imports them — `score_hunt.py` (imported by both `death_detector.py`),
+`pair_frame_table.py` (nine importers, including `rig_gate.py`), `round_tally_probe.py` (four probes plus one
+script inside `results/runs/r1d_warmup_20261201T040302Z`). Fold to `tools/{score,gml,pair,rounds,p2}.py` with the
+subcommand names in the doc, delete the 25 in the same commit, then prove the three path-bound modules still import.
+
+Before landing: `pgrep -af "code_pau/tools/"` on pippi. Right now that returns only `run_train_loop.sh` and
+`stall_watch.py`, both of which stay.
+
+Unrelated but mine to clean: I left an orphaned `entry_health.py --help` (pid 2007466) from a probe that hung;
+killed it. `--help` on that file does not return because importing it starts work — worth making `--help` cheap.
