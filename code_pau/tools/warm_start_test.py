@@ -91,8 +91,15 @@ def check_provenance():
                    '"inherited_from": dict(INHERIT)',
                    '_m["inherited_from"] = dict(INHERIT)',
                    '"warm_seed": {"path": WARM_SEED',
-                   '_r["gen"] = gen', '_r["parent_gen"] = PARENT_GEN'):
+                   '"gen": _row_gen, "parent_gen": PARENT_GEN'):
         assert needle in src, f"train_win.py no longer writes {needle}"
+    # ONE WRITER FOR ONE FACT: a row's gen/parent_gen are stamped where the row is built. The caller
+    # used to stamp its scheduled `runs` afterwards and the retry path never passed through it, so a
+    # retry row carried the hardcoded None and the seed was written with `gen: null` forever.
+    assert '"gen": None, "parent_gen": None' not in src, \
+        "play() hardcodes a null gen again; provenance must come from the tag"
+    assert '_r["gen"] = gen' not in src, \
+        "a second writer for the row's generation is back (the retry path bypasses it)"
     print("  parent_gen carried from the seed (gen-less seed -> None); INHERIT names gen/fitness/"
           "run_dir/path; the seed is not in /tmp; md5 of a missing file -> None; row and meta.json "
           "writers carry all of it  OK")

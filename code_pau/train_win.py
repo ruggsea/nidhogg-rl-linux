@@ -2999,7 +2999,14 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
            # batch after a restart read `parent_gen: null` - a warm start whose row does not say
            # what it inherited cannot be audited. The caller sets both (`gen`, `parent_gen`); these
            # are the defaults for a direct call.
-           "gen": None, "parent_gen": None}
+           # ...STAMPED HERE, WHERE THE ROW IS BUILT (2026-12-05T22:2xZ). These were hardcoded None and
+           # the caller stamped its `runs` list afterwards - but the RETRY path calls play() directly
+           # (`for k, i in enumerate(missing)`) and never passed through that loop, so a retry's row
+           # carried `gen: None` while episodes.jsonl showed the gen parsed from the same tag. It cost
+           # the whole parent chain: on run `20261205-213949-p406610` gen 0 printed
+           # `2 individuals had no match, resetting`, the retry won the generation, and the seed was
+           # written with `gen: null` - so the next batch would again read `parent_gen: None`.
+           "gen": _row_gen, "parent_gen": PARENT_GEN}
     log(f"  {tag} (inst {mgr.iid}): fit={fitness:.1f} rounds {rounds_won}-{rounds_lost} "
         f"matches {matches_won}-{matches_lost}")
     # END-OF-EPISODE RESTART. A round ends when the episode ends, and the state file then
@@ -3532,15 +3539,10 @@ def main():
                                  gen * 997 + i * 7 + rep, f"g{gen}i{i}r{rep}",
                                  ep=i * getattr(args, "reps", 2) + rep)
                             for rep in range(getattr(args, "reps", 2))]
-                    # EVERY RESULT NAMES ITS GENERATION AND ITS PARENT (supervisor
-                    # 2026-12-05T21:45Z). Neither key existed on a result, so the seed writer's
-                    # `best_overall.get("gen")` wrote None, the next batch's `warm_start` read
-                    # `parent_gen None`, and every row of every batch after a restart said
-                    # `parent_gen: null` - a warm start whose row cannot say what it inherited.
-                    for _r in runs:
-                        if _r:
-                            _r["gen"] = gen
-                            _r["parent_gen"] = PARENT_GEN
+                    # NO STAMPING HERE (2026-12-05T22:2xZ). This loop used to write `gen`/`parent_gen`
+                    # onto its `runs` only; play() now stamps every row it returns, from the tag it was
+                    # given, so the scheduled rows and the RETRY rows cannot disagree about which
+                    # generation they are. One fact, one writer.
                     valid = [r for r in runs if r and not r.get("no_match")]
                     if not valid:
                         results[i] = runs[0] if runs else None
