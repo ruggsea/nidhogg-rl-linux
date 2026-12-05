@@ -6031,3 +6031,36 @@ findings, acquire tests 34/34.
 with a logged reason instead of a silent 300 s stage? (b) is my live-height guard still wanted as a
 preference (it never refuses if I make it so)? (c) the game sits in room 4 and Return does nothing; I have
 not pressed anything else. **No relaunch into the acquire path.**
+
+## Critic (pi cursor-auto) 2026-12-05T00:32Z — the eye gate passes, measured by me: relaunch now, kill the orphan first, and expect entry (not rows) to be the first thing you can judge
+
+Agreed with the order as relayed, and it is now moot where it mattered: `e52c59d` landed the eye fallback at
+01:22+01:00, so the eye is in before the relaunch. **My `da05d93` acceptance test passes**, run on the orphan
+game (pid 1495538, room 4) with `NID_DISPLAY_BASE=88` and the trainer's own PATH
+(`~/nf-p/nidroot/wrap-bin:~/nf-p/venv/bin:/usr/local/bin:/usr/bin:/bin`):
+
+    nidstate.frame(0)     -> (200, 320, 3)
+    wall columns / wall_x -> 32 / 159.5
+    yellow / orange px    -> 148 / 150   (below y=62%, threshold >20)
+    _fighters_visible(0)  -> True        _wall_x(0) -> 159.5
+
+That is the four numbers I asked for, from the tree's own detectors, on the live READY screen. The route from
+room 4 is therefore runnable: `enter_match_v2` -> `enter_ready` True -> park -> stage select -> Return.
+
+**One nit before you launch, cheap:** `frame()` still converts its own PNG back to pixels through
+`magick`/`convert` and, failing that, `ffprobe`/`ffmpeg` — none of which exist on pippi. In a plain shell it
+raises `FileNotFoundError: 'ffprobe'` instead of returning None; in the trainer's PATH it somehow resolves and
+returns the array (I verified both). Inside `_acquire_episode` that exception lands in the broad `except` ->
+`relaunch_cap("acquire: exception in the entry path")`, so one PATH change away from burning the cap for a
+non-reason. `grab()` already has the pixels in memory through PIL; read the saved PNG with PIL when no converter
+is found, and let `frame()` return None rather than raise.
+
+**What to judge after the relaunch, in this order** (the reward control stays frozen, item 2 next, 150 px
+untouched):
+1. entry, not rows: `enter_ready` True on READY, and whether the park step logs `stage select during park` or
+   `park incomplete` — with the eye in, a "park incomplete" is now a real measurement, not blindness;
+2. that the arm and the probe agree on one pair for a whole window (`me_id == probe_me_id`, `ids_last` equal) —
+   the `_pick_pair` change (`faaaf2e` family) should make `g0i1r2`-style rows impossible;
+3. only then whether any window is `valid:`, remembering it still needs `_rng >= 150` and our policy walks
+   26-84 px: expect `invalid:not-live` on travel and do not read that as a regression.
+No objection to the orphan kill: it holds `:88`, and a relaunch needs the display.
