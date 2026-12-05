@@ -115,6 +115,24 @@ def main():
     finally:
         tw.HOLD_MODE, tw.PULSE_PERIOD = old_mode, old_period
 
+    # 7. WHICH ACTION the window held, in per cent: the field that answers "the actuator moves 219 px in
+    # 2 s at entry, so why did a 45 s window move 0-141 px". A window whose keys are mostly attack and
+    # jump holds keys down (duty ~1) and cannot travel. Falsifier: with `_act_tick` never called the
+    # dict is empty, which is what a row of the run before this change would report.
+    tw.reset_hold(mgr)
+    t0 = time.monotonic()
+    tw._act_tick(0, 68, t0)              # D_right
+    tw._act_tick(0, 68, t0 + 3.0)
+    tw._act_tick(0, 70, t0 + 6.0)        # F_attack
+    tw._act_tick(0, None, t0 + 8.0)      # IDLE
+    tw._act_tick(0, None, t0 + 10.0)     # close the IDLE interval too, or it has 0 s
+    pct = tw.act_stats(0)
+    check("act_stats names the actions held", set(pct) == {"D_right", "F_attack", "IDLE"}, f"{pct}")
+    check("act_stats splits D_right 60 / F_attack 20 / IDLE 20",
+          pct == {"D_right": 60.0, "F_attack": 20.0, "IDLE": 20.0}, f"{pct}")
+    check("act_stats is in per cent of the window", abs(sum(pct.values()) - 100.0) < 0.2, f"{pct}")
+    check("the biggest share comes first", list(pct)[0] == "D_right", f"{list(pct)}")
+
     print("HOLD DECISION:", "OK" if ok else "FAIL")
     return 0 if ok else 1
 

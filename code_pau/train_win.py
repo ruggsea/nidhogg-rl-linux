@@ -1001,6 +1001,9 @@ def reset_hold(mgr):
     _HOLD_SW[iid] = 0
     _PULSE_N[iid] = 0
     _PULSE_AT[iid] = time.monotonic()
+    _ACT_S[iid] = {}
+    _ACT_CUR[iid] = None
+    _ACT_LAST[iid] = time.monotonic()
     _HOLD_LAST[iid] = time.monotonic()
 
 
@@ -1009,6 +1012,36 @@ def hold_stats(iid):
     tot = _HOLD_TOT.get(iid, 0.0)
     return (round(_HOLD_S.get(iid, 0.0) / tot, 3) if tot > 0 else None,
             _HOLD_SW.get(iid, 0), _PULSE_N.get(iid, 0))
+
+
+# WHICH ACTION WAS HELD, in seconds then per cent, per window. Measured need 2026-12-05T05:0xZ: the
+# dose arm says one 2.00 s keydown on `d` moves our fighter 219 px (110 px/s) at entry, and the same
+# held keys move it 0-141 px in a whole 45 s window at duty 0.95-0.99. So the actuator is not the
+# fault - the question is WHICH keys the window holds. This is the field that answers it: a window
+# that is 90% F_attack/G_jump holds keys down (duty ~1) and cannot travel.
+_ACT_S = {}         # iid -> {action name: seconds the decision was that action}
+_ACT_CUR = {}       # iid -> the action name of the interval now open
+_ACT_LAST = {}      # iid -> monotonic time of the last accounting tick
+
+
+def _act_tick(iid, code, t):
+    """Close the previous action's interval and open this one. Called every sample of a window."""
+    el = t - _ACT_LAST.get(iid, t)
+    cur = _ACT_CUR.get(iid)
+    if el > 0 and cur is not None:
+        d = _ACT_S.setdefault(iid, {})
+        d[cur] = d.get(cur, 0.0) + el
+    _ACT_LAST[iid] = t
+    _ACT_CUR[iid] = _act_name(code)
+
+
+def act_stats(iid):
+    """{action: per cent of the window}, largest first. {} when nothing was accounted."""
+    d = _ACT_S.get(iid) or {}
+    tot = sum(d.values())
+    if tot <= 0:
+        return {}
+    return {k: round(100.0 * v / tot, 1) for k, v in sorted(d.items(), key=lambda kv: -kv[1])}
 
 
 def _n_keydown(iid, keysym):
@@ -2236,12 +2269,24 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         hold_left -= 1
         if held_code:
             hold_decision(mgr, held_code)     # item 2: the keys stay down until the decision changes
+        else:
+            # AN IDLE DECISION MEANS NO KEYS (2026-12-05T05:2xZ). `if held_code:` alone left the previous
+            # decision's keys down through every IDLE sample, so the executed action was not the decided
+            # one: the policy could idle for the whole window and the fighter would keep walking, and the
+            # row would still report duty ~1 (the keys being down). Measured: a 2.00 s `d` hold at entry
+            # moves 219 px, while whole windows with duty 0.95-0.99 moved 0-141 px - the keys down cannot
+            # be assumed to be the decision. IDLE now releases, so `duty` means "the decision had keys
+            # down" and `act_pct` names which action that was.
+            release_held(mgr)
+        _act_tick(mgr.iid, held_code, time.monotonic())    # which action the window is holding
         time.sleep(0.02)
 
+    _act_tick(mgr.iid, None, time.monotonic())             # close the last interval honestly
     release_held(mgr)                       # the window is over; nothing may stay down
     _h_duty, _h_sw, _h_pulses = hold_stats(mgr.iid)
+    _act_pct = act_stats(mgr.iid)
     print(f"  {tag}: hold_duty={_h_duty} hold_switches={_h_sw} hold_pulses={_h_pulses}" + (
-        " PULSE-MODE" if HOLD_MODE == "pulse" else ""), flush=True)
+        " PULSE-MODE" if HOLD_MODE == "pulse" else "") + f" act_pct={_act_pct}", flush=True)
 
     # ID-CHANGE OUTCOME (critic 00:57Z step 4; fixes critic 09:40Z defects 1-3). P1 = object
     # 155 = us (drawn yellow), P2 = object 244 = them (drawn orange), roles corrected
@@ -2504,6 +2549,10 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     # PULSE MODE only: press events re-issued while the decision stayed the same.
                     # 0 in hold mode, where the keys simply stay down.
                     "hold_pulses": _h_pulses, "hold_mode": HOLD_MODE,
+                    # WHICH ACTION the window held, per cent of its own samples, largest first. The
+                    # actuator is not the question (a 2.00 s `d` hold moves 219 px at entry): a window
+                    # that is mostly F_attack/G_jump holds keys down and cannot travel.
+                    "act_pct": _act_pct,
                     "inert_opponent": bool(inert_opponent),
                     "opp_span": _th_span, "me_span_range": [start_me, best_me],
                     "kills": them_deaths, "deaths": me_deaths,

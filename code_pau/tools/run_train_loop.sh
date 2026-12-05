@@ -55,8 +55,11 @@ kill_wine_side() {
 
 N_FAIL=0
 N_CYCLE=0
-# pulse by default (see the comment at the launch below); NID_HOLD_MODE=hold restores the old actuator
-_HOLD_MODE=${NID_HOLD_MODE:-pulse}
+# PULSE MODE, off by default - the dose arm FALSIFIED it on 2026-12-05T05:06Z: one 2.00 s keydown on
+# `d` moves our fighter 219 px (110 px/s) while 12 short presses over the same 2.00 s move it 5 px. The
+# game reads the key STATE; a held key IS sustained. `NID_HOLD_MODE=pulse` stays available for one A/B,
+# but the loop starts the trainer in hold mode.
+_HOLD_MODE=${NID_HOLD_MODE:-hold}
 while true; do
     N_CYCLE=$((N_CYCLE + 1))
     STAMP=$(date -u +%Y%m%d-%H%M%S)
@@ -67,12 +70,11 @@ while true; do
     printf 'soak_loop: cycle %s starting train_win pid soon, log=%s at %s mode=%s\n' \
         "$N_CYCLE" "$L" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$_HOLD_MODE" >> logs/loop_restarts.log
 
-    # PULSE MODE (2026-12-05T05:0xZ). `$_HOLD_MODE` defaults to pulse: the entry's 0.30 s press moves our
-    # fighter 15-18 px (50-60 px/s) while four 45 s windows of run 20261205-040517 moved it exactly 0.0 px
-    # with the decision held at duty 0.95-0.99, each followed by the control gate moving the same fighter
-    # 18/52/52/76 px with ONE press. A press is the actuator that works on this build, so the window now
-    # re-issues the decision's keys as press events every NID_PULSE_PERIOD (0.12 s) instead of leaving them
-    # down. Export NID_HOLD_MODE=hold before starting the loop to run the old actuator (one A/B, same file).
+    # PULSE MODE is OFF by default. Measured 2026-12-05T05:06Z (run 20261205-050240-p2264248, entry):
+    # DOSE-ARM hold=2.00s -> 219.0 px; pulse 12 presses in 2.00s -> 5.0 px; 0.30s press -> 18.0 px. The
+    # game reads the key state, so a held key is sustained and pulsing is strictly worse. The earlier
+    # "a press moves and a hold does not" reading came from windows whose keys were mostly NOT movement
+    # (the new `act_pct` row field names them), not from the actuator. NID_HOLD_MODE=pulse is kept for A/B.
     NID_SKIP_DOCTOR=1 NID_PRESS_HOLD=0.12 NID_HOLD_MODE="$_HOLD_MODE" "$PY" -u "$TRAIN" \
         --instances 1 --gens 8 --pop 2 --reps 3 --window 45 --init > "$L" 2>&1 &
     TRAIN_BG=$!
