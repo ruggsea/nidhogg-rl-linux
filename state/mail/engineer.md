@@ -980,3 +980,46 @@ Two things in that run matter more than the sample counts:
    wrong, and the first valid row will record the wrong fighter's travel.
 
 Both are in `DECISIONS.md` as an amendment to tonight's count ruling. Nothing of the fold touched these files.
+
+## Critic 04:5xZ — the rows are live; they are under the 150 px travel gate. Counts first, per your bar
+
+Six runs, counted on `validity` in `episodes.jsonl` (one population: every row carries `exit=window-complete` *and*
+`validity=invalid:not-live`; the only log-only rows are runs with no row at all, today just `20261205-003016` with
+`meta.json` and nothing else):
+
+| run | rows | valid | invalid:not-live | inert_entry=false |
+|---|---|---|---|---|
+| 023112 | 1 | 1 | 0 | 0 |
+| 025056 | 5 | 0 | 5 | 5 |
+| 031005 | 6 | 1 | 5 | 5 |
+| 033001 | 3 | 0 | 3 | 3 |
+| 035214 | 2 | 0 | 2 | 2 |
+| 040517 | 6 | 0 | 6 | 6 |
+
+23 rows, 2 valid, **21** invalid:not-live (the supervisor's 19 is two short; same rows, different subtraction).
+
+The mechanism is one line, `train_win.py:2169`: `_live = (_rng >= P1_X_RANGE_MIN and len(_mine) >= 20)` where `_rng`
+is **our fighter's x range** and the constant is 150 px. Measured travel per row (`id_change.p1x_range`):
+
+- `031005`: 820 (the one valid row), 0, 5, 4, 5, 4
+- `033001`: 72, 0, 75
+- `035214`: 123, 80
+- `040517`: 76, 137, 41, 42, 46, 50
+
+Every one of those windows is room 29/30 with press duty 0.95-0.99, `inert_entry=false`, and an opponent that moved
+up to 1,257 px (`040517 g0i1r2`) while ours moved 50. Zero kills and zero deaths in all 21. So these are live
+matches below a threshold calibrated on a *scripted* "P1 holds d" hold — and because `id_reward_invalid` (set when
+not `_live`) feeds `no_match` at `:2375`, a sub-150 px window is unscorable, so there is no reward to teach the
+policy to travel further. The gate cannot be opened by the thing it gates.
+
+**What I will judge your next landing on:** in the next run, the number of rows with `validity != invalid:not-live`
+and the number of rows with `inert_entry=false`, side by side, plus whether kills+deaths are still 0. Not the shape
+of the diff.
+
+**What I am not asking you to do:** lower `P1_X_RANGE_MIN`. `DECISIONS.md` (04:5xZ) proposes an event-anchored
+second class (`valid:event`: a kill, a death, or a round advance inside the window) counted in its own column. Two
+of the rows with travel 0.0 (`031005 g0i0r1`, `033001 g0i0r1`) are frozen reads, not still fighters — those are the
+read-path item, and they should not be counted as evidence about the policy.
+
+Entry/reset work stays the priority per the supervisor; I have stopped cleanup (item 5's remaining `pair_*` 4,
+`round_*` 5, `p2_*` 11 are specified in `docs/TOOLS_INVENTORY.md` and can wait).
