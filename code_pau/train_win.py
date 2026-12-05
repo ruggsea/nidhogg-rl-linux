@@ -1133,15 +1133,37 @@ def ident_measure(pid, log=print, tag="?"):
     span_a = abs(backed.get(actor)) if actor in backed else None
     # DOSE ARM (2026-12-05T05:1xZ, orchestrator 04:47Z: work only on why episodes are not live).
     # The entry press moves the fighter 15-18 px in 0.30 s (50-60 px/s), while a 45 s window with
-    # the decision HELD at duty 0.99 moves 14-82 px (0.3-1.8 px/s) - a fiftyfold gap. Two worlds:
-    # the game answers a press but does not sustain a held key (then the window must PULSE the key),
-    # or it sustains it only up to one impulse (then the window needs many more presses, and the
-    # decision's `hold` is the wrong actuator). One 2.00 s arm separates them by the px moved:
-    # sustained -> ~100-120 px, one impulse -> ~18 px. Once per process (the loop starts a fresh
-    # process per cycle) so an episode's own window is not perturbed. Inside an arena only: a held
-    # D/A in a menu is a slider (rule 2). The reverse press afterwards puts the fighter roughly back.
+    # the decision HELD at duty 0.99 moves 14-101 px (0.3-2.2 px/s) - a fiftyfold gap. Two worlds:
+    # the game answers a press but does not sustain a held key, or it sustains it and the fighter is
+    # blocked. Two arms over the SAME 2.00 s separate them, and the second is the candidate fix:
+    #   hold2  = one keydown, left down for 2.00 s. Sustained -> ~100-120 px; one impulse -> ~18 px.
+    #   pulse2 = the key re-pressed every 0.15 s for 2.00 s (13 presses). If the game answers
+    #            presses and not holds, this is what the window's actuator must become.
+    # Once per process (the loop starts a fresh process per cycle), inside an arena only (a held
+    # D/A in a menu is a slider, rule 2), with the reverse press afterwards putting the fighter back.
+    def _px_moved(actuate):
+        _q0 = {"drawn": _drawn(), "recs": _recs(pid)}
+        actuate()
+        time.sleep(0.5)
+        _q1 = {"drawn": _drawn(), "recs": _recs(pid)}
+        _qm = {k: v for k, v in _dl(_q0, _q1).items()
+               if not k.startswith("drawn") and abs(v) >= 3.0}
+        if not _qm:
+            return {"key": None, "px": 0.0}
+        _k2 = max(_qm, key=lambda k: abs(_qm[k]))
+        return {"key": _k2, "px": round(_qm[_k2], 1)}
+
+    _pulse_n = [0]
+
+    def _pulse():
+        _end = time.time() + 2.0
+        while time.time() < _end:          # a press event, not a key state: ~15 presses in 2 s
+            _n.key(0, _OUR_KEY, hold=0.05)
+            _pulse_n[0] += 1
+            time.sleep(0.10)
+
     global _DOSE_DONE
-    hold2 = None
+    hold2 = pulse2 = None
     if not _DOSE_DONE:
         try:
             from nidmem import ARENA_ROOMS as _AR2
@@ -1152,18 +1174,11 @@ def ident_measure(pid, log=print, tag="?"):
             log(f"  {tag}: DOSE-ARM skipped (room is not an arena)")
         else:
             try:
-                _b0 = {"drawn": _drawn(), "recs": _recs(pid)}
-                _n.key(0, _OUR_KEY, hold=2.00)
-                time.sleep(0.5)
-                _b1 = {"drawn": _drawn(), "recs": _recs(pid)}
-                _hm = {k: v for k, v in _dl(_b0, _b1).items()
-                       if not k.startswith("drawn") and abs(v) >= 3.0}
-                if _hm:
-                    _k2 = max(_hm, key=lambda k: abs(_hm[k]))
-                    hold2 = {"key": _k2, "px": round(_hm[_k2], 1)}
-                else:
-                    hold2 = {"key": None, "px": 0.0}
+                hold2 = _px_moved(lambda: _n.key(0, _OUR_KEY, hold=2.00))
+                pulse2 = _px_moved(_pulse)
+                pulse2["n"] = _pulse_n[0]
                 log(f"  {tag}: DOSE-ARM hold=2.00s -> {hold2['px']} px ({hold2['key']}); "
+                    f"pulse {pulse2['n']} presses in 2.00s -> {pulse2['px']} px ({pulse2['key']}); "
                     f"0.30s press -> {kd} px")
                 try:                       # undo the excursion before the window opens
                     _n.key(0, ("Left" if _OUR_KEY == "Right" else "a"), hold=0.30)
@@ -1204,6 +1219,8 @@ def ident_measure(pid, log=print, tag="?"):
            "span_d": (abs(kd) if kd is not None else None),
            "span_a": span_a, "span_idle": (round(idle_rec, 1) if idle_rec is not None else None),
            "hold2_px": (hold2 or {}).get("px"), "hold2_key": (hold2 or {}).get("key"),
+           "pulse2_px": (pulse2 or {}).get("px"), "pulse2_key": (pulse2 or {}).get("key"),
+           "pulse2_n": (pulse2 or {}).get("n"),
            "others": {k: v for k, v in moved.items() if k != actor},
            "took_s": round(time.time() - t0, 1)}
     _ACTOR_LINE = (f"actor={actor} id={out['actor_id']} key_d_delta={kd} "
@@ -2487,6 +2504,9 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     # duty 0.99 and moves 14-82 px). Sustained -> ~100+ px; one impulse -> ~18 px.
                     "hold2_px": (_IDENT or {}).get("hold2_px"),
                     "hold2_key": (_IDENT or {}).get("hold2_key"),
+                    "pulse2_px": (_IDENT or {}).get("pulse2_px"),
+                    "pulse2_key": (_IDENT or {}).get("pulse2_key"),
+                    "pulse2_n": (_IDENT or {}).get("pulse2_n"),
                     "room": read_room_now(), "screen_why": _why,
                     "id_live": bool(_live_row), "id_me_span": _rng,
                     # WHICH IDS THIS ROW IS ABOUT. Measured need 2026-12-04T21:0xZ: answering
