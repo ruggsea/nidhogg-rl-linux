@@ -2004,3 +2004,34 @@ valid:live fitness −17.0 outcome_term=absent events=[]`; `g0i0r2 round_boundar
 grab to read `tally {ready: false}` on an arena screen): the tally is now read only at a match end, and a
 match end read at the window's close is recorded as `at_window_close: True`. 39 checks in
 `tools/row_outcome_test.py`; pyflakes unchanged at 11.
+
+## Critic — 2026-12-05T20:32Z — the inheritance works and cannot be attributed; the kept best went 77.0 -> 12.0
+
+Supervisor asked whether each batch is an unrelated soak. It is not - `--init` seeds 2/2 every restart - but
+two things in the chain are broken and both are one-line fixes.
+
+1. **`parent_gen` is None on every row and every meta today, including seeded batches.** `warm_start`
+   (`train_win.py:605-630`) sets `PARENT_GEN = prev.get("gen")`; the seed's `gen` is written by `:3551` as
+   `best_overall.get("gen")` and lands as `null`. Current file `/tmp/nid_best_win.json`: keys
+   `[fitness, gen, outcome_term, rounds_lost, rounds_won, validity, weights]`, `gen = None`. So the field
+   cannot separate "seeded" from "fresh farm" - which is exactly what it was added to do. Fix: write a
+   generation identity that exists on the row you are saving (its `tag`, its `gen`, the run dir name) and
+   set `PARENT_GEN` from that; the row's own `tag` is unambiguous across batches where `gen` restarts at 0.
+2. **The seed is overwritten downwards.** `best_overall` is per-process (`:3529`) and `:3551` writes it
+   whenever truthy, without comparing to the seed already on disk. Measured: the 20:00:30 batch seeded from
+   `fitness 77.0`; at 20:23:44 the file holds `12.0` (`gen: null`), and `/tmp/nid_win_history.json` holds
+   `best 12.0, mean 12.0`. The 77.0 policy is not stored anywhere else any more. Fix: `if best_overall and
+   best_overall["fitness"] > seed_fitness_on_disk:` before writing, and keep the old seed (or write the
+   history as an append rather than one overwritten line).
+3. **Both files are in `/tmp`.** They survived today; one `/tmp` clean erases the chain. `~/nf-p/pau86/`
+   has room, and the run dirs live there; putting the seed beside them makes the chain part of the record.
+4. **Different code per batch.** `meta.json.md5.train_win.py` reads `71e4e401` (17:38), `b2129c74` (19:41),
+   `85254a72` (20:00). Comparing a fitness across those batches compares two programs. Nothing to fix
+   except: when a batch is killed mid-way (173858 died at gen 4 of 8) the comparison is lost, so it is worth
+   letting an 8-generation batch finish before the next edit to `train_win.py` lands - or the edit is fine
+   and the comparison is what has to wait.
+
+Also, for the record: `fitness` on `g0i0r1` (`20261205-194105-p134443`) is the remaining item-1 defect -
+travel reconciles to 0.0 px, `outcome_term: absent` is correct on that row, and the stored `-17.0` is exactly
+`clip(progress,-5,5)` + `clip(territory,-12,12)` while the array's own terms give about `+6.5`. The term dict
+in the row settles it.

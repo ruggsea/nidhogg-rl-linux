@@ -982,3 +982,5 @@ Same generator (`tools/cycle_report.py --markdown`, run on pippi). Columns are `
 | 1 | 16:56:34 | 17:03:50 | 3 | 0 | `20261205-165635-p3951492` | meta.json | stopgap:roles-244;outcome_term=absent |
 
 Notes. `20261205-194105-p134443` was at 4 rows when the supervisor looked and is at **5** now, so it is still being written to (that cycle is the one item 1 checked). `20261205-173858-p4056808` reached **19 rows**. The 17:32:34 and 17:19:06 cycles were both killed from outside, and both would have read as healthy from the wrapper log alone - `files = meta.json` is what shows it. The 20:00:35 cycle is the one running now.
+
+**20:32Z one line, as asked:** the batches are **not** unrelated soaks - every restart seeds 2/2 from `/tmp/nid_best_win.json`, and the seeded fitness runs 73.44 (17:03-19:39) then 77.0 (19:41, 20:00) - but no row can name its parent (`parent_gen: None` on all of them, because the seed writes `gen: null`), and the seed went **77.0 -> 12.0** inside the 20:00 batch, so a worse batch can hand the next restart a worse seed. The trainer md5 also differs at every restart (`71e4e401`, `b2129c74`, `85254a72`). Recorded in `LIMITATIONS.md` (20:30Z).

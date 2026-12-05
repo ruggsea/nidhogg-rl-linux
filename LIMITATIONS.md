@@ -715,3 +715,43 @@ it is. (3) The row-level `validity` was already authoritative (`valid:live` on g
 `outcome_term_default`, renamed so a reader comparing rows cannot mistake them for per-row labels. There is
 no row-level field literally called `valid` — the label is `validity`, and if a reader greps for `valid`
 they find `validity`, `run_validity` and the `valid:*` values.
+
+## 2026-12-05T20:30Z — the loop DOES inherit across restarts, and the inheritance cannot be attributed; the kept best also goes down
+
+Asked to say in one line whether each batch is an unrelated soak. It is not: **every restart today seeded
+2 of 2 members from `/tmp/nid_best_win.json`** (`warm_start`, `train_win.py:605`, called because
+`run_train_loop.sh:85` passes `--init`). The seeded fitness across today's restarts reads
+**73.44 (17:03, 17:11, 17:18, 17:25, 17:32, 19:39) -> 77.0 (19:41, 20:00)**. So each batch builds on the
+previous one and the eight-generation batches are a chain, not a sequence.
+
+Two things are wrong with the chain, and the first is what the supervisor's column asked:
+
+1. **No row can name its parent.** `warm_start` sets `PARENT_GEN = prev.get("gen")` and the seed file on
+   disk has `"gen": null`, so every row and every `meta.json` today reads `parent_gen: None` **even on a
+   batch that was seeded** - including the ones whose log line says "2/2 members seeded (fitness 77.0)".
+   Measured now: `/tmp/nid_best_win.json` keys `[fitness, gen, outcome_term, rounds_lost, rounds_won,
+   validity, weights]`, `gen = None`, written by `train_win.py:3551` from `best_overall.get("gen")`. So
+   `parent_gen` cannot distinguish "seeded by generation 4 of the previous batch" from "fresh farm" - the
+   two states the field exists to separate.
+2. **The kept best can go DOWN across restarts.** `best_overall` is per-process (`train_win.py:3529`), and
+   `:3551` overwrites the seed whenever `best_overall` is truthy, with no comparison against the seed
+   already there. Measured: the 20:00:30 batch seeded from **fitness 77.0**, and at 20:23:44 the seed file
+   holds **12.0** with `gen: null`; `/tmp/nid_win_history.json` holds the single line
+   `best 12.0, mean 12.0`. The 77.0 lineage is not recorded anywhere else, so it is now unrecoverable. A
+   batch whose own best-so-far is worse than the seed therefore hands the next restart a worse seed, and
+   the search restarts lower.
+
+Both files are in `/tmp` on pippi (`/tmp/nid_best_win.json`, `/tmp/nid_win_history.json`); they survived
+today, but a `/tmp` clean erases the chain and turns the loop back into unrelated soaks - loudly, at least:
+`warm_start` prints "no previous best" and returns 0.
+
+**What this limits.** Any statement about progress across restarts - "the best is rising", "this batch is
+better than the last" - until the seed carries a generation identifier and is not overwritten downwards.
+**What it does not limit:** within a batch, the rows and their watches, as before. **Change if:** the writer
+compares against the seed's fitness before overwriting and writes `gen`, the row tag and the trainer's md5
+into the seed; then `parent_gen` becomes a real parent and the chain is readable from the run dirs alone.
+
+**Related, measured in the same check:** the trainer's md5 differs at every restart today -
+`71e4e401` (17:38 batch), `b2129c74` (19:41), `85254a72` (20:00) - so the batches run different code as well
+as different seeds, and a fitness comparison across two of them compares two programs. `meta.json` records
+the md5, so this is checkable per batch; no row records it.
