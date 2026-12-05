@@ -182,6 +182,52 @@ class PickPairOnTheLoggedCensus(unittest.TestCase):
         self.assertEqual(them["id"], 103568)
 
 
+class PickPairAtTheFightingHeight(unittest.TestCase):
+    """Height beats distance (critic 472e3b6, 2026-12-05T07:2xZ): the four not-live rows of run
+    `20261205-031005` carried `me` on a y=160 roster record (ids 102931/102934/102937/102940 at
+    x 168-189, a new id every episode) with the fighters at y=192, and run `20261205-065611` put
+    `me` on the y=96 HUD pair because those two records are only 33 px apart.
+
+    Falsifier: with the pre-patch rule (closest cross-type pair, no height) each of these returns the
+    roster/HUD pair.
+    """
+
+    # the census printed by the live run (`logs/soak_loop_20261205-065607.log`, g4)
+    HUD_AND_FIGHTERS = [{"id": 104269, "type": 155, "x": 959.0, "y": 192.0},
+                        {"id": 102833, "type": 155, "x": 1889.0, "y": 96.0},
+                        {"id": 103820, "type": 155, "x": 778.0, "y": 160.0},
+                        {"id": 103158, "type": 244, "x": 975.0, "y": 160.0},
+                        {"id": 104158, "type": 244, "x": 1151.0, "y": 192.0},
+                        {"id": 102698, "type": 244, "x": 1922.0, "y": 96.0},
+                        {"id": 103977, "type": 244, "x": 513.0, "y": 128.0}]
+
+    def test_the_fighters_beat_a_closer_hud_pair(self):
+        me, them = TW._pick_pair(self.HUD_AND_FIGHTERS, measured_id=None, measured_type=244)
+        self.assertEqual({me["id"], them["id"]}, {104158, 104269})
+        self.assertEqual((me["y"], them["y"]), (192.0, 192.0))
+        self.assertEqual(me["type"], 244, "measured_type still names which of the pair is ours")
+
+    def test_a_measured_record_that_left_the_census_is_not_replaced_by_a_roster_record(self):
+        """The 031005 shape: a select screen, no fighter at the fighting height, and the id the press
+        test named is gone. Refuse - the row then says no probe started instead of describing a menu."""
+        select = [{"id": 102931, "type": 155, "x": 186.0, "y": 160.0},
+                  {"id": 102928, "type": 244, "x": 1200.0, "y": 160.0}]
+        me, them = TW._pick_pair(select, measured_id=103346, measured_type=155)
+        self.assertIsNone(me)
+        self.assertIsNone(them)
+        self.assertIn("left the census", TW._PICK_WHY)
+        self.assertIn("off y=192", TW._PICK_WHY)
+
+    def test_a_cross_type_pair_off_the_floor_still_arms_when_nothing_was_measured(self):
+        """Height ORDERS, it never vetoes without a measurement (critic 2026-12-04T23:41Z): a READY
+        screen with both fighters at y=128 is legitimate and must still be watched."""
+        ready = [{"id": 103276, "type": 155, "x": 468.0, "y": 128.0},
+                 {"id": 103158, "type": 244, "x": 301.0, "y": 128.0}]
+        me, them = TW._pick_pair(ready, measured_id=None, measured_type=155)
+        self.assertEqual({me["id"], them["id"]}, {103276, 103158})
+        self.assertIn("press test", TW._PICK_WHY)
+
+
 class RoundPick(unittest.TestCase):
     """The two round guards, on the census measured 2026-12-03T06:2xZ (room 29)."""
 

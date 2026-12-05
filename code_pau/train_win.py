@@ -184,6 +184,16 @@ _MEASURED_ACTOR = None
 _MOVING_IDS = None
 _Y_MIN = 100.0
 FLOOR_MIN_Y = 170.0        # only used for the probe's log line; the round rule is movement (round_pick)
+# The fighting height of a fighter in room 29, and the band that admits a record as standing on it.
+# ONE DEFINITION: `tools/fast_state.py` owns it (its armed pair is chosen by the same rule), this is
+# a lazy copy only so the picker can be tested without importing the spy wrapper.
+try:
+    from tools.fast_state import LIVE_Y as _LIVE_Y, LIVE_Y_BAND as _LIVE_Y_BAND
+except Exception:                       # pragma: no cover - constants only
+    _LIVE_Y, _LIVE_Y_BAND = 192.0, 24.0
+# Why the last _pick_pair refused (or how it chose). Printed with the census, so a refused episode
+# says so in the log instead of spending a window on a record nobody pressed.
+_PICK_WHY = None
 _OUR_KEY = "d"             # the key that drives our fighter this launch (see round_now)             # a fighter record's y band; overlays sit at y=74..96 (see round_pick)
 
 
@@ -515,7 +525,7 @@ def read_state_direct(iid):
 
 
 def _pick_pair(recs, measured_id=None, measured_type=None, moving_ids=None):
-    """(me, them) from the records: the record that ANSWERED our key wins, then the type word.
+    """(me, them) from the records: the record that ANSWERED our key wins, then the fighting height.
 
     MEASURED 2026-12-03T04:1x-04:4xZ. In a live round the type word does not name the fighter:
     pressing `d` moved record 106118 (type 244, x=1122->1190, y=192) by +68 px while the arrows moved
@@ -524,10 +534,21 @@ def _pick_pair(recs, measured_id=None, measured_type=None, moving_ids=None):
       1. measured_id present in the census -> me is that record, them the nearest other record (two
          fighters in a round are the closest pair; the nearest other record is the opponent, not a
          roster sprite several hundred px away);
-      2. else the type word, with the closest cross-type pair as before;
-      3. else the first record of that type, or the first record at all.
+      2. else the cross-type pair CLOSEST TO THE FIGHTING HEIGHT first, then the closest pair;
+      3. else (no cross-type pair) the record of our type nearest the fighting height.
+
+    THE HEIGHT COMES BEFORE THE DISTANCE (critic 472e3b6, 2026-12-05T07:2xZ). The rule was "closest
+    cross-type pair" alone, which is a menu rule: in `20261205-031005` four not-live rows carried
+    `me` on a y=160 roster record (ids 102931/102934/102937/102940 at x 168-189, a new id every
+    episode) with the fighters standing at y=192, and in `20261205-065611` three rows carried
+    102833/102698 - the y=96 HUD pair, whose 33 px separation beat fighters standing 192 px apart.
+    Rows are refused rather than bound to a stranger when the press test named a record that is no
+    longer in the census and the best pair left is off the fighting height.
     """
+    global _PICK_WHY
+    _PICK_WHY = None
     if not recs:
+        _PICK_WHY = "the census is empty"
         return None, None
     if measured_id is not None:
         hit = next((r for r in recs if r.get("id") == measured_id), None)
@@ -551,22 +572,31 @@ def _pick_pair(recs, measured_id=None, measured_type=None, moving_ids=None):
             pool = floor or pool
             them = min(pool, key=lambda r: abs(r["x"] - hit["x"]) + abs(r["y"] - hit["y"]))
             return hit, them
-    by_type = {}
-    for r in recs:
-        by_type.setdefault(r["type"], []).append(r)
-    best = None
-    for a in by_type.get(155, []):
-        for b in by_type.get(244, []):
-            d = abs(a["x"] - b["x"]) + abs(a["y"] - b["y"])
-            if best is None or d < best[0]:
-                best = (d, a, b)
-    if best is not None:
-        a, b = best[1], best[2]
-        ours = measured_type if measured_type in (155, 244) else 155
+    def _h(r):
+        return abs(r.get("y", 0.0) - _LIVE_Y)
+
+    ours = measured_type if measured_type in (155, 244) else 155
+    pairs = [(a, b) for a in recs for b in recs
+             if a["id"] != b["id"] and a.get("type") != b.get("type")]
+    if pairs:
+        # furthest record from the fighting height first, then the nearer of the two, then distance
+        a, b = min(pairs, key=lambda p: (max(_h(p[0]), _h(p[1])), _h(p[0]) + _h(p[1]),
+                                         abs(p[0]["x"] - p[1]["x"]) + abs(p[0]["y"] - p[1]["y"])))
+        if measured_id is not None and max(_h(a), _h(b)) > _LIVE_Y_BAND:
+            # OUR MEASURED FIGHTER IS GONE AND EVERY PAIR LEFT IS OFF THE FLOOR: refuse. The record
+            # this would bind (a roster sprite, a HUD digit) is not a fighter, and a row describing
+            # it is worse than a row that says no probe could be started.
+            _PICK_WHY = (f"measured id {measured_id} left the census and the best pair "
+                         f"({a['id']},{b['id']}) is {max(_h(a), _h(b)):.0f} px off y={_LIVE_Y:.0f}")
+            return None, None
+        _PICK_WHY = (f"cross-type pair {a['id']}/{b['id']} "
+                     f"{[round(_h(a)), round(_h(b))]} px off y={_LIVE_Y:.0f}"
+                     + ("" if max(_h(a), _h(b)) <= _LIVE_Y_BAND
+                        else "; off the fighting height, left to the press test"))
         return ((a, b) if a["type"] == ours else (b, a))
-    ours = measured_type or 155
-    me = next((r for r in recs if r["type"] == ours), None) or recs[0]
-    them = next((r for r in recs if r["type"] != me["type"]), None)
+    _PICK_WHY = f"no cross-type pair (types {sorted({r.get('type') for r in recs})})"
+    me = min([r for r in recs if r.get("type") == ours] or recs, key=_h)
+    them = next((r for r in recs if r.get("type") != me.get("type")), None)
     return me, them
 
 
@@ -619,8 +649,11 @@ def _census_pair(iid):
         me, them = _pick_pair(recs,
                               measured_id=(_MEASURED_ACTOR or {}).get("id"),
                               measured_type=_measured_type(), moving_ids=_MOVING_IDS)
+        if _PICK_WHY:
+            print(f"pair pick: {_PICK_WHY}" + ("  -> REFUSED" if not (me and them) else ""),
+                  flush=True)
         diag = {"pid": gp, "ids": [(r["id"], r["type"], round(r["x"]), round(r["y"]))
-                                  for r in recs]}
+                                  for r in recs], "why": _PICK_WHY}
         return me, them, diag
     except Exception as exc:
         return None, None, {"pid": None, "ids": [], "err": repr(exc)}
@@ -1770,13 +1803,12 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             # fallback for a launch whose identity could not be measured, not the default.
             _me_c, _them_c, _diag_c = _census_pair(mgr.iid)
             if _me_c and _them_c:
-                _by = {_me_c["type"]: (_me_c["addr"], _me_c["id"]),
-                       _them_c["type"]: (_them_c["addr"], _them_c["id"])}
                 # the measured pair replaces the guessed one, in the same [me, them] order
                 _aid_m = (_MEASURED_ACTOR or {}).get("id")
-                if _me_c and _aid_m is not None and _me_c.get("id") != _aid_m:
+                if _aid_m is not None and _me_c.get("id") != _aid_m:
                     # _census_pair named the other record as ours; take the measured one and its
                     # nearest cross-type partner instead of trusting either type word
+                    _census_said = _me_c.get("id")
                     _recs_m = [r for r in (_diag_c.get("recs") or []) if r.get("id")]
                     _mine_m = next((r for r in _recs_m if r["id"] == _aid_m), None)
                     if _mine_m is not None:
@@ -1786,11 +1818,28 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                             _me_c = _mine_m
                             _them_c = min(_others_m, key=lambda r: abs(r["x"] - _mine_m["x"]))
                             log(f"  {tag}: probe pair from the measured actor id {_aid_m} "
-                                f"(census had said {_by.get(_me_c['type'], ('?', '?'))[1]})")
+                                f"(census had said {_census_said})")
+                # THE PAIR WATCHED IS THE PAIR JUST CORRECTED (critic 2026-12-04T22:12Z defect 1).
+                # `_objs` used to be built from `_by`, which was built BEFORE the measured-actor
+                # correction above, so in exactly the case the correction exists for (census named
+                # the other record as ours) the probe still watched the census's pair while the log
+                # said otherwise.
+                _by = {_me_c["type"]: (_me_c["addr"], _me_c["id"]),
+                       _them_c["type"]: (_them_c["addr"], _them_c["id"])}
                 if 155 in _by and 244 in _by:
                     _objs = {155: _by[155], 244: _by[244]}
-                    log(f"  {tag}: id-change probe pair from census: 155 {_by[155][0]:#x} "
-                        f"id {_by[155][1]}, 244 {_by[244][0]:#x} id {_by[244][1]}")
+                    log(f"  {tag}: id-change probe pair: me {_me_c['id']} (obj{_me_c['type']} "
+                        f"{_by[_me_c['type']][0]:#x}), them {_them_c['id']} "
+                        f"(obj{_them_c['type']} {_by[_them_c['type']][0]:#x})")
+                else:
+                    _objs = None
+                    log(f"  {tag}: probe not started (pair is not one 155 and one 244)")
+            else:
+                # THE PICKER REFUSED (a press-measured record that left the census, or no cross-type
+                # pair at all). No probe beats a probe on a stranger: `find_player_objects` above
+                # returns the FIRST record of each type, which is the parked statue at y=160.
+                _objs = None
+                log(f"  {tag}: probe not started ({(_diag_c or {}).get('why')})")
             if _objs and 155 in _objs and 244 in _objs:
                 # ME FIRST (role order), matching _probe_watch_addrs: our record's id and anim, the
                 # opponent's, then our x and the opponent's x.
