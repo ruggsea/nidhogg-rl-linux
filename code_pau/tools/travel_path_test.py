@@ -101,6 +101,19 @@ def source_checks(tw_path):
               ("path_px", "n_step_jump", "max_step", "n_valid", "n_rejected")))
     check("the range stays in the row as the diagnostic", '"id_me_span": _rng' in src)
     check("the watch is persisted with each row", 'arrays.jsonl' in src)
+    # THE ARRAYS ARE THE ONLY WAY A PAST ROW'S TRAVEL CAN BE RE-DERIVED (orchestrator 2026-12-05T09:35Z),
+    # so the writer has to be checked for what it carries, not only that the name is there: both watches,
+    # each with the stride that says how many samples one stored value stands for, written after the row
+    # and only when there was a probe.
+    check("the arrays line carries both watches and their strides",
+          all(k in src for k in ('"stride": _arr["stride"]', '"stride_them": _arrt["stride"]',
+                                 '"me_x": _arr["values"]', '"them_x": _arrt["values"]')))
+    _i_row = src.find('"validity": row_validity')
+    _i_arr = src.find('arrays.jsonl')
+    _i_guard = src.find("if id_probe is not None:", _i_row)
+    check("the arrays line follows its row and is skipped when there was no probe",
+          -1 < _i_row < _i_guard < _i_arr,
+          "row=%d guard=%d arrays=%d" % (_i_row, _i_guard, _i_arr))
     check("the one valid label is valid:live", 'return "valid:live"' in src
           and '"valid:infra-soak"' not in src)
     check("the run mode is its own field", 'RUN_MODE' in src and '"run_mode": RUN_MODE' in src)
