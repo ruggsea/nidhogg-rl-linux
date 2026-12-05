@@ -78,6 +78,15 @@ def reset_all(mgrs, log=print):
     # "process dead", restarts, and triggers another sweep (the restart cascade).
     with TS._RESTART_LOCK:
         log("  [reset] sweeping all game processes and relaunching the pool")
+        # THE RESET'S WORK NEEDS ITS OWN STAGE CLOCK. `stage()` is what starts the 300 s budget
+        # (`STAGE_MAX`, checked by `_arm_stage_remaining`), and nothing in this path called it, so a reset
+        # that began with the previous episode's acquire stage nearly expired inherited that stale clock.
+        # Measured 2026-12-05T03:04-03:09Z, cycle 2 of logs/soak_loop_20261205-025051.log: episode g0i1r2
+        # ended at 03:04:48, the pool was relaunched at 03:08:10, `ensure_entry` found the fresh instance
+        # live-but-empty-floored and relaunched it (wrapper 1977599) - and at 03:09:50, 300 s after the
+        # STALE start, the run died with `STALL stage=acquire: identity test ... used 300s - exiting 3`
+        # while it was inside `start_ids`. The budget is per piece of work, so say when the piece starts.
+        stage("reset: relaunch pool")
         os.system('pkill -f "Nidhogg.exe"')
         # WAIT for them to actually die before relaunching: relaunching while the
         # old ones were still exiting is what made the pool oscillate 2 -> 8.
@@ -95,6 +104,10 @@ def reset_all(mgrs, log=print):
         for m in mgrs:
             m.launch()
         time.sleep(TS.BOOT_WAIT)
+        # entry gets its own clock too: boot (above) plus entry + settle is the expensive half, and a
+        # single bounded relaunch inside it costs up to ~20 s boot + 60 s game-pid wait + 90 s post-wait
+        # (7d0591c), which must fit in a budget that started when the entry did.
+        stage("reset: entry")
         for m in mgrs:
             m.run_entry()
         for m in mgrs:
