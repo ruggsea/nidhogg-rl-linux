@@ -841,3 +841,25 @@ and then fell through to the pair branch, which overwrote the message and return
 test `test_a_measured_record_that_left_the_census_is_not_replaced_by_a_roster_record` failed on the first
 run and is the reason this did not ship; a second case now asserts the refusal returns *both* `None`, so
 the specific mistake cannot pass again.
+
+## 2026-12-05T22:42Z — every round outcome on disk says "won", because the winner is read from the room index direction
+
+MEASURED on the seven rows that carry a boundary (`20261205-213949-p406610`, `20261205-221339-p479815`,
+`20261205-200035-p182376`): all seven events are `round_advance 29 -> 30, advanced_right: true,
+outcome: "won"`, at 22.18-36.18 s, on rows whose own validity is `invalid:not-live` (two of them) and
+`invalid:actor-attribution` (one). Cause, read at the source: `room_change_round` (`train_win.py:332`) returns
+`"won" if advanced_right else "lost"` inside `if me_yellow:` - a winner inferred from the room index going up -
+and `me_yellow` defaults to `True` while **no caller anywhere passes it** (`grep -rn me_yellow` in the whole
+tree finds only `:332`, `:345`, `:357`, `:359`, all in that file; the call sites `:2254` and `:3665` omit it).
+So the row's `rounds_won` is a monotone function of the room index increasing.
+
+**What this limits.** Every `rounds_won`, `rounds_lost`, `matches_won`, `matches_lost`, and every fitness that
+pays on them (`fitness_rounds`, `ROUND_WIN_W 60`, `ROUND_LOSS_W 30`), is unattributed: it cannot be told apart
+from the room counter advancing. No row on disk today may be read as "a round was won". This is not a defect in
+the boundary (the room index is the verified game variable) but in the **winner**, which the boundary does not
+carry - `outcome_events.py`'s own docstring says so ("the room index does not say who won"), and the two
+modules disagree.
+
+**Change if:** the row's `outcome` is `null` for an advance and carries a winner only with a named basis
+(`ready-tally` from `scripts/tally.py`'s WINS-bar read at a match end, `left-arena` for the forfeit branch).
+Named as the step-2 commit with its acceptance test in `state/mail/engineer.md` (22:40Z).

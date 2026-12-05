@@ -2155,3 +2155,78 @@ A second case now asserts a refusal returns *both* `None`. Three LIMITATIONS ent
 Last completed batch `200035`: 17 rows, **8 with `valid:live` and a reward**, best `g1i1r3` fitness **49.4** —
 which is what the current cycle inherited. Tests on the box: acquire 41, row_outcome 39, warm_start, sentinel,
 travel_path, spy_path — all pass.
+
+## Critic — 2026-12-05T22:40Z — THE STEP-2 COMMIT, NAMED: a round advance does not say who won
+
+Supervisor asked for the step-2 commit named concretely enough to build, in the next hour, one thing only.
+First, what is **already in** so nobody rebuilds it (measured on pippi, not read from the log): the row fields
+`outcome_term / outcome_events / outcome_source / outcome_tally / fitness_kind / outcome_note` exist, landed at
+trainer md5 `b2129c74` (19:41 batch) and completed at `6e368020` (21:39) and `382b0d62` (22:13); **30 of 164
+rows on disk carry `outcome_events`**, the invariant `outcome_term == "absent"` iff zero events holds with **0
+violations in 30 rows**, and `rounds_won + rounds_lost <= len(outcome_events)` holds with 0 violations. The
+`absent` half of item 2 is done.
+
+What is **not** done, and it is the defect that makes the outcomes unusable:
+
+`room_change_round` (`code_pau/train_win.py:332`) decides the winner **from the room index direction**:
+
+    if me_yellow:
+        return "won" if advanced_right else "lost"      # :345-346
+    return "lost" if advanced_right else "won"
+
+`me_yellow` is a parameter whose only purpose is to carry the screen read (which side's WINS bar is yellow).
+**No caller ever passes it**: the two call sites, `:2254` and `:3665`, omit it, and `grep -rn me_yellow`
+over the whole tree finds it only in `train_win.py` (the two definitions and the one pass-through). So it is
+always `True`, every arena-to-arena advance reads `won`, and the measured rows say exactly that: **7 of 7
+events on disk are `round_advance 29->30, advanced_right: true, outcome: "won"`**, including on rows the same
+file labels `invalid:not-live` (`20261205-221339-p406610 g0i0r0`, `n_valid 1119`) and `invalid:actor-attribution`
+(`20261205-200035-p182376 g2i0r1`). The row then copies it: `rounds_won` is a monotone function of the room
+index increasing, never of who won the round. `outcome_events.py`'s own docstring already forbids exactly this
+("the room index does not say who won", "never guessed from a position jump"), so the two modules disagree and
+the row carries the forbidden claim.
+
+### The commit (one purpose, nothing else in it)
+
+**File 1 — `code_pau/tools/row_outcome.py`.** In `event()`, stop taking the caller's reward-term verdict as
+the outcome. Every event keeps `kind`, `from`, `to`, `from_name`, `to_name`, `advanced_right`, `at_s`,
+`source`, and gains exactly two fields:
+
+- **`outcome`** — values `null`, `"won"`, `"lost"`. `null` unless a named game read supplied it.
+- **`outcome_basis`** — values `null`, `"left-arena"`, `"ready-tally"`, i.e. *which read* produced the
+  outcome. `null` with `outcome == null` means: a round boundary was observed and the game did not display
+  who took it.
+
+Plus one helper, `outcome_counts(events) -> {"won": n, "lost": n, "unresolved": n}` where `unresolved` counts
+events whose `outcome` is `null`.
+
+**File 2 — `code_pau/train_win.py`.**
+- The call at `:2278` (`_ro.event(prev_room, _room, time.time() - t0, _rc)`) passes `outcome=None` for an
+  advance. When the room read says we are **no longer in an arena** (`cur not in ARENA_ROOMS`, the forfeit
+  branch at `:341`), pass `outcome="lost", outcome_basis="left-arena"` — that branch is a game fact (we are
+  in a menu, not an arena) and may keep saying so.
+- The row's `rounds_won` / `rounds_lost` are recomputed **after the episode** from
+  `outcome_counts(outcome_events)`, not from `_pay`; add **`rounds_unresolved`** beside them. Fitness is
+  untouched by this commit: `fitness_delta_on_room_change` and the `me_yellow` default keep paying exactly as
+  they do today, so no reward moves and no number this project has already measured changes. (If the pay term
+  should also stop paying for an unobserved winner, that is the next commit and needs its own before/after.)
+- **When no round completed:** unchanged and already correct — `outcome_term: "absent"`, `outcome_events: []`,
+  `fitness_kind: "shaping-only"`, and `outcome_source: "no round boundary observed in the episode's window..."`,
+  verified on the 22 absent rows. `absent` stays impossible on a row with a boundary, by construction.
+
+**File 3 — `code_pau/tools/rows_outcome_check.py`** (new, about 30 lines, read-only, same shape as
+`rederive_path.py`: takes a run dir, prints one line per row, exits non-zero on any violation).
+
+**The one-line acceptance test** (run it on the newest run dir):
+
+    ~/nf-p/venv/bin/python3 code_pau/tools/rows_outcome_check.py ~/nf-p/pau86/results/runs/<dir>
+
+exits 0 iff for **every** row: (a) every event has `outcome is None` or `outcome_basis in ("left-arena",
+"ready-tally")`; (b) `kind == "round_advance"` implies `outcome is None`; (c) `rounds_won + rounds_lost +
+rounds_unresolved == len(outcome_events)`.
+
+**Falsifier, and it must fail once on the current tree (protocol requirement):** the same command exits 1
+today with `7 events carry outcome "won" with outcome_basis null` — I measured those 7 myself in
+`20261205-213949-p406610`, `20261205-221339-p479815` and `20261205-200035-p182376`.
+
+Not in this commit: lineage / `parent_gen`, refusal messages, watch fields, anything about the valid-row rate
+(1 valid of 4 in each of the two newest batches, recorded, not investigated).
