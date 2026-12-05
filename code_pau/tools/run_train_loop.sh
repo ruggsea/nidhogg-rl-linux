@@ -2,6 +2,12 @@
 # The soak loop: run train_win; when it exits, clean the farm up and start a fresh one. One process,
 # one log, one run dir (the run dir carries the pid), so a restart never reuses a name.
 #
+# IT NEVER EXITS ON ITS OWN (2026-12-05T16:23Z). The only exit is the pidfile guard below: a finished
+# cycle, a cycle with rows, and five cycles in a row that wrote nothing all continue, and each says in
+# loop_restarts.log why it continued. An earlier version `break`-ed after five empty cycles, which bash
+# reports as `rc=0` (the last command run is `break`), so a stopped farm was indistinguishable from a
+# completed one in soak_loop_wrapper.log - that is how pippi came to sit idle at 15:17:44Z today.
+#
 # WHY IT EXISTS (supervisor 2026-12-05T03:30Z): three times tonight a run ended after a few episodes
 # and nothing relaunched it, so pippi sat idle between turns. The old `run_train.sh` restarts too, but
 # it (a) leaves the wine side alone between cycles, so proot + Xvfb :88 survive and the *next* launch
@@ -118,14 +124,29 @@ PYEOF
 
     if [ "$rc" -eq 0 ] || [ "${NEWROWS:-0}" -gt 0 ]; then
         N_FAIL=0
+        SLEEP=10
+        WHY="progress (rc=$rc rows=$NEWROWS)"
     else
         N_FAIL=$((N_FAIL + 1))
+        SLEEP=10
+        WHY="no rows this cycle (rc=$rc), $N_FAIL in a row"
+        if [ "$N_FAIL" -ge 5 ]; then
+            SLEEP=300
+            WHY="5 cycles in a row wrote no episode row - backing off, NOT stopping"
+        fi
     fi
     printf 'soak_loop: consecutive cycles-with-no-rows %s/5\n' "$N_FAIL" >> logs/loop_restarts.log
-    if [ "$N_FAIL" -ge 5 ]; then
-        printf 'soak_loop: 5 cycles in a row wrote no episode row - stopping so a human can read the logs.\n' \
-            >> logs/loop_restarts.log
-        break
-    fi
-    sleep 10
+    # THE LOOP DOES NOT EXIT (supervisor 2026-12-05T16:23Z; third stop of the day). Until this line the
+    # five-empty-cycle case `break`-ed out of `while true`, and because the last command bash ran was
+    # `break`, the script exited 0 - which `soak_loop_wrapper.log` recorded as
+    # `run_exit rc=0 pid=3674773` at 15:17:44Z, 21 min after launch, reading like a clean finish. Nothing
+    # above the loop notices an exit: run_detached.sh is a waiter (it prints run_start/run_exit), not a
+    # supervisor, and there is no tmux pane or systemd unit around it. So a farm with five broken cycles
+    # and a farm that had finished its work looked identical, and pippi sat idle. Empty cycles now buy a
+    # 300 s backoff and the loop says WHY it is continuing; only the pidfile guard at the top ends it.
+    printf 'soak_loop: cycle %s end rc=%s rows=%s -> continue in %ss (%s) at %s\n' \
+        "$N_CYCLE" "$rc" "$NEWROWS" "$SLEEP" "$WHY" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        >> logs/loop_restarts.log
+    if [ "$SLEEP" -ge 300 ]; then N_FAIL=0; fi
+    sleep "$SLEEP"
 done

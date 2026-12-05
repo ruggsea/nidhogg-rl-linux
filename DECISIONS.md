@@ -4423,3 +4423,27 @@ it: every `n.<attr>` upstream `nidstate.py` uses is defined in our launcher (the
 from *outside* the file, so two helpers the folded `ensure_instance` uses internally were left dangling.
 That fold is gone with the revert, but the rule stands for any future fold: it has to close over its own
 references, not just its callers'.
+
+## 2026-12-05 (16:3xZ) — the loop cannot end itself; the record names its parent generation and its code
+
+**The loop no longer exits (supervisor 2026-12-05T16:23Z, after the third stop).** `run_train_loop.sh` is
+a `while true` over cycles, and its five-consecutive-empty-cycles case used to `break`. Bash reports a
+`break` out of the loop body as **rc=0** — the last command it ran was `break` — so `soak_loop_wrapper.log`
+recorded `run_exit rc=0 pid=3674773` at 15:17:44Z, 21 minutes after launch, and it read like a completed
+run. Nothing above the loop notices an exit: `run_detached.sh` is a *waiter* (it prints `run_start` and
+`run_exit`), not a supervisor, and there is no tmux pane or systemd unit around it. That is why a farm with
+five broken cycles and a farm that had finished looked identical, and why pippi sat idle until a human
+looked. Five empty cycles now buy a 300 s backoff and the loop logs, every cycle, the sleep it chose and
+why (`soak_loop: cycle N end rc=.. rows=.. -> continue in Ns (reason)`); only the pidfile guard ends it.
+`code_pau/tools/restart_policy_test.py` is the check: it fails on the old file (break, no reason line, no
+backoff, counter not reset) and passes on this one.
+
+**Every row now names its parent generation.** `warm_start()` writes the seed's `gen` into `PARENT_GEN`,
+the seed writer stores `gen` beside the weights, and each row carries `parent_gen` (None = the population
+was not seeded, which is a different statement from "seeded by generation 0"). Read it as: which generation
+of this population this one was built on.
+
+**`meta.json` now carries the hashes of the code that is running** — `train_win.py`, `tools/travel.py`,
+`tools/rederive_path.py` — taken at process start, plus `parent_gen`. Three times today a run was described
+as "running the fix" while the process had older files loaded, and the check took two machines and a
+handful of md5sums. Now the run dir says it. A missing file hashes to `None` rather than failing the run.

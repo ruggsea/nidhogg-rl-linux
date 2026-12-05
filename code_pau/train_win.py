@@ -15,6 +15,7 @@ territory = 2*advance - 4*conceded + proximity + 12*pushed + closeness, in metre
 directional shaping only, not outcomes.
 """
 import argparse
+import hashlib
 import struct
 import contextlib
 import signal
@@ -573,6 +574,21 @@ def read_state_direct(iid):
 
 
 WARM_SEED = "/tmp/nid_best_win.json"
+# WHICH GENERATION SEEDED THIS ONE (supervisor 2026-12-05T16:23Z: "the row naming its parent
+# generation"). warm_start() sets it from the seed file; every row then carries `parent_gen` and
+# meta.json carries it too, so a generation's rows say what they were built on without reading another
+# run's history. None = the population was NOT seeded (a fresh farm, or a refused seed), which is a
+# different statement from "seeded by generation 0".
+PARENT_GEN = None
+
+
+def _md5_of(path):
+    """md5 of `path`, or None when it is not there: a provenance report says MISSING, it does not die."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.md5(f.read()).hexdigest()
+    except OSError:
+        return None
 
 
 def warm_start(pop, seed, path=WARM_SEED, jitter=0.06, verbose=True):
@@ -591,7 +607,9 @@ def warm_start(pop, seed, path=WARM_SEED, jitter=0.06, verbose=True):
     """
     if not os.path.exists(path):
         return 0
+    global PARENT_GEN
     prev = json.load(open(path))
+    PARENT_GEN = prev.get("gen")
     w0 = np.array(prev["weights"], dtype=float)
     if w0.shape != pop.W.shape[1:]:
         raise ValueError(f"seed has {w0.shape} weights, this net takes {pop.W.shape[1:]}")
@@ -601,7 +619,8 @@ def warm_start(pop, seed, path=WARM_SEED, jitter=0.06, verbose=True):
         pop.W[i] = w0 + np.random.default_rng(seed + i).normal(0, jitter, w0.shape)
     if verbose:
         print(f"warm start from previous best: {n}/{n} members seeded "
-              f"(fitness {prev.get('fitness')}, outcome_term {prev.get('outcome_term')})", flush=True)
+              f"(parent_gen {prev.get('gen')}, fitness {prev.get('fitness')}, "
+              f"outcome_term {prev.get('outcome_term')})", flush=True)
     return n
 
 
@@ -2732,7 +2751,8 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             _os.makedirs(RUN_DIR, exist_ok=True)
             with open(_os.path.join(RUN_DIR, "episodes.jsonl"), "a") as _f:
                 _f.write(_json.dumps({
-                    "tag": tag, "gen": _row_gen, "iid": _row_iid, "ind": _row_iid,
+                    "tag": tag, "gen": _row_gen, "parent_gen": PARENT_GEN,
+                    "iid": _row_iid, "ind": _row_iid,
                     "rep": _row_rep, "ep": _row_ep,
                     "no_match": bool(no_match), "exit": exit_reason,
                     "samples": real_samples, "inert_entry": bool(inert),
@@ -3233,11 +3253,21 @@ def main():
     os.makedirs(RUN_DIR, exist_ok=True)
     with open(os.path.join(RUN_DIR, "meta.json"), "w") as _m:
         import json as _json
+        _here = os.path.dirname(os.path.abspath(__file__))
         _json.dump({"argv": sys.argv, "started": time.time(),
                     "cwd": os.getcwd(),
                     "outcome_term": OUTCOME_TERM,
                     "validity": VALIDITY,
-                    "reward_terms": REWARD_TERMS}, _m, indent=1)
+                    "reward_terms": REWARD_TERMS,
+                    # WHICH CODE IS RUNNING (supervisor 2026-12-05T16:23Z). Three times today a run was
+                    # described as "running the fix" while the process had older files loaded; a hash
+                    # taken at process start makes that checkable from the run dir instead of by hand
+                    # across two machines. Missing files hash to None rather than failing the run.
+                    "parent_gen": PARENT_GEN,
+                    "md5": {"train_win.py": _md5_of(os.path.join(_here, "train_win.py")),
+                            "tools/travel.py": _md5_of(os.path.join(_here, "tools", "travel.py")),
+                            "tools/rederive_path.py":
+                                _md5_of(os.path.join(_here, "tools", "rederive_path.py"))}}, _m, indent=1)
     print(f"run records -> {RUN_DIR}", flush=True)
 
     # HARD GATE: refuse to train on an unhealthy environment. Measured reasons this matters: the
@@ -3462,6 +3492,7 @@ def main():
         if best_overall:
             with open("/tmp/nid_best_win.json", "w") as f:
                 json.dump({"fitness": best_overall["fitness"],
+                           "gen": best_overall.get("gen"),
                            "outcome_term": OUTCOME_TERM,
                            "validity": VALIDITY,
                            "weights": best_overall["weights"],

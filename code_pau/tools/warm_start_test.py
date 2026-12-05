@@ -45,10 +45,41 @@ def check_size(size):
     print(f"  size {size}: {n}/{size} members seeded, perturbation bounded, no out-of-range write  OK")
 
 
+def check_provenance():
+    """parent_gen travels from the seed file into the record, and a stale or missing one is not guessed."""
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "best.json")
+        w = np.arange(neuro.N_WEIGHTS, dtype=float) / 1000.0
+        json.dump({"weights": list(w), "fitness": 2.0, "gen": 7, "outcome_term": "absent"},
+                  open(p, "w"))
+        TW.PARENT_GEN = None
+        TW.warm_start(neuro.Population(size=2, seed=3), 3, path=p)
+        assert TW.PARENT_GEN == 7, f"parent_gen reads {TW.PARENT_GEN!r}, the seed said 7"
+        # a seed written before today carries no `gen`: that must read as None, not as a stale generation
+        json.dump({"weights": list(w), "fitness": 2.0}, open(p, "w"))
+        TW.PARENT_GEN = 7
+        TW.warm_start(neuro.Population(size=2, seed=3), 3, path=p)
+        assert TW.PARENT_GEN is None, "a gen-less seed must reset parent_gen to None"
+    with tempfile.TemporaryDirectory() as d:
+        import hashlib
+        f = os.path.join(d, "x.py")
+        open(f, "wb").write(b"a\n")
+        assert TW._md5_of(f) == hashlib.md5(b"a\n").hexdigest(), "md5 of a file is not its bytes"
+        assert TW._md5_of(os.path.join(d, "nope.py")) is None, "a missing file must read None"
+    # the writers have to carry the fields: a row or a meta.json without them is a silent hole
+    src = open(TW.__file__).read()
+    for needle in ('"parent_gen": PARENT_GEN', '"md5": {"train_win.py"',
+                   '"gen": best_overall.get("gen")'):
+        assert needle in src, f"train_win.py no longer writes {needle}"
+    print("  parent_gen carried from the seed (gen-less seed -> None); md5 of a missing file -> None; "
+          "row and meta.json writers carry both  OK")
+
+
 def main():
     print("warm start: the population's own size, not a literal range(1, 4)")
     for size in (1, 2, 3, 4, 8):
         check_size(size)
+    check_provenance()
     with tempfile.TemporaryDirectory() as d:
         assert TW.warm_start(neuro.Population(size=2, seed=1), 1,
                              path=os.path.join(d, "missing.json")) == 0, "a missing seed returns 0"
