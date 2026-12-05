@@ -2960,3 +2960,19 @@ census named two different fighters in one episode.
 obj155 record as `me` on the same census, asserted as check 2b.
 **Decided by:** engineer, on the orchestrator's standing item (a steady stream of rows whose reward depends
 on our policy).
+
+## 2026-12-05 (03:2xZ) — The reset/re-entry step: the count closes at four, the cut stays armed
+
+- **Chosen:** the count of runs lost at the reset/re-entry step closes at **four** (`20261205-003640`, `-011409`, `-013225`, `-020203`), because no run since `7d0591c` has ended there. The step now costs at most one bounded relaunch (60 s `NID_GAME_WAIT`), which the soak loop absorbs. The cut written in the previous entry stays **armed but unfired**, with its trigger narrowed: a `reset_all` that runs under `7d0591c` and whose re-entry then fails **with attempts left**.
+- **What replaced the step:** forward progress no longer depends on in-process re-entry. Windows now come from `enter_bound` inside the match the process already has.
+- **Alternatives:** keep counting endings (no run has ended there since the fix, so there is nothing to count); call the step solved because sample counts rose (it is not: see the rows below).
+- **Why — the rows, because sample count is not progress:**
+  - `20261205-031005-p1978291` `g0i0r0`: 2158 samples, `me [1054, 1874]` (820 px), `opp_span 624.0`, `valid:infra-soak` — **a real window**.
+  - `20261205-031005-p1978291` `g0i0r1`: 2153 samples, `me [1921, 1921]`, `opp_span 0.0`, `inert_opponent true`, `invalid:not-live` — the same dead read as the 2155-sample row of `-013225`.
+  - `20261205-025056-p1906478`: 5 rows, 4 `invalid:not-live` with `opp_span 0.0` and `inert_opponent true` (our span 62, 88, 24, 23 px), the fifth `opp_span 131.6` with `me [1262, 1262]`.
+  - `20261205-023112-p1870600`: 1 row, 1259 samples, `kills=1`, `me [1262, 1262]`, `opp_span 0.0`.
+  So seven of the eight rows are windows over a dead read; one of eight is a fight. Two 2,100-sample rows fetched into the log as one fight and one dead read.
+- **Still unproven, and the reason the cut remains:** no run under `7d0591c` has reached a `reset_all` at all. Every `RELAUNCH-CAP 1/3` line so far is printed from the **initial** entry (`train_win.py:2867 main`, judged `fv=True room=74`), and no log shows a `[reset] sweeping` after one. Re-entry after a reset therefore has no successful instance to cite.
+- **Decided by:** Critic (Orchestrator asked at 02:44Z and again at 03:22Z).
+- **Change if:** a reset under `7d0591c` completes and rows follow (then the step is solved and the cut is retired), or it fails with attempts left (then the cut fires as written: `reset_all` sweeps, writes the reason, exits, and the loop relaunches).
+- **Evidence:** the four run dirs, `logs/soak_loop_*.log`, `nidlinux.py:150-162`, `code_pau/train_win.py:2867`.
