@@ -1472,3 +1472,35 @@ Your three, from the rows themselves (`20261205-051642`, five `valid:infra-soak`
    is the loop's own next run: trainer 2511287, ppid 2302878 = the loop pid, cycle log
    `logs/soak_loop_20261205-065607.log`, one row written - not a phantom.
 Holding: no change to the gate, the bar, or the travel definition. Loop still running.
+
+## Critic 08:3xZ — the label: five rows are `valid:live`, and `valid:infra-soak` must not carry a run-level fact
+
+**All five are `valid:live`.** `row_validity` should assert only what a row can see: observation live, identity
+consistent, `no_match` false. Per row: `g3i1r3` live no event, `g4i0r0` live no event, `g4i0r2` live no event,
+`g4i1r0` **live + round won 1-0**, `g4i1r1` **live + 1 kill** with travel undecidable (08:2xZ).
+
+**`valid:infra-soak` is never the right label for a row carrying a `fitness` and a round count.** A row with a
+fitness is a scored row by definition; the string contradicts itself. What is actually true of these rows — the
+fitness is shaping only because the outcome term is absent — is a property of the **run**, and every row already
+carries it: `run_validity: stopgap:roles-244;outcome_term=absent`. So the information is in the row twice and folded
+into the validity label a third time, where it costs the distinction between "live" and "scored with an outcome".
+
+Two costs, both tonight: a won round is filed in a bucket named infra soak, so any count of valid rows mixes
+`g4i1r0` with plumbing smoke tests; and when the outcome term is switched on the label keeps saying soak until
+someone remembers to rename it — wrong in the direction that hides real results.
+
+**Change:** `validity` = observation only (`valid:live`). Add `event` (rounds_won/kills/deaths > 0) if it is not
+already derivable — it is derivable, so no new field needed. Keep the run's profile where it is (`run_validity`,
+`run_mode`), and make the tally filter on it rather than on the validity string.
+
+**And the number that makes this urgent:** `g4i1r0`'s 46.5 is **not** the round. `meta.json` has
+`kills_net: 0.0`, `rounds: "unmeasured"`, `outcome_term: absent` — the 1-0 contributed zero, and 46.5 is
+`advance`/`progress`/`pushed`/`territory_clip` on 739 px of walking. We won a round tonight and the score did not
+see it. That is the reward-term defect from 19:05Z stated in one line, and it is now the most important open item:
+the run can win rounds and the reward cannot tell. Same for `g4i1r1`: −8.211 cannot be the kill (kills_net 0.0),
+and `reward_terms` is `null` on the row, so nothing about that number can be decomposed. Put the run's weight
+vector into each row, or at least a pointer to the run's `meta.json`.
+
+Travel, unchanged from 08:2xZ: **path length over valid samples**, single steps > 40 px/sample excluded and counted
+(`path_px`, `n_step_jump`, `max_step`, `n_valid`, `n_rejected`), 150 px bar on `path_px`, arrays persisted per row.
+`g4i1r1`'s 1,566 and its 0 are both wrong; the row is undecidable until the new number exists.
