@@ -873,3 +873,27 @@ the whole time. `load()` now uses ffmpeg when it is on PATH and the pillow path 
 decoder answered in `DECODER`, which the row records in `outcome_tally.decoder` and `outcome_source`. The
 fixture test builds the PNG with Pillow and reads it back with no external process, and a wrong-colour glyph
 must not count as a bar.
+
+## 2026-12-06T00:37Z — `outcome_basis: read:room_counter` names the transition read, not the winner, and 13 outcomes on disk carry a winner nothing read
+
+Judged step 2 against the steer by running it. Across the six newest run dirs (60 rows):
+
+- **13 events carry an `outcome` with no read basis** (5 of them in `20261205-225155-p559612`), i.e. a "won"
+  or "lost" that no game read produced. **6 rows are paid on one of those outcomes**, two of them in the newest
+  dir (`fitness 69.586` and `73.71`, each `rounds_won 1` against `ROUND_WIN_W 60` - the 60 is the guessed win).
+- **The row's own label does not say so.** `row_outcome.outcome()` (`code_pau/tools/row_outcome.py:170`) sets
+  `basis = read:room_counter` whenever the events list is non-empty: that is a statement about how the *room
+  transition* was observed. `inferred:room_transition_direction` (`:43`) is a third case - no boundary in the
+  window while the reward side counted a round. Neither value describes a boundary whose *winner* is the index
+  direction guess, which is what every `round_advance` on disk is. A row that says `read:room_counter` beside
+  `rounds_won: 1` invites exactly the misreading the steer forbids.
+- `room_change_round` (`train_win.py:332`) still has `me_yellow=True` and **no caller passes it**; the pay path
+  is unguarded (`outcome_basis` appears only at `:2943`).
+
+**What this limits.** Same as the 22:42Z entry, now with a number: 13 of the round outcomes on disk claim a
+winner that was inferred, 6 rows of fitness include the +60 for one, and the field a reader would use to tell
+them apart does not distinguish them. **Change if:** the event's `outcome` is `null` for an advance, the
+*winner* carries its own basis (`ready-tally` from `scripts/tally.py`'s bars, or a read counter direction) and
+the row's basis stops claiming a read it did not make - after which
+`code_pau/tools/rows_outcome_check.py <run dir>` (still to be written; the rule is in
+`state/mail/engineer.md` 22:40Z) exits 0 on ten or more new rows.

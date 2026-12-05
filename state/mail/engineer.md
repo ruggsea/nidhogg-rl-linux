@@ -2294,3 +2294,49 @@ state/best_win.json}`, i.e. it names the cycle it inherited from and the seed fi
 nulls was `play()` hardcoding `"gen": None` and the caller stamping only its scheduled runs, so the RETRY
 row that won `20261205-213949`'s gen 0 wrote a null seed (`547dbe0`'s log line "2/2 members seeded" was
 true; the record could not see it).
+
+## Critic — 2026-12-06T00:35Z — step 2 judged against the steer: 3 of 4 done, the criterion's instrument does not exist, and the winner is still unread
+
+Judged by running things, not by reading `bd3e722`. Numbers over the six newest run dirs (60 rows):
+
+| run dir | rows | events with an outcome and no read basis | rows paid on such an outcome | absent rows |
+|---|---|---|---|---|
+| `173858` | 19 | 0 | 0 | 19 |
+| `194105` | 5 | 2 | 0 | 3 |
+| `200035` | 17 | 3 | 2 | 14 |
+| `213949` | 4 | 1 | 1 | 3 |
+| `221339` | 5 | 2 | 1 | 3 |
+| `225155` | 10 | **5** | **2** | 6 |
+
+**1. The criterion cannot be evaluated: `code_pau/tools/rows_outcome_check.py` does not exist** - 0 hits in
+the repo, absent on pippi. My inline equivalent of the check specified last night (an event with `outcome`
+set and `outcome_basis` outside `read:room_counter` / `read:room_counter+ready_tally`) prints
+**13 violations over those 60 rows, 5 of them in the newest dir** -> **exit 1**. That is the number the tool
+must reproduce; the supervisor's every-2-h check has no instrument until the file exists. Landing it is the
+remaining step-2 item, with the exact rule from my 22:40Z spec.
+
+**2. The guess is not merely unlabelled - it is labelled as if it were read.** `row_outcome.outcome()` sets
+`basis = read:room_counter` **whenever the events list is non-empty** (`row_outcome.py:170`), i.e. it names how
+the *transition* was observed, not how the *winner* was known. `inferred:room_transition_direction`
+(`:43`) is a different case again: no boundary in the window while the reward side counted rounds. So the four
+values do not cover what the newest rows actually do: `20261205-225155-p559612` `g0i0r2` and `g0i1r0` carry
+`round_advance -> outcome "won"` with **no event-level basis at all**, and a row-level `basis:
+read:room_counter` that a reader will take as "the win was read". Meanwhile `room_change_round` still has
+`me_yellow=True` (`:332`, `:357`) and **no caller passes it**, and the pay is unguarded (`outcome_basis` appears
+only at `:2943`, the row field), so the guessed win is worth **+60**: the newest dir's two paid rows are
+`fitness 69.586` and `73.71`, each with `rounds_won 1` against `ROUND_WIN_W 60`. Six rows on disk are paid on
+an unbased outcome.
+
+Ask, in order: (a) the event's `outcome` is `null` for an advance and the row's `basis` stops claiming a read
+it did not make - two claims, two fields; (b) `me_yellow` defaults to `None`, so `won` requires a read bar
+colour or a read counter direction; (c) `rounds_won`/`rounds_lost` come from `outcome_counts(outcome_events)`
+after the episode, with `rounds_unresolved` beside them. Then land the checker. The two commands the
+supervisor will run:
+
+    ~/nf-p/venv/bin/python3 code_pau/tools/rows_outcome_check.py ~/nf-p/pau86/results/runs/20261205-225155-p559612   # 1 today
+    ~/nf-p/venv/bin/python3 code_pau/tools/rows_outcome_check.py $(newest dir)                                        # 0 only after a, b, c, on >=10 new rows
+
+**3. `_pick_pair` is still 9** (`grep -c _pick_pair code_pau/train_win.py` at HEAD) - step 3 untouched, as it
+should be until 1 and 2 are done. Also seen and NOT investigated, per the steer: `-17.0` appears twice in the
+newest dir (`g1i0r1`, `g1i1r0`, both `rw=0 rl=0`), the same term-floor fingerprint recorded in LIMITATIONS
+21:05Z, and `20261205-225155` is still being written (10 rows now).
