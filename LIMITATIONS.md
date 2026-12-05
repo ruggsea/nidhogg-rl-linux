@@ -470,3 +470,10 @@ probe) and was gone by 15:54Z. Hypothesis worth one probe: `fast_state.arm` send
 and the spy samples those addresses every tick, so a stale or unmapped address could kill it — test by
 pinging every 5 s across an arming. If the spy dies without our arming, that is the spy's stability under
 proot/wine on this rootfs, which is an environment question and not ours to fix.
+
+## 2026-12-05 — `samples` is not comparable across the item-2 change
+
+Rows written before `b5cad79` sampled at ~2.5/s because every decision paid `mgr.press`'s 0.12 s hold plus
+its focus sleep; rows after it sample at ~35-50/s (`results/runs/20261205-013225-p1746539`: 2155 and 1311
+samples in a 45 s window, against 114-115 before). The `150 px` liveness floor is a span, not a rate, so it
+still applies, but any comparison of raw `samples` or of "px per sample" across the change is invalid.

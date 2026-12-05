@@ -2889,3 +2889,37 @@ frames with the fix, 0 against `git show HEAD:code_pau/train_win.py`, both cases
 Not yet decided: the "arena room with no fighter on the floor" state should fail entry with a bounded,
 logged reason instead of a silent 300 s stage, and only the stack from the next run can say whether the
 block is inside `enter_match_v2` (run 20) or in the accept snapshot (run 19).
+
+## 2026-12-05T01:4xZ — item 2: the decision's keys are held down, not tapped (measured)
+
+**Chosen:** `train_win.hold_decision(mgr, code)` puts the decision's keys down and leaves them down until
+the decision changes (releasing only what left the set), drives the P2 mirror of the same action, refuses
+to put anything down outside `nidmem.ARENA_ROOMS`, and releases on every exit path (episode start, the
+READY accept press, episode end). `nidstate._walk_to_x` and `enter_match_v2` are bounded (20 s / 90 s), and
+`entry_health.ensure_entry` treats an arena room with an empty floor as a stale live verdict and relaunches
+with the room, census count and heights logged.
+
+**Why:** `mgr.press(code)` was keydown + 0.12 s + keyup once per HOLD_TICKS=8 samples, so at ~2.5 samples/s
+the keys were down ~4% of the window and our fighter travelled 26-84 px in 45 s against the liveness floor
+of 150 px (run 20261204-225848-p1449932: `id_me_span` 84.0/27.0/29.0). Direction was right, hold time was
+starved. Also: `ensure_entry` on a live verdict with an empty floor called `enter_match_v2`, whose park walk
+never gave up; the alarm stack named it (`nidstate.py:911 _walk_to_x` <- `:1261 enter_match_v2` <-
+`entry_health.py:447` <- `train_state.py:1394` <- `train_win.py:99`), and the stage died at `used 300s`.
+
+**Measured (run `results/runs/20261205-013225-p1746539`, trainer pid 1746539, build `b5cad79`):**
+`g0i0r0 duty 0.99, switches 16, 2155 samples, span 85.0` and `g0i0r1 duty 0.965, switches 7, 1311 samples,
+span 1090.0, validity valid:infra-soak, fitness -11.285`. Against pre-item-2 rows in the same hour
+(`results/runs/20261205-011409-p1698505`: five rows, `invalid:not-live`, 114-115 samples, span 18-90,
+me 102642). The sample count rises ~20x because the loop no longer sleeps 0.12 s per press; `id_me_span`
+1090 px against the 150 px floor is our fighter travelling.
+
+**Alternatives rejected:** a longer tap (a bigger `NID_PRESS_HOLD`) keeps the duty proportional to the
+sleep and would slow the sample loop further; holding via `mgr.press` cannot express "keep the key down".
+
+**Change if:** a held direction is ever seen acting during a menu/READY (rule 2 forbids D/A there), or the
+policy needs a stop action that holding cannot express (today `neuro.decide` never returns idle, it
+replaces idle with advance, so no expressiveness is lost).
+
+**Reward unchanged:** `kills_reward = 0.0 * (...)`, `outcome_term: "absent"` — the valid row's fitness is
+shaping (travel/position), not a win; reward control stays frozen until a valid row's reward depends on
+the policy rather than on the scripted opponent.
