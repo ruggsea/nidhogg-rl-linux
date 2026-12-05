@@ -32,6 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent   # ~/nf-p/pau86
 
 FLOOR_N = 50          # samples; 50 is ~1 s at the measured 48 Hz (2158 samples / 45 s)
+_LIVE_CONFLICTS = 0   # rows where `id_change.live` and `id_live` disagree (must stay 0)
 
 
 def rows_of(path):
@@ -53,9 +54,19 @@ def floor_verdict(r):
     n = ic.get("n_pos")
     if n is None:
         n = r.get("samples") or 0
-    # a row from a run whose schema has no `live` field cannot be judged on liveness: the sample
-    # floor alone applies, and the row is not called a violation for a field it never had.
+    # A ROW HAS NO `live` KEY (ruling 2026-12-05T07:4xZ). `r.get("live")` returns None and is what
+    # produced the "live is None on all five rows" reading. The value is written twice from one
+    # computation - `id_change.live` (train_win.py:2329) and the row-level `id_live` (:2601). Read
+    # both so the tally and the floor cannot disagree about which field they mean; a MISSING value
+    # (old schema) is not judgeable rather than false, so such a row is not called a violation for a
+    # field it never had.
     live = ic.get("live")
+    live_top = r.get("id_live")
+    if live is not None and live_top is not None and bool(live) != bool(live_top):
+        global _LIVE_CONFLICTS
+        _LIVE_CONFLICTS += 1
+    if live is None:
+        live = live_top
     return (n >= FLOOR_N), (True if live is None else live is True), n
 
 
@@ -113,7 +124,7 @@ def summarise(path, show=6):
 
     print(f"{path}  rows={len(rows)}  valid:*={valid}  window-aborted={aborted}  "
           f"not-live={notlive}  other-invalid={other}  non-null fitness={reward}  "
-          f"floor-violations={violations}")
+          f"floor-violations={violations}  live-conflicts={_LIVE_CONFLICTS}")
     for key in sorted(before, key=lambda k: (k[0] if k[0] is not None else -1,
                                              k[1] if k[1] is not None else -1)):
         b, bn = before[key]
@@ -134,6 +145,8 @@ def summarise(path, show=6):
                   str(tag), lab, str(r.get("validity")), str((r.get("id_change") or {}).get("n_pos")),
                   r.get("fitness"), r.get("samples"), r.get("kills"), r.get("deaths"),
                   r.get("id_me_span")))
+    if _LIVE_CONFLICTS:
+        print(f"   LIVE-CONFLICT {_LIVE_CONFLICTS} row(s): id_change.live and id_live disagree")
     return len(rows), valid, aborted, notlive, other, reward, violations
 
 
