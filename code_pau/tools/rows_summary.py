@@ -32,7 +32,34 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent   # ~/nf-p/pau86
 
 FLOOR_N = 50          # samples; 50 is ~1 s at the measured 48 Hz (2158 samples / 45 s)
-_LIVE_CONFLICTS = 0   # rows where `id_change.live` and `id_live` disagree (must stay 0)
+_LIVE_CONFLICTS = 0   # rows where the three liveness fields disagree (must stay 0)
+_LIVE_MISSING = 0     # rows carrying no liveness field at all (schema before 2026-12-05T07:5xZ)
+
+
+def live_of(r):
+    """The row's liveness from the ONE canonical field, with a fallback for the old schema.
+
+    The row writes `live` (with `live_basis` saying how it was computed). Before
+    2026-12-05T07:5xZ it wrote the value only as `id_live` (plus a copy inside `id_change`),
+    so `.get("live")` was None on every row and the tally and the floor disagreed about all of
+    them (orchestrator 07:35Z). All three are read so a disagreement is counted instead of
+    hidden; a row carrying none is `live-missing`, not `False`, because a field it never had is
+    not a failed liveness test.
+    """
+    global _LIVE_CONFLICTS, _LIVE_MISSING
+    ic = (r.get("id_change") or {}).get("live")
+    top = r.get("live")
+    alias = r.get("id_live")
+    vals = [v for v in (top, alias, ic) if v is not None]
+    if len(set(bool(v) for v in vals)) > 1:
+        _LIVE_CONFLICTS += 1
+    if not vals:
+        _LIVE_MISSING += 1
+        return None
+    for v in (top, alias, ic):
+        if v is not None:
+            return bool(v)
+    return None
 
 
 def rows_of(path):
@@ -54,19 +81,13 @@ def floor_verdict(r):
     n = ic.get("n_pos")
     if n is None:
         n = r.get("samples") or 0
-    # A ROW HAS NO `live` KEY (ruling 2026-12-05T07:4xZ). `r.get("live")` returns None and is what
-    # produced the "live is None on all five rows" reading. The value is written twice from one
-    # computation - `id_change.live` (train_win.py:2329) and the row-level `id_live` (:2601). Read
-    # both so the tally and the floor cannot disagree about which field they mean; a MISSING value
-    # (old schema) is not judgeable rather than false, so such a row is not called a violation for a
-    # field it never had.
-    live = ic.get("live")
-    live_top = r.get("id_live")
-    if live is not None and live_top is not None and bool(live) != bool(live_top):
-        global _LIVE_CONFLICTS
-        _LIVE_CONFLICTS += 1
-    if live is None:
-        live = live_top
+    # A ROW CARRIES ONE LIVENESS FIELD, `live`, READ BY `live_of()` ABOVE. Until
+    # 2026-12-05T07:5xZ the value appeared only as `id_change.live` and the row-level `id_live`,
+    # so `r.get("live")` returned None - the reading that produced "live is None on all five
+    # rows" and made the tally and the floor disagree about every row (orchestrator 07:35Z).
+    # The old keys still work for old rows; a row with none is counted `live-missing`, not called
+    # a violation for a field it never had.
+    live = live_of(r)
     return (n >= FLOOR_N), (True if live is None else live is True), n
 
 
@@ -124,7 +145,8 @@ def summarise(path, show=6):
 
     print(f"{path}  rows={len(rows)}  valid:*={valid}  window-aborted={aborted}  "
           f"not-live={notlive}  other-invalid={other}  non-null fitness={reward}  "
-          f"floor-violations={violations}  live-conflicts={_LIVE_CONFLICTS}")
+          f"floor-violations={violations}  live-conflicts={_LIVE_CONFLICTS}  "
+          f"live-missing={_LIVE_MISSING}")
     for key in sorted(before, key=lambda k: (k[0] if k[0] is not None else -1,
                                              k[1] if k[1] is not None else -1)):
         b, bn = before[key]
@@ -146,7 +168,11 @@ def summarise(path, show=6):
                   r.get("fitness"), r.get("samples"), r.get("kills"), r.get("deaths"),
                   r.get("id_me_span")))
     if _LIVE_CONFLICTS:
-        print(f"   LIVE-CONFLICT {_LIVE_CONFLICTS} row(s): id_change.live and id_live disagree")
+        print(f"   LIVE-CONFLICT {_LIVE_CONFLICTS} row(s): `live`, `id_live` and `id_change.live` "
+              f"disagree; the row's `live_basis` names the numbers behind the canonical value")
+    if _LIVE_MISSING:
+        print(f"   LIVE-MISSING {_LIVE_MISSING} row(s): no `live`/`id_live`/`id_change.live` at all "
+              f"(schema before the 2026-12-05 one-field fix); they are not counted as not-live")
     return len(rows), valid, aborted, notlive, other, reward, violations
 
 

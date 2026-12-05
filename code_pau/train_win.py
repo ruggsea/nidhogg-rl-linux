@@ -2599,6 +2599,17 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "pulse2_n": (_IDENT or {}).get("pulse2_n"),
                     "room": read_room_now(), "screen_why": _why,
                     "id_live": bool(_live_row), "id_me_span": _rng,
+                    # ONE CANONICAL LIVENESS FIELD (orchestrator 2026-12-05T07:35Z). Every downstream
+                    # reader asked for `live` while the row wrote the value only as `id_live` (plus a
+                    # copy inside `id_change`), so `.get("live")` was None on every row and the tally
+                    # and the floor disagreed about all of them. `live` is the field; `id_live` is an
+                    # alias kept one release; `live_basis` says how it was computed, with its numbers.
+                    "live": bool(_live_row),
+                    "live_basis": ("probe me_x range %s px vs floor %.0f, n_pos %s" % (
+                        ("%.1f" % _rng) if _rng is not None else "none",
+                        _dd.P1_X_RANGE_MIN,
+                        len(id_probe.get("me_x") or []) if id_probe else 0)),
+                    "id_live": bool(_live_row),   # ALIAS (one release) of `live`; same value.
                     # BOTH FIGHTERS, BOTH READERS, ONE ROW: `id_me_span` is the gate's number (the
                     # probe's watch of me_x), `me_span_range` and `opp_span` are the window's own
                     # samples, these two are the probe's watch of the other record. Run
@@ -2627,6 +2638,10 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         f"opp_span={(_th_span if _th_span is not None else -1):.0f} "
         f"death_acts={death_actions} cross_verified={cross_verdicts} "
         f"reset={_reset_ok} screen={'menu' if is_main_screen else 'arena'}")
+    log(f"  {tag}: live={bool(_live_row)} basis=probe me_x range "
+        f"{('%.1f' % _rng) if _rng is not None else 'none'} px vs floor {_dd.P1_X_RANGE_MIN:.0f}, "
+        f"n_pos={len(id_probe.get('me_x') or []) if id_probe else 0} "
+        f"(one field `live`, alias `id_live` for one release)")
     log(f"  {tag}: id_change={id_summary} reward_invalid={id_reward_invalid}")
     rec = {"no_match": bool(no_match), "adversary": _adv, "id_change": id_summary,
            "id_reward_invalid": bool(id_reward_invalid),
