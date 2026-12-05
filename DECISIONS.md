@@ -3811,3 +3811,62 @@ it rejects that the old gate accepted:** those same rows, and any track whose tr
 **Why no fifth rule may follow without a declaration:** four rules in one hour moved no stored row and no count, so
 the only thing a fifth can legitimately claim is a *specific* set of rows it newly admits or rejects — and a rule
 that cannot name that set in its own commit message is not a correction, it is drift with a rationale on top.
+
+## 2026-12-05 (09:5xZ) — relabel ledger for 07:42-08:57, arrays are now written, and the binding fix that makes rows live (`eceab07`)
+
+Orchestrator 09:35Z froze travel at `f6ead71`. Stored row labels were never rewritten by any commit (the label
+is computed at row time, `train_win.py:2753`), so nothing in `episodes.jsonl` needs editing; what follows is
+every row whose **reported** validity changed in the window, the direction, and what survives the frozen rule.
+
+Read of the farm store 2026-12-05T08:4xZ: 12 run dirs for the day, 61 rows, `arrays.jsonl` in **0 of 12**.
+
+### The ledger
+
+| row (stored) | row-time label | called after the label was written | direction | arrays | disposition |
+|---|---|---|---|---|---|
+| `051642 g3i1r3` | `valid:infra-soak` (176 px) | `valid:live`, second valid row (07:4xZ) | promotion | no | **reverted**: `valid:infra-soak`, mark `label reverted: inputs not persisted` |
+| `051642 g4i0r0` | `valid:infra-soak` (176 px) | `valid:live` no event (08:3xZ) | promotion | no | reverted, same mark |
+| `051642 g4i0r2` | `valid:infra-soak` (209 px) | `valid:live` no event (08:3xZ) | promotion | no | reverted, same mark |
+| `051642 g4i1r0` | `valid:infra-soak` (739 px) | `valid:live`, round 1-0, the night's real episode (08:0xZ, 08:3xZ) | promotion | no | reverted, same mark. **The round 1-0 stays a recorded event** — it is a row field, not a travel claim |
+| `051642 g4i1r1` | `valid:infra-soak` (1566 px) | `valid:live`, 1 kill; then undecidable (08:2xZ, f6ead71) | promotion then withdrawal | no | reverted; the kill stays a row field, travel unmeasured |
+| `065611 g0i0r0` | `invalid:not-live` (`live` True, 1889 px) | not live: probe id 102833 vs press-measured 103346 (f6ead71) | demotion | no | **stands** — rests on `probe_me_id`/`actor_id_measured`, both persisted in the row |
+| `065611 g0i1r3` | `invalid:not-live` (1889 px) | not live: 102698 vs 104158 | demotion | no | stands, same ground |
+| `065611 g1i0r3` | `invalid:not-live` (1889 px) | not live: 102833 vs 104161 | demotion | no | stands, same ground |
+
+Two rows in `065611` (g3i1r3, 174 px; g1i0r3 562 samples) were relabelled by the module at row time after
+`656aca7`; their stored label is what the frozen rule produces, so they move nothing.
+
+**Also recorded, not corrected:** DECISIONS 08:3xZ's table names `g4i0r0` with 176 px beside "round won 1-0",
+while the store has the round on `g4i1r0` (739 px) and 176 px on `g4i0r0`. One of the two ind/rep reads is
+off by one in that entry. The row files are the record; the entry's attribution of the round is the one to
+check before it is quoted again.
+
+**Consequence for the count, stated plainly:** under `f6ead71` no row written before `656aca7` can be called
+live on travel, because `path_px` cannot be computed without the watch. The six-run count is therefore
+**stored labels only**: `051642` 5 × `valid:infra-soak` (reverted, unverifiable), `031005` 1, `020203` 1,
+`023112` 1, `013225` 1, `003640` 1 — every one of them now carries the same caveat. What the frozen rule can
+still decide is the *demotions*, and those are decided on ids.
+
+### Item 2 — arrays
+
+`arrays.jsonl` is written per row from `656aca7` (`train_win.py:2745-2754`): `tag`, `stride`, `stride_them`,
+`me_x` and `them_x` capped at 1200 values with the stride recorded, so a path recomputed from the file is a
+lower bound when `stride > 1`. No run had used it yet at the time of this entry (the live trainer imported
+its module at 06:56Z, before the commit), so the next run dir is the first with arrays. To be verified on the
+first row that lands, not assumed.
+
+### Item 3 — the binding fix (`eceab07`), which is where live rows come from
+
+Not a travel change: which record the probe watches. `_pick_pair` took the closest cross-type pair and ignored
+height, so a 33 px HUD pair at y=96 beat fighters 192 px apart (`065611` g0i0r0/g0i1r3/g1i0r3, ids
+102833/102698) and a select screen's roster pair won by default (`031005` g0i0r2/g0i1r0/g0i1r1/g0i1r2, ids
+102931-102940 at x 168-189, y=160, one new id per episode). Now: cross-type pairs are ordered by distance from
+the fighting height (192 px, band 24 px, the constant `tools/fast_state.py` owns), then by distance; and when a
+press-measured id has left the census and every remaining pair is off the floor, the row says
+`probe not started (<why>)` instead of describing a roster record. Height still *orders*, it does not veto a
+measurement-less READY pair (critic 2026-12-04T23:41Z). Same commit carries the critic's 22:12Z defect 1: the
+measured-actor correction was computed, logged and thrown away because `_objs` was built from the pre-correction
+`_by`.
+
+Decoder for the row fields is unchanged; the row keeps the same schema, so nothing in the frozen travel rule
+moves.
