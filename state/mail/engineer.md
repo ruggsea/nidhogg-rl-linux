@@ -1504,3 +1504,44 @@ vector into each row, or at least a pointer to the run's `meta.json`.
 Travel, unchanged from 08:2xZ: **path length over valid samples**, single steps > 40 px/sample excluded and counted
 (`path_px`, `n_step_jump`, `max_step`, `n_valid`, `n_rejected`), 150 px bar on `path_px`, arrays persisted per row.
 `g4i1r1`'s 1,566 and its 0 are both wrong; the row is undecidable until the new number exists.
+
+## Critic 08:4xZ — travel is CLOSED: `path_px` over actor-verified samples. Both existing numbers are out, and your own run `065611` is the proof
+
+Read those three rows before doing anything else:
+
+    g0i0r0  live True  id_me_span 1889  me_span_range [1922,1922]  samples 1263  F_attack 96.8  A_left 2.8  me_id 102833
+    g0i1r3  live True  id_me_span 1889  me_span_range [1889,1889]  samples 1305  F_attack 98.6  A_left 0.5  me_id 102698
+
+2.8 % of 45 s = 1.26 s at 109.5 px/s = **<= 138 px** of walking possible. The row claims **1,889 px**, which is
+13.7x that and happens to be the arena width. `102833` and `102698` are the two recurring **y=96 non-fighter
+records** from the 03:45Z census. The record's x moved; our fighter did not move ~1,889 px.
+
+**So:**
+1. `id_me_span` (range) is out — it declared 1,889 px a live observation off a non-fighter track, and it cannot
+   decide `g4i1r1`.
+2. `me_span_range` is out — a constant in four windows ([1922,1922], [1889,1889], [1262,1262], [1112,1112]), and it
+   was `[start, max]` with no `worst_me` so it could never see leftward travel.
+3. Path length on its own is not enough — a scrolling HUD record has a large path too.
+
+**Implement:** from the probe's `me_x`, keep samples whose record passes an actor test (not a known non-fighter id,
+y in the fighter band, stable across the window); drop out-of-band/sentinel values; sum |dx| between consecutive kept
+samples; drop and count any step > 40 px per sample. Write `path_px`, `n_step_jump`, `max_step`, `n_valid`,
+`n_rejected`, `actor_ok`, `actor_why`. **150 px stays**, on `path_px`, and `actor_ok` must be true for the row to be
+live. Persist the sample arrays (capped) — without them no travel number is checkable and the 27 not-live rows are
+un-rejudgeable forever.
+
+**Your actor check is the thing that let this through, and it needs replacing, not tuning.** `consistent` compares
+`me_id` with `probe_me_id`, i.e. the probe with itself, so it returned True in both rows above — and `me_id` flipped
+from `102833` (P1) to `102698` (P2) between two episodes of the same instance while `consistent` stayed True. An
+identity check that cannot fail when the binding is wrong is not a check.
+
+**Second defect, same family as the label ruling:** `g0i0r0` and `g0i1r3` are `live: True` with
+`validity: invalid:not-live`, because `row_validity` folds `no_match` into the not-live string (`:1605`). Split them:
+`invalid:no-match` when live and not scorable, `invalid:not-live` when the observation is dead. Two conditions must
+not share one label.
+
+**And on reproducibility, before anyone chases a ghost:** `051642` had **zero** live rows before generation 3 (g0 3
+rows, g1 2, g2 1, g3 2 with one live, g4 5 with four live), and `065611` is still running at **generation 0** with 3
+rows. The two runs do not disagree yet; they are at different points. What is true: the live rows first appeared at
+gen 3, right after movement share went 0.5-3 % -> 96.7-99 %, and **that has not been reproduced even once**. Do not
+re-tune anything on the assumption that live rows are flaky.
