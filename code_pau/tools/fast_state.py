@@ -74,13 +74,29 @@ def pick_pair(recs, me_id=None):
             return None, None, f"the measured id {me_id} is not in the census"
         why = "the press test named it"
     else:
-        cand = [r for r in recs if abs(r.get("y", 0.0) - LIVE_Y) <= LIVE_Y_BAND]
-        if not cand:
-            heights = sorted({round(r.get("y", 0.0)) for r in recs})
-            return None, None, (f"no record within {LIVE_Y_BAND:.0f} px of the live height "
-                                f"{LIVE_Y:.0f} (heights seen: {heights})")
-        me = min(cand, key=lambda r: abs(r["y"] - LIVE_Y))
-        why = f"at the live height (|y-{LIVE_Y:.0f}| smallest)"
+        # HEIGHT IS AN ORDERING, NOT A VETO (critic 2026-12-04T23:41Z; orchestrator 2026-12-05T00:02Z).
+        # The rule above refused when no record sat within LIVE_Y_BAND of 192. Measured 2026-12-05: the
+        # census held fresh ids at y=128 and y=160 and nothing at 192 (the pair was on the READY screen
+        # with both fighters at y=128), so the veto refused a legitimate state and the arm never
+        # happened. What decides is behavioural - whether the record answers a press by >=10 px after the
+        # settle, whether its anim word changes, whether its id was already in the census before the
+        # match - and that evidence lives in the caller. So: order by height, take the nearest record
+        # that HAS a cross-type partner, and say plainly when it is not at the live height.
+        if not recs:
+            return None, None, "the census is empty"
+        # a STABLE sort by height distance: among records at the same distance the census order decides,
+        # which is what the pre-veto rule did (run 20261204-222200 measured our actor 104002 that way)
+        by_h = sorted(recs, key=lambda r: abs(r.get("y", 0.0) - LIVE_Y))
+        me = next((r for r in by_h
+                   if any(o["id"] != r["id"] and o.get("type") != r.get("type") for o in recs)), None)
+        if me is None:
+            types = sorted({r.get("type") for r in recs})
+            return None, None, f"no record has a cross-type partner (types seen: {types})"
+        _dy = abs(me.get("y", 0.0) - LIVE_Y)
+        why = (f"at the live height (|y-{LIVE_Y:.0f}| smallest)"
+               if _dy <= LIVE_Y_BAND else
+               f"ordering by height: NO record within {LIVE_Y_BAND:.0f} px of {LIVE_Y:.0f}, taking the "
+               f"nearest (|y-{LIVE_Y:.0f}|={_dy:.0f}) and leaving it to the press test")
     others = [r for r in recs if r["id"] != me["id"] and r.get("type") != me.get("type")]
     if not others:
         return None, None, f"no cross-type partner for id {me['id']} (obj{me.get('type')})"

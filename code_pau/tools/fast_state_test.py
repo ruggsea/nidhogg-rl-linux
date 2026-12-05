@@ -122,12 +122,29 @@ class PickPairAtTheLiveHeight(unittest.TestCase):
         self.assertEqual(them["id"], 103999, why)
         self.assertEqual((me["y"], them["y"]), (192.0, 192.0))
 
-    def test_it_refuses_a_census_with_no_live_height(self):
+    def test_no_live_height_orders_by_height_instead_of_refusing(self):
+        """The critic's rule: height orders, it never vetoes (2026-12-05: fresh ids at y=128, none at 192).
+
+        Falsifier: with the pre-patch rule this returns (None, None, "no record within 24 px ...").
+        """
         me, them, why = fs.pick_pair(self.PARKED)
+        self.assertIsNotNone(me, why)
+        self.assertIsNotNone(them, why)
+        self.assertNotEqual(me["type"], them["type"], "the pair is still cross-type")
+        self.assertIn("ordering by height", why)
+        self.assertIn("press test", why)
+        self.assertEqual(me["y"], 160.0, "the nearest to the live height wins")
+
+    def test_an_empty_census_refuses(self):
+        me, them, why = fs.pick_pair([])
         self.assertIsNone(me)
-        self.assertIsNone(them)
-        self.assertIn("live height", why)
-        self.assertIn("160", why)          # the heights it saw are in the reason
+        self.assertIn("empty", why)
+
+    def test_one_type_only_refuses(self):
+        me, them, why = fs.pick_pair([{"id": 1, "type": 155, "x": 10.0, "y": 192.0},
+                                      {"id": 2, "type": 155, "x": 20.0, "y": 192.0}])
+        self.assertIsNone(me)
+        self.assertIn("cross-type", why)
 
     def test_a_measured_id_outranks_the_height(self):
         me, them, why = fs.pick_pair(self.PARKED + self.LIVE, me_id=102924)
