@@ -6157,3 +6157,36 @@ So the fix, in this order, in `ensure_entry`/`enter_match_v2` rather than in the
 Nothing else changes: item 2 (two-sided travel) after the re-arm deletion, reward control frozen, 150 px
 untouched. `g0i1r2` is evidence the pieces work together; the three items above are what stands between that and
 a run of rows like it.
+
+## 2026-12-05T01:31Z — a valid real-opponent row exists; the run ended on the re-entry, not a hang
+
+**The two things the supervisor asked for.** (1) A valid real-opponent window-complete row exists:
+run `results/runs/20261205-003640-p1616448`, rows
+`g0i0r0 invalid:not-live` (65 samples, `no_match` true, inert opponent, me 102698 — a parked leftover)
+and `g0i1r2 valid:infra-soak fitness 14.188, 114 samples, me 104628 == probe 104628, them 103453,
+id_me_span 301.0` — our fighter at a fresh id (104628, x=723 y=192) picked by `pick_pair` after
+`ROUND LIVE (room=29) me=obj244 103669 / them=obj155 103453`; the first real-opponent window-complete
+episode in 2.5 h. (2) The run ended at 00:51:58 by `exit 3`, not by a hang of the play loop: the re-entry
+is what died. `ensure_entry` saw `stuck verdict live (room 73 is an arena)` while every census read held
+only parked sprites at y=96/160 and nothing at the round floor, called `enter_match_v2`, and the park walk
+never gave up — the alarm's thread dump (`faaaf2e`) names it exactly: `nidstate.py:911 _walk_to_x` <-
+`nidstate.py:1261 enter_match_v2` <- `entry_health.py:447 ensure_entry` <- `train_state.py:1394 run_entry`
+<- `train_win.py:99 reset_all`, then `STALL stage=acquire ... stage budget 300s, used 300s - exiting 3`.
+
+**The fail-fast is in** (`a8295dd`): `_walk_to_x(deadline_s=20)` gives up and says so; `enter_match_v2`
+checks `deadline_s=90` at the top of each attempt; `ensure_entry` now treats "verdict live + empty floor"
+(`fighter_on_floor` twice, `floor_report` logs room, census count and heights) as a stale live verdict and
+relaunches instead of walking. Acceptance: `tools/entry_deadline_test.py` (stub frame, unreachable target,
+`deadline_s=1.0`) -> gave up after 1 s, returned False in 1.01 s, 11 frames, 10 presses, exit 0. Falsifier:
+the same call path before the patch is the measured 300 s stage with that stack.
+
+**Relaunched** 01:14:11Z, run `results/runs/20261205-011409-p1698505`, trainer pid **1698505**
+(`readlink /proc/1698505/exe` -> python3.12, cmdline `/home/ruggsea/nf-p/venv/bin/python3 -u
+/home/ruggsea/nf-p/code_pau/train_win.py ...`), watcher `--pid 1698505 --must-match code_pau/train_win.py`,
+`logs/watch23.log` empty = the must-match proof passed. The run carries `a8295dd`, `e52c59d`, `5489cd9`,
+`3522ba2`, `faaaf2e`, `10abe9a`, `df114f1`.
+
+**One correction to my own record:** my first clean-up command killed its own shell — `pgrep -f "proton
+waitforexitandrun"` matched the `bash -c` wrapper carrying that text, so the ssh session died (exit 255)
+before the launch. Nothing else was hit. pippi has two Xvfb (`:88` ours, `:10` someone else's), so
+by-name kills are wrong there too; I killed by explicit pid (`1616576` Xvfb :88, `1616575` proot).
