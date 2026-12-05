@@ -3373,3 +3373,84 @@ So the engineer's enumeration is the whole answer to a different question — *w
 not to *why are the rows not live*. Both need fixing; they are not the same fix, and no further work on
 `stuck()`/`records_now()` will move the row count. The row count moves only when the policy walks, or when a
 `valid:event` class exists for windows that contain a kill, a death or a round advance.
+
+## 2026-12-05 (07:2xZ) — binding checked per row: `_mine` was bound to a non-fighter in 4 of `031005`'s 5 not-live rows, and to our own fighter in 5 of `051642`'s 6; the 150 px bar is mine, by eye, never calibrated
+
+### The five rows the orchestrator asked about are six rows, and `live` is False, not None
+
+`20261205-051642` holds **six** rows now (two arrived after the last read). `id_live` and `id_change.live` are
+**False** on all six, not None:
+
+| row | `id_me_span` | `opp_span` | `probe_me_id` | `me_id` (bridge) | probe's "me" is |
+|---|---|---|---|---|---|
+| `g0i0r0` | 15 | 268.6 | 102639 | 102639 | our fighter, correct |
+| `g0i0r3` | 123 | 6.0 | 102639 | 102639 | our fighter, correct |
+| `g0i1r3` | 142 | 27.6 | 102639 | 102639 | our fighter, correct |
+| `g1i1r2` | 146 | 86.0 | 102752 | 102880 | **swapped** (bridge's `them`) — already labelled `invalid:actor-attribution` |
+| `g1i0r3` | 52 | 121.0 | 102642 | 102642 | our fighter, correct |
+| `g2i0r3` | 63 | 44.0 | 102642 | 102642 | our fighter, correct |
+
+**Field-name trap that cost the orchestrator a reading:** `id_change.p1x_first_last` is the **opponent's** track
+(`_p1 = id_probe["p1x"]`, and the tracker's P1 is the 155 object = them), while `p1x_range` and `id_me_span` are
+**ours** (`_rng = max(me_x) - min(me_x)`, `train_win.py:2306-2308` / `:2326-2329`). So in `g0i0r0` the 268.6 px
+span belongs to the opponent; **we moved 15 px**. In `g0i0r0` of `031005` the same split gives us 820 px and them
+624 px. Two different quantities under one name.
+
+**Answer to the branch question: the second branch.** We moved 15 / 123 / 142 / 146 / 52 / 63 px **ourselves**, the
+probe bound to our own fighter in five of six rows, and the sixth is a role swap that the row already labels
+`invalid:actor-attribution`. The bar rejected windows in which our fighter moved 142 and 146 px against an opponent
+that moved 27.6 and 86 px in the same room 29. Not a mis-bind.
+
+### The engineer's "4 of 5" is right for `031005` and wrong for `051642`
+
+`031005`, the five not-live rows:
+
+| row | n | probe's "me" | x it read | verdict on binding |
+|---|---|---|---|---|
+| `g0i0r1` | 2,153 | 102639 | constant 1921 | **correct id, parked fighter**: they were constant at 1578, `opp_span` 0.0 — a statue row |
+| `g0i0r2` | 7 | 102931 | 184-189 | **not a fighter**: id increments per episode, x in the menu band, 4-5 px wander; my 03:45Z census had 102931 at x=189, **y=160** (the roster band, below FLOOR_Y 170) |
+| `g0i1r0` | 7 | 102934 | 168-173 | same |
+| `g0i1r1` | 9 | 102937 | 168-173 | same |
+| `g0i1r2` | 9 | 102940 | 168-173 | same |
+
+So four of five confirmed, and the fifth is a parked fighter rather than a mis-bind. In those four the probe took a
+select-screen record as our fighter, with the opponent pinned at 102928 across all four episodes while our id
+increments by three each time — the pair picker re-picking a menu record. Those four windows contain no round at
+all, so `invalid:window-aborted` (the floor's label) is correct on the merits even though the mechanism is a
+mis-bind. Fixing the picker fixes those four rows' *reason*, not their verdict.
+
+For `051642` the same fix changes nothing: those rows are 2,073-2,156 samples of a real room-29 round with our
+fighter bound correctly, moving 15-146 px. So the engineer's hypothesis covers the short rows and not the ones that
+matter for the count.
+
+### The 150 px bar: its origin, and whether it is defensible
+
+Origin, verbatim from `code_pau/tools/death_detector.py:47-53`: *"Critic 2026-11-29T07:43Z liveness gate ... 
+P1_X_RANGE_MIN is a **chosen floor** (P1 holding `d` for a 45 s live phase covers hundreds of px; read noise and a
+static select screen stay near 0); calibrate on the first gated run, never lower it to make an episode pass."*
+
+**I set it**, by eye, to separate a static select screen from a live round, and it was never calibrated on a gated
+run because no gated run with a real fighter happened until now. Measured tonight, that separation is between
+**4-5 px** (menu rows) and **15 px** (the weakest live row), not at 150. So:
+
+- **Defensible as a scripted-hold floor.** A held `d` covers 219 px in 2.00 s (110 px/s), so any window in which the
+  fighter walked for more than ~1.4 s clears 150 px easily. That is a real, independent ground, and it is why the
+  number must **not** be lowered to make a row pass.
+- **Not defensible as a liveness test, and not defensible as a scorability test.** It measures the policy, not the
+  observation: a window with our fighter bound correctly, room 29, 2,156 samples and an opponent moving 27 px is a
+  live round whatever we did. Under the observation test (floor + identity consistent + arena room + the opponent
+  moved at least 24 px) **20 of the 34 rows pass**; the other 14 fail on something independent — 6 on a motionless
+  opponent, 5 on the sample floor, 4 on actor attribution, one row counted in two of those. So travel alone accounts
+  for 20 of the 33 rejections, and the other 13 do not rest on it.
+
+### Recommendation, for the orchestrator to decide
+
+Split the one gate into two columns and keep them apart:
+
+- **`live_observation`** — floor, identity consistent, arena room, and *someone* moved (>= 24 px). 20 of 34 tonight.
+  Diagnostic only: it is the honest denominator for "how many real fights did the game give us".
+- **`scorable`** — unchanged, 1 of 34 tonight. Reward only.
+
+Do not feed the 20 straight into the reward: with our own travel near zero their `progress` term is near constant,
+which is the "term that cannot depend on the policy" defect already flagged at `train_win.py:2395`, now at scale.
+The gap that matters is 20 real fights against 1 scorable one, and that is the number the drift argument should use.
