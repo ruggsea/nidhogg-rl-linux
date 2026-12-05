@@ -3321,3 +3321,55 @@ The policy holds **attack for 94-97 % of every window** and a movement key for 2
   rows means a held attack key produces nothing. The dose test measured `d` only. The same measurement is owed
   for `f`: one 2.00 s hold against 12 presses, counting swings (anim word changes or attack animations), because
   if attack is edge-triggered the `HOLD_TICKS` action repeat makes every attack decision a no-op.
+
+## 2026-12-05 (07:0xZ) — the six-run table with the floor applied: 32 rows, 1 live, 5 below the floor, 1 survives
+
+Produced by `code_pau/tools/rows_summary.py` (`floor_verdict`: `n_pos >= 50` and `id_change.live` true), run on
+pippi over the six runs the orchestrator named. Rows counted by `validity`, never by `exit`.
+
+| run | rows attempted | `live` true | below the 50-sample floor | survive both | labels |
+|---|---|---|---|---|---|
+| `031005` | 6 | 1 | 4 | **1** | 1 `valid:infra-soak`, 5 `invalid:not-live` |
+| `033001` | 3 | 0 | 0 | 0 | 1 `invalid:not-live`, 2 `invalid:actor-attribution` |
+| `035214` | 2 | 0 | 0 | 0 | 2 `invalid:not-live` |
+| `040517` | 15 | 0 | 0 | 0 | 15 `invalid:not-live` |
+| `050240` | 2 | 0 | 1 | 0 | 1 `invalid:not-live`, 1 `invalid:actor-attribution` |
+| `051642` | 4 | 0 | 0 | 0 | 3 `invalid:not-live`, 1 `invalid:actor-attribution` |
+| **total** | **32** | **1** | **5** | **1** | |
+
+**One line: the six runs produced ONE valid row in total** — `031005 g0i0r0`, `valid:infra-soak`, 2,158 samples,
+`id_me_span` 820 px, `fitness` 13.96. It predates `act_pct`, so its action mix is unknown. The five rows the floor
+rejects are four 7/7/9/9-sample windows in `031005` and one 8-sample window in `050240`; none of them was valid
+under its own label either.
+
+**Does the floor change the drift number?** No, and the reason matters: the five floor violations were already
+`invalid:not-live` under their own labels, so the floor removes no valid row. The numerator stays **1**. What moved
+is the **denominator**: the supervisor's "2 of 23" was the six runs ending at `031005`; the six runs named now are
+`031005 … 051642` and hold **32** rows. Same substance — one or two usable rows out of two or three dozen — with a
+different count. Both numbers should be quoted with their run set attached, or the drift argument will keep moving
+under its own feet.
+
+Also now in `051642`: a **fourth** row has appeared since the last ruling, `g1i1r2`, `invalid:actor-attribution`,
+1,656 samples, `act_pct` **F_attack 95.1 %** — the same signature as the other three. All four rows of that run hold
+`F_attack` 94.3-96.6 %.
+
+### Are the remaining not-live rows the same defect, or the next one?
+
+**Same defect as named (`040517`): our own travel under 150 px. Not `enter_bound`, and not `stuck()` /
+`records_now()`.** The path is fixed in code and short:
+
+- `train_win.py:2306-2308`: `_live = (_rng >= _dd.P1_X_RANGE_MIN and len(_mine) >= 20)`, where `_rng` is the range
+  of **our own** `me_x` samples in the window and `P1_X_RANGE_MIN = 150.0`.
+- `train_win.py:2607`: `"validity": row_validity(_IDENT, _live_row, no_match)`; `row_validity` returns
+  `invalid:not-live` at `:1605-1606`.
+- Both inputs are read **inside the episode**, from the window's own `id_probe` samples. `enter_bound` is not in
+  this path at all — and it is skipped precisely *because* a live match was found, `train_win.py:749-799`
+  (`... x=1198; not calling enter_bound`). The log line the orchestrator quotes is evidence that entry **worked**.
+- `inert_entry` is `False` on all four rows: the entry probe did not fail.
+- The in-window `_eh.stuck()` call (`:1898-1904`) runs only while `real_samples == 0` and can only end an episode
+  as `exit_reason="stuck"`; it never touches `live`, `no_match` or `validity`. A 2,150-sample row never reaches it.
+
+So the engineer's enumeration is the whole answer to a different question — *why did entry restart the game* — and
+not to *why are the rows not live*. Both need fixing; they are not the same fix, and no further work on
+`stuck()`/`records_now()` will move the row count. The row count moves only when the policy walks, or when a
+`valid:event` class exists for windows that contain a kill, a death or a round advance.
