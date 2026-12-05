@@ -146,13 +146,29 @@ def _ensure_display(disp, size="640x480x24"):
     time.sleep(1.5)
 
 
+class GamePidTimeout(RuntimeError):
+    """The wrapper is up but no game pid appeared inside the wait. The instance is dead; the run is not.
+
+    MEASURED 2026-12-05T01:5xZ, run results/runs/20261205-013225-p1746539: the relaunch at the first
+    `reset_all` started a fresh instance (wrapper 1789986) and then waited for a game pid that never
+    appeared; the alarm killed the run with this stack
+        train_win.py:3063 <module> -> 2981 main -> 99 reset_all -> train_state.py:1397 run_entry ->
+        entry_health.py:475 ensure_entry -> 314 relaunch -> nidlinux.py:349 start_ids ->
+        162 _wait_game_pid
+    and left the instance orphaned (game 1792275 still up and holding :88). Now the wait is 60 s, the
+    failed instance is killed before the exception leaves, and the caller can relaunch instead of dying.
+    """
+
+
 def _wait_game_pid(i, timeout=None, step=5.0):
     """Wait for the wine process of instance `i` (the game takes one to two minutes to boot).
 
     The launch used to assert on a single look after 20 s; on 2026-12-04 that gave `pid None` and
-    killed a run whose display did answer, so the wait is explicit and bounded.
+    killed a run whose display did answer, so the wait is explicit and bounded. The bound is 60 s
+    (NID_GAME_WAIT overrides it): the run gets 2-5 rows per reset, so waiting three minutes for an
+    instance that will never appear is a worse trade than failing the instance and moving on.
     """
-    end = time.time() + float(os.environ.get("NID_GAME_WAIT", "180") if timeout is None else timeout)
+    end = time.time() + float(os.environ.get("NID_GAME_WAIT", "60") if timeout is None else timeout)
     while True:
         pid = _game_pid(i)
         if pid:
@@ -347,7 +363,18 @@ def start_ids(ids, fresh=False):
     time.sleep(20)
     for i in ids:
         pid = _wait_game_pid(i)
-        print(f"instance {i}: game pid {pid}")
+        print(f"instance {i}: game pid {pid}", flush=True)
+        if pid is None:
+            # NO ORPHANS: kill the instance we just started (wrapper, wine, display) before raising,
+            # so a failed instance cannot sit on :88 until someone notices.
+            wrapper = procs.get(str(i), {}).get("wrapper")
+            try:
+                stop_id(i)
+            except Exception as e:
+                print(f"instance {i}: stop_id after a missing game pid failed: {e!r}", flush=True)
+            raise GamePidTimeout(
+                f"instance {i} on {_display_of(i)}: wrapper {wrapper} ran for "
+                f"{os.environ.get('NID_GAME_WAIT', '60')}s and no game pid appeared (killed it)")
         assert_display(pid, _display_of(i))     # refuse to continue on a headless launch
 
 

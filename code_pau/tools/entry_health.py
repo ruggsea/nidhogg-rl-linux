@@ -311,14 +311,22 @@ def relaunch(iid=IID):
     except Exception as e:
         print("stop_id err", repr(e), flush=True)
     time.sleep(2)
-    n.start_ids([iid], fresh=False)
+    try:
+        n.start_ids([iid], fresh=False)
+    except n.GamePidTimeout as e:
+        # The fresh instance never produced a game pid. That is a failed INSTANCE, not a dead run:
+        # say so and return False so the caller stops instead of eating the whole stage budget in the
+        # wait (see GamePidTimeout for the run this cost: 20261205-013225-p1746539).
+        print(f"RELAUNCH FAILED (no game pid): {e}", flush=True)
+        return False
     t0 = time.time()
-    while time.time() - t0 < 120:
+    while time.time() - t0 < 90:
         if pid(iid):
             break
         time.sleep(2)
     print("game_pid_after", pid(iid), "wait_s", round(time.time() - t0), flush=True)
     time.sleep(8)
+    return True
 
 
 def live_room(c):
@@ -453,7 +461,10 @@ def ensure_entry(iid=IID, log=None):
         % (verdict, why, _n, _ids))
     if verdict == "stuck":
         _st("relaunch (stuck)")
-        relaunch(iid)
+        if not relaunch(iid):
+            log("ensure_entry: the stuck relaunch produced no game pid -> this instance failed, not the "
+                "run; returning False instead of waiting")
+            return False
         _st("settle_ready after relaunch")
         settle_ready(iid)
     elif verdict == "live" and not (fighter_on_floor(iid) or fighter_on_floor(iid)):
@@ -472,7 +483,10 @@ def ensure_entry(iid=IID, log=None):
             " %s at or above y>=%.0f) -> stale live verdict, relaunching instead of walking into "
             "enter_match_v2" % (c_room, n_recs, heights, n_floor, FLOOR_Y))
         _st("relaunch (live verdict, empty floor)")
-        relaunch(iid)
+        if not relaunch(iid):
+            log("ensure_entry: the empty-floor relaunch produced no game pid -> this instance failed, "
+                "not the run; returning False instead of waiting")
+            return False
         _st("settle_ready after empty-floor relaunch")
         settle_ready(iid)
     _st("enter_match_v2 call")
@@ -496,7 +510,10 @@ def ensure_entry(iid=IID, log=None):
         # Still nothing: one fresh process, then retry.
         log("ensure_entry: no verified match -> relaunch and retry")
         _st("relaunch (no match)")
-        relaunch(iid)
+        if not relaunch(iid):
+            log("ensure_entry: the no-match relaunch produced no game pid -> this instance failed, not "
+                "the run; returning False instead of retrying")
+            return False
         _st("settle_ready (no match)")
         settle_ready(iid)
         _st("enter_match_v2 retry")
