@@ -89,6 +89,7 @@ def check_provenance():
     for needle in ('"parent_gen": PARENT_GEN', '"md5": {"train_win.py"',
                    '"gen": best_overall.get("gen", gen)',
                    '"inherited_from": dict(INHERIT)',
+                   '_m["inherited_from"] = dict(INHERIT)',
                    '"warm_seed": {"path": WARM_SEED',
                    '_r["gen"] = gen', '_r["parent_gen"] = PARENT_GEN'):
         assert needle in src, f"train_win.py no longer writes {needle}"

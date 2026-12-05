@@ -3425,6 +3425,21 @@ def main():
                       flush=True)
         except Exception as exc:
             print(f"warm start REFUSED ({type(exc).__name__}): {exc}", flush=True)
+        # meta.json is written when the run dir is made, which is BEFORE the seed is read (the dir has
+        # to exist first), so its `inherited_from` was always `{}` while the log said `2/2 members
+        # seeded` - measured 2026-12-05T21:4xZ on run `20261205-213949-p406610`. Same hole as
+        # `parent_gen: null` on every row, one layer up: stamp the inheritance in once it is known.
+        try:
+            _mp = os.path.join(RUN_DIR, "meta.json")
+            with open(_mp) as _f:
+                _m = json.load(_f)
+            _m["inherited_from"] = dict(INHERIT)
+            _m["parent_gen"] = PARENT_GEN
+            with open(_mp, "w") as _f:
+                json.dump(_m, _f, indent=1, sort_keys=True)
+        except Exception as exc:
+            print(f"  meta.json: could NOT stamp inherited_from ({type(exc).__name__}: {exc}); "
+                  f"the log line above is then the only record of the warm start", flush=True)
     start_watchdog()
     stage("main: launch the game instance")
     mgrs = [TS.InstanceManager(iid=i) for i in range(args.instances)]
