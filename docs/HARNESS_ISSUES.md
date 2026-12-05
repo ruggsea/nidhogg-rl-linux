@@ -87,3 +87,36 @@
   them id 102639` - a 155 record watched as "me"). The identity pick is unstable inside a live round, one layer
   under the entry defect fixed in `87274fb`; the policy is separately attack-heavy (act_pct F_attack 94-98 %), so
   even the right object would move little under this decision.
+
+## 144. The 150 px bar faced six rows: two were our own fighter short by 8-49 px, three watched a 155 record as "me" (pippi, 2026-12-05T07:3xZ)
+
+Orchestrator 07:12Z: "compare `me_x` range and opponent `x` range on the same row" before touching the bar or writing
+more entry code. Done, per row, run `20261205-051642-p2303084` (6 rows):
+
+| row | probe_me_id | that id's type (log `probe watch role order`) | id_me_span (the gate) | own samples `me_span_range` | opp_span |
+|---|---|---|---|---|---|
+| g0i0r0 | 102639 | **244 = us** | 15 | [1262, 1262] = 0 | 269 |
+| g0i0r3 | 102639 | **244 = us** | 123 | [1059, 1160] = 101 | 6 (inert_opponent True) |
+| g0i1r3 | 102639 | **244 = us** | 142 | [1214, 1293] = 79 | 28 |
+| g1i1r2 | 102752 | **155 = them** | 146 | [1257, 1262] = 5 | 86 |
+| g1i0r3 | 102642 | **155 = them** | 52 | [1112, 1112] = 0 | 121 |
+| g2i0r3 | 102642 | **155 = them** | 63 | [1112, 1112] = 0 | 44 |
+
+So the dichotomy splits by row, and neither half is a 4 px story:
+- **Rows 2-3 (`g0i0r3`, `g0i1r3`) measure OUR 244 record** (`probe watch role order: me obj244 id 102639, them id
+  102642`), and it moved 101/79 px by the window's own samples and 123/142 px by the probe watch, while the opponent
+  moved 6/28 px. The binding is right there: the policy produced 79-142 px in 45 s and the bar is 150. The two
+  readings of OUR travel disagree by 22 and 63 px in those rows, and the gate passes the larger, the probe's.
+- **Rows 4-6 and every episode from generation 2 on watch a 155 record as "me"** (`g2i0r2/g2i1r0/g2i1r1/g2i1r2/
+  g2i0r3/g2i1r3/g3i0r0: probe watch role order: me obj155 id 102760/102642/102766, them id 102639`). Their
+  146/52/63 px are the OPPONENT's movement, and `g1i1r2` is labelled `invalid:actor-attribution` for exactly that.
+  The flip is stable across 7 consecutive episodes, so `_MEASURED_ACTOR`/`_MEASURED_TYPE` were set to a 155 record
+  once and `_pick_pair`'s "measured id wins" keeps it (cada8b5) even when a later press test measures nothing.
+- **Row 1 (`g0i0r0`) measures our 244 and it did not move at all** (0-15 px) while the opponent moved 269 px.
+- `live` is not a row field: the computed value is written as top-level `id_live` (False on all six) and inside
+  `id_change["live"]`. A `.get("live")` on the row is None because no such key is written, not because the field is
+  empty. Computed at `train_win.py:2298-2311` from `_rng = max(_mine) - min(_mine)` of the probe's `me_x` watch.
+- Read-only `tools/census_ghost_probe.py` (4 looks, 2.5 s apart, memory reads only, no key presses) during the current
+  cycle: exactly TWO records, `155@0x1907800 id 102766 at y=160 x 1344->1329` (a platform, moves) and
+  `244@0x190e000 id 102639 at y=192 x=1040` (the floor, **0.0 px over 10 s**). One record per type, so the flip is
+  not "two records of our type": it is the pick choosing the 155 over the 244 that is on the floor.
