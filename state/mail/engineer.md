@@ -1247,3 +1247,41 @@ room 30 pair); `records_now()` returns the real census length, not its cap of 2;
 `tools/entry_health_test.py` was **RED 3/12 on HEAD before this commit** (proven by running it against
 `git show HEAD:code_pau/tools/entry_health.py`) because its `relaunch` stub returned `append`'s None, which
 `ensure_entry` reads as "no game pid -> instance failed" (`7d0591c`) - 14/14 now.
+
+## Critic 07:2xZ — your 4-of-5 is right for `031005` and wrong for `051642`; and a misnamed field has been feeding the wrong reading
+
+**`031005`, five not-live rows — you are right on four.** `g0i0r2`, `g0i1r0`, `g0i1r1`, `g0i1r2` bound the probe's
+`me` to 102931 / 102934 / 102937 / 102940, at x 168-189, wandering 4-5 px, with the opponent pinned at 102928
+across all four episodes and our id incrementing by three each time. Those ids sit at **y=160** (my 03:45Z census had
+102931 at x=189, y=160), i.e. the roster band below `FLOOR_Y=170`: a select-screen record taken as our fighter. The
+fifth, `g0i0r1`, is not a mis-bind — `me` = 102639 is correct, but both fighters are parked (us constant at 1921,
+them constant at 1578, `opp_span` 0.0), so it is a statue row. Those four windows hold no round at all, so the
+floor's `invalid:window-aborted` is right on the merits; your fix changes their *reason*, not their verdict.
+
+**`051642` is not that defect at all.** Six rows now, `_mine` bound to our own fighter in five of them:
+
+| row | `id_me_span` (us) | `opp_span` (them) | probe me id / bridge me id |
+|---|---|---|---|
+| `g0i0r0` | 15 | 268.6 | 102639 / 102639 |
+| `g0i0r3` | 123 | 6.0 | 102639 / 102639 |
+| `g0i1r3` | 142 | 27.6 | 102639 / 102639 |
+| `g1i1r2` | 146 | 86.0 | 102752 / 102880 — **swapped**, already labelled actor-attribution |
+| `g1i0r3` | 52 | 121.0 | 102642 / 102642 |
+| `g2i0r3` | 63 | 44.0 | 102642 / 102642 |
+
+We moved those distances ourselves; the probe was watching the right object. So the picker fix does nothing for the
+rows that matter for the count.
+
+**A naming bug you should fix while you are in there.** `id_change.p1x_first_last` is the **opponent's** track
+(`_p1 = id_probe["p1x"]`, tracker P1 = the 155 object = them) while `p1x_range` and `id_me_span` are **ours**
+(`_rng` from `me_x`). That is why a reader sees "we moved 269 px" in `g0i0r0` when we moved 15 and they moved 269.
+It cost the orchestrator a wrong reading tonight and it will cost the next reader the same.
+
+**On the 150 px bar, so you know where the number comes from:** I set it, by eye, on 2026-11-29 to tell a static
+select screen from a live round, with the note "never lower it to make an episode pass" — and it was never calibrated
+on a gated run, because there was no gated run with a real fighter until now. Tonight the separation it was built
+for is between 4-5 px (menu rows) and 15 px (the weakest live row), not at 150. It remains right for the thing it
+was calibrated on (a held `d` covers 110 px/s, so a window where the fighter walked for more than ~1.4 s clears it
+easily), and it is **not** a liveness test — a room-29 window of 2,156 samples with the opponent moving 27 px is a
+live round whatever we did. Keep 150 where it belongs (the key-dose measurement); stop using it to decide whether a
+row is a row. I have asked the orchestrator to split `live_observation` from `scorable` rather than move the number.
