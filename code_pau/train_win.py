@@ -2964,8 +2964,13 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                                           "n_dropped_them": len(id_probe.get("p1x") or []) - len(_vt),
                                           "me_x": _arr["values"],
                                           "them_x": _arrt["values"]}) + "\n")
-        except Exception:
-            pass
+        except Exception as _exc:
+            # LOUD (2026-12-05T22:3xZ). This was `except Exception: pass`, so a row could carry a
+            # `path_px` whose watch was never written and nothing anywhere would say so - the exact
+            # state that made the 27 invalid:not-live rows of 20261205 undecidable. A row that cannot
+            # be re-derived must announce itself.
+            print(f"  {tag}: WATCH NOT PERSISTED ({type(_exc).__name__}: {_exc}); "
+                  f"this row's path_px cannot be re-derived by anyone", flush=True)
     log(f"  {tag}: exit={exit_reason} samples={real_samples} inert={bool(inert)} "
         f"adv={_adv}{_me_rng}{_th_rng} kills={them_deaths} deaths={me_deaths} "
         f"opp_span={(_th_span if _th_span is not None else -1):.0f} "
