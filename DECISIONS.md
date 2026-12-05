@@ -4318,3 +4318,9 @@ path reads `pop.W[2]`, so it is silently skipped every cycle and no cycle starts
 `tools/rederive_path.py` on that dir (rc=0); `md5sum` on pippi vs `git show HEAD:<path> | md5sum` and
 `git status --porcelain` in the record repo; `git log` for `code_pau/train_win.py` and
 `code_pau/tools/travel.py`; `~/nf-p/pau86/logs/loop_restarts.log`; `soak_loop_20261205-124017.log`.
+
+**Addendum (13:28Z), the two stray hashes named.** `22535dc8` is not a copy of `code_pau/train_win.py` at all:
+it is the md5 of the **root** `train_win.py` in this repo (54,989 B, mtime 2026-11-27 15:21) — a different
+file at a different path, the one plan row 42 keeps. `ecae6f67` matches no tracked file in the repo. So
+three "copies that disagree" are two different files plus a hash with no home, and the deployed
+`code_pau/train_win.py` agrees byte for byte with the record.
