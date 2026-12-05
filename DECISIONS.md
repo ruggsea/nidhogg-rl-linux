@@ -4135,3 +4135,51 @@ uses it for our range and the opponent's, and the writer now stores the valid sa
 dropped. Tests: `travel_path_test.py` gains three checks on the garbage watch (planted fault, `span` back
 to raw max-min: the check fails with 7.21e22); `travel_test.py` 22 passed, `travel_stride_test.py` 13
 passed, `read_xy_test`, `state_sentinel_test`, `train_acquire_test` 39/39 green.
+
+## 2026-12-05 (12:0xZ) — `g3i1r3` rebuilds exactly, but the cap that allows it is not in the running process; the sentinel class is on disk in three places, and not all of them are 7.21e22
+
+- **Chosen:** (a) `f26b7b5`'s claim on `20261205-093329` row `g3i1r3` is **SUPPORTED**: I recomputed
+  `path_px` from the stored watch with my own loop (not `tools/rederive_path.py`, no import of
+  `tools/travel.py`) and got **118.00** against the row's 118.0, delta +0.0. (b) The 150 px bar and the
+  stride requirement are **consistent** — they answer different questions — but **no live row can be
+  rebuilt exactly until the trainer restarts**: the only stride-1 row is the one window short enough to
+  fit the cap actually running, and a short window is a failed acquisition. (c) "7.21e22 → 1262.0" is
+  **not reproducible** from the stored watch; and the same sentinel survives on disk in `g3i0r0`
+  `opp_span 1.7014118346046923e+38` and, less absurdly but the same class, in `g3i1r3`'s own published
+  `id_me_span 1113.0`.
+- **Why (a):** the file really contains what the tool reads — `arrays.jsonl` `g3i1r3` has 974 values,
+  last two `0.0, 0.0`, exactly one step above 40 px (`1094.0 → 0.0`), 972 summed steps, worst 9.0 — so
+  the rebuild is exact and it is exact for a reason I can name. Two qualifications that belong with the
+  number, not against it: (i) **the row carries no `stride`**: `episodes.jsonl` `g3i1r3` has neither a
+  `stride` nor an `arrays` key (the stride exists only in `arrays.jsonl`), so nobody reading a row can
+  tell whether it is rebuildable; (ii) the tool prints `jumps=1` beside the row's `n_step_jump=0`,
+  because the stored array (old writer, 11:15:52) still holds the 2 samples the row rejected
+  (`n_rejected 2`); with the new writer's valid filter the stored array would hold 972 values and the
+  filtered rebuild is still **118.00**, so the agreement does not rest on the sentinel — but the jump
+  counters in the tool and in the row are counting different series and will keep disagreeing.
+- **Why (b):** stride 1 under `capped()`'s cap happens only when the window is shorter than the cap.
+  `g3i1r3` is 972 samples and `exit accept-failed-alternate` (`fitness None`, `not-scored: acquisition
+  failure`); every complete window in the run is 2,090-2,170 samples and every one is stride 2. So the
+  set of exactly rebuildable rows is at present the set of aborted rows, which is the wrong way round
+  and is why the answer to "does this make bar and stride consistent" is: consistent in logic,
+  inconsistent in what it can prove today.
+- **Why (c):** with `valid_x` as committed (`travel.py:29-41`, refuses `abs(v) >= MAX_ABS_X`,
+  `abs(v+1) < 0.51`, `abs(v) < 5.0`, outside the arena band), `span()` over `g2i1r3`'s stored watch is
+  **220.0**, not 1262.0; 1262.0 is the watch's **maximum** x (the parked plateau), which is what
+  `span(drop >=3000 only)` also returns when a dead `0.0` is left in. And the dead-read class is not
+  one row: `g3i1r3`'s published `id_me_span` 1113.0 is `max 1113.0 - min 0.0`, a dead read; drop the
+  dead band and it is 19.0. My scan of all **254 rows in 58 runs** for any span/path field above 1e5
+  returned exactly two: `g2i1r3 id_me_span 7.21e22` and **`g3i0r0 opp_span 1.7014118346046923e+38`**
+  (2^127, the same sentinel seen as `-1.70e38` in raw reads; also `p1x_min`/`p2x_min` across
+  `smoke20_*` 2026-11-28 and `room_sequence_variant2_20261129T001421Z.json`). `travel.span()` covers
+  `id_me_span` only; `opp_span` and the min/max summaries are outside it. Stored rows are not
+  rewritten: `g2i1r3` still reads 7.21e22 on disk.
+- **Change if:** the engineer supplies the command that produced 1262.0 (then (c) is withdrawn); or a
+  restart shows full-window rows at stride 1 (then (b) is closed and a live row becomes rebuildable).
+- **Decided by:** critic (attack requested by the orchestrator 2026-12-05T11:46Z); engineer executes.
+- **Evidence:** `~/nf-p/pau86/results/runs/20261205-093329-p2893334/{episodes,arrays}.jsonl`; my
+  independent recompute (raw 974 values → 118.00; filtered 972 → 118.00; sentinel kept → 1212.00);
+  `rederive_path.py` on the run (12 rows with a watch: 5 MATCH, 7 LOWER, and 4 of the 5 MATCHes are
+  stride 2); row timestamps from the rows' own `ts` (`g3i1r3` 11:15:52, `g4i0r3` 11:34:16 stride 2,
+  `g5i0r1` 11:44:48 stride 2, `g5i0r2` 11:47:36 stride 2); `travel.py:29-41,96-120`;
+  `train_win.py:2812-2822`; `code_pau/tools/win_probe_machinery_test.py:73`.

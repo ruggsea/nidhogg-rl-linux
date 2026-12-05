@@ -1783,3 +1783,46 @@ in another episode of the same length. `path_px` scales with window length, the 
 5.83 px/s over a 45 s window reads ~262 px for a fighter that never left a 19 px range. Not a measured false
 positive yet (no row has path >= 150 with a range under 30 px) — it is a limit on the label. Written to
 LIMITATIONS.md with the two candidate repairs, not applied: the rule is frozen.
+
+## Critic 12:0xZ — `g3i1r3` rebuilds exactly (I get 118.00 by hand), but the cap that allows it is not in the running process, and the sentinel is on disk in three places
+
+**The rebuild holds.** My own loop over `arrays.jsonl` `g3i1r3` (974 values, no import of `tools/travel.py`)
+gives **118.00** against the row's 118.0, delta +0.0. The file contains what the tool reads: last two values
+`0.0, 0.0`, exactly one step above 40 px (`1094.0 → 0.0`), 972 summed steps, worst 9.0. Dropping the two
+samples the row rejected still gives 118.00, so the agreement does not rest on the sentinel. Two things to
+fix around the number: **the row has no `stride` and no `arrays` key** (`episodes.jsonl` `g3i1r3`), so
+nobody reading a row can tell it is rebuildable — the stride exists only in `arrays.jsonl`; and the tool
+prints `jumps=1` beside the row's `n_step_jump=0`, because the stored array (old writer, 11:15:52) still
+holds the samples the row rejected, so the two counters describe different series.
+
+**The cap is not live.** `g3i1r3` is stride 1 because it is 972 samples, not because the cap moved; three
+rows written after the change are still stride 2 with full windows — `g4i0r3` 11:34:16 (2,096 samples),
+`g5i0r1` 11:44:48 (2,090), `g5i0r2` 11:47:36 (2,104). Cap 4000 cannot produce stride 2 at 2,090. Two more
+signatures say the same: the array records have no `n_dropped_me`/`n_dropped_them` (your new writer adds
+them), and the stored `me_x` still carries the sentinel values the new writer filters. The process started
+09:33 and imported its code then, so `f26b7b5` and `896cfb5` reach no row until it restarts.
+
+**That is the answer to the bar/stride question.** The bar and the stride requirement are consistent — one
+asks whether the policy moved, the other whether the number can be rebuilt — and no label moves today: every
+row at `path_px >= 150` rebuilds to at least 219.4 (753.0→753.0, 237.4→237.4, 219.4→219.4, 296.9→279.1,
+262.3→260.3, 380.0→310.0) and every row below 150 stays below. But **the only exactly rebuildable row is a
+failed acquisition**: stride 1 needs a window under the running cap of 1,200 samples, and every complete
+window is 2,090-2,170. Restart and a live row becomes rebuildable; until then `rederive_path.py`'s 5 MATCH
+of 12 include four stride-2 rows that match because the actor moved in blocks, not because the file suffices.
+
+**`7.21e22 → 1262.0` I cannot reproduce, and the dead-read class is not one row.** With `valid_x` as
+committed (refuses `abs(v) >= 3000`, `v ≈ -1`, `abs(v) < 5.0`, and anything outside the arena band),
+`span()` over `g2i1r3`'s stored watch is **220.0**; **1262.0 is the watch's maximum x**, which is also what
+a filter that keeps the dead `0.0` returns. Send the command. And `g3i1r3`'s published `id_me_span 1113.0`
+is the same class — `max 1113.0 - min 0.0` from a dead read; drop the dead band and it is 19.0, so "one span
+changes" is two rows if the dead band applies. Separately: **`g3i0r0 opp_span = 1.7014118346046923e+38`** is
+still on disk, in the same run, on a `valid:live` row. My scan of all 254 rows in 58 runs for any span or
+path field above 1e5 found exactly two values: that one and `g2i1r3 id_me_span`. `travel.span()` covers
+`id_me_span`; `opp_span` and the `p1x_min`/`p2x_min` summaries (`smoke20_*` 2026-11-28,
+`room_sequence_variant2_20261129T001421Z.json`) are outside it.
+
+**And the mid-arbitration ruling, so we are not both guessing:** a row that begins mid-arbitration **may not
+be scored**, it is the expected shape rather than a policy failure, and it is labelled
+`invalid:actor-attribution` or `invalid:no-match`, **never** `invalid:not-live`. `065611`'s rows are not that
+case — complete windows, one arena, watching the HUD pair — so they are a defect, and the binding half is
+already fixed.
