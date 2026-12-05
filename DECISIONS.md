@@ -3598,3 +3598,62 @@ New defect, from the row carrying the night's only kill: `g4i1r1` has `kills 1, 
 1,566 px, and **`fitness -8.211` with `reward_terms: null`**. A kill cannot cost fitness, and a scored row that
 cannot be decomposed cannot be diagnosed. Both halves go on the reward-term defect already open since 19:05Z; they
 now matter, because for the first time there is a scored row with an event in it.
+
+## 2026-12-05 (08:2xZ) — AMENDS §1 of the 08:0xZ entry: travel is path length over valid samples, not either range. `g4i1r1` cannot be decided from the stored numbers, and that is the argument
+
+`g4i1r1` (1,046 samples, kills 1, deaths 0, rounds 0-0, fitness −8.211): `id_me_span` **1,566 px**,
+`me_span_range` **[1262, 1262] = 0**, `opp_span` 0.0. Neither number survives.
+
+- `me_span_range` = 0 means every one of the 1,046 bridge samples read 1262. In the same run `g4i1r0` reads
+  `[1182, 1921]` = 739 px, exactly the probe's range, so the bridge is not globally broken — it freezes
+  intermittently and silently. A source that is right in one window and constant in the next cannot be the
+  measurement of record.
+- `id_me_span` = 1,566 is not decidable as travel. To range 1,566 px in 22 s a fighter must walk ~71 px/s in one
+  direction for the whole window, which at the measured 109.5-115 px/s is ~65 % of the window straight, inside an
+  arena about 1,900 px wide, with no reversal — and the action mix (D_right 99.0 %) permits it, so the number is not
+  impossible, only unverifiable. A range of endpoints cannot tell a walk from a spawn, a teleport, a scroll or one
+  bad read, and this row has a kill and a window cut to half length, which is exactly when a round transition
+  happens. `p1x_first_last` [1035, 1262] with range 1,566 says the track's extremes are not its endpoints, so the
+  extremes are unreported and unrecoverable.
+
+**Ruling: the measurement of record is path length over valid samples.** For the probe's `me_x` array:
+reject samples outside the arena band and the known sentinels (`valid_x`, `i1_fighter_identity.py:18` already
+exists), sum |Δx| between consecutive valid samples, exclude any single step above **40 px per sample** (~1,920 px/s
+at 48 Hz, far outside anything the game does) from the sum and count it, and write
+`path_px`, `n_step_jump`, `max_step`, `n_valid`, `n_rejected`. One number, one computation, and every future row
+re-checkable by hand.
+
+Consequences, stated rather than discovered later:
+
+1. **The 150 px bar does not change** and is now applied to `path_px`. Path >= range always, so this can only make
+   rows pass that failed on range; that is correct ("did the fighter move") and it is a count-moving change, so it
+   is declared here. The 6 valid rows stand (their paths are at least their ranges). **The 27 `invalid:not-live` rows
+   cannot be re-judged**, because their sample arrays were never written — and `g4i1r1` will stay undecidable
+   forever. **The sample arrays must be persisted per row** (or per episode, capped), which is also the only way a
+   second party can check any travel number.
+2. `me_span_range` stays deleted (08:0xZ §1: it is `[start, max]` with no `worst_me`). `id_me_span` (range) stays as
+   a *diagnostic* next to `path_px`, never as the travel; a large gap between them is exactly the jump signature
+   that `n_step_jump` now names.
+
+### The opponent is unmeasured, not inert — correcting the reading that the wall has moved to the opponent
+
+`opp_span 0.0` on four of five live rows is the **bridge** number, from the source that read a constant 1262 for
+1,046 samples and a constant 1112 for 2,108 samples in `g1i0r3`. A zero from a frozen bridge is not evidence that a
+fighter stood still. The probe's opponent track gives a range **identical to ours to the pixel on all five rows**
+(176/176, 176/176, 209/209, 739/739, 1566/1566), which is what self-play with mirrored keys predicts
+(`hold_decision` presses the P2 mirror keys too, `train_win.py:948-950`) — so that track confirms the opponent was
+driven and measures nothing independently. Three numbers for the opponent, two of them unusable, the third a mirror.
+
+**So no row tonight carries a trustworthy opponent measurement.** "The entry wall is behind us" is supported
+(`g4i1r0`: 2,088 samples, 739 px, opponent 889 px by the bridge, round won 1-0, fitness 46.5 — the first round won
+tonight, and a round cannot be won without a live contest). "The new wall is the opponent" is **not** supported by
+these rows; the defect is that the opponent is not observed. That distinction matters: fixing the observation is a
+probe job, chasing the opponent's behaviour is a policy job, and these rows cannot tell you which you have.
+
+### Label: `valid:infra-soak` is the only valid label in the code
+
+`row_validity` (`train_win.py:1595-1606`) returns `valid:infra-soak` whenever identity is consistent, the row is live
+and `no_match` is false. There is no second valid label, so the string is a **naming** defect, not a counting one: it
+is applied to every fight that has ever scored. Recommend renaming to `valid:live` and putting the run's mode in its
+own field (`run_mode: soak|scored`), so "we tested the plumbing" and "we played a fight" stop sharing a name. No count
+changes.
