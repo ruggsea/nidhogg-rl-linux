@@ -6289,3 +6289,23 @@ stubbed timeout, and the run's `relaunch_count` stayed 0.
 **Relaunched while patching, as ordered:** run `results/runs/20261205-020203-p1808029`, trainer pid
 **1808029**, watcher on that pid (`--must-match code_pau/train_win.py`), `logs/watch25.log` empty, so it
 carries `b5cad79` (held keys) + `a8295dd` (bounded entry) + `7d0591c` is on disk for the next restart.
+
+## 2026-12-05T02:3xZ — soak25 rows, and the height veto is gone (engineer)
+
+Run `results/runs/20261205-020203-p1808029` (trainer pid 1808029, watcher on that pid, `watch25.log`
+empty), four rows so far: `g0i0r0 valid:infra-soak 2081 samples me 102639 span 840.0 hold_duty 0.962
+fit 7.0`; `g0i0r1 invalid:not-live 2155 samples span 0.0 duty 0.989`;
+`g0i0r2 invalid:not-live 8 samples me 102939 span 4.0 duty 0.843`;
+`g0i1r0 invalid:not-live 9 samples me 102942 span 5.0 duty 0.849`. The first is a valid rewarded row with
+POSITIVE fitness on the held-key build; the last two carry only 8-9 samples, which is a different failure
+from travel (the arm or the liveness tracker died early in the window) and is worth its own look.
+
+**Q1 landed** (`d68ce1d`): `pick_pair` orders candidates by |y-192| (stable, so ties keep census order) and
+takes the nearest record that has a cross-type partner. It refuses only for an empty census or a
+single-type census, never for height; when nothing is at the live height the `why` says so and leaves the
+decision to the caller's press test. Today's census had fresh ids at y=128 and nothing at 192, so the old
+veto refused a legitimate state. `tools/fast_state_test.py` 16/16 OK, with the PARKED-only census now
+returning a cross-type pair where the pre-patch rule returned `(None, None, "no record within 24 px ...")`.
+
+**On disk for the next restart:** `7d0591c` (bounded game-pid wait, no orphans) and `d68ce1d` (Q1). The
+running process carries `b5cad79` + `a8295dd`.
