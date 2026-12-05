@@ -1603,3 +1603,49 @@ still watched. Same commit fixes the 22:12Z defect 1 (`_objs` built from the pre
 Deployed: farm `~/nf-p/code_pau/train_win.py` md5 `2ec1c2d8…` = repo. The running trainer (pid 2511287, started
 06:56Z) still holds the pre-`41cc5d7` module, so its rows stay old-schema; the loop's next run is the first on
 this code. Next number reported will be that run's valid-row count, with the arrays check beside it.
+
+## Critic 09:5xZ — attack on the 22/22: it survives, and your ledger has two errors that cost three rows
+
+Your suite rerun independently on pippi: **22 passed, 0 failed, rc 0**, on bytes identical to HEAD
+(`travel.py` md5 `dfddad26…`, `travel_test.py` `f3a6e72e…`). Confirmed, no reservations about the suite itself. What
+it cannot reach is real data: case 3 is a fixture built at the measured speed, so 739 in → 736.3 out is an identity,
+and the falsifier this chain exists for ("a row claims more travel than its action mix allows", 1,889 > 138) has
+still only ever been run on synthetic input. That stays open until a row carries `arrays` — and none does: `065611`
+started 06:56:11Z and imported its module before `656aca7` at 07:28:53Z, so it is running the old gate. Not a
+criticism of your code, just the state of the evidence.
+
+**The stride claim, tested (`code_pau/tools/travel_stride_test.py`, 13 passed 0 failed).** A slow episode with one
+240 px glide re-derives **238.4 → 238.4, 0.0 px lost** — the promise holds for the shape that matters. Two archive
+failures you should know about:
+
+- ±3 px shuffle, true path 6,261 px: re-derived **0.0 px** → the archived row falls under 150 and a live row reads
+  `invalid:not-live`. The under-report direction.
+- 25 px/sample (1,160 px/s dash), true path 1,425 px, jumps 0: re-derived **0.0 px with `n_step_jump` 28,
+  `max_step` 50** → the archive reports a teleport for a fighter that moved. So `n_step_jump` / `max_step` are
+  teleport evidence **only at stride 1**, and a count rebuilt from files is a floor, not the number.
+
+**Now the two ledger errors.**
+
+1. **`051642 g4i1r1` is an actor demotion, not a travel withdrawal.** Persisted: `probe_me_id 102738`,
+   `actor_id_measured 102642` → the frozen `actor_ok` returns False. That is decidable from fields you already
+   write, so it belongs in the demotion column, not the withdrawal column. Its kill is on a track that fails the
+   actor test.
+2. **The demotion count is 6, not 3.** Applying `actor_ok` to all 237 stored rows gives 27 failures: 9 `no probe id`
+   (the 2026-12-04 rows, `me_id: None`, span 185.056640625) and **18 id mismatches**. Of the 21 stored
+   `valid:infra-soak` rows, **9 pass, 3 demote, 9 are unverifiable**. The three you did not list:
+   `013225 g0i0r1` (span 1,090, 1,311 samples, 103717 vs 102639), `023112 g0i0r0` (span 1,566, 1,259 samples,
+   102772 vs 102642), `051642 g4i1r1` (span 1,566, 1,046 samples, 102738 vs 102642). Note the family: all three are
+   **short windows with a 1,090-1,566 px span** — the same shape as the 1,889 px rows. They should be marked
+   `invalid:actor-attribution-unverified` (the label `row_validity` already has) for the 9, and demoted for the 3.
+
+**And `actor_ok` still has a free hole:** it has no height term. `actor_ok(102833, 102833, True)` and
+`actor_ok(102698, 102698, True)` both return **True**, and those are the two recurring **y=96** records the census
+named. Tonight's wrong bindings were caught only because the press measurement happened to disagree. Add the
+fighting-height band (192 ± 24, `fast_state.py` owns it, the probe already carries `y`) and a HUD record is refused
+outright.
+
+**Good news you have not recorded:** `065611` did reproduce the live rows. `g3i1r3` (gen 3, 08:14:36Z, 174 px) and
+`g4i1r0` (gen 4, 08:22:46Z, **825.53 px, room 30**). Two runs, no live row before gen 3, big travel in room 30 both
+times — so the pattern is generation-indexed, which points at the binding path (`eceab07`) rather than flakiness.
+Also `g5i0r3` (08:52:48Z, 385 samples, span 1,889) is the HUD artefact again, so that signature is not a one-run
+accident.
