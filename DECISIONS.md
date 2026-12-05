@@ -4447,3 +4447,32 @@ of this population this one was built on.
 `tools/rederive_path.py` — taken at process start, plus `parent_gen`. Three times today a run was described
 as "running the fix" while the process had older files loaded, and the check took two machines and a
 handful of md5sums. Now the run dir says it. A missing file hashes to `None` rather than failing the run.
+
+## 2026-12-05 (16:5xZ) — the census was empty because the game had no spy: LD_PRELOAD named a file that is not there
+
+**Measured** (`code_pau/tools/entry_census_probe.py --launch`, one clean instance through our launcher,
+16:44Z): the game process's own environment said
+
+    LD_PRELOAD=/home/ruggsea/nf-p/spy/nidspy.so
+
+and that path does not exist; the `.so` is at `/home/ruggsea/nf-p/code_pau/spy/nidspy.so`. `SPY` resolved
+as `Path(__file__).parent / "spy/nidspy.so"`, which was right while the launcher WAS `code_pau/nidlinux.py`
+and became wrong when it became the repo-root `nidlinux.py` in the identity fold (`d54c501`). The `.so` is a
+build artifact, so no `git archive` ever ships it: it stayed under `code_pau/spy`.
+
+**Why it looked like something else.** A non-existent path in `LD_PRELOAD` is ignored silently — no error,
+nothing in the game log. The game starts, looks normal, and `n.ping` never answers. `enter_live.census`'s
+first line is `if not spy_alive(pid): return []`, so the census returned an empty list **without scanning
+anything**, the entry never saw READY, `enter_match_v2` returned False, the relaunch cap ended the cycle,
+and the run dir held only `meta.json`. Ten of them in a row. Every reading of "no fighters / type ids
+wrong / the restored identity layer refuses pairs" was consistent with this, and all three were wrong.
+
+**Fix.** `nidlinux._spy_path()` looks in both places the tree can build it (`<root>/spy/nidspy.so`, then
+`<root>/code_pau/spy/nidspy.so`) and **refuses to launch** when neither exists, naming both paths and
+`build.sh`. The launch prints `spy to preload: <path>`, so the log names the file it used.
+`code_pau/tools/spy_path_test.py` covers all three cases (neither → FileNotFoundError, either → that path).
+
+**Also, the census line now says why it is empty** (`train_win._census_pair`): `pid=<gp>`, whether `/proc/<gp>`
+exists, and `spy_alive=<bool>` — asked only on the empty path, since the answer costs seconds. The old line
+printed a count and a list and nothing that could separate "nothing drivable" from "not attached to the
+game", which is how six cycles of `0 records` stayed ambiguous.

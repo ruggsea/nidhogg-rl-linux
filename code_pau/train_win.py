@@ -736,16 +736,24 @@ def _census_pair(iid):
         gp = _n._game_pid(iid)
         if not (gp and os.path.exists(f"/proc/{gp}")):
             return None, None, {"pid": gp, "ids": []}
-        from tools.enter_live import census
+        from tools.enter_live import census, spy_alive
         recs = census(gp)
         # ONE LINE PER LOOK (supervisor 2026-12-03T21:0xZ): until now no log line in any run carried a
         # census count, so "what does the census read" could not be answered by looking at a log - it took
         # a separate probe process, which competes with the run for the one spy. Count plus the two
         # coordinates the identity decision is based on, at the moment the decision is made.
-        print(f"census look: {len(recs)} records "
-              f"{[(r['id'], r['type'], round(r['x']), round(r['y'])) for r in recs]}",
-              flush=True)
-        if not recs:
+        # AND, WHEN IT IS EMPTY, WHY IT IS EMPTY (supervisor 2026-12-05T17:42Z): `census` returns [] both
+        # when nothing is drivable AND when we are not attached to the game at all (its own first line is
+        # `if not spy_alive(pid): return []`), and the old line printed neither the pid nor the spy state,
+        # so ten cycles of `0 records` could not tell "no fighters" from "not attached to the game". The
+        # spy is asked only on the empty path, because the answer costs seconds and the census asks it too.
+        if recs:
+            print(f"census look: {len(recs)} records "
+                  f"{[(r['id'], r['type'], round(r['x']), round(r['y'])) for r in recs]} "
+                  f"pid={gp}", flush=True)
+        else:
+            print(f"census look: 0 records [] pid={gp} "
+                  f"game_alive={os.path.exists(f'/proc/{gp}')} spy_alive={spy_alive(gp)}", flush=True)
             return None, None, {"pid": gp, "ids": []}
         # THE FIGHTER PAIR IS THE CLOSEST CROSS-TYPE PAIR, NOT THE FIRST OF EACH TYPE. Measured
         # 2026-12-02T00:2xZ, the census holds three records: 102750 type155 x1336 y160 (a parked

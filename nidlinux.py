@@ -39,7 +39,33 @@ PROTON = Path(os.environ.get("NID_PROTON")
 GAME_DIR = Path(os.environ.get("NID_GAME_DIR") or (FARM / "game"))
 GAME = GAME_DIR / "Nidhogg.exe"
 PROCS = FARM / "procs.json"
-SPY = Path(__file__).parent / "spy/nidspy.so"
+SPY = Path(__file__).parent / "spy/nidspy.so"      # as it is when the build ran here; see _spy_path
+
+
+def _spy_path():
+    """The spy .so to preload, or a LOUD refusal. WHY THIS IS NOT JUST `SPY` (measured 2026-12-05T16:44Z,
+    `code_pau/tools/entry_census_probe.py`, one clean instance launched through this file):
+
+    the game process's own environment said `LD_PRELOAD=/home/ruggsea/nf-p/spy/nidspy.so` while the file
+    lives at `/home/ruggsea/nf-p/code_pau/spy/nidspy.so`. `SPY` resolved as `Path(__file__).parent /
+    "spy/nidspy.so"`, which was correct while the launcher WAS `code_pau/nidlinux.py` and became wrong when
+    it became the repo-root `nidlinux.py` (the identity fold, d54c501): the .so is a build artifact that no
+    `git archive` ships, so it stayed under code_pau/spy. A non-existent path in LD_PRELOAD is SILENTLY
+    IGNORED by the loader - no error, nothing in the game log - so the game starts normally, the spy is not
+    mapped, `n.ping` never answers, `spy_alive` is False, `census` returns [] WITHOUT SCANNING, the entry
+    never sees READY, `enter_match_v2` returns False and the relaunch cap ends the cycle with `meta.json`
+    only. Ten run dirs in a row came from this one missing file. Hence: look in both places the tree can
+    build it, and refuse to launch without it rather than launch blind.
+    """
+    for c in (Path(__file__).parent / "spy/nidspy.so",
+              Path(__file__).parent / "code_pau/spy/nidspy.so"):
+        if c.exists():
+            return c
+    raise FileNotFoundError(
+        "spy/nidspy.so not found (looked at " +
+        ", ".join(str(Path(__file__).parent / p) for p in ("spy/nidspy.so", "code_pau/spy/nidspy.so")) +
+        "): LD_PRELOAD would be silently ignored, the game would run with no spy, and every census read "
+        "would report 'no fighters'. Build it with code_pau/spy/build.sh.")
 DISPLAY_BASE = int(os.environ.get("NID_DISPLAY_BASE", "10"))
 # The farm's own displays are DISPLAY_BASE + instance id; farm.sh has swept 64 of them since the
 # beginning (`seq $DISPLAY_BASE $((DISPLAY_BASE + 63))`). clean_farm may not touch an Xvfb outside
@@ -349,11 +375,14 @@ def start_ids(ids, fresh=False):
                 (prefix / lock).unlink(missing_ok=True)
         env = dict(os.environ)
         env.pop("WAYLAND_DISPLAY", None)
+        spy = _spy_path()                                   # refuses loudly if it is not there
+        if i == ids[0]:
+            print(f"  spy to preload: {spy}", flush=True)
         env.update(DISPLAY=disp,
                    STEAM_COMPAT_CLIENT_INSTALL_PATH=str(
                        Path(os.environ.get("NID_STEAM_ROOT") or STEAM)),
                    STEAM_COMPAT_DATA_PATH=str(prefix), SteamAppId="94400",
-                   SteamGameId="94400", LD_PRELOAD=str(SPY))
+                   SteamGameId="94400", LD_PRELOAD=str(spy))
         log = open(FARM / f"logs/py_{i}.log", "ab")
         p = subprocess.Popen([str(PROTON), os.environ.get("NID_PROTON_VERB", "waitforexitandrun"), str(GAME)],
                              env=env, stdout=log, stderr=log, start_new_session=True)
