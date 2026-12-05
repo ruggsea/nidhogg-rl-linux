@@ -32,3 +32,16 @@ state/*_JUDGED.txt
 
 # built spy library: produced by spy/build.sh, never source of truth
 spy/*.so
+
+# run debris (cleanup 2026-12-05): traces, screenshots, loop logs. Evidence a decision rests on is
+# committed deliberately with `git add -f`, never by pattern.
+state/*.png
+state/lane_*.jsonl
+state/b5_episode*.jsonl
+state/plan02_room_change*.jsonl
+loop/*.log
+results/runs/*/*.png
+results/runs/*/*.log
+results/pairing/
+tmp_*.png
+*.diff

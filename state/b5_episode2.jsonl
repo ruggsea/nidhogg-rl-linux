@@ -1,6 +1,0 @@
-{"phase": "boot", "state": "ready", "ready": true, "live": false}
-{"phase": "t0", "tally": {"ready": true, "yellow": 0, "orange": 9}}
-{"phase": "reset", "mode": "bind_live", "live": false}
-{"phase": "forfeit_sent"}
-{"phase": "done", "i": 14, "rewards": [-1.0, 1.0], "outcome": "P2", "rs": {"room_start": 29, "room_end": 4, "agree": null, "why_null": "no in-match score/round field is located; room index is the only game-side state read", "kind": "round", "boundary": "interim_B5", "winner": "orange", "b5": {"mean": 11.022628784179688, "yellow_loose": 0.0015201822916666666, "orange_loose": 0.036497395833333335, "fighter_yellow": 0.0009510869565217392, "fighter_orange": 0.0}, "tally_delta": {"yellow": 0, "orange": 1, "before": {"yellow": 0, "orange": 9}, "after": {"yellow": 0, "orange": 10}, "source": "tally"}}, "td": {"yellow": 0, "orange": 1, "before": {"yellow": 0, "orange": 9}, "after": {"yellow": 0, "orange": 10}, "source": "tally"}, "per": {"P1": -1.0, "P2": 1.0}}
-{"phase": "summary", "verdict": "PASS"}
