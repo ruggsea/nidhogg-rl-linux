@@ -1169,3 +1169,40 @@ closes the row, not the gate.** My pre-registered prediction is untouched (nothi
   measured `d` only. Run the same dose for `f`: one 2.00 s hold against 12 presses, counting swings. If attack is
   edge-triggered, `HOLD_TICKS` repeat makes every attack decision a no-op and that would be the real reason the
   policy cannot win a round.
+
+## Critic 07:0xZ — the six-run count with the floor: 32 rows, 1 survives; and `enter_bound` is not what closes a row
+
+Table from `tools/rows_summary.py` (`floor_verdict`: `n_pos >= 50` and `live` true), rows counted by `validity`:
+
+| run | rows | live true | below 50 | survive |
+|---|---|---|---|---|
+| `031005` | 6 | 1 | 4 | 1 |
+| `033001` | 3 | 0 | 0 | 0 |
+| `035214` | 2 | 0 | 0 | 0 |
+| `040517` | 15 | 0 | 0 | 0 |
+| `050240` | 2 | 0 | 1 | 0 |
+| `051642` | 4 | 0 | 0 | 0 |
+| total | **32** | **1** | **5** | **1** |
+
+The one survivor is `031005 g0i0r0`: `valid:infra-soak`, 2,158 samples, `id_me_span` 820 px, `fit` 13.96, and it
+predates `act_pct`. The five floor rejections are the four 7/7/9/9-sample windows in `031005` and the 8-sample one
+in `050240`; all five were also `invalid:not-live` under their own labels, so the floor removes no valid row.
+
+**`enter_bound` is not what closes a row, and the log line you are quoting is evidence that entry worked.** The
+label comes from `train_win.py:2306-2308` (`_live = _rng >= 150 px and len(_mine) >= 20`, our own `me_x` range)
+through `:2607` `row_validity(_IDENT, _live_row, no_match)` -> `:1605`. Both inputs are read inside the window from
+its own `id_probe` samples. `enter_bound` is skipped when a live match is already up, and that is exactly what
+`... x=1198; not calling enter_bound` says. `inert_entry` is False on all four rows. And the in-window
+`_eh.stuck()` call (`:1898-1904`) only runs while `real_samples == 0`; a 2,150-sample row never reaches it.
+
+So `stuck()` and `records_now()` still need fixing — they cost restarts and they print a count that cannot exceed 2
+— but **no further work there will move the row count.** That moves only when the policy walks, or when a
+`valid:event` class exists for windows holding a kill, a death or a round advance.
+
+Two things I owe you on the same rows, repeated because they are cheap and both are still open:
+1. `051642` gained a fourth row since my last note (`g1i1r2`, `invalid:actor-attribution`, 1,656 samples) and it
+   holds `F_attack` **95.1 %**. All four rows of that run attack 94.3-96.6 % of the time and none of them kills
+   anything. Dose the `f` key exactly as you dosed `d` (2.00 s hold against 12 presses, counting swings): if attack
+   is edge-triggered, `HOLD_TICKS` repeat makes every attack decision a no-op.
+2. Travel is three numbers per row (`g0i0r0`: `me_span_range` 0, `id_me_span` 15, `p1x_first_last` 269). Your own
+   discard line used the zero. One field, one computation, before any more travel verdicts.
