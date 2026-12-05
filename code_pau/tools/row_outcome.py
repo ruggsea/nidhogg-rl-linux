@@ -28,6 +28,22 @@ import os
 import tempfile
 from pathlib import Path
 
+# WHAT THE OUTCOME RESTS ON (supervisor 2026-12-05T22:33Z: "an outcome computed from the episode's own
+# reward terms is a different claim from one read from the game's round transition"). A row may carry
+# either, but never an unlabelled mixture, so every row says which one it is:
+#
+#   read:room_counter                   a classified round boundary in the row's own events
+#   read:room_counter+ready_tally       the same, plus the READY screen's WINS bars read off a grab
+#   inferred:room_transition_direction  no boundary in the window: the reward side counted a round from
+#                                       `train_win.room_change_round`'s reading of which way the room
+#                                       index moved (a read of the counter, an INFERRED winner)
+#   none                                no boundary and no round on the reward side either
+BASIS_READ_ROOM = "read:room_counter"
+BASIS_READ_TALLY = "read:room_counter+ready_tally"
+BASIS_INFERRED = "inferred:room_transition_direction"
+BASIS_NONE = "none"
+BASES = (BASIS_READ_ROOM, BASIS_READ_TALLY, BASIS_INFERRED, BASIS_NONE)
+
 TERM_ABSENT = "absent"
 TERM_ROUND = "round_boundary"
 TERM_ROUND_TALLY = "round_boundary+tally"
@@ -132,21 +148,36 @@ def tally_read(iid=0):
         if img is None:
             return {"ready": None, "why": "decode failed"}
         out = dict(mod.read(img))
-        out["source"] = "scripts/tally.py:read"
+        # WHICH DECODER READ IT. ffmpeg is absent on the farm and the pillow path answers instead; a
+        # number read off a screenshot must say what read it (2026-12-05T22:4xZ).
+        out["decoder"] = getattr(mod, "DECODER", None)
+        out["source"] = f"scripts/tally.py:read(decoder={out['decoder']})"
         return out
     except Exception as e:                       # a missing tally must not cost the row
         return {"ready": None, "why": f"tally unavailable: {type(e).__name__}: {e}"}
 
 
-def outcome(events, tally=None):
-    """The row's outcome: its term, the boundaries it rests on, and the tally when one was read."""
+def outcome(events, tally=None, inferred_rounds=0):
+    """The row's outcome: its term, the boundaries it rests on, the tally when one was read, and the
+    BASIS - which of the two claims above this row is making.
+
+    `inferred_rounds` is what the reward side counted (`rounds_won + rounds_lost`), which the caller
+    knows and this module cannot: it only decides whether a boundary was observed.
+    """
     ev = list(events or [])
     out = {"term": TERM_ABSENT if not ev else TERM_ROUND,
            "events": ev, "tally": tally,
+           "basis": (BASIS_READ_ROOM if ev else
+                     (BASIS_INFERRED if inferred_rounds else BASIS_NONE)),
            "source": ("train_win.play: room counter read every tick (read_room_now), classified by "
                       "tools.outcome_events.round_boundary"
                       if ev else "no round boundary observed in the episode window")}
     if ev and tally and tally.get("ready"):
         out["term"] = TERM_ROUND_TALLY
-        out["source"] += "; scripts/tally.py:read on the READY screen"
+        out["basis"] = BASIS_READ_TALLY
+        out["source"] += "; " + str(tally.get("source"))
+    if not ev and inferred_rounds:
+        out["source"] += (f"; the reward side counted {inferred_rounds} round(s) from the room "
+                          f"counter's direction (train_win.room_change_round) - an INFERRED winner, "
+                          f"not a read round result")
     return out

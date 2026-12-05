@@ -2813,9 +2813,11 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         _close_ev = _ro.close_event(prev_room, read_room_now(mgr.iid))
         if _close_ev is not None:
             outcome_events.append(_close_ev)
-    _oc = (_ro.outcome(outcome_events, _ro.tally_read(mgr.iid) if _ro.needs_tally(outcome_events) else None)
+    _oc = (_ro.outcome(outcome_events,
+                       _ro.tally_read(mgr.iid) if _ro.needs_tally(outcome_events) else None,
+                       inferred_rounds=rounds_won + rounds_lost)
            if _ro is not None else
-           {"term": OUTCOME_TERM, "events": [], "tally": None,
+           {"term": OUTCOME_TERM, "events": [], "tally": None, "basis": "none",
             "source": "row_outcome module unavailable"})
     if RUN_DIR:
         try:
@@ -2935,6 +2937,10 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "outcome_events": _oc["events"],
                     "outcome_tally": _oc["tally"],
                     "outcome_source": _oc["source"],
+                    # READ OR INFERRED, ON THE ROW (supervisor 2026-12-05T22:33Z): one of
+                    # read:room_counter, read:room_counter+ready_tally,
+                    # inferred:room_transition_direction, none - never an unlabelled mixture.
+                    "outcome_basis": _oc["basis"],
                     # WHICH KIND OF FITNESS THIS IS (supervisor 2026-12-05T21:02Z items 1-2). A row
                     # that played and saw no boundary keeps `outcome_term: absent` (it must not
                     # borrow an outcome it did not observe) and says here that its fitness is shaping
@@ -2994,10 +3000,10 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
            "matches_lost": matches_lost, "progress": round(progress, 2),
            "room_pays": room_pays,
            "trace": trace, "tag": tag, "weights": w.tolist(),
-           # WHICH GENERATION THIS RESULT IS AND WHAT IT WAS BUILT ON. Neither key existed, so
-           # `best_overall.get("gen")` in the seed writer was always None and every row of every
-           # batch after a restart read `parent_gen: null` - a warm start whose row does not say
-           # what it inherited cannot be audited. The caller sets both (`gen`, `parent_gen`); these
+           # WHICH GENERATION THIS RESULT IS AND WHAT IT WAS BUILT ON, read from the tag this call
+           # was handed (`_row_gen`) so the retry path cannot disagree with the scheduled path about
+           # it. Neither key existed, so `best_overall.get("gen")` in the seed writer was always None
+           # and every row of every batch after a restart read `parent_gen: null`.
            # are the defaults for a direct call.
            # ...STAMPED HERE, WHERE THE ROW IS BUILT (2026-12-05T22:2xZ). These were hardcoded None and
            # the caller stamped its `runs` list afterwards - but the RETRY path calls play() directly

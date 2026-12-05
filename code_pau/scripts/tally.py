@@ -13,6 +13,7 @@ Returns {"ready": bool, "yellow": n, "orange": n}. `ready` is true only when BOT
 contain the player's text colour somewhere — i.e. the HUD is actually drawn.
 """
 import argparse
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,17 +32,50 @@ BAR_ROWS = 9      # a bar is a tall run; the "WINS:" text is short
 BAR_MIN = 8       # columns-pixels a column needs to count as a bar
 
 
+DECODER = None      # how the last image was read: "ffmpeg", "pillow", or None
+
+
+def _decode_pillow(path):
+    """PNG -> (H, 320, 3) uint8, without ffmpeg. Present on the farm (Pillow 13.0.0)."""
+    try:
+        from PIL import Image
+        return np.asarray(Image.open(str(path)).convert("RGB"), dtype=np.uint8)
+    except Exception:
+        return None
+
+
 def load(path=None):
+    """The grabbed window as an RGB array, or None.
+
+    TWO DECODERS, AND THE FIRST ONE IS NOT ALWAYS THERE (2026-12-05T22:4xZ). This shelled out to
+    ffmpeg unconditionally; ffmpeg is NOT installed on pippi (`which ffmpeg` -> nothing, exit 127),
+    so `raw` was empty, `load` returned None and every tally read came back
+    `{"ready": None, "why": "decode failed"}` - the reason `round_boundary+tally` never appeared in a
+    row. Pillow is in the farm venv, so the pillow path decodes the same PNG with no external process.
+    `DECODER` names which one answered, and the row records it: a value read from a screenshot has to
+    say what read it.
+    """
+    global DECODER
+    DECODER = None
     if path is None:
         p = tempfile.mktemp(suffix=".png")
         n.grab(0, p)
         path = p
-    raw = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(path),
-                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-                         capture_output=True).stdout
-    if not raw:
-        return None
-    return np.frombuffer(raw, np.uint8).reshape(len(raw) // (320 * 3), 320, 3)
+    raw = b""
+    if shutil.which("ffmpeg"):
+        try:
+            raw = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(path),
+                                  "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                                 capture_output=True).stdout
+        except OSError:
+            raw = b""
+    if raw:
+        DECODER = "ffmpeg"
+        return np.frombuffer(raw, np.uint8).reshape(len(raw) // (320 * 3), 320, 3)
+    img = _decode_pillow(path)
+    if img is not None:
+        DECODER = "pillow"
+    return img
 
 
 def read(img):
@@ -74,7 +108,8 @@ def main():
         print("could not read the screen")
         return 2
     r = read(img)
-    print(f"ready={r['ready']}  YELLOW={r['yellow']}  ORANGE={r['orange']}")
+    print(f"ready={r['ready']}  YELLOW={r['yellow']}  ORANGE={r['orange']}  "
+          f"(decoder {DECODER}, {img.shape[1]}x{img.shape[0]})")
     return 0 if r["ready"] else 1
 
 

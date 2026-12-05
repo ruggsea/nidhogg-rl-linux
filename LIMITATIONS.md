@@ -863,3 +863,13 @@ modules disagree.
 **Change if:** the row's `outcome` is `null` for an advance and carries a winner only with a named basis
 (`ready-tally` from `scripts/tally.py`'s WINS-bar read at a match end, `left-arena` for the forfeit branch).
 Named as the step-2 commit with its acceptance test in `state/mail/engineer.md` (22:40Z).
+
+**L82 (2026-12-05) — THE TALLY READER WAS NEVER RUN ON THE MACHINE THAT HAS NO ffmpeg.** `scripts/tally.py`
+decoded every grab by shelling out to `ffmpeg`. pippi has no ffmpeg (`which ffmpeg` empty, exit 127), so the
+decode returned None and `row_outcome.tally_read` recorded `{"ready": None, "why": "decode failed"}` on every
+call — which is why `round_boundary+tally` never appeared on a row and why the two match-end rows of
+`20261205-194105-p134443` looked like a grab that read an empty screen. Pillow 13.0.0 was in the farm venv
+the whole time. `load()` now uses ffmpeg when it is on PATH and the pillow path otherwise, and names which
+decoder answered in `DECODER`, which the row records in `outcome_tally.decoder` and `outcome_source`. The
+fixture test builds the PNG with Pillow and reads it back with no external process, and a wrong-colour glyph
+must not count as a bar.

@@ -125,5 +125,66 @@ check("the row says which kind of fitness it carries",
 check("the row says why an absent term still has a fitness",
       '"outcome_note": (_ro.outcome_note(' in src)
 
+# ---- READ OR INFERRED: the basis on the row (supervisor 2026-12-05T22:33Z) ----------------------
+check("no boundary, no round on the reward side -> basis none",
+      ro.outcome([])["basis"] == ro.BASIS_NONE, ro.outcome([])["basis"])
+check("a boundary in the window -> read:room_counter",
+      ro.outcome([adv])["basis"] == ro.BASIS_READ_ROOM)
+check("a boundary plus a READY tally -> read:room_counter+ready_tally",
+      ro.outcome([end], {"ready": True, "yellow": 2, "orange": 0,
+                         "source": "scripts/tally.py:read(decoder=pillow)"})["basis"]
+      == ro.BASIS_READ_TALLY)
+check("a tally that was NOT drawn leaves the basis at the boundary",
+      ro.outcome([end], {"ready": False, "yellow": 0, "orange": 0})["basis"] == ro.BASIS_READ_ROOM)
+inf = ro.outcome([], inferred_rounds=1)
+check("rounds only on the reward side -> inferred, and named as inferred",
+      inf["basis"] == ro.BASIS_INFERRED and "INFERRED" in inf["source"], inf["source"])
+check("an inferred round still does NOT invent a boundary: the term stays absent",
+      inf["term"] == ro.TERM_ABSENT and inf["events"] == [])
+check("every basis is one of the four allowed values",
+      all(ro.outcome(args).get("basis") in ro.BASES for args in ([], [adv], [end]))
+      and ro.BASIS_READ_TALLY in ro.BASES)
+
+# ---- the tally reader decodes WITHOUT ffmpeg (absent on the farm) ---------------------------------
+try:
+    import numpy as _np
+    from PIL import Image as _Image
+    import tempfile as _tf
+
+    def _png(path, colour=(166, 166, 0), yellow_bars=2):
+        a = _np.zeros((200, 320, 3), dtype=_np.uint8)
+        for who, (x0, y0, x1, y1) in ro._load_tally().RECTS.items():
+            col = colour if who == "yellow" else ro._load_tally().COLOURS["orange"]
+            if who == "yellow":
+                for b in range(yellow_bars):          # each bar: 2 columns x 11 rows
+                    a[y0 + 3:y0 + 14, x0 + 3 + b * 6:x0 + 5 + b * 6] = col
+            else:
+                a[y0 + 3:y0 + 6, x0 + 3] = col        # 3 px only: counts as drawn, never as a bar
+        _Image.fromarray(a).save(path)
+
+    _d = _tf.mkdtemp(prefix="ro_tally_")
+    _two, _none = _d + "/two.png", _d + "/fault.png"
+    _png(_two)
+    _png(_none, colour=(255, 0, 0), yellow_bars=2)     # the planted fault: wrong colour
+    _m = ro._load_tally()
+    check("the pillow decoder reads a PNG with no ffmpeg in the path",
+          _m._decode_pillow(_two) is not None and _m._decode_pillow(_two).shape[1] == 320)
+    _r2 = _m.read(_m._decode_pillow(_two))
+    check("two drawn bars read as yellow=2 with the HUD up", _r2["yellow"] == 2 and _r2["ready"],
+          json.dumps(_r2))
+    _rf = _m.read(_m._decode_pillow(_none))
+    check("PLANTED FAULT: a glyph of the wrong colour is not a bar (ready False)",
+          _rf["ready"] is False and _rf["yellow"] == 0, json.dumps(_rf))
+    check("load() names its decoder", _m.load(_two) is not None and _m.DECODER in ("pillow", "ffmpeg"),
+          f"decoder={_m.DECODER}")
+except ImportError:
+    check("pillow present (the farm venv has it; ffmpeg is NOT installed there)", False,
+          "PIL/numpy missing")
+
+# ---- the wiring in train_win: the row carries the basis and what the reward side counted ----------
+check("the row writes the basis", '"outcome_basis": _oc["basis"]' in src)
+check("the caller tells the module what the reward side counted",
+      "inferred_rounds=rounds_won + rounds_lost" in src)
+
 print(f"\n{len(FAIL)} failure(s)" + (": " + ", ".join(FAIL) if FAIL else ""))
 sys.exit(1 if FAIL else 0)
