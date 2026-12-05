@@ -68,11 +68,19 @@ def boundary(prev_room, cur_room):
         return None
 
 
-def event(prev_room, cur_room, at_s, outcome=None, source="train_win.play:room_change"):
+def event(prev_room, cur_room, at_s, outcome=None, source="train_win.play:room_change",
+          outcome_basis=None):
     """One observed ROUND boundary as the row records it, or None if this was not a round.
 
-    `outcome` is the caller's own reading of the transition (`won`/`lost` from the fitness term), kept
-    beside the classified `kind` rather than replacing it.
+    `outcome` is `None`, `"won"` or `"lost"` and `outcome_basis` says WHICH READ produced it: `None`
+    (no read produced one), `"left-arena"` (we are no longer in an arena - a game fact) or
+    `"ready-tally"` (the READY screen's WINS bars). The caller's reward-term verdict is NOT an
+    outcome: measured 2026-12-05T23:4xZ, `room_change_round` decided the winner from the room index's
+    direction with `me_yellow` defaulted True and never passed, so 7 of 7 events on disk read
+    `round_advance 29->30 advanced_right, outcome: "won"` - including on rows the same file labelled
+    `invalid:not-live`. A room index that moved right does not say who won (the classifier's own
+    docstring forbids exactly that). An unresolved boundary is a boundary, and the row carries it as
+    one moment (`kind`) with no winner claimed beside it.
     """
     b = boundary(prev_room, cur_room)
     if not b:
@@ -80,8 +88,21 @@ def event(prev_room, cur_room, at_s, outcome=None, source="train_win.play:room_c
     b = dict(b)
     b["at_s"] = round(float(at_s), 2)
     b["outcome"] = outcome
+    b["outcome_basis"] = outcome_basis
     b["source"] = source
     return b
+
+
+def outcome_counts(events):
+    """How many rounds the row's events resolve, and how many are boundaries with no observed result.
+
+    `rounds_unresolved` is the number a reader needs: `rounds_won + rounds_lost + rounds_unresolved`
+    must equal `len(outcome_events)`, and a row may only pay for the first two.
+    """
+    ev = list(events or [])
+    return {"won": sum(1 for e in ev if e.get("outcome") == "won"),
+            "lost": sum(1 for e in ev if e.get("outcome") == "lost"),
+            "unresolved": sum(1 for e in ev if e.get("outcome") is None)}
 
 
 def close_event(prev_room, cur_room, stats_room=20):

@@ -163,6 +163,11 @@ ROUND_WIN_W, ROUND_LOSS_W = 60.0, 30.0
 # `room_change`, `room_change+tally`, or `absent` when the episode saw no boundary). OUTCOME_TERM
 # below is the RUN's default only - it is written as `outcome_term_default` in meta.json and is never
 # written as a row's term. A shaping-only fitness still cannot be read as "better at Nidhogg" (L74).
+# WHICH SIDE'S WINS BAR IS YELLOW, read off the READY screen (step 4). None means nobody has read it,
+# and None is what every within-arena advance now gets: the winner is withheld rather than guessed from
+# the room index's direction (critic 65a7ecf). Set this from the screen, never from a default.
+ME_YELLOW = None
+
 OUTCOME_TERM = "absent"
 # VALIDITY (Route (b) stopgap, relaunched 2026-11-30T09:40Z with the ROLES CORRECTED). L75 was
 # withdrawn: the driven pair IS the drawn pair, and what was wrong is that the code called 244
@@ -329,11 +334,18 @@ def read_room_now(iid=0):
         return None
 
 
-def room_change_round(prev, cur, me_yellow=True):
+def room_change_round(prev, cur, me_yellow=ME_YELLOW):
     """Return 'won' / 'lost' / None. Pays ONLY when room_change leaves an arena sample.
 
-    MET path (plan02): forfeit from arena 29 → rMatchStats 20 is a loss.
-    Within-arena: higher index ≈ further right ≈ yellow screen advance.
+    MET path (plan02): forfeit from arena 29 → rMatchStats 20 is a loss - a GAME FACT (we are in a
+    menu, not an arena), and it keeps saying so.
+
+    Within an arena the winner is NOT in the room index. This function used to answer anyway:
+    `me_yellow` defaulted to True and no caller ever passed it, so `cur > prev` was declared a WIN
+    every time and fitness paid +60 for it (critic 65a7ecf: 7 of 7 events on disk are
+    `round_advance 29->30, advanced_right, outcome: "won"`). Until the screen supplies the colour
+    (step 4 reads the WINS bars), a within-arena advance has NO observed winner and returns None:
+    the boundary is still recorded, only the result is withheld.
     """
     if prev is None or cur is None or prev == cur:
         return None
@@ -341,6 +353,8 @@ def room_change_round(prev, cur, me_yellow=True):
         return None
     if cur not in ARENA_ROOMS:
         return "lost"
+    if me_yellow is None:
+        return None
     advanced_right = cur > prev
     if me_yellow:
         return "won" if advanced_right else "lost"
@@ -354,7 +368,7 @@ def fitness_rounds(rounds_won, rounds_lost, matches_won=0, matches_lost=0, extra
             + float(extra))
 
 
-def fitness_delta_on_room_change(prev, cur, rounds_won=0, rounds_lost=0, me_yellow=True):
+def fitness_delta_on_room_change(prev, cur, rounds_won=0, rounds_lost=0, me_yellow=ME_YELLOW):
     """PLAN03 live probe: round-term delta from one room_change (no play() side effects)."""
     rc = room_change_round(prev, cur, me_yellow=me_yellow)
     if rc is None:
@@ -2251,7 +2265,19 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         # tick — including while fighters are gone — because the room index flips at the
         # round boundary before positions return.
         _room = read_room_now(mgr.iid)
-        _pay = fitness_delta_on_room_change(prev_room, _room, rounds_won, rounds_lost)
+        # THE EVENT IS RECORDED WHETHER OR NOT IT PAYS (critic 65a7ecf). This used to sit inside the
+        # payment branch, so a boundary whose winner was not observed would have been dropped from the
+        # row as well as unpaid, and the row would say `absent` for a round that visibly ended. The
+        # winner and the boundary are two different claims: the boundary is read, the winner is only
+        # claimed when a named read supplied it.
+        _rc_now = room_change_round(prev_room, _room, me_yellow=ME_YELLOW)
+        if _ro is not None:
+            _ev = _ro.event(prev_room, _room, time.time() - t0, _rc_now,
+                            outcome_basis=("left-arena" if _rc_now == "lost" else None))
+            if _ev is not None:
+                outcome_events.append(_ev)
+        _pay = fitness_delta_on_room_change(prev_room, _room, rounds_won, rounds_lost,
+                                            me_yellow=ME_YELLOW)
         if _pay is not None and time.time() - last_round_t > 1.0:
             _rc = _pay["outcome"]
             rounds_won = _pay["rounds_won"]
@@ -2269,13 +2295,6 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             last_round_t = time.time()
             next_accept_t = last_round_t + 2.5
             room_pays.append(_pay)
-            if _ro is not None:
-                # The transition is the outcome, recorded when it is seen. `row_outcome.event`
-                # returns None unless `outcome_events.round_boundary` says this IS a round (menu
-                # navigation is not), so a navigating room flicker cannot become a row's outcome.
-                _ev = _ro.event(prev_room, _room, time.time() - t0, _rc)
-                if _ev is not None:
-                    outcome_events.append(_ev)
             print(f"  {tag}: ROOM_CHANGE {prev_room}->{_room} -> round {_rc} "
                   f"fit {_pay['fitness_before']:.0f}->{_pay['fitness_after']:.0f} "
                   f"(W{rounds_won}-L{rounds_lost})", flush=True)
@@ -2813,9 +2832,16 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         _close_ev = _ro.close_event(prev_room, read_room_now(mgr.iid))
         if _close_ev is not None:
             outcome_events.append(_close_ev)
+    _cnt = (_ro.outcome_counts(outcome_events) if _ro is not None else
+            {"won": rounds_won, "lost": rounds_lost, "unresolved": 0})
+    # THE ROW'S ROUND COUNT IS WHAT ITS OWN EVENTS RESOLVE (critic 65a7ecf), and `rounds_unresolved`
+    # carries the boundaries that resolved nothing. The live counters above still pay the shaping
+    # reward, but they no longer get to write `rounds_won` on the row: that number used to be a
+    # monotone function of the room index increasing.
+    rounds_won, rounds_lost, _rounds_unres = _cnt["won"], _cnt["lost"], _cnt["unresolved"]
     _oc = (_ro.outcome(outcome_events,
                        _ro.tally_read(mgr.iid) if _ro.needs_tally(outcome_events) else None,
-                       inferred_rounds=rounds_won + rounds_lost)
+                       inferred_rounds=0)
            if _ro is not None else
            {"term": OUTCOME_TERM, "events": [], "tally": None, "basis": "none",
             "source": "row_outcome module unavailable"})
@@ -2996,7 +3022,8 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
            "pushed": round(pushed, 2), "closeness": round(closeness, 2),
            "min_dx": (round(min_abs_dx, 0) if min_abs_dx is not None else None),
            "kills": them_deaths, "deaths": me_deaths, "rounds_won": rounds_won,
-           "rounds_lost": rounds_lost, "matches_won": matches_won,
+           "rounds_lost": rounds_lost, "rounds_unresolved": _rounds_unres,
+           "matches_won": matches_won,
            "matches_lost": matches_lost, "progress": round(progress, 2),
            "room_pays": room_pays,
            "trace": trace, "tag": tag, "weights": w.tolist(),

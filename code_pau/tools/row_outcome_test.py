@@ -183,8 +183,14 @@ except ImportError:
 
 # ---- the wiring in train_win: the row carries the basis and what the reward side counted ----------
 check("the row writes the basis", '"outcome_basis": _oc["basis"]' in src)
-check("the caller tells the module what the reward side counted",
-      "inferred_rounds=rounds_won + rounds_lost" in src)
+# The reward side must no longer count rounds it did not observe (critic 65a7ecf): the row's counts
+# come from its events, and a boundary nobody resolved is counted as unresolved, not as a win.
+check("the row's counts come from its events", "_ro.outcome_counts(outcome_events)" in src)
+check("the row carries the unresolved boundary count", '"rounds_unresolved": _rounds_unres' in src)
+check("the winner colour has no default", "ME_YELLOW = None" in src)
+check("a missing winner colour yields no winner", "if me_yellow is None:\n        return None" in src)
+check("the event is recorded whether or not it pays",
+      "_ev = _ro.event(prev_room, _room, time.time() - t0, _rc_now," in src)
 
 print(f"\n{len(FAIL)} failure(s)" + (": " + ", ".join(FAIL) if FAIL else ""))
 sys.exit(1 if FAIL else 0)
