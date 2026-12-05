@@ -3657,3 +3657,62 @@ and `no_match` is false. There is no second valid label, so the string is a **na
 is applied to every fight that has ever scored. Recommend renaming to `valid:live` and putting the run's mode in its
 own field (`run_mode: soak|scored`), so "we tested the plumbing" and "we played a fight" stop sharing a name. No count
 changes.
+
+## 2026-12-05 (08:3xZ) — `valid:infra-soak` is never the right label for a row carrying a fitness; the five rows are `valid:live` + an event column + the run's reward profile
+
+### What the label is actually doing
+
+`row_validity` (`train_win.py:1595-1607`) returns `valid:infra-soak` whenever identity is consistent, the row is
+live and `no_match` is false. It is the **only** valid label in the code, so it is applied to every live row that
+has ever been written. At `:3260` the intent is stated: "infra soak, not a game result". So the string carries three
+facts at once: the observation was live, the identity was consistent, and *the run's reward was a stopgap*.
+
+The third fact does not belong there, and it is already carried elsewhere: **every row of this run has
+`run_validity: stopgap:roles-244;outcome_term=absent`**, and `meta.json` records
+`reward_terms: {kills_net: 0.0, rounds: "unmeasured", matches: "unmeasured"}` with `outcome_term: absent`. So the
+run-level truth is in the row twice already; putting it a third time inside the per-row validity label is what
+costs information.
+
+### The five rows, individually
+
+| row | samples | travel (`id_me_span`) | event | fitness | right label |
+|---|---|---|---|---|---|
+| `g3i1r3` | 2,074 | 176 px | none | −0.15 | `valid:live`, no event |
+| `g4i0r0` | 2,089 | 176 px | none | 1.345 | `valid:live`, no event |
+| `g4i0r2` | 2,080 | 209 px | none | 0.782 | `valid:live`, no event |
+| `g4i1r0` | 2,088 | 739 px | **round won 1-0** | 46.5 | `valid:live`, **event: round** |
+| `g4i1r1` | 1,046 | undecidable (see 08:2xZ) | 1 kill, rounds 0-0 | −8.211 | `valid:live`, **event: kill**, travel unmeasured |
+
+**All five are `valid:live`.** The per-row label asserts what the row can see: the observation was live and the
+identity was consistent. Nothing else.
+
+**Ruling: `valid:infra-soak` is never the right label for a row that carries a `fitness` and a round count.** A row
+with a fitness is a scored row by definition; calling it an infrastructure soak contradicts itself inside one
+string. What is true of these rows — the fitness is shaping only because the outcome term is absent — is a property
+of the **run**, expressed by `run_validity` / `run_mode`, and it must be a field the tally can filter on rather than
+a validity label that absorbs the row.
+
+Two costs of the current label, both concrete:
+
+1. **A won round is filed where nobody counts it.** `g4i1r0` won a round 1-0 and the label calls the row an infra
+   soak, so any count of "valid rows" silently mixes tonight's first won round with smoke tests of the plumbing.
+2. **The converse is worse.** The day the outcome term is switched on, the label keeps saying `infra-soak` until
+   someone remembers to rename it — the label will be wrong in the direction that hides real results, which is the
+   failure the Orchestrator is asking about.
+
+### What the won round does and does not prove, given `outcome_term=absent`
+
+`g4i1r0`'s 46.5 is **not** the round. `meta.json` has `kills_net: 0.0`, `rounds: "unmeasured"`, so the round win
+contributed nothing to the fitness; the 46.5 is `advance` / `progress` / `pushed` / `territory_clip` on 739 px of
+travel. That is a good result the reward did not see, and it is the cleanest possible statement of the reward-term
+defect already open since 19:05Z: we won a round and the score did not move because of it. It also means
+`g4i1r1`'s −8.211 cannot be the kill either — it is shaping (conceded/pushed) on a half-length window, with
+`reward_terms: null` on the row so it cannot be decomposed at all.
+
+### What the tally counts, in three columns instead of one bucket
+
+`validity` = observation (live + consistent identity). `event` = rounds_won/kills/deaths > 0. `reward_profile` =
+from `run_validity` (`outcome_term=absent` means shaping only). Tonight that gives **6 `valid:live` rows, 1 with a
+round event (`g4i1r0`), 1 with a kill event (`g4i1r1`), 4 with no event**, against 27 `invalid:not-live`,
+5 `invalid:window-aborted`, 3 other-invalid. Renaming changes no count today; it stops the count from being
+unreadable, and it is the precondition for the drift denominator meaning anything.
