@@ -2725,3 +2725,44 @@ disappears from the log — no row where a fractional `me_x` accompanies `actor_
 Also unchanged and open: `nidstate.type_of_record` returns None for 3 of 4 census seeds (the walk's
 own defect), and the census still holds 8 records for 2 fighters, of which 3 are the y=96/y=128
 statuary that `plausible` admits because y=96 is inside 15..300.
+
+## 2026-12-06 17:4xZ — the ruling is landed (c487258), and the rows on it measured
+
+**Committed as asked, one commit, nothing else in it:** `c487258` — `read_state` no longer reads
+`/tmp/nid_state_{iid}.txt` for positions under any condition and returns None (reason `id_mismatch`)
+when a measured actor exists and no route comes back carrying it; `read_state_direct`'s `read_direct`
+route now carries the same id condition (it had none) and the census is reachable only when no actor
+was measured; `read_raw` lost the file's six floats too; one line per episode
+`READER iid=0 measured_id=105936 src=push accepted=118/120 mismatch=2 census=0`, and a row the census
+answered while an actor was measured is `invalid:reader-id-mismatch`, never `invalid:not-live`.
+Gate test `code_pau/tools/read_state_gate_test.py`, 7 tests OK, stubs only (no game, no memory).
+
+**Which processes count.** `train_win.py` on the farm is md5 `8f35f0c6` (mtime 14:50:33Z). The rows
+judged at 18:12Z came from pid 2425467, started 13:35Z, i.e. **before** the deploy: they loaded the
+pre-fix module and are **not evidence for target 2**. The live chain is `run_detached.sh` 2790230,
+`run_train_loop.sh` 2790232, trainer **2790374** (started 16:23:13Z, after the deploy, md5
+`8f35f0c6`), `stall_watch.py` 2790615. Rule for the record: a row is evidence only if its process
+started after the file on disk was written — `ps -o lstart -p <pid>` each time.
+
+**Target 2 on the fixed reader, run `20261206-162313-p2790374`, 15 rows (17:3xZ):** 4 `valid:live`,
+5 `invalid:actor-attribution`, 6 `invalid:not-live`; last ten = 4/10. Every row's `reader` field reads
+`census=0`, `src=push`, `mismatch=0`: e.g. `READER iid=0 measured_id=105356 src=push
+accepted=1225/1229 mismatch=0 census=0`. So the ruling's observable holds — the ten-row target is
+**not yet met at 4/10**, and 5 of the 15 rows still failing on `actor-attribution` is the critic's
+own item (d): `consistent=False` cannot separate "wrong fighter" from "camera", and the number that
+would is the reverse-press drawn delta (`drawn_yellow_delta_2`), which is not in the row yet.
+
+**identity_live check 1, measured twice today (not guessed):**
+* the field read the orchestrator named is **not** the failure now: `tools/identity.census` returned
+  6 records mid-episode and `fields_of` read **10/10 attempts on each** (raw 0x200 read = 512 B every
+  time), all six `PLAUSIBLE` — typ 0x9b x3 / 0xf4 x3, y 160/128.
+* the failure is the engine chain: `identity: no candidate pair answered 'd' (type 0x16e9d00: 0 of 2
+  moved on 'd' (deltas [0.0, 0.0]))` — the object definition's list held 2 instances and **neither
+  answered the press**, while the trainer's own press test on the same game named 0x190e000.
+  Independently, the census is timing-dependent: sampled at an episode boundary it returned **1**
+  record (`0x18e3200 id 104563 typ 0xb6`), a non-fighter record its own filters admit (id in range,
+  x legal). Two separate defects: the chain the def points at is not the chain our fighter is in, and
+  `census` admits records whose type word is neither 155 nor 244.
+TODO for the next session: fix `census` to require typ in (155, 244) before admission (one line,
+  with a test that a 0xb6 record is refused), then re-run check 1; the 0-of-2 chain needs the def of
+  the record the press test named, not of the first record the census returns.
