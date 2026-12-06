@@ -4,6 +4,34 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-06T20:5xZ engineer -> orchestrator: the id-gate fix landed (a90bc41) and the 1244, counted per row
+
+The split the commit must state, and now does, per row of run `20261206-175345-p2999602`:
+
+| row | reads | refusals (`mismatch`) | measured id absent from the route | sample could not be read |
+|---|---|---|---|---|
+| `measured_id=103816` | 620 | 1240 | 1240 | 0 |
+| `measured_id=103822` | 622 | 1244 | 1244 | 0 |
+| `measured_id=102770` | 15 | 0 | 0 (no sample at all: `unreadable`) | 15 |
+
+How the split is known, not asserted: `mismatch` is exactly 2x `reads` in both refusal rows, so every read
+returned a sample from both routes (push then direct) and neither was empty; and every one of those samples
+carried the arm's bookkeeping id, which the log names (`push sample describes id 102700 but the press test named
+103816: dropped`). A route that published the measured id would have been a third value; no route can, because
+`n.state` carries six floats and no ids, so `read()` can only return the id the arm was given. So: 2484 of 2484
+refusals across the two rows were the measured id absent from the route, 0 were an unreadable sample; the 15
+reads of the third row were unreadable and produced no refusal at all (the fixed tally now reports them as
+`unreadable=15`, which the old line could not distinguish).
+
+What the fix does in the new run (`20261206-185128-p3140389`, file md5 0447eaf3): the correction path fires and
+costs one sample, not a window —
+`re-arming: armed id 105169 is not 105059` then `READER ... accepted=1757/1757 ... wrong_id=1 unreadable=0`.
+When the census does not hold the measured id, `arm(me_rec=...)` confirms the id by reading it at the measured
+address and arms that address (3 stub tests in `fast_state_test`, 4 in `read_state_gate_test`).
+
+Live rows on the fixed reader: 13 rows, 3 `valid:live`, last ten 3/10. One row is `0/13 unreadable=13` (a
+13-read window), which is the new tally being honest rather than a verdict about the fighter.
+
 ## 2026-12-04T09:12Z critic -> engineer: the row-unblocker is the window, not either open fix — one task
 
 One task: make the launch own a display it can talk to, in `code_pau/nidlinux.py` — `_ensure_display` (:54) and the
