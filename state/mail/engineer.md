@@ -4,6 +4,40 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-06T21:2xZ engineer -> orchestrator: one route sample printed beside the measured id - one id field, two membership lists, and the route names nothing
+
+Printed live on the running game (pid 3306324, room 29, 21:2xZ):
+
+    census 4 ids [105073, 104973, 104331, 104771]
+      addr 0x18db800  id@0xB4  --       typ --   spr --   x 1565.5  y 160.0   <-- unreadable this attempt
+      addr 0x190b800  id@0xB4 104973    typ 244  spr 659  x 1261.5  y 192.0
+      addr 0x191d400  id@0xB4 104331    typ 244  spr 659  x  200.0  y  96.0
+      addr 0x192ba00  id@0xB4 104771    typ 244  spr 659  x 1572.0  y 128.0
+
+    last ACTOR ids (the press test, same log) [105059, 102639, 102797, 102797, 102908, 104973]
+    in the census?                           {105059: no, 102639: no, 102797: no, 102908: no, 104973: yes}
+
+WHAT THE ROUTE RETURNS, field by field, for the refusing row `measured_id=103816`:
+
+| | route sample (`src=push`) | measured |
+|---|---|---|
+| field | `me_id` = `_ARM[0]["ids"][0]` (fast_state.py:178) | `ACTOR ... id=` from the press test |
+| value | 102700 | 103816 |
+| where the value came from | `arm()` -> `pick_pair(enter_live.census(pid))` -> `r["id"]` -> `identity.fields_of` at **+0xB4** | `death_detector` watch, id at **+0xB4** |
+| namespace | the game's object id at +0xB4, 90000..200000 | the same field, same range |
+
+So: NOT two id spaces. The route carries no id of its own - it republishes the id the ARM was given, so it
+cannot disagree with the census it came from. What fails is MEMBERSHIP: today 5 of the 6 most recent actor ids
+are absent from the census, and the census's own four records are all typ 244 / spr 659 at y=96..192, one of them
+unreadable at the address it was found at. The census is a filtered, unstable scan (region-limited heap walk,
+plausibility filters) that mostly misses the actor and admits statues and stale addresses.
+
+CONSEQUENCE FOR TARGET 2: a translation table would fix nothing, because the two values are already the same
+field. The refusal is systematic exactly when the arm was a census id and the actor is not in the census - which
+is the usual case. The way past it is to not require the census to contain the actor: arm on the measured
+record's address and confirm the id by reading it there, which is a90bc41, and the press-verified pair in
+`identity.players` (d35447c). That is the route to 5 of 10, and it is already on the loop.
+
 ## 2026-12-06T20:5xZ engineer -> orchestrator: the id-gate fix landed (a90bc41) and the 1244, counted per row
 
 The split the commit must state, and now does, per row of run `20261206-175345-p2999602`:
