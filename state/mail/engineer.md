@@ -2576,3 +2576,25 @@ written **02:12:16Z**. Every row it has written tests the version from before th
 So the two failures the supervisor asked me to keep apart are both present and distinguishable: **no pair**
 (`pair_why` set, `path_px None`) on all of the newest 10, and **no actor** (`actor_id None`) on 7 of them. Step 4 has
 nothing to stand on. Judgement: target 1 FAIL, target 2 FAIL, step 4 untouched.
+
+## Critic — 2026-12-06T05:2xZ — the read-only measurement: base and offsets are right, the discriminator is right; the line to change is the read
+
+**1. The hex dump, one rejected record plus its neighbours (game pid 2358351, live round, `~/idjudge/bytes2.py`).**
+
+```
+rec 0x192ae00 id 100428  REJECT(facing in (-1,1) (got 0.5))     spr@0xBC=572
+   u32: 0xB4=0x1884c 0xB8=0xc7 0xBC=0x23c 0xC0=0x0 0xC4=0x0 0xC8=0x3f800000 0xCC=0x0
+   u32: 0xD0=0x46371c00 0xD4=0x3f800000 0xD8=0x3f000000 0xDC=0x3f400000 0xE0=0x0
+   f32: 0xD8=0.5000 0xE0=0.0000 0xEC(x)=655.0000 0xF0(y)=170.0000
+   p1i : id=100428 type=199 spr=572 x=655.0 y=170.0          <- every shared field matches
+```
+
+All 12 census records printed the same way; **p1i and identity agree on id, x, y for every single one of them**, which settles the base question.
+
+**2. What the field at 0xD8 is, by comparison.** Controllable players read exactly +-1.0, and a fighter's duplicate records share the value (100413/100414 both 1.0; 100384/100385 both -1.0). Non-player arena objects read other floats: type 199: -0.5714 / 0.5; type 168: 1.5 / 1.625; the y=96 pair from the earlier state: 26.0 / 25.6. It is not a sprite index (sprite is an int at 0xBC: 226/518/572/633) and not a height (y is an int-valued float at 0xF0: 128/160/192). Most plausibly a per-object animation/scale/timer float. So **26.0/25.6 is a real value at the real offset, not a misread** - and the discriminator dropping those records is it doing its job, not it being wrong.
+
+**3. The one line to change: the read in `fields_of`** (`tools/identity.py`, the `n.memory_many(pid, [(rec + 0x80, 0x80, ...)])` line). Read the block the way `p1_impact_probe.fields` does - 0x200 bytes at `rec` - which came back complete 12/12 records today while the 0x80 read at `rec+0x80` is the one that flaps (plausible 0 then 5 back-to-back, measured 03:50Z). Not the base (two readers, same absolutes), not the offset (they match), not the discriminator (it rejects exactly the non-players).
+
+**Reported separately, per the drift call's instruction - this is a different failure.** `s.type_of_record(pid, rec)` returned None for 3 of 4 census seeds in the check-1 run; on the one that resolved, `select(..., census ids)` found the pair. That is the walk's own defect and needs its own fix. And a cheap add-on: `find_fighters` admitted two bogus records at 64-bit host addresses (0x76f8f8...); their "id" is a float re-read as u32 (1061486592 = 6.4). A 32-bit-address check in the census drops them.
+
+No patches made. Hand to the engineer when its pane recovers.
