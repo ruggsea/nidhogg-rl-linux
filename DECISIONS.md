@@ -4772,3 +4772,44 @@ not the travel floor, which accounts for only three of the eight.
 
 **Change if:** ten further rows bring class (c) and (b) to zero; then the count is a measurement of the reader rather
 than of the id plumbing.
+
+## 2026-12-06T18:5xZ — The floor is not what costs target 2: moving 150 px to 100 px, or removing it, leaves `valid:live` unchanged
+
+Written after the addff16 failure (2 of the first ten). **Target 2 is not met and nothing here says it is.** This entry
+records the fork the failure opens: three of the eight invalid rows are close to the bar rather than broken, so someone
+will ask whether the bar is the problem. It is not, and the arithmetic says so.
+
+The label is `train_win.py:1830 row_validity()` fed by `_live` at `:2622`:
+`live = actor_ok and n_valid >= 20 and path_px >= P1_X_RANGE_MIN (150.0)`, then `no_match` downgrades a live row to
+`invalid:no-match`. Applying that recorded formula to the recorded rows:
+
+| floor | `valid:live` | `invalid:not-live` | `invalid:no-match` |
+|---|---|---|---|
+| **150.0 px (registered, current)** | **2** | 7 | 1 |
+| 100.0 px | **2** | 6 | 2 |
+| no floor (`path >= 0`) | **2** | 4 | 4 |
+
+Over the first ten rows. (The dir now holds twelve and the same table gives 3 / 2 / 3 at the three floors — the two new
+rows are `g1i0r3` live at 246.0 px and `g1i1r3` 101.0 px `no_match`, so the verdict is unchanged.)
+
+**Under a 100 px floor exactly one row crosses: `g0i0r0`, 101.0 px, actor consistent, `n_valid` 1116. It does not
+become `valid:live` — the episode carries `no_match: True`, so the label becomes `invalid:no-match`.** `g0i0r2` (25.0 px)
+and `g1i1r0` (54.0 px) stay under 100. Remove the floor entirely and the same three rows go from `invalid:not-live` to
+`invalid:no-match`; the count of `valid:live` does not move.
+
+So a floor change relabels up to three rows and **buys zero rows toward the target**. Reaching five would take a second
+definition change on top — counting episodes that ended without a match-level outcome (`no_match`) as live — which is
+the opposite of measuring: those rows have no match outcome to be live for.
+
+**Moving a registered floor (`P1_X_RANGE_MIN = 150.0`) is Ruggero's decision, not the team's and not mine**, and this
+arithmetic is the argument to take to him if it is raised at all: on the evidence of these rows it changes no count.
+
+**The other two causes are reader questions and stay separate from the floor.**
+- *probe/press id disagreement*: `g1i0r1` (probe 102776 vs press 102773, 54.0 px) and `g1i0r2` (probe 103804 vs press
+  103798, **408.0 px above the floor but unattributed**). No floor change touches these; `actor_ok` is False, so they are
+  not live at any floor.
+- *the id gate refusing every sample*: `g0i1r2` (0 of 15 samples), `g1i1r1` (0 of 622 accepted, 1244 refusals),
+  `g1i1r2` (0 of 624, 1248). This is the class being fixed — the measured id never appears in what the route carries —
+  and with no path at all it is unaffected by any floor.
+
+No new probe was run for this entry; the numbers come from the rows already on disk and the formula already in the file.
