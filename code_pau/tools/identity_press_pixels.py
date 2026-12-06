@@ -76,6 +76,12 @@ def deltas(a, b):
     if ya and yb:
         out["drawn yellow xc"] = round(yb["xc"] - ya["xc"], 1)
         out["drawn yellow x0"] = round(yb["x0"] - ya["x0"], 1)
+    # THE ORANGE CENTROID WAS ALWAYS READ AND NEVER DIFFERENCED (2026-12-06, orchestrator 00:56Z). Without
+    # it a row cannot say what the other fighter's sprite did, so the camera-free check (separation instead
+    # of one sprite's screen x) was not computable from stored rows. Same units, same keys convention.
+    oa, ob = a["drawn"].get("orange"), b["drawn"].get("orange")
+    if oa and ob:
+        out["drawn orange xc"] = round(ob["xc"] - oa["xc"], 1)
     for k in a["recs"]:
         if k in b["recs"] and a["recs"][k]["x"] < 1e5 and b["recs"][k]["x"] < 1e5:
             out[k] = round(b["recs"][k]["x"] - a["recs"][k]["x"], 1)

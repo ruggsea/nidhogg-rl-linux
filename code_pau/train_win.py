@@ -1371,6 +1371,48 @@ def ident_consistent(kd, drawn_delta, predicted, min_move=3.0, max_move=None,
     return bool(abs(drawn_delta) <= move + tol)
 
 
+REL_TOL = 3.0           # px: the centroid noise bound this module already uses (ident_consistent tol)
+
+
+def ident_relative(kd, them_d, y, yo, tol=REL_TOL):
+    """Camera-free sign test: the two fighters' SEPARATION, records against screen. Pure, so testable.
+
+    ADDITIONAL field, not a replacement: `ident_consistent` stays the registered verdict (orchestrator
+    2026-12-06T00:56Z - swapping a criterion after seeing which rows fail is what pre-registration
+    forbids). What this adds is a quantity with no camera in it. A drawn sprite delta is
+    `record delta - camera delta` (d7e9593), so when the stage scrolls faster than the fighter walks the
+    sign of a single sprite's delta inverts while the record's does not: measured 30 of 442 sign-tested
+    rows, camera moving 1.3-1.6x the fighter's step. In a DIFFERENCE between the two fighters the camera
+    cancels exactly, so
+
+        records: (our_x - their_x)   screen: (yellow_xc - orange_xc)
+
+    has no camera term and no WORLD_TO_SCREEN constant. It is also invariant to which colour is ours:
+    swapping both fighters negates both sides, and `sign(a) == sign(b)` is unchanged.
+
+    `tol` is the only free number and it is not fitted: 3.0 px is the centroid noise bound already used
+    here (the three-grab median on the walk cycle shifts a centroid by 1-3 px; `ident_consistent` uses
+    tol=3.0 and the second-press threshold is 3.0 px), about a fifth of a 15-18 px fighter step. Below
+    it on either side the window cannot distinguish anything and the field says None, never True.
+
+    Returns {record_delta, screen_delta, ratio, consistent, why}. `consistent` is None when unjudged.
+    """
+    if kd is None or them_d is None or y is None or yo is None:
+        return {"record_delta": None, "screen_delta": None, "ratio": None,
+                "consistent": None, "why": "missing-input"}
+    rec = round(kd - them_d, 1)
+    scr = round(y - yo, 1)
+    ratio = round(scr / rec, 3) if rec else None
+    if abs(rec) < tol:
+        return {"record_delta": rec, "screen_delta": scr, "ratio": ratio,
+                "consistent": None, "why": "separation-below-tol"}
+    if abs(scr) < tol:
+        return {"record_delta": rec, "screen_delta": scr, "ratio": ratio,
+                "consistent": None, "why": "screen-separation-below-tol"}
+    return {"record_delta": rec, "screen_delta": scr, "ratio": ratio,
+            "consistent": (rec > 0) == (scr > 0), "why": "judged"}
+
+
 def ident_measure(pid, log=print, tag="?"):
     """Which record answers a d press, and does the DRAWN YELLOW move with it? Per episode.
 
@@ -1449,6 +1491,21 @@ def ident_measure(pid, log=print, tag="?"):
     consistent = ident_consistent(kd, y, pred, max_move=FIGHTER_PRESS_MAX)
     rec = (a2["recs"].get(actor) or {}) if actor else {}
     typ = actor.split("@")[0] if actor else None
+    # CAMERA-FREE FIELD (see ident_relative): the OTHER fighter is the nearest cross-type record in the
+    # second checkpoint - the same rule fast_state.arm uses for a partner - and its press delta comes from
+    # the same `pressed` dict as ours, so the two terms are one measurement.
+    yo = pressed.get("drawn orange xc")
+    partner = None
+    try:
+        _ax = (a2["recs"].get(actor) or {}).get("x")
+        _cands = [(abs(r["x"] - _ax), k) for k, r in a2["recs"].items()
+                  if k != actor and _ax is not None and k.split("@")[0] != typ]
+        if _cands:
+            partner = min(_cands)[1]
+    except Exception:
+        partner = None
+    them_d = pressed.get(partner) if partner else None
+    rel = ident_relative(kd, them_d, y, yo)
     idle_rec = abs((a1["recs"].get(actor, {}).get("x", 0.0)
                     - a0["recs"].get(actor, {}).get("x", 0.0))) if actor else None
     span_a = abs(backed.get(actor)) if actor in backed else None
@@ -1545,6 +1602,9 @@ def ident_measure(pid, log=print, tag="?"):
            "key_d_delta": kd, "drawn_yellow_delta": y,
            "predicted_yellow_delta": (round(pred, 1) if pred is not None else None),
            "consistent": consistent,
+           "drawn_orange_delta": yo, "partner": partner, "them_key_delta": them_d,
+           "rel_record_delta": rel["record_delta"], "rel_screen_delta": rel["screen_delta"],
+           "rel_ratio": rel["ratio"], "rel_consistent": rel["consistent"], "rel_why": rel["why"],
            "span_d": (abs(kd) if kd is not None else None),
            "span_a": span_a, "span_idle": (round(idle_rec, 1) if idle_rec is not None else None),
            "hold2_px": (hold2 or {}).get("px"), "hold2_key": (hold2 or {}).get("key"),
@@ -1557,7 +1617,11 @@ def ident_measure(pid, log=print, tag="?"):
                    f"consistent={'yes' if consistent else 'no'} settle={out['settle_ms']} "
                    f"span_d={out['span_d']} span_a={out['span_a']} span_idle={out['span_idle']} "
                    f"scale={WORLD_TO_SCREEN}")
+    _REL_LINE = (f"rel actor={actor} partner={partner} rel_record={rel['record_delta']} "
+                 f"rel_screen={rel['screen_delta']} rel_ratio={rel['ratio']} "
+                 f"rel_consistent={rel['consistent']} rel_why={rel['why']} tol={REL_TOL}")
     print(f"ACTOR {_ACTOR_LINE}", flush=True)
+    print(f"REL {_REL_LINE}", flush=True)
     return out
 
 
@@ -2964,6 +3028,15 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "drawn_yellow_delta": (_IDENT or {}).get("drawn_yellow_delta"),
                     "predicted_yellow_delta": (_IDENT or {}).get("predicted_yellow_delta"),
                     "consistent": (_IDENT or {}).get("consistent"),
+                    # CAMERA-FREE FIELD, additional only: the registered verdict above stays the verdict.
+                    "drawn_orange_delta": (_IDENT or {}).get("drawn_orange_delta"),
+                    "partner": (_IDENT or {}).get("partner"),
+                    "them_key_delta": (_IDENT or {}).get("them_key_delta"),
+                    "rel_record_delta": (_IDENT or {}).get("rel_record_delta"),
+                    "rel_screen_delta": (_IDENT or {}).get("rel_screen_delta"),
+                    "rel_ratio": (_IDENT or {}).get("rel_ratio"),
+                    "rel_consistent": (_IDENT or {}).get("rel_consistent"),
+                    "rel_why": (_IDENT or {}).get("rel_why"),
                     "settle_ms": (_IDENT or {}).get("settle_ms"),
                     "span_d": (_IDENT or {}).get("span_d"),
                     "span_a": (_IDENT or {}).get("span_a"),
