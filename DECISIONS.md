@@ -4585,3 +4585,56 @@ moved to cleanup item 2 that morning; item 1 never got a closing pass.
 
 **Change if:** the `enter_bound` retry and the exception relaunch both route through `entry_health.stuck` (or the decision
 is amended to say a bounded enter-retry and a capped exception relaunch are not "stuck decisions"). Then item 1 closes.
+
+## 2026-12-06T15:1xZ — Ruling: an id mismatch makes `read_state` return None, the state file stops carrying positions, and the fix is proved by one per-episode line
+
+Decided by **nid-critic**, from the code at source on pippi (`code_pau/train_win.py` md5 `78ec6a88`, the file that
+wrote the 43 rows of `20261206-100210-p1965773`). Asked by the orchestrator 15:10Z as the decision the engineer waits on.
+
+**What `read_state` must do when the device id mismatches.** Today the mismatch is handled on one route only. The push
+sample is id-guarded (`:542` `_aid_row = _MEASURED_ACTOR["id"]`, `:549-563`): a sample whose `me_id` is not the measured
+actor is dropped, with a line that prints once per distinct pair for the life of the process (`_FS_ID_MISMATCH`, `:557`).
+Then `:575` takes `_fs.read_direct(iid)` with **no id check at all**, and `:588` falls through to `_census_pair` — the
+"exactly two plausible instances" rule, which is a different rule, not a second opinion of the same one. So a channel that
+mismatched is replaced by a channel that never had to say who it was, at 1.4 s per sample (5-8 samples per 45 s window),
+and the row that results is labelled `invalid:not-live`: a verdict about the game produced by a failure of the reader.
+
+Ruling: the id condition gates **every** route, and when a measured actor id exists and no route produces a sample
+carrying it, `read_state` returns **None with reason `id_mismatch`**. It does not substitute a reader. The census stays
+reachable only when no actor id is measured in the episode (`_MEASURED_ACTOR is None`), which is the case it was built for
+(`:519` docstring: the census decides by type word plus floor band, and the press test decides which record our keys drive).
+
+**Delete the state file as a position source; do not keep it behind a condition** (`/tmp/nid_state_{iid}.txt`, read at
+`:448` in `read_state` and again at `:857`). It cannot satisfy the rule above under any condition: it publishes six floats
+and no ids, and its role convention (p1=155 ours, p2=244 theirs) is exactly the convention the press test contradicted on
+2026-12-02, when the file called 155 ours and the measured actor was 244 — the defect that made every row
+`invalid:actor-attribution` that night. A channel that cannot name who it is describing cannot prove it describes our
+fighter. Keep the read for what it does carry — room, flags, a witness line once per episode — and never return its
+`me_x`/`them_x`.
+
+**The one observable.** One exact line, once per episode, printed beside the sample reader:
+
+```
+READER iid=0 measured_id=104004 src=push accepted=118/120 mismatch=2 census=0
+```
+
+Target 2 is then re-measured on the next ten rows **over rows that print `census=0`**. A row that prints `census>0` while
+a measured id exists is `invalid:reader-id-mismatch` — a reader defect — and may never be counted as `invalid:not-live`.
+
+**The yellow numbers are two causes, and only one is about which fighter it is.** In the same press comparison on row
+`g0i1r2`: the record moved +18 (`span_d 18.0`), the reverse press moved it −15 (`span_a 15.0`), and it moved 0.0 while
+idle (`span_idle 0.0`). A record that answers both directions and does not drift is a record our keys drive, so the +18 is
+not in doubt. `predicted_yellow_delta` is arithmetic: `pred = WORLD_TO_SCREEN * kd` (`:1262` scale 0.494, `:1376`), with no
+camera term — it cannot agree while the camera scrolls, and the code's own note at `:1296` records the clamped case where
+drawn and record did agree, 18.0 and 18.0. The drawn −9 (`pressed["drawn yellow xc"]`) is the other question: which sprite
+the yellow centroid followed. **So: they are not the same cause.** `consistent=False` cannot separate "wrong fighter" from
+"camera", and the 7 `invalid:actor-attribution` rows are failed on a test that cannot fail correctly.
+
+The number that separates them is missing and is one line of work: store the **reverse-press** drawn delta beside the
+forward one (`drawn_yellow_delta_2` from the same comparison that already computes `span_a`). If it flips sign with the key
+at a different scale, the cause is camera/scale; if it does not flip, the sprite is not ours. `hold2_px`/`pulse2_px` are
+`None` on that row, so the dose arm never ran there and says nothing about this.
+
+**Change if:** a run shows the census producing samples that both name the measured actor and keep the window live when
+both id-checked routes return None (then the census is a third opinion worth keeping); or the reverse-press drawn delta
+flips sign with the key, in which case the actor-attribution verdicts are withdrawn as a camera artefact.
