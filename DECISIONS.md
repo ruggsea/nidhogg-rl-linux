@@ -4812,4 +4812,23 @@ arithmetic is the argument to take to him if it is raised at all: on the evidenc
   `g1i1r2` (0 of 624, 1248). This is the class being fixed — the measured id never appears in what the route carries —
   and with no path at all it is unaffected by any floor.
 
+**The eight invalid rows, one reason each** (rows of `20261206-175345-p2999602`, first ten, labels as recorded):
+
+| row | path_px | actor_ok | `no_match` | the one reason it is invalid |
+|---|---|---|---|---|
+| `g0i0r0` | 101.0 | True | True | movement under the 150 px floor (and `no_match` behind it) |
+| `g0i0r2` | 25.0 | True | True | movement under the floor (25.0 px) |
+| `g0i1r2` | none | none | True | reader returned nothing: `src=None accepted=0/15` |
+| `g1i0r1` | 54.0 | False | True | probe id 102776 != press-measured 102773, under the floor too |
+| `g1i0r2` | 408.0 | False | True | probe id 103804 != press-measured 103798 — path above the floor, movement unattributed |
+| `g1i1r0` | 54.0 | True | True | movement under the floor (54.0 px) |
+| `g1i1r1` | none | none | True | id gate refused every sample: `0/622` accepted, 1244 refusals |
+| `g1i1r2` | none | none | True | id gate refused every sample: `0/624` accepted, 1248 refusals |
+
+**What a floor change would and would not change about the claim.** It would change the *label* of three rows
+(`g0i0r0` at 100 px and any floor, `g0i0r2` and `g1i1r0` only with no floor at all), from `invalid:not-live` to
+`invalid:no-match`. It would **not** change the count of `valid:live`, which stays 2 of ten at every floor tested, and it
+would not touch rows `g0i1r2`, `g1i0r1`, `g1i0r2`, `g1i1r1`, `g1i1r2`, whose invalidity is the reader (`no path` or
+`actor_ok False`), so the verdict on target 2 stays a failure either way.
+
 No new probe was run for this entry; the numbers come from the rows already on disk and the formula already in the file.
