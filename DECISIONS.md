@@ -4690,3 +4690,12 @@ a deletion of the preload).
 
 **Change if:** `train_win.py` gains the `READER` line and the ten rows written after it are the fixed reader's — then
 target 2 is judged on those ten and on `identity_live.py 0` run against the same game.
+
+## 2026-12-06T16:3xZ — The fix is deployed, the loop is up, and it has written **0 rows**: target 2 stays not measurable
+
+- **Deployed = the fix, verified at the artefact.** pippi `code_pau/train_win.py` md5 `8f35f0c6a013896540d824a9e0197bd6`, 217,043 B, mtime 14:50:33Z = byte-identical to `c487258:code_pau/train_win.py` (`git show c487258:code_pau/train_win.py | md5` = same).
+- **Loop up and writing nothing yet.** trainer pid 2790374 launched 16:23:08Z (`soak_loop_20261206-162308.log`), run dir `20261206-162313-p2790374`, **0 rows at 16:29Z**. `grep -c "READER iid="` on the new log = 0 because no episode has completed, so the per-episode reader line cannot be checked yet.
+- **The old reader's last ten (dir `20261206-133544-p2425467`, now 17 rows): `valid:live` 2/10**, `invalid:not-live` 6, `invalid:actor-attribution` 2. Context only — that dir was written by the pre-fix trainer (pid 2425467, launched 13:35:44Z, loaded `train_win.py` `78ec6a88` at import).
+- **`identity_live.py 0` with the fix deployed: rc=1, check 1 still refuses.** Game pid 2790489: 3 of 4 census records PLAUSIBLE, 1 "unreadable (no fields this attempt)", then `no instance list holds two of the census's fighters (4 seeds, 3 unresolved)`. Expected: `c487258` changed the `read_state` gate, not `identity.py`'s `fields_of` read (the 0x200-at-`rec` fix from `c1f8132` is still unapplied), so check 1 fails on the read, not on the gate.
+
+**Verdict: not yet measurable — 0 of the ten rows the fix needs exist.** Judge on the first ten rows written by pid 2790374 or its successor, plus one `READER iid=… census=` line each, plus `identity_live.py 0` against the game those rows came from.
