@@ -2689,3 +2689,39 @@ that is the walk's own defect and none of today's changes touch it; (b) the cens
 2, >=5 of the newest 10 rows at `valid:live`, is answered by cycle 6's first ten rows, not by this
 note. `_pair_from_identity` already passes `fighter_ids` (the 03:50Z note's line 703 mismatch is
 gone from the tree since `2cf3db7`).
+
+## 2026-12-06 13:5xZ — step 3 target 2 measured: 1 row in 20 min, and the cause has a line number
+
+Cycle 6 (`20261206-133544-p2425467`, log `soak_loop_20261206-133539.log`) is the first cycle on the
+fixed reader. What it produced, verbatim from the run dir and log:
+
+* **pair selection works**: `pair pick: engine instance list: type 0x16e8d00 (cached); me=id 105189
+  them=id 104161 (types 244/155)` — from the engine's list, cross-type, at the arena floor. That is
+  the thing step 3 was for. The y=96 / y=160 statuary still appears in the census (8 records) but is
+  not what the walk binds.
+* **1 row in 20 minutes, `invalid:not-live`**: `g0i0r0 ... live=False basis=probe path_px 0.0 px vs
+  floor 150, range=197.0, n_valid=6, jumps=1, max_step=197.0, actor_ok=False (probe id 105189 !=
+  press-measured id 104158)`.
+* **the cause, with the numbers**: `ACTOR actor=244@0x18e0600 id=105936 ... consistent=yes` and one
+  line later `ACTOR-FALLBACK me=obj244 them=obj155 source=direct me_x=1261.6708984375 them_x=1239.0`.
+  The armed record was at x≈973 (`acquire: ROUND LIVE ... me=obj244 id 105936 x=973`); 1261.67 is
+  the x of the PREVIOUS pair (105189 at 1262, 104161 at 1239 — same log, `census look: 8 records
+  [(104161, 155, 1239, 192), ... (105189, 244, 1262, 192), ...]`). A fractional x is not a memory
+  read: it is the bridge file's calibrated p1_x.
+* **the path**: `read_state` (`train_win.py:443`) prefers `read_state_direct(iid)`, which returned
+  None (the armed address no longer held the armed id — a respawn), and line 448 then reads
+  `TS.STATE` — the spy's file, still publishing the pair we just refused. `state_of`
+  (`train_win.py:422`) labels that `source=direct` unconditionally, so the log blamed the memory
+  read for a number the file produced.
+
+**So: after a respawn the file is not a fallback, it is the stale pair.** Proposed fix (not landed —
+it changes a read-path policy and needs your ruling, same class as 2026-12-04T19:05Z): in `read_state`,
+after `read_state_direct` returns None, if an arm exists (`fast_state.armed(iid)`) and
+`fast_state.stale(iid)` is True, return None instead of reading the file — the episode then re-arms
+or is refused, and no sample can carry the old pair's coordinates. Falsifier: today's shape
+disappears from the log — no row where a fractional `me_x` accompanies `actor_ok=False`, and the
+`actor_ok` count on the next ten rows goes up.
+
+Also unchanged and open: `nidstate.type_of_record` returns None for 3 of 4 census seeds (the walk's
+own defect), and the census still holds 8 records for 2 fighters, of which 3 are the y=96/y=128
+statuary that `plausible` admits because y=96 is inside 15..300.
