@@ -2644,3 +2644,48 @@ have, which is the third time this tag has done that.
 
 **Instruction to keep:** do not touch the read or the discriminators while chasing this. The ids now agree across
 three readers, and the yellow mismatch is an attribution question, not a memory-read question.
+
+## 2026-12-06 13:3xZ (engineer, DeepSeek back) — the read is fixed and step 3's check 1 passes 4/4 on the live game
+
+Two commits, both from the critic's 05:2xZ measurement, both with tests run on the farm venv.
+
+**`050fd73` — the reader.** `tools/identity.py`: `fields_of` reads 0x200 at `rec` (not 0x80 at
+`rec+0x80`), and the type word comes from 0xB8 with the sprite from 0xBC. The second half was not in
+the critic's note and is the bigger one; measured on the trainer's live game (pid 2413007, room 29),
+five census records, three identical reads each:
+
+    0x18f5e00 id 102833  typ@0xB8=0x9b(155) spr=512  0x88=0
+    0x1915200 id 104133  typ@0xB8=0x9a(154) spr=512  0x88=0
+    0x18d5800 id 103158  typ@0xB8=0xf4(244) spr=659  0x88=0
+    0x1901400 id 102698  typ@0xB8=0xf4(244) spr=659  0x88=0
+    0x191f000 id 103977  typ@0xB8=0xf4(244) spr=659  0x88=0
+
+`p1_impact_probe.fields` reports the same id/type/x/y at every one of those addresses, which is the
+two-reader agreement you asked for. The old test `typ > 0x10000` read 0x88 — a field that is 0 on
+three of the five real fighters — so it dropped ids 102833/103158/102698 as junk. They were the
+fighters, not junk: with the fix all six census records pass the discriminators, and
+`scripts/identity_live.py 0` now passes **all four A2 criteria** (was rc=1 "no instance list holds
+two of the census's fighters"): chain 0x16e9700 -> 11 instances, one member moves on `d`
+(deltas [0.0, 14.0]), and the same two ids are still the pair after a forfeit round transition.
+
+Planted fault: with the read reverted to 0x80-at-`rec+0x80` the same suite fails **10 tests**; with
+the guard from the next commit removed it errors with exactly the critic's TypeError. Both runs were
+in a /tmp symlink tree, farm copy untouched. `identity_test` 23 tests, 0 failures.
+
+**`4e0671f` — `press_pair`'s TypeError is a refusal.** An unreadable x now refuses before pressing.
+
+**The loop was restarted, deliberately, and here is why.** Cycle 5 (pid 2378139) had been running
+since 13:15Z on the pre-fix module: 20 minutes, 1 row, and its own log shows the defect — `pair pick:
+... no instance list holds two of the census's fighters (4 seed(s) tried, 2 unresolved); 0 player(s)
+-> REFUSED`, and the pair it did arm was `them=obj155 id 102833 x=1889` (the y=96 statuary). 8 gens
+of that would be hours of rows describing a stranger. Cycle 6 (pid 2425467, log
+`soak_loop_20261206-133539.log`, run dir `20261206-133544-p2425467`) is the first cycle on the fixed
+reader; I terminated 2378139 with SIGTERM so the wrapper's own bookkeeping recorded it (`cycle 5
+train_win rc=143 rows=1 -> continue`).
+
+**Still open, in the critic's order:** (a) `nidstate.type_of_record` returns None for 3 of 4 seeds —
+that is the walk's own defect and none of today's changes touch it; (b) the census admits records at
+64-bit host addresses whose "id" is a float (1061486592 = 6.4) — the 32-bit check; (c) step 3 target
+2, >=5 of the newest 10 rows at `valid:live`, is answered by cycle 6's first ten rows, not by this
+note. `_pair_from_identity` already passes `fighter_ids` (the 03:50Z note's line 703 mismatch is
+gone from the tree since `2cf3db7`).
