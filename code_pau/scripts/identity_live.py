@@ -64,7 +64,7 @@ def show_discriminators(pid, recs):
             print(f"   rec {r['addr']:#x} id {r['id']}: unreadable (no fields this attempt)")
         elif why is None:
             print(f"   rec {r['addr']:#x} id {r['id']}: PLAUSIBLE  (typ={f['typ']:#x} "
-                  f"anim={f['anim']} facing={f['facing']} x={f['x']:.0f} y={f['y']:.0f})")
+                  f"spr={f['spr']} facing={f['facing']} x={f['x']:.0f} y={f['y']:.0f})")
         else:
             print(f"   rec {r['addr']:#x} id {r['id']}: rejected by {why}")
 

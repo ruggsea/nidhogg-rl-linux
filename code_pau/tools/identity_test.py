@@ -18,14 +18,20 @@ from tools import identity as ident                                        # noq
 FAILS = []
 
 
-def _rec_buf(typ=0x11000, anim=5, facing=1.0, x=500.0, y=192.0):
-    """The 0x80 bytes `plausible` reads, from rec+0x80."""
-    b = bytearray(0x80)
-    struct.pack_into("<I", b, 0x88 - 0x80, typ)
-    struct.pack_into("<I", b, 0xBC - 0x80, anim)
-    struct.pack_into("<f", b, 0xD8 - 0x80, facing)
-    struct.pack_into("<f", b, 0xEC - 0x80, x)
-    struct.pack_into("<f", b, 0xF0 - 0x80, y)
+def _rec_buf(typ=155, spr=226, facing=1.0, x=500.0, y=192.0, size=None, at88=0):
+    """The record buffer `fields_of` reads: `REC` bytes at `rec`, offsets absolute.
+
+    Type word at 0xB8 and sprite at 0xBC (the fields the whole project uses: `p1_impact_probe`,
+    `death_detector`, `nidlinux.type_of_record`). `at88` is the field this module used to call its
+    type word: on a live round it reads 0 for real fighters (measured 2026-12-06T13:5xZ).
+    """
+    b = bytearray(size if size is not None else ident.REC)
+    struct.pack_into("<I", b, 0x88, at88)
+    struct.pack_into("<I", b, 0xB8, typ)
+    struct.pack_into("<I", b, 0xBC, spr)
+    struct.pack_into("<f", b, 0xD8, facing)
+    struct.pack_into("<f", b, 0xEC, x)
+    struct.pack_into("<f", b, 0xF0, y)
     return bytes(b)
 
 
@@ -38,6 +44,7 @@ class FakeGame:
         self.chains = {}          # type_ptr -> [{"rec":..., "id":...}]
         self.calls = {"type_of_record": 0, "instances_of_type": 0, "memory_many": 0,
                       "keydown": 0, "keyup": 0}
+        self.reqs = []            # (address, size) of every read asked for
         self.xs = {}              # rec -> x, so a faked press can move one record
         self.moves = {}           # rec -> px added to x on every press (the controllable fighter)
         self._real = (ident.n.memory_many, ident.s.type_of_record, ident.s.instances_of_type,
@@ -71,8 +78,9 @@ class FakeGame:
     def memory_many(self, pid, reqs, timeout=None):
         self.calls["memory_many"] += 1
         out = []
-        for addr, _n, _f in reqs:
-            out.append(self.bufs.get(addr - 0x80))
+        for addr, size, _f in reqs:
+            self.reqs.append((addr, size))
+            out.append(self.bufs.get(addr))
         return out
 
     def type_of_record(self, pid, rec, timeout=120, max_candidates=200):
@@ -105,13 +113,22 @@ class Plausible(unittest.TestCase):
     def test_a_real_record_passes(self):
         self.assertTrue(ident.plausible(1, 0x1000))
 
-    def test_a_type_word_that_is_not_a_heap_pointer_fails(self):
-        self.g.bufs[0x1000] = _rec_buf(typ=0x100)
-        self.assertFalse(ident.plausible(1, 0x1000))
+    def test_a_type_word_out_of_range_fails(self):
+        for typ in (0, 0x100000):
+            self.g.bufs[0x1000] = _rec_buf(typ=typ)
+            self.assertFalse(ident.plausible(1, 0x1000), f"typ {typ:#x} passed")
+
+    def test_a_real_fighter_survives_a_zero_at_0x88(self):
+        """MEASURED 2026-12-06T13:5xZ, a live round: three of five census fighters (ids 102833/155,
+        103158/244, 102698/244) read 0 at 0x88 while their type word at 0xB8 was a real 155/244.
+        The old `typ > 0x10000` test read 0x88 and dropped all three."""
+        self.g.bufs[0x1000] = _rec_buf(typ=244, spr=659, x=975.0, y=160.0, at88=0)
+        self.assertTrue(ident.plausible(1, 0x1000), ident.reject_reason(1, 0x1000))
+        self.assertEqual(ident.fields_of(1, 0x1000)["typ"], 244)
 
     def test_an_animation_counter_out_of_range_fails(self):
-        for anim in (0, 10000):
-            self.g.bufs[0x1000] = _rec_buf(anim=anim)
+        for spr in (0, 10000):
+            self.g.bufs[0x1000] = _rec_buf(spr=spr)
             self.assertFalse(ident.plausible(1, 0x1000))
 
     def test_a_facing_that_is_not_pm_one_fails(self):
@@ -147,7 +164,7 @@ class RejectReason(unittest.TestCase):
         self.assertIsNone(ident.reject_reason(1, 0x1000))
 
     def test_every_discriminator_can_name_itself_and_the_value(self):
-        cases = [("typ>0x10000", _rec_buf(typ=0x100)), ("0<anim<10000", _rec_buf(anim=0)),
+        cases = [("0<typ<0x10000", _rec_buf(typ=0x100000)), ("0<spr<10000", _rec_buf(spr=0)),
                  ("facing in (-1,1)", _rec_buf(facing=0.5)), ("0<=x<=2200", _rec_buf(x=2500.0)),
                  ("15<=y<=300", _rec_buf(y=400.0))]
         for name, buf in cases:
@@ -172,6 +189,34 @@ class RejectReason(unittest.TestCase):
         ident.n.memory_many = flaky
         self.assertTrue(ident.plausible(1, 0x1000))
         self.assertEqual(state["n"], 2)
+
+
+class WholeRecordRead(unittest.TestCase):
+    """`fields_of` reads the whole record, because the window read is the one that flaps.
+
+    Measured on the live game (critic, 2026-12-06T03:50Z): the same candidate gave
+    `plausible_instances` 0 and then 5 on two back-to-back calls while the 0x200 read came back
+    complete 12 of 12. A short read must be refused, not unpacked: half a record of zeros passes
+    `0<=x<=2200` and would put a fighter at x=0.0.
+    """
+
+    def setUp(self):
+        self.g = FakeGame()
+
+    def tearDown(self):
+        self.g.close()
+
+    def test_the_read_is_the_whole_record_at_its_own_address(self):
+        self.g.bufs[0x1000] = _rec_buf(x=655.0, y=170.0)
+        self.assertTrue(ident.plausible(1, 0x1000))
+        self.assertEqual(self.g.reqs[0], (0x1000, ident.REC),
+                         "the read must be REC bytes at rec, not a window above it")
+        self.assertEqual(ident.fields_of(1, 0x1000)["x"], 655.0)
+
+    def test_a_truncated_record_is_refused_not_unpacked(self):
+        self.g.bufs[0x1000] = _rec_buf(size=0x100)
+        self.assertIsNone(ident.fields_of(1, 0x1000))
+        self.assertEqual(ident.reject_reason(1, 0x1000), "unreadable")
 
 
 class Players(unittest.TestCase):

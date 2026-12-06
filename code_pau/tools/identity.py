@@ -33,33 +33,48 @@ PRESS_CACHE: dict = {}
 
 #: name -> (field, test). Kept as data so a refusal can say WHICH ONE dropped a record: a
 #: discriminator that is quietly wrong looks exactly like "no fighters on screen".
+#:
+#: The type word is at 0xB8, not 0x88 (measured 2026-12-06T13:5xZ, five census records on a live
+#: round, three identical reads each): 0xB8 holds the small type word the rest of the project uses
+#: (155/244, and 199 for a non-player object per the critic's hex dump), while 0x88 held 0 on three
+#: of the five - so the old `typ > 0x10000` test read a field that is not the type and dropped three
+#: real fighters (ids 102833 type 155, 103158 type 244, 102698 type 244). 0xBC is the sprite index
+#: (critic's dump: 226/518/572/633), which this module had been calling `anim`.
 DISCRIMINATORS = (
-    ("typ>0x10000", "typ", lambda v: v > 0x10000),
-    ("0<anim<10000", "anim", lambda v: 0 < v < 10000),
+    ("0<typ<0x10000", "typ", lambda v: 0 < v < 0x10000),
+    ("0<spr<10000", "spr", lambda v: 0 < v < 10000),
     ("facing in (-1,1)", "facing", lambda v: v in (-1.0, 1.0)),
     ("0<=x<=2200", "x", lambda v: 0.0 <= v <= 2200.0),
     ("15<=y<=300", "y", lambda v: 15.0 <= v <= 300.0),
 )
 
 
+#: The record block one read must cover. 0x200 bytes at `rec` is what `p1_impact_probe.fields`
+#: reads, and on a live round it came back complete for 12 of 12 census records (critic,
+#: 2026-12-06T05:2xZ) while the 0x80 window at rec+0x80 is the read that flaps: one candidate gave
+#: `plausible_instances` 0 and then 5 on two back-to-back calls with identical arguments.
+REC = 0x200
+
+
 def fields_of(pid, rec, tries=2):
     """The five discriminator fields of one record, or None when its memory will not read.
 
-    Two tries: the read is 0x80 bytes and the trainer reads the same 133 MB heap on its own cycle,
-    so a single transient short read must not silently drop a player out of the pair (`plausible`
-    would call it junk and the episode would become a `no_match` again).
+    Reads the WHOLE record (`REC` bytes at `rec`), not the 0x80 window above it. That window read
+    was the flap measured on the live game (2026-12-06T03:50Z): `fields_of` returned None once and
+    the same call a second later resolved the pair, so records left the census as if they were junk
+    and the episode became a `no_match`. Two tries as well, because the trainer scans the same heap.
     """
     raw = None
     for _ in range(max(1, tries)):
-        raw = n.memory_many(pid, [(rec + 0x80, 0x80, "/tmp/id_rec.bin")])[0]
-        if raw is not None and len(raw) >= 0x80:
+        raw = n.memory_many(pid, [(rec, REC, "/tmp/id_rec.bin")])[0]
+        if raw is not None and len(raw) >= REC:
             break
-    if raw is None or len(raw) < 0x80:
+    if raw is None or len(raw) < REC:
         return None
-    out = {"typ": struct.unpack_from("<I", raw, 0x88 - 0x80)[0],
-           "anim": struct.unpack_from("<I", raw, 0xBC - 0x80)[0]}
+    out = {"typ": struct.unpack_from("<I", raw, 0xB8)[0],
+           "spr": struct.unpack_from("<I", raw, 0xBC)[0]}
     for key, off in (("facing", 0xD8), ("x", 0xEC), ("y", 0xF0)):
-        out[key] = struct.unpack_from("<f", raw, off - 0x80)[0]
+        out[key] = struct.unpack_from("<f", raw, off)[0]
     return out
 
 
@@ -83,8 +98,10 @@ def reject_reason(pid, rec):
 def plausible(pid, rec):
     """The five discriminators that killed every junk pair during Gate A.
 
-    `typ > 0x10000` (a heap pointer, not a type word), `0 < anim < 10000`, a facing of exactly
-    -1.0/1.0, x inside the screen (0..2200) and y in 15..300 (a fighter is never outside those).
+    A small type word at 0xB8, a sprite index 0 < spr < 10000 at 0xBC, a facing of exactly -1.0/1.0,
+    x inside the screen (0..2200) and y in 15..300 (a fighter is never outside those). The type test
+    reads the real type field as of 2026-12-06T13:5xZ; see `DISCRIMINATORS` for the measurement that
+    moved it off 0x88.
     """
     return reject_reason(pid, rec) is None
 
