@@ -4,6 +4,58 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-06T21:1xZ engineer -> orchestrator: the sign class tested against three conventions - both flip hypotheses are one operation, and it breaks 405 to fix 30
+
+Your numbers reproduce exactly on the durable rows: 597 rows under `pau86/results/runs/*/episodes.jsonl`, of which
+99 are camera-locked (`|drawn| <= 1.0`, the branch that never tests a sign), 435 are sign-tested, **405 agree, 30
+disagree**; median `|drawn|/|pred|` 1.05 on the agreeing rows and **1.011** on the opposing ones.
+
+ONE OPPOSING ROW, SIDE BY SIDE. Row 6 of `20261206-185128-p3140389` (`g0i1r2`), actor `244@0x18e8000`,
+`key_d_delta` +10.0 so `predicted` = +4.9:
+
+| convention | drawn | predicted | verdict |
+|---|---|---|---|
+| current | -7.0 | +4.9 | signs differ -> `consistent=no` -> `invalid:actor-attribution` |
+| y-axis flipped | -7.0 | +4.9 | **identical**: the number is an x centroid (`deltas()` at `identity_press_pixels.py:69` computes `drawn yellow xc`), so no vertical flip can reach it |
+| frame pair reversed | +7.0 | +4.9 | signs agree and `|7.0| <= 10 + 3` -> `consistent=yes` |
+
+So the two hypotheses in the brief are one operation, not two: reversing the pair negates the delta, and a y flip
+is a no-op on this measurement. There is no third convention to test.
+
+BREAK COUNT, which decides it: negation fixes all 30 opposing rows and **breaks all 405 agreeing ones** - 405 of
+405, no exceptions, because both classes go through the same two lines (`ident_consistent`, `train_win.py:1369`).
+On today's run (39 rows, 9 `valid:live`) it would fix 6 and break 26. Net change: -375. So no single flip moves the
+30 without touching the 405; the current convention is the one the majority confirms.
+
+NO RECORDED FIELD SEPARATES THEM, which rules out the next-easiest story (a per-episode state already in the row):
+
+| field | 405 agreeing | 30 opposing |
+|---|---|---|
+| `|key_d_delta|` median | 18.0 | 18.0 |
+| `|drawn|` median | 9.3 | 9.0 |
+| `|drawn|/|pred|` median | 1.05 | 1.01 |
+| `settle_ms` | 1600 | 1600 |
+| `|span_idle|` median | 0.0 | 0.0 |
+| actor type | 155: 192, 244: 213 | 155: 7, 244: 23 |
+| iid | 0: 266, 1: 139 | 0: 18, 1: 12 |
+
+And the same record produces both classes: `244@0x18e8000` agrees in rows 2-5 (`drawn` +8.9..+9.0 against `pred`
++7.4..+8.9) and opposes in row 6 (-7.0 against +4.9). So it is not a property of the fighter, of the record, of the
+instance, or of the settle.
+
+WHAT WOULD DECIDE IT IN ONE ROW, and is not recorded: `drawn()` already returns the ORANGE centroid beside the
+yellow one, but `deltas()` (`identity_press_pixels.py:68-76`) computes a delta for the yellow only, so the row
+cannot say what the other sprite did. If the 30 are episodes where OUR fighter is drawn orange (or where the yellow
+mask holds the opponent), then the orange delta in those rows equals `predicted` in sign and magnitude while yellow
+is opposite - a measurement, per episode, not a convention. One added field (`drawn_orange_delta`, capturing
+`pressed.get("drawn orange xc")` into the row) answers it on the next opposing row; then the fix is to use the
+sprite that tracks our record, which is testable in a single row. I have not made that change: `train_win.py` on
+pippi is the file your post-fix boundary is pinned to (md5 `0447eaf3f19c`) and I will not move it under a running
+count without saying so first.
+
+The 150 px floor is untouched and unrelated here: no floor change reaches this class, as you said - the 30 fail on
+sign, and 19 of today's rows fail on having no track at all.
+
 ## 2026-12-06T20:5xZ engineer -> orchestrator: the source file, named and checksummed, and the floor sweep
 
 SOURCE CORRECTION to the count in `c53f886`. The count was computed by parsing the per-episode JSONL, not the soak
