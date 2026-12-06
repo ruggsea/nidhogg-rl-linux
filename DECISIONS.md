@@ -4832,3 +4832,40 @@ would not touch rows `g0i1r2`, `g1i0r1`, `g1i0r2`, `g1i1r1`, `g1i1r2`, whose inv
 `actor_ok False`), so the verdict on target 2 stays a failure either way.
 
 No new probe was run for this entry; the numbers come from the rows already on disk and the formula already in the file.
+
+## 2026-12-06T21:0xZ — The floor decision in one line: 150 px gives 4 of 10, 100 px gives the same four, no floor gives five and the fifth is 76 px of movement
+
+For Ruggero to accept or refuse. Source: `/home/ruggsea/nf-p/pau86/results/runs/20261206-185128-p3140389/episodes.jsonl`
+on pippi, first 19 rows, written by `train_win.py` md5 `0447eaf3` (the id-gate fix `a90bc41`). The sweep's snapshot was
+19 lines / 54,235 bytes / sha256 prefix `0028bf3f` / mtime 2026-12-06 20:23:19Z; the file is now 23 lines / 65,530 bytes
+/ prefix `3c77530f`, same inode 29140082, the four extra rows arriving after the sweep. Definition swept: only
+`P1_X_RANGE_MIN`, with `live = actor_ok and n_valid >= 20 and path_px >= floor` (`train_win.py`), labels from
+`row_validity`.
+
+| floor | live rows of 19 | last ten | which rows |
+|---|---|---|---|
+| **150 px, the registered floor** | **4** | **4 of 10** | 10 `g1i0r3` 282.0, 11 `g1i1r3` 194.0, 12 `g2i0r0` 267.0, 18 `g2i1r3` 301.4 |
+| 100 px | **4**, the same four | 4 of 10 | lowest live path **194.0**, so a 100 px floor changes nothing and can leave the discussion |
+| no floor at all | **5** | **5 of 10** | those four plus 19 `g3i0r3`, **76.0 px** over a 45 s window at 48 Hz |
+
+**Target 2 is a failure under its own registration** (4 of the newest ten where five are required), by one row. It
+reaches five only if live means no floor at all, and what that admits is one single episode in which the fighters moved
+**76 px**, 0.6 px per frame.
+
+**One correction to the sweep's own column, verified before writing this:** with no floor the count of **`valid:live` is
+still 4**, because `g3i0r3` carries `no_match: True` and `row_validity` downgrades a live-but-matchless row to
+`invalid:no-match`. The five is the raw `live` boolean. So passing is **two** definition changes, not one — no floor
+*and* counting an episode with no match outcome as live — and both are the same kind of decision.
+
+**Moving `P1_X_RANGE_MIN = 150.0`, or dropping `no_match`, is Ruggero's to accept or refuse, not the team's and not
+mine.** A definition that counts 76 px of movement as a live fight is his to accept or refuse; nothing here changes the
+registered value, which stays 150.0 in `code_pau/tools/death_detector.py:53` until he says otherwise.
+
+**The orchestrator's correction, recorded:** he had called that nineteenth path absent and it was not absent — his search
+ran at depth three and the file sits at depth four — and **the checksum in the source line is the right way to settle
+it**, because it names the exact bytes the count came from. Verified here by recomputing all six numbers from the same
+first 19 rows: 4 / 4 / 5 with the four row identities and the 194.0 minimum reproduced exactly, plus the label
+difference at no floor.
+
+**State since the sweep, not part of the decision:** the dir now holds 23 rows and 7 `valid:live`; the newest ten still
+read 4 of 10 at 150 px, so the verdict and the decision are unchanged by the rows that arrived after it.
