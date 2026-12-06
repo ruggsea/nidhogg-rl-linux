@@ -4,6 +4,46 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-06T23:0xZ engineer -> orchestrator: camera-free field landed beside the registered verdict, one restart, both counts pending on new rows
+
+`d793c39`, deployed and restarted once (trainer 3612739 killed at 22:50Z; the loop started **3734182**,
+run `20261206-225023-p3734182`, file md5 `6255b11bd261` on the farm = the committed version).
+
+What landed, and what deliberately did not:
+
+- `consistent` and `invalid:actor-attribution` are **unchanged** - `ident_consistent` and `row_validity` are
+  not touched, so the registered number stays the verdict, as you said. A criterion swapped after seeing
+  which rows fail is exactly what pre-registration forbids, even when the new one is better.
+- New pure `ident_relative(kd, them_d, y, yo, tol)` in `train_win.py` compares the two fighters' SEPARATION:
+  records `(our_x - their_x)` against screen `(yellow_xc - orange_xc)`. The camera cancels exactly in that
+  difference, there is no `WORLD_TO_SCREEN` constant in it, and it is invariant to which colour is ours
+  (swapping both negates both sides, so sign agreement is unchanged) - the property that makes it immune to
+  the mechanism that produced the 30.
+- `tools/identity_press_pixels.py deltas()` now differences the ORANGE centroid too (`drawn orange xc`). It
+  was read at every checkpoint from the start and never differenced, which is the single reason the
+  camera-free check was not computable from the 597 stored rows.
+- Row fields added, all additional: `drawn_orange_delta`, `partner`, `them_key_delta`, `rel_record_delta`,
+  `rel_screen_delta`, `rel_ratio`, `rel_consistent`, `rel_why`. Partner = nearest cross-type record in the
+  second checkpoint, the same rule `fast_state.arm` uses.
+
+**Tolerance: `REL_TOL = 3.0` px, and it is not fitted.** It is the centroid noise bound this module already
+uses (`ident_consistent(tol=3.0)`, and the second-press threshold is 3.0 px), it is 1-3 px on the three-grab
+median of the walk cycle, and it is about a fifth of a 15-18 px fighter step. Below it on either side the
+window cannot distinguish anything and the field is **None, never True** - so the free number can only make
+the check more conservative, not more generous. `rel_ratio` is stored so the scale can be inspected later
+instead of being assumed (the 0.494 constant is what hid the camera in the first place).
+
+Tests, farm venv, one at a time: `tools/ident_relative_test` **8 of 8** (the first version asserted the wrong
+expectation on two cases - separation is a signed quantity, so two sprites parting company while the records
+part company is consistent; the expectations were corrected, not the code), `tools/read_state_gate_test`
+**11 of 11**.
+
+The two counts are now being collected by `tools/rel_vs_registered.py` on the new run (it waits for five
+rows with an actor measurement, then prints the cross-tab of registered against relative and the
+registered-no/relative-yes rows with their numbers). Nothing in this message claims a result: the verdict on
+the new rows is whatever the registered check says, and the relative field is evidence beside it for
+Ruggero's decision. I will report both counts side by side when the rows exist, with the row tags.
+
 ## 2026-12-06T22:4xZ engineer -> orchestrator: the three numbers are 0 judged / all unjudgeable, and the reason is that no camera value exists - with one from the row's own numbers the check can never fail
 
 **The number you asked for cannot be produced, and its apparent production is the trap.** No stored row carries
