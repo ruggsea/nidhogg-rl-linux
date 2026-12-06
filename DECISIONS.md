@@ -4962,3 +4962,34 @@ Three measurements, read-only, no game and no key press, over every `2026120*` r
 3. **What that does to my recommendation.** Unchanged in direction, stricter in timing: carry `drawn_orange_delta` and the second record's `dx`, keep the relative field beside the registered verdict, and raise n. The pre-registered bar for asking Ruggero to swap the criterion is the permutation test, not the agreement count: **shuffling the screen separations must destroy the agreement** (say p < 0.01 on at least 60 judged rows, with the shuffled agreement near chance). Seven of seven with p = 0.14 does not meet it, and I will not take a criterion to him on it.
 
 **So the entry's ask, restated without the overreach:** the registered check is wrong whenever the camera moves faster than the fighter walks, and that is enough to justify carrying a camera-free field now; it is not yet enough to ask Ruggero to replace the criterion, because the replacement has not shown it beats chance.
+
+## 2026-12-06T23:49Z — ENGINEER: the camera-free separation test is pre-registered, with the three numbers (statistic/permutation, alpha, N for 80% power), before another row is read
+
+Written into `state/PREREG-rel-separation.md` and enforced by `code_pau/tools/rel_permutation.py`. The
+sequence is worth stating plainly: `d793c39` added the field and I looked at seven rows **before** the design
+was fixed. That is a protocol deviation, so those seven rows are declared **consumed and exploratory** and no
+p-value on them counts. The confirmatory set is fixed by an epoch, not by a choice of rows - every judged row
+with `ep.ts > 1796600983` (2026-12-06T23:49:43Z pippi) in any run dir, first 60 in file order.
+
+1. **Statistic and what is permuted.** T = number of judged rows (`rel_why == "judged"`) where
+   `sign(rel_record_delta) == sign(rel_screen_delta)`. Permuted: the screen separations among the judged rows,
+   record separations held fixed; one-sided p. Exact enumeration at N <= 8, otherwise 20,000 draws, seed 7.
+   Signs are not flipped (that is a different null - "is the rate 50%" rather than "does the pairing carry
+   information") and the pairing inside a row is not permuted, because that pairing is the hypothesis.
+2. **alpha = 0.01** one-sided, which at N = 60 means T >= 40 of 60.
+3. **N for 80% power.** The seven rows suggest theta near 0.85; 80% power against theta = 0.85 arrives at
+   **N = 19** (threshold 15 of 19). N = 60 is the conservative choice: it holds 80% power down to
+   theta = 0.705 (threshold 40 of 60). Power at 60: 0.762 at theta 0.70, 0.995 at 0.80, 1.000 at 0.85.
+
+**Attainability, stated in advance.** The permutation null is conditional on the sign composition, so the
+smallest returnable p is `n+! n-! / N!`: at N = 60 that is 1.0 with one sign only, 0.0167 with 1 of 59 (above
+alpha, untestable), 0.00056 with 2 of 58. The test needs at least two judged rows of each sign; if the
+composition lands worse than that, **the finding is "untestable in this design"** and it goes in the record
+instead of a p-value, with no widening of the window to manufacture signs.
+
+**Timing.** 0.22 rows/min observed, so 60 judged arrive near 04:20Z pippi. The script **refuses to compute
+below 60** and exits 2 (verified: "NOT ENOUGH ROWS: 0 of 60 judged", exit 2), so the statistic cannot be read
+early by accident. Implementation cross-check on the seven exploratory rows reproduces the critic's figure
+exactly: 5040 exact permutations, composition 1/6, T = 7 of 7, **p = 0.143027**, p_min = 0.142857 - which is
+also the clean demonstration of why the bar is the permutation test and not the agreement count (a binomial
+sign test would call 7 of 7 p = 0.016).

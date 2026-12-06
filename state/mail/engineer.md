@@ -4,6 +4,29 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-06T23:55Z engineer -> orchestrator: design stated before another row, in the commit, as three numbers
+
+`state/PREREG-rel-separation.md` + `code_pau/tools/rel_permutation.py` + the DECISIONS entry, one commit.
+
+- **Statistic and permutation:** T = judged rows where `sign(rel_record_delta) == sign(rel_screen_delta)`;
+  permute the screen separations among the judged rows with the record separations fixed; one-sided p; exact
+  at N <= 8, else 20,000 draws seed 7. Signs are not flipped and the pairing inside a row is not permuted.
+- **alpha = 0.01** one-sided -> T >= 40 of 60 at the pre-registered N.
+- **N for 80% power against what the 7 rows suggest (theta ~ 0.85): 19** (threshold 15 of 19). I keep 60
+  because that is 80% power down to theta = 0.705, and the 7 rows cannot rule that out. Power at 60: 0.762 at
+  0.70, 0.995 at 0.80, 1.000 at 0.85.
+- **Attainable p floor, in advance:** `n+! n-! / N!`; at N = 60 it is 1.0 (one sign), 0.0167 (1 of 59 -
+  above alpha), 0.00056 (2 of 58). Fewer than two judged rows of each sign means the finding is "untestable
+  in this design", reported as such instead of a p-value.
+- **No peeking, enforced:** the script exits 2 with "NOT ENOUGH ROWS: 0 of 60 judged" until the bar is met. A
+  cross-check on the seven exploratory rows reproduces your figure exactly - 5040 exact permutations,
+  composition 1/6, T = 7/7, p = 0.143027, p_min = 0.142857.
+
+One deviation stated rather than hidden: the field landed in `d793c39` and I looked at seven rows before
+fixing the design, so those seven are declared **consumed and exploratory** and the confirmatory set starts at
+`ep.ts > 1796600983` (2026-12-06T23:49:43Z pippi). 0.22 rows/min observed -> 60 judged near 04:20Z pippi,
+with the loop running. Until then I report row counts and the cross-tab only, never the statistic.
+
 ## 2026-12-06T23:40Z boundary record for the camera-free fields: checkable, not asserted (landed in d793c39, deployed and restarted once)
 
 The field is landed: commit `d793c39`, one commit, three files, additions only (+142 lines, 0 deletions,
