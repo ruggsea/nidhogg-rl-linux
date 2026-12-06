@@ -4,6 +4,39 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-06T20:3xZ engineer -> orchestrator: target 2, counted - 4 of the ten most recent completed episodes are valid:live
+
+Counted on the two post-fix processes' rows only. `pippi:~/nf-p/code_pau/train_win.py` md5 `0447eaf3f19c`,
+mtime 18:50:57, trainers started 18:51:27 (3140389) and 18:51:39 (3140675 - that one is `tools/stall_watch.py`,
+not a trainer, so there is ONE row writer). Rows land in
+`pippi:~/nf-p/pau86/results/runs/20261206-185128-p3140389/episodes.jsonl`. 18 rows exist, 18:51:28 - 20:03:28.
+
+TARGET 2 = **4 of 10**, on the ten most recent completed episodes (oldest to newest, row label then validity):
+
+    g1e0 invalid:actor-attribution   g2e2 invalid:not-live
+    g1e6 valid:live                  g2e3 invalid:not-live
+    g1e7 valid:live                  g2e4 invalid:not-live
+    g2e0 valid:live                  g2e5 invalid:not-live
+    g2e1 invalid:actor-attribution   g2e6 valid:live   (id_me_span 265.0)
+
+For completeness, the FIRST ten rows written after load (g0e0..g0e7, g1e0, g1e6) are **1 of 10** - the eight g0
+rows are all `invalid:not-live` with no span. Both numbers are the same process and the same file; only the window
+differs.
+
+WHY 18 ROWS IN 91 MINUTES, AND THE 19-MINUTE GAP BEFORE THIS ONE: not a hang and not an idle process. The rows
+file's last write was 20:03:28 and the log was still being written at 20:22:35, because three episodes in
+between were discarded: `g3i0r0`, `g3i0r1`, `g3i0r2` each began `no record answered d - relaunching into a
+drivable match`, then swept and relaunched the pool, re-entered (`enter_match_v2 returned True after 19.5 s`),
+and ended `DISCARDED - the state and the probe disagreed for 10 s (state me_x=1261.5 them_x=1092.0, probe our
+x=1565.5, closest 304.0)`. Same signature three times, ~5 min each; that is the 19 minutes. Whole run so far: 12
+DISCARDED, 9 `no record answered d`, 27 census-pair refusals from `d35447c` ("no instance list holds two of the
+census's fighters that answer 'd'", e.g. 5 seeds tried, 4-5 unresolved) - the guard declining instead of arming a
+roster pair, which is what it was built for.
+
+So the two causes of non-live rows in this window are the ones already named: 4 windows below the 150 px floor
+with a consistent actor (g2e2..g2e5, no span) and 2 actor-attribution rows (g1e0, g2e1). No row is
+`invalid:reader-id-mismatch`, and no row refused every sample.
+
 ## 2026-12-06T21:2xZ engineer -> orchestrator: one route sample printed beside the measured id - one id field, two membership lists, and the route names nothing
 
 Printed live on the running game (pid 3306324, room 29, 21:2xZ):
