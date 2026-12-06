@@ -56,6 +56,30 @@ DISCRIMINATORS = (
 REC = 0x200
 
 
+def fields_of_why(pid, rec, tries=2):
+    """(the five discriminator fields, or None and WHY) - a refusal that names its cause.
+
+    `identity_live` printed "unreadable (no fields this attempt)" for a record whose read had
+    failed, and the orchestrator read that as the defect: a reader that cannot say why it could not
+    read is indistinguishable from a record that is not there. The reason is one of three measured
+    facts now - how many bytes came back, on which attempt, and what the address was.
+    """
+    raw, last = None, "not attempted"
+    for k in range(max(1, tries)):
+        raw = n.memory_many(pid, [(rec, REC, "/tmp/id_rec.bin")])[0]
+        if raw is not None and len(raw) >= REC:
+            break
+        last = ("short read %d/%d B at %#x (attempt %d)" %
+                (len(raw) if raw is not None else 0, REC, rec, k + 1))
+    if raw is None or len(raw) < REC:
+        return None, last
+    out = {"typ": struct.unpack_from("<I", raw, 0xB8)[0],
+           "spr": struct.unpack_from("<I", raw, 0xBC)[0]}
+    for key, off in (("facing", 0xD8), ("x", 0xEC), ("y", 0xF0)):
+        out[key] = struct.unpack_from("<f", raw, off)[0]
+    return out, None
+
+
 def fields_of(pid, rec, tries=2):
     """The five discriminator fields of one record, or None when its memory will not read.
 
@@ -63,19 +87,9 @@ def fields_of(pid, rec, tries=2):
     was the flap measured on the live game (2026-12-06T03:50Z): `fields_of` returned None once and
     the same call a second later resolved the pair, so records left the census as if they were junk
     and the episode became a `no_match`. Two tries as well, because the trainer scans the same heap.
+    The reason for a refusal is in `fields_of_why`.
     """
-    raw = None
-    for _ in range(max(1, tries)):
-        raw = n.memory_many(pid, [(rec, REC, "/tmp/id_rec.bin")])[0]
-        if raw is not None and len(raw) >= REC:
-            break
-    if raw is None or len(raw) < REC:
-        return None
-    out = {"typ": struct.unpack_from("<I", raw, 0xB8)[0],
-           "spr": struct.unpack_from("<I", raw, 0xBC)[0]}
-    for key, off in (("facing", 0xD8), ("x", 0xEC), ("y", 0xF0)):
-        out[key] = struct.unpack_from("<f", raw, off)[0]
-    return out
+    return fields_of_why(pid, rec, tries=tries)[0]
 
 
 def reject_reason_from(f):
@@ -202,6 +216,58 @@ def select(pid, type_ptr, fighter_ids=None):
     return ok
 
 
+def cross_type(pid, two):
+    """True when the pair is one 155 and one 244 - what a match IS, by type word.
+
+    MEASURED 2026-12-06T18:2xZ on the trainer's live game (pid 2959681): the census held ids 104980
+    (typ 155, y=160) and 104893 (typ 244, y=192) as the arena pair, and the object definition that
+    resolved (0x16e9200) had an EMPTY instance list while `type_of_record` returned None for 3 of 5
+    seeds. A list holding "two census fighters" can therefore hold two of the SAME type, and before
+    this a same-type pair satisfied the count and was then pressed and refused ("0 of 2 moved").
+    """
+    if len(two) != 2:
+        return False
+    ts = []
+    for i in two:
+        t = i.get("typ")
+        if t is None:
+            f = fields_of(pid, i["rec"])
+            t = f["typ"] if f else None
+        ts.append(t)
+    return sorted(ts) == [155, 244]
+
+
+def pair_from_census(pid, recs, min_gap=40.0):
+    """Cross-type candidate pairs drawn from the census ITSELF, nearest-in-x first.
+
+    WHY THIS EXISTS (measured 2026-12-06T18:2xZ, pid 2959681): `type_of_record` resolved 1 of 5 census
+    seeds and the definition it returned had an EMPTY instance list, so `players` said "no instance
+    list holds two of the census's fighters" while the census plainly held one 155 at x=1565.5 and one
+    244 at x=1261.5 in the same round - the live pair, which the trainer's own press test named. The
+    engine rebuilds its lists per round; a rule that requires a list to still hold the fighters makes
+    the identity depend on the engine's bookkeeping instead of on the game. Membership here is the
+    census (`recs`: record addresses), and the PRESS still decides which member our keys drive, so
+    nothing is asserted that is not measured.
+    """
+    out = []
+    for addr in recs:
+        f = fields_of(pid, addr)
+        if f is None:
+            continue
+        rid = None
+        raw = n.memory(pid, addr + 0xB4, 4, "/tmp/id_pfc.bin")
+        if raw:
+            rid = struct.unpack("<i", raw)[0]
+        out.append({"rec": addr, "id": rid, "typ": f["typ"], "spr": f["spr"],
+                    "x": f["x"], "y": f["y"]})
+    left = [r for r in out if r["typ"] == 155]
+    right = [r for r in out if r["typ"] == 244]
+    pairs = [[a, b] for a in left for b in right]
+    pairs.sort(key=lambda ab: (0 if abs(ab[0]["x"] - ab[1]["x"]) >= min_gap else 1,
+                               abs(ab[0]["x"] - ab[1]["x"])))
+    return pairs
+
+
 def press_pair(pid, two, hold=0.30, min_move=8.0):
     """(the mover's record, why) after pressing `d` — the actor test, at the level of a PAIR.
 
@@ -266,7 +332,7 @@ def players(pid, seeds, fighter_ids=None, measured_id=None, max_seeds=24, max_de
     cached = TYPE_CACHE.get(pid)
     if cached:
         two = select(pid, cached, fighter_ids)
-        if len(two) == 2:
+        if len(two) == 2 and cross_type(pid, two):
             out, me_rec = _oriented(pid, two, PRESS_CACHE.get(pid), measured_id)
             return out, f"type {cached:#x} (cached)"
         TYPE_CACHE.pop(pid, None)
@@ -283,17 +349,14 @@ def players(pid, seeds, fighter_ids=None, measured_id=None, max_seeds=24, max_de
         if any(cand == c for c, _ in cands):
             continue
         two = select(pid, cand, fighter_ids)
-        if len(two) == 2:
+        if len(two) == 2 and cross_type(pid, two):
             cands.append((cand, two))
             if len(cands) >= max_defs:
                 break
-    if not cands:
-        return [], (f"no instance list holds two of the census's fighters "
-                    f"({len(tried)} seed(s) tried, {no_def} unresolved)")
+    whys = []
     # The measured record's own definition first, then the rest: a pair containing this episode's
     # measured actor is the likely one, and if the press then fails we still try the others.
     cands.sort(key=lambda c: 0 if any(i["id"] == measured_id for i in c[1]) else 1)
-    whys = []
     for cand, two in cands:
         if not verify:
             out, me_rec = _oriented(pid, two, None, measured_id)
@@ -305,7 +368,30 @@ def players(pid, seeds, fighter_ids=None, measured_id=None, max_seeds=24, max_de
             PRESS_CACHE[pid] = me_rec
             out, _ = _oriented(pid, two, me_rec, measured_id)
             return out, f"type {cand:#x} ({why})"
-    return [], "no candidate pair answered 'd' (" + "; ".join(whys) + ")"
+    # NO LIST ANSWERED THE PRESS (or none held a cross-type pair): the census pairs are pressed next.
+    # Measured 2026-12-06T18:2xZ, pid 2959681: the definition that resolved (0x16e9200) held two
+    # cross-type census records, the press moved neither, and the round plainly had one 155 at x=1566
+    # and one 244 at x=1262 - the pair the trainer's own press test named. The engine rebuilds its
+    # lists per round; requiring a list to hold the fighters makes identity depend on the engine's
+    # bookkeeping instead of on the game. Membership becomes the census, the PRESS stays the proof.
+    out = _press_census_pairs(pid, seeds, measured_id, hold, whys)
+    if out is not None:
+        return out
+    return [], (f"no instance list holds two of the census's fighters that answer 'd' "
+                f"({len(tried)} seed(s) tried, {no_def} unresolved) and no census pair answered "
+                f"'d' (" + "; ".join(whys) + ")")
+
+
+def _press_census_pairs(pid, seeds, measured_id, hold, whys):
+    """Press cross-type census pairs, nearest in x first; (pair, why) or None."""
+    for two in pair_from_census(pid, seeds)[:6]:
+        me_rec, why = press_pair(pid, two, hold=hold)
+        whys.append(f"census {sorted(i['id'] for i in two)}: {why}")
+        if me_rec:
+            PRESS_CACHE[pid] = me_rec
+            out, _ = _oriented(pid, two, me_rec, measured_id)
+            return out, "census pair (" + why + ")"
+    return None
 
 
 def forget(pid=None):

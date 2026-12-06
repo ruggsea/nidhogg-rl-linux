@@ -47,9 +47,11 @@ class FakeGame:
         self.reqs = []            # (address, size) of every read asked for
         self.xs = {}              # rec -> x, so a faked press can move one record
         self.moves = {}           # rec -> px added to x on every press (the controllable fighter)
+        self.ids = {}             # rec -> the int at rec+0xB4 (the record's own id)
         self._real = (ident.n.memory_many, ident.s.type_of_record, ident.s.instances_of_type,
                       ident.s.read_x, ident.s.read_y, ident.n.spy_keydown, ident.n.spy_keyup,
-                      ident.time)
+                      ident.time, ident.n.memory)
+        ident.n.memory = self.memory
         ident.n.memory_many = self.memory_many
         ident.s.type_of_record = self.type_of_record
         ident.s.instances_of_type = self.instances_of_type
@@ -62,7 +64,7 @@ class FakeGame:
     def close(self):
         (ident.n.memory_many, ident.s.type_of_record, ident.s.instances_of_type,
          ident.s.read_x, ident.s.read_y, ident.n.spy_keydown, ident.n.spy_keyup,
-         ident.time) = self._real
+         ident.time, ident.n.memory) = self._real
 
     def read_x(self, pid, rec):
         return self.xs.get(rec, 100.0 + (rec % 10))
@@ -74,6 +76,15 @@ class FakeGame:
         self.calls["keyup"] += 1
         for rec, d in self.moves.items():          # only the record that answers 'd' moves
             self.xs[rec] = self.read_x(None, rec) + d
+
+    def memory(self, pid, addr, size, path=None):
+        """The 4-byte id read `pair_from_census` does at rec+0xB4."""
+        self.calls.setdefault("memory", 0)
+        self.calls["memory"] += 1
+        for rec, rid in self.ids.items():
+            if addr == rec + 0xB4 and size == 4:
+                return struct.pack("<i", rid)
+        return None
 
     def memory_many(self, pid, reqs, timeout=None):
         self.calls["memory_many"] += 1
@@ -257,8 +268,10 @@ class Players(unittest.TestCase):
     def setUp(self):
         self.g = FakeGame()
         ident.forget()
-        self.g.bufs[0x1000] = _rec_buf()
-        self.g.bufs[0x2000] = _rec_buf()
+        # ONE 155 AND ONE 244: a pair is cross-type (2026-12-06T18:2xZ); two of the same type is not
+        # a match pair however plausible each record is.
+        self.g.bufs[0x1000] = _rec_buf(typ=155)
+        self.g.bufs[0x2000] = _rec_buf(typ=244, spr=659)
         self.g.types[0x1000] = 0x16E9A00
         self.g.chains[0x16E9A00] = [{"rec": 0x1000, "id": 11}, {"rec": 0x2000, "id": 22}]
 
@@ -277,8 +290,8 @@ class Players(unittest.TestCase):
         """THE BUG THIS CLASS EXISTS FOR (measured live 2026-12-06T03:0xZ): the census held three
         plausible pairs and two of their chains each held exactly two census fighters. The list alone
         picked the y=128 pair, which does not move on 'd'. The pair that answers 'd' is the players."""
-        self.g.bufs[0x3000] = _rec_buf()
-        self.g.bufs[0x4000] = _rec_buf()
+        self.g.bufs[0x3000] = _rec_buf(typ=244, spr=659)
+        self.g.bufs[0x4000] = _rec_buf(typ=155)
         self.g.types[0x3000] = 0xBBBB00
         self.g.chains[0xBBBB00] = [{"rec": 0x3000, "id": 33}, {"rec": 0x4000, "id": 44}]
         self.g.moves = {0x3000: 30.0}          # only the second pair answers 'd'
@@ -301,7 +314,7 @@ class Players(unittest.TestCase):
     def test_a_pair_nobody_controls_is_refused(self):
         out, why = ident.players(7, [0x1000], fighter_ids={11, 22})
         self.assertEqual(out, [])
-        self.assertIn("no candidate pair answered 'd'", why)
+        self.assertIn("answered 'd'", why)
         self.assertIn("0x16e9a00", why)
 
     def test_the_verified_chain_and_the_mover_are_cached(self):
@@ -323,8 +336,8 @@ class Players(unittest.TestCase):
         self.assertNotIn(7, ident.TYPE_CACHE)
 
     def test_the_measured_id_orders_the_candidates(self):
-        self.g.bufs[0x3000] = _rec_buf()
-        self.g.bufs[0x4000] = _rec_buf()
+        self.g.bufs[0x3000] = _rec_buf(typ=244, spr=659)
+        self.g.bufs[0x4000] = _rec_buf(typ=155)
         self.g.types[0x3000] = 0xBBBB00
         self.g.chains[0xBBBB00] = [{"rec": 0x3000, "id": 33}, {"rec": 0x4000, "id": 44}]
         out, why = ident.players(7, [0x1000, 0x3000], fighter_ids={11, 22, 33, 44},
@@ -344,6 +357,97 @@ class Players(unittest.TestCase):
         ident.forget(7)
         self.assertNotIn(7, ident.TYPE_CACHE)
         self.assertNotIn(7, ident.PRESS_CACHE)
+
+
+class FieldsSayWhy(unittest.TestCase):
+    """`fields_of_why`: a refusal names its cause instead of the old "no fields this attempt"."""
+
+    def test_a_short_read_names_the_bytes_and_the_address(self):
+        g = FakeGame()
+        self.addCleanup(g.close)
+        g.bufs[0x1E3600] = _rec_buf()[:64]
+        f, why = ident.fields_of_why(1, 0x1E3600)
+        self.assertIsNone(f)
+        self.assertIn("short read 64/512", why)
+        self.assertIn("0x1e3600", why)
+
+    def test_a_missing_record_says_zero_bytes_not_nothing(self):
+        g = FakeGame()
+        self.addCleanup(g.close)
+        f, why = ident.fields_of_why(1, 0x1E7200)
+        self.assertIsNone(f)
+        self.assertIn("0/512", why)
+
+    def test_a_good_read_has_no_reason(self):
+        g = FakeGame()
+        self.addCleanup(g.close)
+        g.bufs[0x1E9200] = _rec_buf(typ=244, x=1261.5)
+        f, why = ident.fields_of_why(1, 0x1E9200)
+        self.assertIsNone(why)
+        self.assertEqual((f["typ"], f["x"]), (244, 1261.5))
+
+
+class CrossTypeOnly(unittest.TestCase):
+    """A pair is one 155 and one 244; two of the same type is not a match pair."""
+
+    def test_two_of_the_same_type_is_not_a_pair(self):
+        self.assertFalse(ident.cross_type(1, [{"rec": 0x10, "typ": 155}, {"rec": 0x20, "typ": 155}]))
+        self.assertFalse(ident.cross_type(1, [{"rec": 0x10, "typ": 244}, {"rec": 0x20, "typ": 244}]))
+        self.assertTrue(ident.cross_type(1, [{"rec": 0x10, "typ": 244}, {"rec": 0x20, "typ": 155}]))
+
+    def test_a_same_type_instance_list_is_not_offered_as_a_pair(self):
+        """Measured 2026-12-06T18:2xZ: the list held two 155s, was pressed, and moved neither."""
+        g = FakeGame()
+        self.addCleanup(g.close)
+        for rec, typ in ((0x1E3600, 155), (0x1922800, 155), (0x1E7200, 244), (0x1921B00, 244)):
+            g.bufs[rec] = _rec_buf(typ=typ)
+            g.ids[rec] = 100000 + rec % 1000
+            g.xs[rec] = 500.0
+        g.types[0x1E3600] = 0x16E9200
+        g.chains[0x16E9200] = [{"rec": 0x1E3600, "id": 100000}, {"rec": 0x1922800, "id": 100000}]
+        g.moves[0x1E3600] = 13.0
+        out, why = ident.players(1, [0x1E3600, 0x1922800, 0x1E7200, 0x1921B00],
+                                fighter_ids={g.ids[r] for r in g.bufs})
+        # the same-type list is refused; the census pairs are pressed instead
+        self.assertIn("census pair", why)
+
+
+class CensusPairFallback(unittest.TestCase):
+    """When no instance list holds a cross-type pair, the census pairs are pressed, nearest x first."""
+
+    def _game(self, mover_typ=155, mover_x=1565.5):
+        g = FakeGame()
+        self.addCleanup(g.close)
+        recs = {0x1E3600: (155, 1565.5, 104980), 0x1922800: (155, 1066.0, 104712),
+                0x1E7200: (244, 1261.5, 104893), 0x1F2E00: (244, 889.0, 104709)}
+        for rec, (typ, x, rid) in recs.items():
+            g.bufs[rec] = _rec_buf(typ=typ, x=x)
+            g.ids[rec] = rid
+            g.xs[rec] = x
+            if typ == mover_typ and abs(x - mover_x) < 1.0:
+                g.moves[rec] = 13.0
+        return g, list(recs)
+
+    def test_the_census_pair_that_answers_d_wins(self):
+        g, seeds = self._game()
+        out, why = ident.players(1, seeds, fighter_ids={g.ids[r] for r in seeds})
+        self.assertEqual(len(out), 2)
+        self.assertIn("census pair", why)
+        recs = {w["rec"] for w in out}
+        self.assertEqual(recs, {0x1E3600, 0x1E7200})     # our 155 and the nearest 244
+        self.assertEqual(out[0]["rec"], 0x1E3600)         # the mover is 'me'
+        self.assertEqual(out[0].get("role"), "me")
+
+    def test_a_census_with_no_cross_type_pair_says_so(self):
+        g = FakeGame()
+        self.addCleanup(g.close)
+        for rec in (0x1E3600, 0x1922800):
+            g.bufs[rec] = _rec_buf(typ=155)
+            g.ids[rec] = 104000 + rec % 100
+            g.xs[rec] = 400.0
+        out, why = ident.players(1, [0x1E3600, 0x1922800], fighter_ids={g.ids[0x1E3600], g.ids[0x1922800]})
+        self.assertEqual(out, [])
+        self.assertIn("no census pair answered", why)
 
 
 if __name__ == "__main__":

@@ -58,10 +58,12 @@ def show_discriminators(pid, recs):
     just passed (seen 02:5xZ).
     """
     for r in recs:
-        f = ident.fields_of(pid, r["addr"])
+        f, why_read = ident.fields_of_why(pid, r["addr"])
         why = ident.reject_reason_from(f)
         if f is None:
-            print(f"   rec {r['addr']:#x} id {r['id']}: unreadable (no fields this attempt)")
+            # WHY, not just that: a reader that cannot say why it could not read is
+            # indistinguishable from a record that is not there (orchestrator 2026-12-06T18:52Z).
+            print(f"   rec {r['addr']:#x} id {r['id']}: unreadable ({why_read})")
         elif why is None:
             print(f"   rec {r['addr']:#x} id {r['id']}: PLAUSIBLE  (typ={f['typ']:#x} "
                   f"spr={f['spr']} facing={f['facing']} x={f['x']:.0f} y={f['y']:.0f})")
