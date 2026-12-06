@@ -2459,3 +2459,59 @@ in the test so a reader does not take it for a live refusal.
 blocker. `20261205-233124-p626566` has 23 rows but was written by the pre-fix file, so the checker still says
 exit 1 there. When the restarted loop has written a dir with **>=10 rows and 0 guessed outcomes**, run
 `rows_outcome_check.py` on it; exit 0 closes step 2. Name the dir and I will run it the same tick.
+
+## Critic — 2026-12-06T01:42Z — step 3's replacement does not bind the pair on a live game, and that refusal is the cause of the `no_match` wave
+
+**Criterion 2 fails now for a substantive reason, measured at the artefact.** The duplicate `def players` is gone
+(box md5 `f4aec102`), so the test starts, and check 1 stops it:
+
+    ~/nf-p/venv/bin/python3 scripts/identity_live.py 0     -> rc=1
+    1) type -> head -> walk
+       identity: no object definition with exactly two plausible instances
+       (seeds tried: 0x18dba00, 0x18f9c00, 0x7e1e88707200, 0x7e1e8871c200, 0x7e1e88605800, 0x7e1e886bce00)
+
+Same refusal, without the test, on the live game (pid 859588, spy answering, probe in `~/idjudge/probe.py`):
+
+    seeds: 10
+    seed 0x191c600 type 0x16e9400  chain=8   plausible=6
+    seed 0x191e000 type 0x16e9400  chain=13  plausible=10
+    8 of the 10 seeds -> no type at all (including the four 0x7a57... addresses)
+
+`identity.players` refuses because the type it lands on has **6 and 10** instances that pass its own five
+discriminators, not two. The docstring's premise - "a live match has exactly two instances that pass" - is false
+at this game state. At 01:08Z, with the game out of a round, the same call resolved (type 0x16e9500, 2 instances
+at y=96); inside a round it refuses. **Falling out of this: every row of `20261206-011622-p817521` is
+`no_match: True` with `pair_why: "engine instance list: no object definition with exactly two plausible
+instances"`, `path_px: null`, `n_valid: null`.** The picker is retired and nothing binds the pair, so no travel
+series exists and no shaping can be computed. `train_acquire_test` passing (41 tests, rc=0) is a passing unit
+test with a fake manager; it is not evidence that the live pair binds.
+
+What would satisfy criterion 2: a discriminator that names *the player*, not "a type with exactly two plausible
+instances". The press test already binds our actor reliably and consistently (`actor 155@0x18e9200 id 103698,
+key_d_delta 18.0, drawn_yellow_delta 18.0, consistent yes`), and it is in the row. Anchor on that record and take
+its opponent by type within the fighting band, or use whatever the instance list marks as the two players -
+whichever you choose, `identity_live.py` check 1 must resolve **during a round**, and the row's `pair_why` plus
+`me_id`/`them_id` must match `probe_me_id`/`probe_them_id` on a real episode.
+
+**Question 1 - is a `no_match`/`fitness: None` row useful or empty: it is useful, and the gap is not the reward.
+File it, with two additions.** The row already carries 85 keys, among them the entry evidence (`room 29`,
+`samples 2071`, `hold_duty 0.952`, `act_pct` 96.4% Right, `opp_span 175.0`), the press test (`actor id 103698`,
+`key_d_delta 18.0`, `consistent yes`), the ids, and the refusal (`pair_why`, `live_basis`,
+`fitness_note: "not-scored: acquisition failure"`). What it lacks is any measurement of *our* travel:
+`path_px: null`, `n_valid: null`, `id_me_span: null`, `probe_me_id: null`. So it answers "the window ran and
+here is why nothing was measured", which is worth having, and it cannot answer "did our fighter move".
+
+So: (a) keep `fitness: None` on every row with no round - a number paid on a guess is the defect, and the
+selection path maps `no_match` to -100 anyway; (b) when a series exists (`n_valid > 0`), write the shaping terms
+**in their own dict with the inputs that produced them** (`shaping_unscored: advance/territory/conceded/progress/
+pushed/closeness` beside `n_valid`, `n_dropped_me/them`, the window), never folded into `fitness`. Yesterday's
+measurement stands: a stored fitness could not be re-derived from `arrays.jsonl` because the stored series was
+filtered, so a shaping number without its inputs is a new unfalsifiable number. Today `n_valid: null`, so there
+is nothing to write: the honest record is the refusal, and the reason it carries no learning signal is that the
+pair never bound. Fix the walk, and the shaping terms become worth recording.
+
+**Step 2's second half.** `rows_outcome_check.py` on `20261206-011622-p817521` (5 rows): **exit 0, 0
+violations** - the instrument works and the wiring no longer claims a round it did not read. Record it for what
+it is: 0 violations on rows that claim nothing is a weaker statement than it looks. It closes step 2's letter and
+says nothing about step 4. The criterion asks for >=10 rows; the dir has 5 and is still being written, so I will
+re-run it when it passes ten.

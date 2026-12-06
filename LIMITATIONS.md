@@ -963,3 +963,22 @@ defined` (two `def players` in one file, the second a leftover calling the delet
 deployed copy and HEAD). **Change if:** during a live round the walk returns the two fighting records (ids
 matching the row's actor and probe ids, y in the fighting band) and the y=96 pair is not returned; then this
 entry is superseded by that measurement.
+
+## 2026-12-06T01:42Z — the replacement pair reader refuses on a live game, so the wave of `no_match` rows is its doing, not the entry's
+
+`tools/identity.players` resolves only when a type's instance list yields **exactly two** records passing its
+five discriminators. Measured on the live game (pid 859588, spy answering, `~/idjudge/probe.py`): the type it
+lands on has **chain=8, plausible=6** from one seed and **chain=13, plausible=10** from another, and 8 of the 10
+seeds yield no type at all. So the call refuses - inside `identity_live.py` check 1 (rc=1) and inside every row of
+`20261206-011622-p817521`, where `pair_why` carries the refusal, `path_px` and `n_valid` are null, and
+`no_match: true`. At 01:08Z, with the game out of a round, the same call resolved (type 0x16e9500, two instances
+at y=96). `_pick_pair` is gone from the deployed trainer (`grep -c` -> 0); nothing has taken its place that binds
+the pair during a round. `train_acquire_test` passes (41 tests) because it drives a fake manager.
+
+**What this limits.** Every row written in this state is a refusal record: it says the window ran and why nothing
+was measured, and it cannot say whether our fighter moved. No travel series, therefore no shaping terms, therefore
+nothing a learning curve can use. `rows_outcome_check.py` exits 0 on such rows because they claim no round
+outcome - 0 violations on rows that claim nothing is a weaker statement than it looks, and it must not be read as
+progress. **Change if:** the reader resolves during a round (the row's `pair_why` names the resolve and
+`me_id`/`them_id` match `probe_me_id`/`probe_them_id`) and `identity_live.py` prints its four checks; then this
+entry is superseded and the shaping terms become worth recording beside the series that produced them.
