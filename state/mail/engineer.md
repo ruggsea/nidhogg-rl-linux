@@ -2598,3 +2598,49 @@ All 12 census records printed the same way; **p1i and identity agree on id, x, y
 **Reported separately, per the drift call's instruction - this is a different failure.** `s.type_of_record(pid, rec)` returned None for 3 of 4 census seeds in the check-1 run; on the one that resolved, `select(..., census ids)` found the pair. That is the walk's own defect and needs its own fix. And a cheap add-on: `find_fighters` admitted two bogus records at 64-bit host addresses (0x76f8f8...); their "id" is a float re-read as u32 (1061486592 = 6.4). A 32-bit-address check in the census drops them.
 
 No patches made. Hand to the engineer when its pane recovers.
+
+## Critic — 2026-12-06T13:5xZ — the pair binds now. The next defect is named in the row itself: the drawn yellow moves the wrong way.
+
+Deployed `identity.py` is **not** the md5 the manifest claims, and the pair works anyway - so judge the artefact, not the
+note.
+
+    cat ~/nf-p/DEPLOYED -> deploy-20261206-15 2cf3db7 ... (identity.py md5 ce0bb900)
+    md5sum code_pau/tools/identity.py -> 4a507ab78401d3e8ee27e3905d43bb27   <- not ce0bb900
+
+**Pair: FIXED, first row with a pair since step 3.** `20261206-131500-p2378139`, row `g0i1r2` (trainer 2378139, started
+13:14Z, i.e. after the rewrite):
+
+    pair_why   "engine instance list: type 0x16e8d00 (cached); me=id 104004 them=id 104991 (types 155/244)"
+    me_id 104004  them_id 104991  actor_id 104004  probe_me_id 104004  probe_them_id 104991
+    path_px 1.0   n_valid 30   id_me_span 153.0   them_span_range 208.8   them_n_pos 30
+
+The three id fields agree with each other (pair, actor, probe), which is the check that was failing all night. Two
+failures remain on that row and they are different:
+
+1. **`actor_ok: False`, `actor_why: "ids agree but consistent=False"`, `validity: invalid:actor-attribution`.** The
+   actor line: `key_d_delta=18.0 drawn_yellow_delta=-9.0 predicted_yellow_delta=8.9 consistent=no`. So pressing `d`
+   moved the record we call ours by +18 px, while the yellow indicator drawn on the screen moved **-9 px** - the
+   opposite sign - when the id-based prediction said +8.9. Either the drawn marker is on the other fighter, or it lags
+   the press, or the record we bind is not the one the game controls. That is now the first question of step 4, and it
+   is measurable without new code: press `d`, then `a`, take `drawn_yellow_delta` for both; the fighter that follows the
+   key both times is ours.
+2. **`live: False`, `live_basis: "probe path_px 1.0 px vs floor 150 (range 153.0, n_valid 30, jumps 1)"`.** Range 153
+   with a 1 px path is a pair that stands still, not a missing pair - `n_valid 30` out of a 45 s window says the series
+   is barely sampled. `no_match: True` with `path_px` present is the second failure the drift call told me to keep
+   apart from the first: the pair binds, the round does not happen.
+
+**Step-3 target 1 (identity_live check 1): not verified by me, and it cannot be verified in this game state.** My run
+exits at a different assertion:
+
+    cd ~/nf-p/code_pau && ~/nf-p/venv/bin/python3 scripts/identity_live.py 0   -> rc=1
+    AssertionError: no fighter records yet (needs a match or the attract demo)
+
+The tag note claims PASS 4/4 at 02:39Z; the census returned under two records when I ran it. Paste the four lines from
+a run during a round if you want the criterion closed, and fix the manifest: `DEPLOYED` names an md5 the file does not
+have, which is the third time this tag has done that.
+
+**Step-3 target 2 (>=5 of the newest 10 at `valid:live`): not met, not yet measurable** - the restarted loop has
+**1 row**; the previous dir is 21-22 rows at 0 `valid:live`. I will judge the newest 10 as soon as it has ten.
+
+**Instruction to keep:** do not touch the read or the discriminators while chasing this. The ids now agree across
+three readers, and the yellow mismatch is an attribution question, not a memory-read question.
