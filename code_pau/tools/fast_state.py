@@ -108,7 +108,7 @@ def pick_pair(recs, me_id=None):
     return me, them, why
 
 
-def arm(iid=0, me_id=None, them_id=None, log=print):
+def arm(iid=0, me_id=None, them_id=None, me_rec=None, log=print):
     """Walk the census ONCE and program the spy. True when the file starts publishing."""
     n = _n()
     pid = n._game_pid(iid)
@@ -121,6 +121,28 @@ def arm(iid=0, me_id=None, them_id=None, log=print):
     # (`me=obj155 id 103345, them=obj155 id 102833`) through the jump rule and the round_now upgrade.
     # Either way our keys drove a third record while every sample described a statue.
     me, them, _why = pick_pair(recs, me_id)
+    if me is None and me_rec and me_id is not None:
+        # THE MEASURED ADDRESS IS EVIDENCE THE CENSUS CAN MISS. Measured 2026-12-06T18:2xZ, run
+        # 20261206-175345-p2999602: the press test named 244 id 103816 at 0x1915e00 (it had just moved
+        # that record -15 px), the census did not hold 103816, `pick_pair` refused, and the arm stayed
+        # on id 102700 for the whole episode: 0 of 620 samples accepted, 1240 refusals, every one of
+        # them "id present, and it is the old record". The census is a filtered heap walk (type word
+        # plus the live height band) and it misses records; an address that reads back the measured id
+        # is a stronger statement than a list that lacks it, so the id is confirmed at the address and
+        # that address is armed.
+        try:
+            from tools.p1_impact_probe import fields as _fields
+            f = _fields(pid, me_rec)
+            if f and int(f.get("id")) == int(me_id):
+                me = {"addr": me_rec, "id": int(me_id), "x": f.get("x"), "y": f.get("y"),
+                      "type": f.get("typ") or f.get("type")}
+                _others = [r for r in recs if r["id"] != me["id"] and r.get("type") != me.get("type")]
+                them = min(_others, key=lambda r: abs(r.get("x", 0.0) - (me.get("x") or 0.0))) \
+                    if _others else None
+                log(f"  fast_state: arming on the measured address {me_rec:#x} id {me_id} "
+                    f"(the census did not hold it: {_why})")
+        except Exception as _e:
+            log(f"  fast_state: measured address {me_rec:#x} could not be read ({type(_e).__name__})")
     if me is None:
         log(f"  fast_state: refusing to arm: {_why}")
         return False
@@ -175,7 +197,12 @@ def read(iid=0):
         return None
     if stale(iid, 2.0):
         return None            # the file is publishing a slot that is no longer our record
-    return {"me_id": a["ids"][0], "them_id": a["ids"][1], "src": "push",
+    # `id_source: armed` says what this route's me_id IS: the id the arm was given, not an id read from
+    # the game. `n.state` publishes six floats and flags, no ids, so this file cannot prove which record
+    # it describes - only the arm can, and the arm is checked separately. Callers must not treat this
+    # id as a second opinion about the record (train_win.read_state_direct does not).
+    return {"me_id": a["ids"][0], "me_id_armed": a["ids"][0], "id_source": "armed",
+            "them_id": a["ids"][1], "src": "push",
             "me_x": st.p1_x, "me_y": st.p1_y,
             "them_x": st.p2_x if st.flags & n.FLAG_P2 else 0.0,
             "them_y": st.p2_y if st.flags & n.FLAG_P2 else 0.0,
@@ -228,7 +255,10 @@ def read_direct(iid=0):
     except (TypeError, ValueError):
         pass
     room_v = room_now(a["pid"])
-    return {"me_id": a["ids"][0], "them_id": a["ids"][1], "src": "direct", "seq": None,
+    # `_rid` was read at the armed address one line above and matched the armed id, so here the id is
+    # evidence about the record, not bookkeeping: `id_source: read` and `me_id` is the id that was read.
+    return {"me_id": int(f_me.get("id", a["ids"][0])), "me_id_armed": a["ids"][0],
+            "id_source": "read", "them_id": a["ids"][1], "src": "direct", "seq": None,
             "me_x": f_me["x"], "me_y": f_me["y"],
             "them_x": (f_them or {}).get("x", 0.0), "them_y": (f_them or {}).get("y", 0.0),
             "have154": 1 if f_them else 0, "have242": 1,
@@ -375,7 +405,7 @@ def ident_by_jump(iid=0, pid=None, log=print):
     return None, None, ev
 
 
-def ensure(iid=0, me_id=None, them_id=None, log=print):
+def ensure(iid=0, me_id=None, them_id=None, me_rec=None, log=print):
     """Re-arm unless the armed pair still IS the pair asked for. Cheap check, census only on a miss.
 
     THE ARMED ADDRESSES DO NOT SURVIVE A ROUND. Measured 2026-12-04T20:2xZ, run
@@ -400,7 +430,7 @@ def ensure(iid=0, me_id=None, them_id=None, log=print):
         except Exception:
             pass
         log(f"  fast_state: re-arming: armed id {a['ids'][0]} is not {me_id}")
-    return arm(iid, me_id, them_id, log=log)
+    return arm(iid, me_id, them_id, me_rec=me_rec, log=log)
 
 
 def forget(iid=0):

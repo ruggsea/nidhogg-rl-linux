@@ -197,6 +197,7 @@ _MEASURED_TYPE = None
 # {"type","id"} of the record that answered our own `d` in this episode, or None. The id is what
 # names OUR fighter when the type word does not (see _pair_from_identity).
 _MEASURED_ACTOR = None
+_REARM_TRIED = False            # one arm correction per episode, not one per sample
 # ids of census records that changed x in the last couple of seconds (set by the probe's re-arm loop,
 # the only place with history). None until something has been observed.
 _MOVING_IDS = None
@@ -407,12 +408,16 @@ _IDENT = None                 # its fields, for the per-row validity label
 # statement about the fighter produced by a failure of the reader. Every route is id-gated now, the
 # state file is gone as a position source, and the episode ends with one line naming the channel that
 # answered: `READER iid=0 measured_id=104004 src=push accepted=118/120 mismatch=2 census=0`.
-_READER = {"measured": None, "src": None, "accepted": 0, "reads": 0, "mismatch": 0, "census": 0}
+_READER = {"measured": None, "src": None, "accepted": 0, "reads": 0, "mismatch": 0, "census": 0,
+           "wrong_id": 0, "unreadable": 0}
 
 
 def reader_reset():
     """Zero the per-episode tally. Called once at the top of play(), so the line is the episode's."""
+    global _REARM_TRIED
+    _REARM_TRIED = False
     _READER.update({"measured": None, "src": None, "accepted": 0, "reads": 0,
+                    "wrong_id": 0, "unreadable": 0,
                     "mismatch": 0, "census": 0})
 
 
@@ -435,7 +440,8 @@ def reader_line(iid=0):
     """The one observable the ruling asks for: which channel answered, and how often it failed."""
     r = _READER
     return (f"READER iid={iid} measured_id={r['measured']} src={r['src']} "
-            f"accepted={r['accepted']}/{r['reads']} mismatch={r['mismatch']} census={r['census']}")
+            f"accepted={r['accepted']}/{r['reads']} mismatch={r['mismatch']} census={r['census']} "
+            f"wrong_id={r['wrong_id']} unreadable={r['unreadable']}")
 
 
 def reader_bad():
@@ -446,7 +452,13 @@ def reader_bad():
     `invalid:reader-id-mismatch` and may never be counted as `invalid:not-live`.
     """
     measured = _READER["measured"] is not None or _MEASURED_ACTOR is not None
-    return _READER["census"] > 0 and measured
+    if _READER["census"] > 0 and measured:
+        return True
+    # NOT ONE SAMPLE USABLE FOR A WHOLE WINDOW IS A READER DEFECT, NOT A VERDICT. Measured
+    # 2026-12-06T18:2xZ, p2999602: the press test named id 103816, the census did not hold it, the arm
+    # stayed on the old record and the episode wrote `invalid:not-live` on 0 of 620 accepted samples and
+    # 1240 refusals. We never read our fighter, so we cannot say it was not live.
+    return measured and _READER["accepted"] == 0 and _READER["reads"] >= 20
 
 
 def state_of(mgr):
@@ -574,12 +586,27 @@ def read_state_direct(iid):
         # actor is not our fighter's position, so it is dropped here, once, with a line.
         if d is not None and _aid_row is not None and d.get("me_id") is not None \
                 and int(d["me_id"]) != int(_aid_row):
-            global _FS_ID_MISMATCH
+            global _FS_ID_MISMATCH, _REARM_TRIED
             if _FS_ID_MISMATCH != (d.get("me_id"), _aid_row):
                 _FS_ID_MISMATCH = (d.get("me_id"), _aid_row)
-                print(f"  fast_state: {d.get('src')} sample describes id {d.get('me_id')} but the "
-                      f"press test named {_aid_row}: dropped", flush=True)
+                # WHAT THE ID IS: the push route publishes the id the ARM was given (n.state carries no
+                # ids), so a disagreement there says the ARM is stale, not that the game moved. The
+                # measured record's address is the thing to re-arm on, once per episode - refusing the
+                # sample forever is how 0 of 620 happened.
+                print(f"  fast_state: {d.get('src')} sample describes id {d.get('me_id')} "
+                      f"(id_source={d.get('id_source')}) but the press test named {_aid_row}: dropped",
+                      flush=True)
             _READER["mismatch"] += 1
+            _READER["wrong_id"] += 1
+            if d.get("id_source") == "armed" and not _REARM_TRIED:
+                _REARM_TRIED = True
+                _rec_row = (_MEASURED_ACTOR or {}).get("rec")
+                try:
+                    from tools import fast_state as _fsr
+                    _fsr.ensure(iid, _aid_row, None, me_rec=_rec_row, log=print)
+                except Exception as _e:
+                    print(f"  fast_state: re-arm on the measured id failed "
+                          f"({type(_e).__name__}: {_e})", flush=True)
             d = None
         # A DEAD SENTINEL IS NOT A POSITION (measured 2026-12-05T09:0xZ, g6i0r2: me_x 0.0 for 10 s
         # against the watch's 1361.47 px on the same record). Drop the sample and read the record
@@ -600,13 +627,17 @@ def read_state_direct(iid):
             d = _fs.read_direct(iid)
             if d is not None and _aid_row is not None and d.get("me_id") is not None \
                     and int(d["me_id"]) != int(_aid_row):
+                # HERE THE ID WAS READ AT THE ADDRESS (id_source=read): the address holds a different
+                # record than the one the press measured, which is a real disagreement, not bookkeeping.
                 _READER["mismatch"] += 1
+                _READER["wrong_id"] += 1
                 d = None
             if d is not None and _dead_x(_our_x_in(d, _aid_row)):
                 d = None
         if d is not None:
             reader_take(d.get("src"), _aid_row)
             return d
+        _READER["unreadable"] += 1          # no sample at all: silent channel, dead sentinel, refusal
         reader_miss()
     except Exception as _e:
         # NEVER SILENT. A swallowed exception here is exactly how an episode reads the bridge file
@@ -1015,7 +1046,8 @@ def _acquire_episode(mgr, log=print):
                 # the entry measurement names our fighter (the record the press moved) - the in-episode
                 # identity test is the weaker one and no longer clears this when it measures nothing
                 global _OUR_KEY, _MEASURED_ACTOR, _MEASURED_TYPE
-                _MEASURED_ACTOR = {"type": _me_r["type"], "id": _me_r["id"]}
+                _MEASURED_ACTOR = {"type": _me_r["type"], "id": _me_r["id"],
+                                   "rec": _me_r.get("rec")}   # the address, for re-arming
                 _MEASURED_TYPE = _me_r["type"]
                 _p0 = _n._game_pid(_iid0)
                 if _p0:
@@ -1507,7 +1539,7 @@ def ident_measure(pid, log=print, tag="?"):
     if actor and rec.get("id") is not None:
         # keep the entry's measurement when this episode measures nothing: the entry press test is the
         # stronger one (it requires >= 10 px of movement on a floor record, see round_pick)
-        _MEASURED_ACTOR = {"type": _MEASURED_TYPE, "id": rec.get("id")}
+        _MEASURED_ACTOR = {"type": _MEASURED_TYPE, "id": rec.get("id"), "rec": rec.get("rec")}
     out = {"actor": actor, "actor_type": typ, "actor_id": rec.get("id"),
            "settle_ms": int(IDENT_SETTLE * 1000),
            "key_d_delta": kd, "drawn_yellow_delta": y,
@@ -1688,7 +1720,8 @@ def round_now(iid, min_move=10.0):
             _mj, _tj, _evj = _fsj.ident_by_jump(iid, gp, log=print)
             if _mj is not None:
                 _OUR_KEY = _evj["chosen"]["key"]
-                _MEASURED_TYPE, _MEASURED_ACTOR = _mj["type"], {"type": _mj["type"], "id": _mj["id"]}
+                _MEASURED_TYPE, _MEASURED_ACTOR = _mj["type"], {"type": _mj["type"], "id": _mj["id"],
+                                                               "rec": _mj.get("rec")}
                 why = (f"identity by jump: id {_mj['id']} type {_mj['type']} moved "
                        f"{_evj['chosen']['y_span']} px in y on {_evj['chosen']['key']}")
                 return _mj, _tj, why
@@ -2226,7 +2259,8 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                         # record really moved, and arming on the measured id keeps the roles right.
                         _aid = (_MEASURED_ACTOR or {}).get("id")
                         if _aid is not None:
-                            _fs.ensure(mgr.iid, _aid, None, log=log)
+                            _fs.ensure(mgr.iid, _aid, None,
+                                       me_rec=(_MEASURED_ACTOR or {}).get("rec"), log=log)
                         else:
                             _me_f, _them_f, _ = _census_pair(mgr.iid)
                             if _me_f is not None:

@@ -25,19 +25,24 @@ from tools import fast_state as FS                        # noqa: E402
 MEASURED = {"type": 244, "id": 105936}
 
 
-def push_sample(me_id, me_x=973.0, them_x=778.0):
+def push_sample(me_id, me_x=973.0, them_x=778.0, id_source="read"):
     return {"me_id": me_id, "them_id": 103820, "src": "push", "me_x": me_x, "me_y": 192.0,
-            "them_x": them_x, "them_y": 192.0, "have154": 1, "have242": 1}
+            "them_x": them_x, "them_y": 192.0, "have154": 1, "have242": 1,
+            "id_source": id_source}
 
 
 class ReaderGate(unittest.TestCase):
     def setUp(self):
-        self._orig = (FS.read, FS.read_direct, TW._census_pair, TW._MEASURED_ACTOR)
+        self._orig = (FS.read, FS.read_direct, TW._census_pair, TW._MEASURED_ACTOR, FS.ensure)
+        self.ensures = []
+        FS.ensure = lambda iid=0, me_id=None, them_id=None, me_rec=None, log=print: self.ensures.append(
+            (me_id, me_rec)) or True
         TW.reader_reset()
 
         def restore():
             FS.read, FS.read_direct = self._orig[0], self._orig[1]
             TW._census_pair, TW._MEASURED_ACTOR = self._orig[2], self._orig[3]
+            FS.ensure = self._orig[4]
         self.addCleanup(restore)
 
     # --- clause (a): an id mismatch makes read_state return None, on every route ------------------
@@ -117,7 +122,59 @@ class ReaderGate(unittest.TestCase):
             TW.read_state(0)
         line = TW.reader_line(0)
         self.assertRegex(line, r"^READER iid=0 measured_id=105936 src=push accepted=118/118 "
-                               r"mismatch=0 census=0$")
+                               r"mismatch=0 census=0 wrong_id=0 unreadable=0$")
+
+    # --- the id gate: a stale ARM is corrected, and refusals are counted by kind ------------------
+
+    def test_a_stale_arm_is_corrected_once_and_the_samples_then_pass(self):
+        """Measured 2026-12-06T18:2xZ, p2999602: 0 of 620 accepted, 1240 refusals, for one reason.
+
+        The push route's me_id is the id the ARM was given (n.state carries no ids), so a disagreement
+        with the press-named id says the arm is stale. The episode refused every sample for a whole
+        window instead of re-arming once on the measured record's address.
+        """
+        TW._MEASURED_ACTOR = dict(MEASURED, rec=0x1915E00)
+        FS.read = lambda iid=0: push_sample(102700, id_source="armed")
+        FS.read_direct = lambda iid=0: None
+        TW._census_pair = lambda iid: (None, None, {})
+        self.assertIsNone(TW.read_state(0))
+        self.assertEqual(self.ensures, [(105936, 0x1915E00)])      # once, on the measured address
+        self.assertEqual(TW._READER["wrong_id"], 1)
+        FS.read = lambda iid=0: push_sample(105936, id_source="armed")   # the arm is right now
+        d = TW.read_state(0)
+        self.assertEqual(d["me_x"], 973.0)
+        self.assertEqual(len(self.ensures), 1)                     # not one re-arm per sample
+        self.assertEqual((TW._READER["accepted"], TW._READER["wrong_id"]), (1, 1))
+
+    def test_an_unreadable_sample_is_counted_apart_from_a_wrong_id(self):
+        TW._MEASURED_ACTOR = dict(MEASURED)
+        FS.read = lambda iid=0: None
+        FS.read_direct = lambda iid=0: None
+        TW._census_pair = lambda iid: (None, None, {})
+        TW.read_state(0)
+        self.assertEqual((TW._READER["unreadable"], TW._READER["wrong_id"]), (1, 0))
+
+    def test_a_whole_window_with_no_usable_sample_is_a_reader_row_not_a_verdict(self):
+        TW._MEASURED_ACTOR = dict(MEASURED, rec=0x1915E00)
+        FS.read = lambda iid=0: push_sample(102700, id_source="read")
+        FS.read_direct = lambda iid=0: push_sample(102700, id_source="read")
+        TW._census_pair = lambda iid: (None, None, {})
+        for _ in range(20):
+            TW.read_state(0)
+        self.assertEqual(TW._READER["accepted"], 0)
+        self.assertTrue(TW.reader_bad())
+        ident = {"consistent": True}
+        self.assertEqual(TW.row_validity(ident, False, False, TW.reader_bad()),
+                         "invalid:reader-id-mismatch")
+
+    def test_a_few_bad_samples_do_not_make_a_reader_row(self):
+        TW._MEASURED_ACTOR = dict(MEASURED)
+        FS.read = lambda iid=0: None
+        FS.read_direct = lambda iid=0: None
+        TW._census_pair = lambda iid: (None, None, {})
+        for _ in range(5):
+            TW.read_state(0)
+        self.assertFalse(TW.reader_bad())
 
 
 if __name__ == "__main__":

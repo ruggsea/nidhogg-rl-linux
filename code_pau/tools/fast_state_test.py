@@ -153,6 +153,73 @@ class PickPairAtTheLiveHeight(unittest.TestCase):
         self.assertEqual(them["type"], 244, "the partner is still cross-type")
 
 
+class ArmOnTheMeasuredAddress(unittest.TestCase):
+    """The measured address outranks the census list (measured 2026-12-06T18:2xZ, p2999602).
+
+    The press test named 244 id 103816 at 0x1915e00 - it had just moved that record -15 px. The
+    census did not hold 103816, `pick_pair` refused ("the measured id 103816 is not in the census"),
+    the arm stayed on the previous record and the whole episode refused every sample: 0 of 620
+    accepted, 1240 refusals, and the row called it `invalid:not-live`.
+    """
+
+    pid = 424242
+
+    def setUp(self):
+        fs._ARM.clear()
+        self.addCleanup(lambda: fs._ARM.clear())
+        self._orig = (fs._n, fs._tick_addr, fs._room_addr)
+        recs = self.recs = [{"id": 102700, "type": 155, "x": 1912.0, "y": 192.0, "addr": 0x1909600},
+                            {"id": 102639, "type": 244, "x": 800.0, "y": 192.0, "addr": 0x190E000}]
+
+        class N:
+            @staticmethod
+            def _game_pid(iid):
+                return ArmOnTheMeasuredAddress.pid
+
+            @staticmethod
+            def track(pid, me_addr, them_addr, room_addr, tick_addr):
+                ArmOnTheMeasuredAddress.tracked = (me_addr, them_addr)
+
+            @staticmethod
+            def state(pid):
+                return None                      # no publishing: arm() logs and returns False
+
+        from tools import enter_live
+        self._orig_census = enter_live.census
+        enter_live.census = lambda pid: list(recs)
+        self.addCleanup(lambda: setattr(enter_live, "census", self._orig_census))
+        fs._n = staticmethod(lambda: N)
+        fs._tick_addr = lambda pid: 0x1000
+        fs._room_addr = lambda pid: 0x2000
+        ArmOnTheMeasuredAddress.tracked = None
+
+    def tearDown(self):
+        fs._n, fs._tick_addr, fs._room_addr = self._orig
+
+    def _fields(self, f):
+        from tools import p1_impact_probe
+        self._orig_fields = p1_impact_probe.fields
+        p1_impact_probe.fields = lambda pid, addr: f
+        self.addCleanup(lambda: setattr(p1_impact_probe, "fields", self._orig_fields))
+
+    def test_the_measured_address_is_armed_when_the_census_lacks_the_id(self):
+        self._fields({"id": 103816, "typ": 244, "x": 794.0, "y": 192.0})
+        fs.arm(0, 103816, None, me_rec=0x1915E00)
+        self.assertEqual(fs._ARM[0]["addrs"][0], 0x1915E00)
+        self.assertEqual(fs._ARM[0]["ids"][0], 103816)
+        self.assertEqual(fs._ARM[0]["addrs"][1], 0x1909600, "the partner is the cross-type census record")
+        self.assertEqual(ArmOnTheMeasuredAddress.tracked[0], 0x1915E00)
+
+    def test_an_address_that_reads_another_id_is_refused(self):
+        self._fields({"id": 102700, "typ": 155, "x": 1912.0, "y": 192.0})
+        self.assertFalse(fs.arm(0, 103816, None, me_rec=0x1915E00))
+        self.assertFalse(fs._ARM, "nothing is armed on an address that does not read the measured id")
+
+    def test_without_an_address_the_refusal_stands(self):
+        self.assertFalse(fs.arm(0, 103816, None))
+        self.assertFalse(fs._ARM)
+
+
 class XdotoolDeadline(unittest.TestCase):
     """A wedged X server must cost seconds, not the run (2026-12-03T11:38Z: 1 h 45 min on one
     `xdotool search` that never returned)."""
