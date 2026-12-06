@@ -204,7 +204,8 @@ class Players(unittest.TestCase):
                 return real(pid, type_ptr)          # resolve_type sees two
             return [{"rec": 0x1000, "id": 11}]      # the re-walk sees one
 
-        self.g.instances_of_type = shrinking
+        # the module attribute, because FakeGame bound the method into `ident.s` in __init__
+        ident.s.instances_of_type = shrinking
         out, why = ident.players(7, [0x1000])
         self.assertEqual(out, [])
         self.assertIn("not two", why)
