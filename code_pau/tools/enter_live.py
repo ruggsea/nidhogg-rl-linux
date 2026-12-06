@@ -72,17 +72,14 @@ def spy_alive(pid: int, log=None, tries=3, wait=0.4):
 
 
 def census(pid: int, types=(155, 244)):
-    """Every plausible fighter record, no floor-band filter (the band hides the y=160 record)."""
-    if not spy_alive(pid):
-        return []
-    from tools import death_detector as dd
-    out = []
-    for t in types:
-        for addr, rid, _spr in dd.find_player_candidates(pid, types=[t]).get(t, []):
-            f = p1i.fields(pid, addr)
-            if f and 90000 <= rid <= 200000 and 0.0 <= f["x"] <= 1943.0:
-                out.append({**f, "type_word": t})
-    return out
+    """Every plausible fighter record, no floor-band filter (the band hides the y=160 record).
+
+    ONE IMPLEMENTATION (2026-12-06): `tools.identity.census` is the reader; this is the name the
+    trainer and the entry path already call. Two copies of this scan disagreed on a live round -
+    the script's copy returned 12 records whose addresses were not heap records.
+    """
+    from tools import identity as ident
+    return ident.census(pid, types=types)
 
 
 def main() -> int:

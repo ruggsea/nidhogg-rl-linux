@@ -36,18 +36,37 @@ class FakeGame:
         self.bufs = {}            # rec -> the 0x80 bytes at rec+0x80
         self.types = {}           # rec -> object definition
         self.chains = {}          # type_ptr -> [{"rec":..., "id":...}]
-        self.calls = {"type_of_record": 0, "instances_of_type": 0, "memory_many": 0}
+        self.calls = {"type_of_record": 0, "instances_of_type": 0, "memory_many": 0,
+                      "keydown": 0, "keyup": 0}
+        self.xs = {}              # rec -> x, so a faked press can move one record
+        self.moves = {}           # rec -> px added to x on every press (the controllable fighter)
         self._real = (ident.n.memory_many, ident.s.type_of_record, ident.s.instances_of_type,
-                      ident.s.read_x, ident.s.read_y)
+                      ident.s.read_x, ident.s.read_y, ident.n.spy_keydown, ident.n.spy_keyup,
+                      ident.time)
         ident.n.memory_many = self.memory_many
         ident.s.type_of_record = self.type_of_record
         ident.s.instances_of_type = self.instances_of_type
-        ident.s.read_x = lambda pid, rec: 100.0 + (rec % 10)
+        ident.s.read_x = self.read_x
         ident.s.read_y = lambda pid, rec: 192.0
+        ident.n.spy_keydown = self.spy_keydown
+        ident.n.spy_keyup = self.spy_keyup
+        ident.time = _NoSleep()
 
     def close(self):
         (ident.n.memory_many, ident.s.type_of_record, ident.s.instances_of_type,
-         ident.s.read_x, ident.s.read_y) = self._real
+         ident.s.read_x, ident.s.read_y, ident.n.spy_keydown, ident.n.spy_keyup,
+         ident.time) = self._real
+
+    def read_x(self, pid, rec):
+        return self.xs.get(rec, 100.0 + (rec % 10))
+
+    def spy_keydown(self, pid, key):
+        self.calls["keydown"] += 1
+
+    def spy_keyup(self, pid, key):
+        self.calls["keyup"] += 1
+        for rec, d in self.moves.items():          # only the record that answers 'd' moves
+            self.xs[rec] = self.read_x(None, rec) + d
 
     def memory_many(self, pid, reqs, timeout=None):
         self.calls["memory_many"] += 1
@@ -63,6 +82,13 @@ class FakeGame:
     def instances_of_type(self, pid, type_ptr):
         self.calls["instances_of_type"] += 1
         return self.chains.get(type_ptr, [])
+
+
+class _NoSleep:
+    """`press_pair` holds 'd' for 0.15-0.30 s of game time; a fake that presses needs no clock."""
+
+    def sleep(self, _s):
+        pass
 
 
 class Plausible(unittest.TestCase):
@@ -106,109 +132,132 @@ class Plausible(unittest.TestCase):
         self.assertFalse(ident.plausible(1, 0x1000))
 
 
-class ResolveType(unittest.TestCase):
+class RejectReason(unittest.TestCase):
+    """A refusal must name WHICH test dropped the record, with the value read (supervisor,
+    2026-12-06). A bool that is quietly wrong looks exactly like "no fighters on screen"."""
+
     def setUp(self):
         self.g = FakeGame()
-        ident.forget()
+        self.g.bufs[0x1000] = _rec_buf()
 
     def tearDown(self):
         self.g.close()
-        ident.forget()
 
-    def _two(self, a=0x1000, b=0x2000, type_ptr=0x16E9A00):
-        for rec in (a, b):
-            self.g.bufs[rec] = _rec_buf()
-            self.g.types[rec] = type_ptr
-        self.g.chains[type_ptr] = [{"rec": a, "id": 1}, {"rec": b, "id": 2}]
+    def test_a_passing_record_has_no_reason(self):
+        self.assertIsNone(ident.reject_reason(1, 0x1000))
 
-    def test_a_type_with_exactly_two_plausible_instances_is_chosen(self):
-        self._two()
-        typ, why = ident.resolve_type(7, [0x1000, 0x2000])
-        self.assertEqual(typ, 0x16E9A00)
-        self.assertIn("0x16e9a00", why)
+    def test_every_discriminator_can_name_itself_and_the_value(self):
+        cases = [("typ>0x10000", _rec_buf(typ=0x100)), ("0<anim<10000", _rec_buf(anim=0)),
+                 ("facing in (-1,1)", _rec_buf(facing=0.5)), ("0<=x<=2200", _rec_buf(x=2500.0)),
+                 ("15<=y<=300", _rec_buf(y=400.0))]
+        for name, buf in cases:
+            self.g.bufs[0x1000] = buf
+            why = ident.reject_reason(1, 0x1000)
+            self.assertIn(name, why, f"{name} did not name itself")
+            self.assertRegex(why, r"got ", f"{name} did not print the value it read")
 
-    def test_a_junk_type_is_not_chosen(self):
-        """A 13-instance list (swords, particles) was found this way: the shape test rejects it."""
-        self.g.bufs[0x1000] = _rec_buf()
-        self.g.types[0x1000] = 0xAAAA
-        self.g.chains[0xAAAA] = [{"rec": 0x1000, "id": 1}, {"rec": 0x1001, "id": 2},
-                                 {"rec": 0x1002, "id": 3}]
-        typ, why = ident.resolve_type(7, [0x1000])
-        self.assertIsNone(typ)
-        self.assertIn("no object definition", why)
+    def test_an_unreadable_record_says_so(self):
+        self.g.bufs.clear()
+        self.assertEqual(ident.reject_reason(1, 0x1000), "unreadable")
 
-    def test_the_resolved_type_is_cached_and_not_re_dumped(self):
-        self._two()
-        ident.resolve_type(7, [0x1000])
-        n = self.g.calls["type_of_record"]
-        typ, why = ident.resolve_type(7, [0x1000])
-        self.assertEqual(typ, 0x16E9A00)
-        self.assertEqual(why, "cache")
-        self.assertEqual(self.g.calls["type_of_record"], n, "a cached type must not re-dump memory")
+    def test_a_transient_short_read_is_retried(self):
+        """The trainer reads the same heap: one short read must not drop a player out of the pair."""
+        real = self.g.memory_many
+        state = {"n": 0}
 
-    def test_a_cached_type_that_stops_matching_is_re_resolved(self):
-        """A new round reallocates the players: the cached definition's list no longer holds two."""
-        self._two()
-        ident.resolve_type(7, [0x1000])
-        self.g.chains[0x16E9A00] = [{"rec": 0x1000, "id": 1}]
-        typ, why = ident.resolve_type(7, [0x1000])
-        self.assertIsNone(typ)
-        self.assertIn("re-resolving", why)
+        def flaky(pid, reqs, timeout=None):
+            state["n"] += 1
+            return [None] if state["n"] == 1 else real(pid, reqs, timeout)
 
-    def test_forget_clears_the_cache(self):
-        self._two()
-        ident.resolve_type(7, [0x1000])
-        ident.forget(7)
-        self.assertNotIn(7, ident.TYPE_CACHE)
+        ident.n.memory_many = flaky
+        self.assertTrue(ident.plausible(1, 0x1000))
+        self.assertEqual(state["n"], 2)
 
 
 class Players(unittest.TestCase):
+    """The pair from the engine's list, and WHICH chain is the players' decided by control."""
+
     def setUp(self):
         self.g = FakeGame()
         ident.forget()
-        for rec in (0x1000, 0x2000):
-            self.g.bufs[rec] = _rec_buf()
-            self.g.types[rec] = 0x16E9A00
+        self.g.bufs[0x1000] = _rec_buf()
+        self.g.bufs[0x2000] = _rec_buf()
+        self.g.types[0x1000] = 0x16E9A00
         self.g.chains[0x16E9A00] = [{"rec": 0x1000, "id": 11}, {"rec": 0x2000, "id": 22}]
 
     def tearDown(self):
         self.g.close()
         ident.forget()
 
-    def test_two_players_with_their_id_and_position(self):
-        out, why = ident.players(7, [0x1000])
+    def test_the_pair_is_the_census_fighters_of_one_chain(self):
+        out, why = ident.players(7, [0x1000], fighter_ids={11, 22}, verify=False)
         self.assertEqual([p["id"] for p in out], [11, 22])
         self.assertEqual(len(out), 2)
         self.assertTrue(all(set(p) == {"rec", "id", "x", "y"} for p in out))
         self.assertIn("type 0x16e9a00", why)
 
-    def test_a_type_with_one_instance_is_not_resolved_at_all(self):
-        """`resolve_type` refuses a definition whose list is not exactly two, so `players` reports the
-        resolution failure - the message names the seeds it tried."""
+    def test_control_decides_which_of_two_chains_is_the_players(self):
+        """THE BUG THIS CLASS EXISTS FOR (measured live 2026-12-06T03:0xZ): the census held three
+        plausible pairs and two of their chains each held exactly two census fighters. The list alone
+        picked the y=128 pair, which does not move on 'd'. The pair that answers 'd' is the players."""
+        self.g.bufs[0x3000] = _rec_buf()
+        self.g.bufs[0x4000] = _rec_buf()
+        self.g.types[0x3000] = 0xBBBB00
+        self.g.chains[0xBBBB00] = [{"rec": 0x3000, "id": 33}, {"rec": 0x4000, "id": 44}]
+        self.g.moves = {0x3000: 30.0}          # only the second pair answers 'd'
+        out, why = ident.players(7, [0x1000, 0x3000], fighter_ids={11, 22, 33, 44})
+        self.assertEqual([p["id"] for p in out], [33, 44])
+        self.assertEqual([p["role"] for p in out], ["me", "them"])
+        self.assertIn("moved on 'd'", why)
+        self.assertEqual(ident.TYPE_CACHE[7], 0xBBBB00)
+        self.assertEqual(ident.PRESS_CACHE[7], 0x3000)
+
+    def test_a_pair_nobody_controls_is_refused(self):
+        out, why = ident.players(7, [0x1000], fighter_ids={11, 22})
+        self.assertEqual(out, [])
+        self.assertIn("no candidate pair answered 'd'", why)
+        self.assertIn("0x16e9a00", why)
+
+    def test_the_verified_chain_and_the_mover_are_cached(self):
+        self.g.moves = {0x1000: 30.0}
+        ident.players(7, [0x1000], fighter_ids={11, 22})
+        dumps, presses = self.g.calls["type_of_record"], self.g.calls["keyup"]
+        out, why = ident.players(7, [0x1000], fighter_ids={11, 22})
+        self.assertEqual(why, "type 0x16e9a00 (cached)")
+        self.assertEqual([p["role"] for p in out], ["me", "them"])
+        self.assertEqual(self.g.calls["type_of_record"], dumps, "a cached chain must not re-dump")
+        self.assertEqual(self.g.calls["keyup"], presses, "a cached chain must not press again")
+
+    def test_a_cached_chain_that_stops_holding_two_census_fighters_is_re_resolved(self):
+        self.g.moves = {0x1000: 30.0}
+        ident.players(7, [0x1000], fighter_ids={11, 22})
         self.g.chains[0x16E9A00] = [{"rec": 0x1000, "id": 11}]
-        out, why = ident.players(7, [0x1000])
+        out, why = ident.players(7, [0x1000], fighter_ids={11, 22})
         self.assertEqual(out, [])
-        self.assertIn("exactly two plausible instances", why)
-        self.assertIn("0x1000", why)
+        self.assertNotIn(7, ident.TYPE_CACHE)
 
-    def test_a_list_that_shrinks_between_the_resolve_and_the_re_walk_is_refused(self):
-        """`players` re-walks after resolving the type; a new round can reallocate under it. Then the
-        pair is refused as `not two` rather than handed on as a half pair (this branch is why a
-        1-instance walk cannot reach the caller as one player)."""
-        real = self.g.instances_of_type
-        state = {"n": 0}
+    def test_the_measured_id_orders_the_candidates(self):
+        self.g.bufs[0x3000] = _rec_buf()
+        self.g.bufs[0x4000] = _rec_buf()
+        self.g.types[0x3000] = 0xBBBB00
+        self.g.chains[0xBBBB00] = [{"rec": 0x3000, "id": 33}, {"rec": 0x4000, "id": 44}]
+        out, why = ident.players(7, [0x1000, 0x3000], fighter_ids={11, 22, 33, 44},
+                                 measured_id=33, verify=False)
+        self.assertEqual([p["id"] for p in out], [33, 44])
+        self.assertEqual([p["role"] for p in out], ["me", "them"])
 
-        def shrinking(pid, type_ptr):
-            state["n"] += 1
-            if state["n"] == 1:
-                return real(pid, type_ptr)          # resolve_type sees two
-            return [{"rec": 0x1000, "id": 11}]      # the re-walk sees one
-
-        # the module attribute, because FakeGame bound the method into `ident.s` in __init__
-        ident.s.instances_of_type = shrinking
-        out, why = ident.players(7, [0x1000])
+    def test_a_chain_with_one_census_fighter_is_not_a_candidate(self):
+        self.g.chains[0x16E9A00] = [{"rec": 0x1000, "id": 11}]
+        out, why = ident.players(7, [0x1000], fighter_ids={11, 22})
         self.assertEqual(out, [])
-        self.assertIn("not two", why)
+        self.assertIn("no instance list holds two", why)
+
+    def test_forget_clears_both_caches(self):
+        self.g.moves = {0x1000: 30.0}
+        ident.players(7, [0x1000], fighter_ids={11, 22})
+        ident.forget(7)
+        self.assertNotIn(7, ident.TYPE_CACHE)
+        self.assertNotIn(7, ident.PRESS_CACHE)
 
 
 if __name__ == "__main__":

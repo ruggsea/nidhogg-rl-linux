@@ -700,7 +700,8 @@ def _pair_from_identity(gp, recs, measured_id=None, measured_type=None):
         return None, None
     seeds = [r["addr"] for r in recs if r.get("id") == measured_id and r.get("addr")]
     seeds += [r["addr"] for r in recs if r.get("addr") and r.get("addr") not in seeds]
-    found, why = _ident.players(gp, seeds)
+    found, why = _ident.players(gp, seeds, fighter_ids={r["id"] for r in recs},
+                                 measured_id=measured_id)
     if len(found) != 2:
         # THE WALK IS RE-READ by `identity.players` after the type is resolved, so a list that changed
         # in between can hand back one or three. Nothing downstream may see that: a pair is two. Found
@@ -718,8 +719,13 @@ def _pair_from_identity(gp, recs, measured_id=None, measured_type=None):
     for f in found:
         r = by_id.get(f["id"]) or {}
         out.append({"id": f["id"], "x": f["x"], "y": f["y"], "addr": r.get("addr") or f["rec"],
-                    "type": r.get("type")})
-    me = next((r for r in out if measured_id is not None and r["id"] == measured_id), None)
+                    "type": r.get("type"),
+                    # `role` is set by identity.players when the press named our side ("me"/"them");
+                    # it must be carried through, because the fallback below is what guessed wrong before.
+                    "role": f.get("role")})
+    me = next((r for r in out if r.get("role") == "me"), None)     # the record our own 'd' moved
+    if me is None:
+        me = next((r for r in out if measured_id is not None and r["id"] == measured_id), None)
     if me is None and measured_type in (155, 244):
         cand = [r for r in out if r["type"] == measured_type]
         me = cand[0] if len(cand) == 1 else None

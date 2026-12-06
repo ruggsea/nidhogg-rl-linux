@@ -20,12 +20,64 @@ exactly two plausible instances (a new process, or a list that changed under us)
 from __future__ import annotations
 
 import struct
+import time
 
 import nidlinux as n
 import nidstate as s
 
-#: game pid -> object definition whose instance list is the two players.
+#: game pid -> object definition whose instance list holds the two players (verified by pressing).
 TYPE_CACHE: dict = {}
+#: game pid -> record of the fighter that moved when we pressed `d` (our side, measured).
+PRESS_CACHE: dict = {}
+
+
+#: name -> (field, test). Kept as data so a refusal can say WHICH ONE dropped a record: a
+#: discriminator that is quietly wrong looks exactly like "no fighters on screen".
+DISCRIMINATORS = (
+    ("typ>0x10000", "typ", lambda v: v > 0x10000),
+    ("0<anim<10000", "anim", lambda v: 0 < v < 10000),
+    ("facing in (-1,1)", "facing", lambda v: v in (-1.0, 1.0)),
+    ("0<=x<=2200", "x", lambda v: 0.0 <= v <= 2200.0),
+    ("15<=y<=300", "y", lambda v: 15.0 <= v <= 300.0),
+)
+
+
+def fields_of(pid, rec, tries=2):
+    """The five discriminator fields of one record, or None when its memory will not read.
+
+    Two tries: the read is 0x80 bytes and the trainer reads the same 133 MB heap on its own cycle,
+    so a single transient short read must not silently drop a player out of the pair (`plausible`
+    would call it junk and the episode would become a `no_match` again).
+    """
+    raw = None
+    for _ in range(max(1, tries)):
+        raw = n.memory_many(pid, [(rec + 0x80, 0x80, "/tmp/id_rec.bin")])[0]
+        if raw is not None and len(raw) >= 0x80:
+            break
+    if raw is None or len(raw) < 0x80:
+        return None
+    out = {"typ": struct.unpack_from("<I", raw, 0x88 - 0x80)[0],
+           "anim": struct.unpack_from("<I", raw, 0xBC - 0x80)[0]}
+    for key, off in (("facing", 0xD8), ("x", 0xEC), ("y", 0xF0)):
+        out[key] = struct.unpack_from("<f", raw, off - 0x80)[0]
+    return out
+
+
+def reject_reason_from(f):
+    """The failing discriminators of one ALREADY-READ field dict (or None when it passes)."""
+    if f is None:
+        return "unreadable"
+    fails = [f"{name} (got {f[key]!r})" for name, key, ok in DISCRIMINATORS if not ok(f[key])]
+    return "; ".join(fails) or None
+
+
+def reject_reason(pid, rec):
+    """None when the record passes all five, else the failing ones with the value read.
+
+    A bool is not enough (supervisor, 2026-12-06): "do not loosen a discriminator without knowing
+    which record it is dropping". Every refusal in the log names the record and the test.
+    """
+    return reject_reason_from(fields_of(pid, rec))
 
 
 def plausible(pid, rec):
@@ -34,14 +86,7 @@ def plausible(pid, rec):
     `typ > 0x10000` (a heap pointer, not a type word), `0 < anim < 10000`, a facing of exactly
     -1.0/1.0, x inside the screen (0..2200) and y in 15..300 (a fighter is never outside those).
     """
-    raw = n.memory_many(pid, [(rec + 0x80, 0x80, "/tmp/id_rec.bin")])[0]
-    if raw is None or len(raw) < 0x80:
-        return False
-    typ = struct.unpack_from("<I", raw, 0x88 - 0x80)[0]
-    anim = struct.unpack_from("<I", raw, 0xBC - 0x80)[0]
-    facing, x, y = (struct.unpack_from("<f", raw, off - 0x80)[0] for off in (0xD8, 0xEC, 0xF0))
-    return (typ > 0x10000 and 0 < anim < 10000 and facing in (-1.0, 1.0)
-            and 0.0 <= x <= 2200.0 and 15.0 <= y <= 300.0)
+    return reject_reason(pid, rec) is None
 
 
 def plausible_instances(pid, type_ptr):
@@ -49,61 +94,194 @@ def plausible_instances(pid, type_ptr):
     return [i for i in s.instances_of_type(pid, type_ptr) if plausible(pid, i["rec"])]
 
 
-def resolve_type(pid, seeds, max_seeds=6):
-    """The object definition whose instance list is exactly the two players, or (None, why).
+def census(pid, types=(155, 244)):
+    """Every fighter-shaped record, by type word, with an id and a legal x — our one census.
 
-    `seeds` is a list of record addresses to try as the starting point; the CALLER decides the order
-    (its own measured actor first). The cache is consulted first and re-resolved when it stops
-    yielding exactly two plausible instances - one full memory dump per re-resolution, not per call.
+    MOVED HERE 2026-12-06 from `tools/enter_live.census`, which now calls this. It has to be the same
+    function for the trainer and for `scripts/identity_live.py`: the script carried its own copy
+    (`nidstate.find_fighters` + `p1i.fields`) and on a live round that copy returned TWELVE records
+    whose addresses were not heap records at all (0x7517486e0000, ids 1057964032) - so its
+    "census" and the trainer's were different sets, and `identity.players` was being handed junk ids
+    to filter the chain with. The id range and the legal-x test below are what makes it a census.
+    """
+    from tools import death_detector as dd
+    from tools import p1_impact_probe as p1i
+    if not n.ping(pid):
+        return []
+    out = []
+    for t in types:
+        for addr, rid, _spr in dd.find_player_candidates(pid, types=[t]).get(t, []):
+            f = p1i.fields(pid, addr)
+            if f and 90000 <= rid <= 200000 and 0.0 <= f["x"] <= 1943.0:
+                out.append({**f, "type_word": t})
+    return out
+
+
+def resolve_type(pid, seeds, fighter_ids=None, max_seeds=24):
+    """(object definition, why) for the list that holds the two players, or (None, why).
+
+    MEASURED 2026-12-06T02:2xZ against the trainer's own live game (pid 819016, room 29), and it
+    corrects this module's first version. That version asked for "an object definition whose instance
+    list is exactly two plausible records", which is what `identity_live.py` had observed on a
+    READY/attract screen. In a live round it is false:
+
+      * `type_of_record` returned None for 6 of the 7 census records (it scans memory for a qword and
+        validates by walking the chain; the node layout it assumes holds for some records only);
+      * the one record that resolved gave a chain of **10** instances with **5** plausible ones -
+        several records per fighter (104091/104092 at (254,180), 104094/104095 at (558,160),
+        102455 at (406,132)), so `len(plausible) == 2` could never hold;
+      * `plausible` is therefore a filter, not an identity: it keeps actor-like records, and the
+        fight's two players are among them.
+
+    So the definition is found by CONTAINING the fighter records, not by holding exactly two:
+    `fighter_ids` (the census's own fighter scan, which is how this project has always found candidate
+    records) selects from the engine's list. The two records it selects ARE the pair; if it selects
+    one, three or none the answer is (None, why) and the caller refuses.
+
+    The seeds are tried in the caller's order (its measured actor first) and each one costs one
+    `type_of_record` scan, so a successful definition is cached per pid.
     """
     cached = TYPE_CACHE.get(pid)
     if cached:
-        ok = plausible_instances(pid, cached)
+        ok = select(pid, cached, fighter_ids)
         if len(ok) == 2:
             return cached, "cache"
         TYPE_CACHE.pop(pid, None)
-        why = f"cached type {cached:#x} now has {len(ok)} plausible instance(s), re-resolving"
+        why = f"cached type {cached:#x} selects {len(ok)} fighter(s), re-resolving"
     else:
         why = None
-    tried = []
+    per_def, tried = {}, []
     for rec in list(seeds)[:max_seeds]:
-        if not rec:
-            continue
-        if rec in tried:
+        if not rec or rec in tried:
             continue
         tried.append(rec)
         cand = s.type_of_record(pid, rec)
         if not cand:
+            per_def.setdefault(None, 0)
+            per_def[None] += 1
             continue
-        ok = plausible_instances(pid, cand)
-        if len(ok) == 2:
+        if cand not in per_def:
+            per_def[cand] = len(select(pid, cand, fighter_ids))
+        if per_def[cand] == 2:
             TYPE_CACHE[pid] = cand
             return cand, (why or f"seed {rec:#x} -> type {cand:#x}")
-    return None, (why or f"no object definition with exactly two plausible instances "
-                         f"(seeds tried: {[hex(r) for r in tried]})")
+    detail = ", ".join(f"{('None' if k is None else hex(k))}:{v} fighter(s)"
+                       for k, v in sorted(per_def.items(), key=lambda kv: str(kv[0])))
+    return None, (why or f"no instance list holds two of the census's fighters "
+                         f"({detail}; {len(tried)} seed(s) tried)")
 
 
-def players(pid, seeds, max_seeds=6):
-    """(the two players, why) where each player is {'rec','id','x','y'} - or ([], why).
+def select(pid, type_ptr, fighter_ids=None):
+    """The instances of one definition that pass `plausible` and, if given, are census fighters."""
+    ok = plausible_instances(pid, type_ptr)
+    if fighter_ids is not None:
+        ok = [i for i in ok if i["id"] in fighter_ids]
+    return ok
+
+
+def press_pair(pid, two, hold=0.30, min_move=8.0):
+    """(the mover's record, why) after pressing `d` — the actor test, at the level of a PAIR.
+
+    WHY THIS IS NOT OPTIONAL (measured 2026-12-06T03:0xZ on the trainer's live game, pid 859588, room
+    29): the census held TWELVE records that pass `plausible`, i.e. THREE plausible pairs - ids
+    100413/100414 at y=128, 100384/100385 at y=160, 105248/105251 at y=192. Two of them are not
+    controllable and the chain that selects exactly two census fighters existed for more than one
+    definition, so `select(...) == 2` alone picked the y=128 pair, which does not move on `d` (three
+    attempts, deltas [0.0, 0.0]). `scripts/identity_live.py` step 3 caught it. A pair whose
+    membership is decided by a list must still be shown to be the players by behaviour.
+    """
+    before = {i["rec"]: s.read_x(pid, i["rec"]) for i in two}
+    n.spy_keydown(pid, "d")
+    time.sleep(hold)
+    n.spy_keyup(pid, "d")
+    time.sleep(0.15)
+    after = {i["rec"]: s.read_x(pid, i["rec"]) for i in two}
+    moved = [r for r in before if abs(after.get(r, before[r]) - before[r]) > min_move]
+    deltas = [round(after.get(r, before[r]) - before[r], 1) for r in before]
+    if len(moved) != 1:
+        return None, f"{len(moved)} of 2 moved on 'd' (deltas {deltas})"
+    return moved[0], f"one of 2 moved on 'd' (deltas {deltas})"
+
+
+def _oriented(pid, two, me_rec=None, measured_id=None):
+    """`two` with 'me'/'them' named from the press (strongest), else the measured id, else nothing."""
+    me = next((i for i in two if i["rec"] == me_rec), None) if me_rec else None
+    if me is None and measured_id is not None:
+        me = next((i for i in two if i["id"] == measured_id), None)
+    if me is None:
+        return [{"rec": i["rec"], "id": i["id"], "x": s.read_x(pid, i["rec"]),
+                 "y": s.read_y(pid, i["rec"])} for i in two], None
+    them = next(i for i in two if i is not me)
+    return ([{"rec": me["rec"], "id": me["id"], "x": s.read_x(pid, me["rec"]),
+              "y": s.read_y(pid, me["rec"]), "role": "me"},
+             {"rec": them["rec"], "id": them["id"], "x": s.read_x(pid, them["rec"]),
+              "y": s.read_y(pid, them["rec"]), "role": "them"}], me["rec"])
+
+
+def players(pid, seeds, fighter_ids=None, measured_id=None, max_seeds=24, max_defs=4,
+            verify=True, hold=0.30):
+    """(the two players, why) where each player is {'rec','id','x','y'[,'role']} - or ([], why).
 
     Exactly two, or none: one player and a sprite is not a match, and the caller must not be handed a
     half pair it would then have to type-word its way out of.
+
+    Membership = the engine's list, filtered by the census's fighter ids. WHICH of the definitions
+    that hold two census fighters is the players' is decided BY PRESSING `d` (one member of the pair
+    must move and the other must not), because the census on a live round holds several plausible
+    pairs and the list does not say which is controllable. The verified definition and the record
+    that moved are cached per game pid, so the press is paid once per process, and the moving record
+    is our side - orientation comes out of the same measurement instead of a type word.
     """
-    type_ptr, why = resolve_type(pid, seeds, max_seeds=max_seeds)
-    if not type_ptr:
-        return [], why
-    out = []
-    for inst in plausible_instances(pid, type_ptr):
-        out.append({"rec": inst["rec"], "id": inst["id"],
-                    "x": s.read_x(pid, inst["rec"]), "y": s.read_y(pid, inst["rec"])})
-    if len(out) != 2:
-        return [], f"type {type_ptr:#x} holds {len(out)} plausible instance(s), not two"
-    return out, f"type {type_ptr:#x} ({why})"
+    cached = TYPE_CACHE.get(pid)
+    if cached:
+        two = select(pid, cached, fighter_ids)
+        if len(two) == 2:
+            out, me_rec = _oriented(pid, two, PRESS_CACHE.get(pid), measured_id)
+            return out, f"type {cached:#x} (cached)"
+        TYPE_CACHE.pop(pid, None)
+        PRESS_CACHE.pop(pid, None)
+    cands, tried, no_def = [], [], 0
+    for rec in list(seeds)[:max_seeds]:
+        if not rec or rec in tried:
+            continue
+        tried.append(rec)
+        cand = s.type_of_record(pid, rec)
+        if not cand:
+            no_def += 1
+            continue
+        if any(cand == c for c, _ in cands):
+            continue
+        two = select(pid, cand, fighter_ids)
+        if len(two) == 2:
+            cands.append((cand, two))
+            if len(cands) >= max_defs:
+                break
+    if not cands:
+        return [], (f"no instance list holds two of the census's fighters "
+                    f"({len(tried)} seed(s) tried, {no_def} unresolved)")
+    # The measured record's own definition first, then the rest: a pair containing this episode's
+    # measured actor is the likely one, and if the press then fails we still try the others.
+    cands.sort(key=lambda c: 0 if any(i["id"] == measured_id for i in c[1]) else 1)
+    whys = []
+    for cand, two in cands:
+        if not verify:
+            out, me_rec = _oriented(pid, two, None, measured_id)
+            return out, f"type {cand:#x} (not verified)"
+        me_rec, why = press_pair(pid, two, hold=hold)
+        whys.append(f"type {cand:#x}: {why}")
+        if me_rec:
+            TYPE_CACHE[pid] = cand
+            PRESS_CACHE[pid] = me_rec
+            out, _ = _oriented(pid, two, me_rec, measured_id)
+            return out, f"type {cand:#x} ({why})"
+    return [], "no candidate pair answered 'd' (" + "; ".join(whys) + ")"
 
 
 def forget(pid=None):
     """Drop the cache for one pid (or all). Called when a game process dies."""
     if pid is None:
         TYPE_CACHE.clear()
+        PRESS_CACHE.clear()
     else:
         TYPE_CACHE.pop(pid, None)
+        PRESS_CACHE.pop(pid, None)
