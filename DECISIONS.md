@@ -4564,3 +4564,24 @@ here they are two facts (the row's evidence, the event's read) that happen to be
 The checker's output makes the distinction visible instead of hiding it. **Change if** a reader is actually
 misled by it: then the row's field becomes `outcome_basis_row` and `rows_outcome_check.py` prints the new
 name, in one commit, and the deployed tag is re-recorded.
+
+## 2026-12-06T14:2xZ — Cleanup item 1 **re-blocked, not closed**: the stuck decision is one rule, two relaunch triggers still bypass it
+
+Judged at the artefact on pippi (read-only), against the 2026-12-03T01:25Z decision's own change-if: *"the four remaining
+relaunch triggers are retired so that `entry_health.stuck` is the only decision."* Half of it holds and half does not.
+
+**Landed:** `train_win.py:2123` decides stuck by calling the one rule (`_verdict, _why = _eh.stuck(mgr.iid)`), and the
+inline 60 s timer the decision retired is gone (grep for the timer pattern: no hits in `train_win.py`).
+
+**Still holding it open, two live triggers that relaunch without asking `stuck`:**
+`tools/room_sequence_proof.py:79` (`enter_bound` runs `eh.relaunch(iid)` on attempt 0 as a one-relaunch retry policy) and
+`train_win.py:1005` (`relaunch_cap("acquire: exception in the entry path")`, capped at 3 by `NID_RELAUNCH_CAP`). The other
+two of the four named sites now *implement* the one rule (`tools/entry_health.py:322/:340` print `RELAUNCH stuck … judged=`
+then stop the instance), so they are not decisions. `has_players` survives only inside `InstanceManager`/`train_state.py`,
+the TRAINING path shed on 2026-11-28, not as a versus-path relaunch trigger.
+
+**Why nobody closed it:** the 12-03T06:50Z entry recorded "landed in `41f7872` and is not closed" and the same session
+moved to cleanup item 2 that morning; item 1 never got a closing pass.
+
+**Change if:** the `enter_bound` retry and the exception relaunch both route through `entry_health.stuck` (or the decision
+is amended to say a bounded enter-retry and a capped exception relaunch are not "stuck decisions"). Then item 1 closes.
