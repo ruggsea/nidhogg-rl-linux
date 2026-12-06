@@ -208,13 +208,21 @@ def press_pair(pid, two, hold=0.30, min_move=8.0):
     membership is decided by a list must still be shown to be the players by behaviour.
     """
     before = {i["rec"]: s.read_x(pid, i["rec"]) for i in two}
+    if any(v is None for v in before.values()):
+        # A REFUSAL, NOT A TRACEBACK (critic 2026-12-06T03:50Z: `press_pair` raised
+        # `TypeError: unsupported operand type(s) for -: 'NoneType' and 'float'` on the first pair
+        # `~/idjudge/census_breakdown.py` tried). A record whose x will not read is not a mover.
+        gone = [hex(r) for r, v in before.items() if v is None]
+        return None, f"x unreadable on {gone} before the press - not pressed"
     n.spy_keydown(pid, "d")
     time.sleep(hold)
     n.spy_keyup(pid, "d")
     time.sleep(0.15)
     after = {i["rec"]: s.read_x(pid, i["rec"]) for i in two}
-    moved = [r for r in before if abs(after.get(r, before[r]) - before[r]) > min_move]
-    deltas = [round(after.get(r, before[r]) - before[r], 1) for r in before]
+    moved = [r for r in before if abs((after[r] if after.get(r) is not None else before[r])
+                                     - before[r]) > min_move]
+    deltas = [round((after[r] if after.get(r) is not None else before[r]) - before[r], 1)
+              for r in before]
     if len(moved) != 1:
         return None, f"{len(moved)} of 2 moved on 'd' (deltas {deltas})"
     return moved[0], f"one of 2 moved on 'd' (deltas {deltas})"

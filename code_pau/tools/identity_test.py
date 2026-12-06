@@ -257,6 +257,15 @@ class Players(unittest.TestCase):
         self.assertEqual(ident.TYPE_CACHE[7], 0xBBBB00)
         self.assertEqual(ident.PRESS_CACHE[7], 0x3000)
 
+    def test_an_unreadable_x_is_refused_not_a_traceback(self):
+        """Measured 2026-12-06T03:50Z: `press_pair` raised `TypeError: unsupported operand type(s)
+        for -: 'NoneType' and 'float'` on the first pair `~/idjudge/census_breakdown.py` tried."""
+        self.g.xs[0x1000] = None
+        me, why = ident.press_pair(7, [{"rec": 0x1000, "id": 11}, {"rec": 0x2000, "id": 22}])
+        self.assertIsNone(me)
+        self.assertIn("x unreadable", why)
+        self.assertEqual(self.g.calls["keydown"], 0, "a pair that cannot be read is not pressed")
+
     def test_a_pair_nobody_controls_is_refused(self):
         out, why = ident.players(7, [0x1000], fighter_ids={11, 22})
         self.assertEqual(out, [])
