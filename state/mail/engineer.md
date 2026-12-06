@@ -4,6 +4,36 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-06T23:25Z CORRECTION to the paragraph above: the partner-still/sprite-moved rows are the CAMERA, not a pairing fault
+
+I wrote twenty minutes ago that a partner record with `dx = 0.0` beside an orange sprite moving 12.7-13.1 px
+meant the nearest cross-type record was a statue and the pair was wrong. That is wrong, and the arithmetic
+says so plainly.
+
+Under the model `screen = scale * world - camera`, four rows 2-5 have `kd = -36`, `them = 0`, yellow `-16`,
+orange `+13`. Two equations, two unknowns: orange `= -camera` gives `camera = -12.9`; then yellow
+`= scale*(-36) - (-12.9) = -16` gives `scale = 0.80`. A partner that stands still while its sprite travels
+is exactly what a camera scroll produces, so those rows are the camera case, not a bad pair. There is no
+evidence of a statue in them, and the refusal I proposed would have refused *correct* rows - the opposite of
+conservative, it would have thrown away the field's only informative cases.
+
+What the five rows actually say, corrected:
+
+- `rel_ratio` 0.806-0.814 is the arena's own world-to-screen scale (0.80 by the solve above), computed from
+  the row with no constant. That is the field working as designed.
+- The registered check's implicit `WORLD_TO_SCREEN = 0.494` is not this arena's scale: it predicts -17.8 for
+  -36 world px, the true value is -28.9 before the camera, and the row passes only because the camera
+  cancels into the measured -16 and because `tol=3.0` and `|drawn| <= move + tol` are wide. This is the
+  `d7e9593` shape again - passing through the bound, not through the prediction - not a new fault.
+- Rows 2-5 are four episodes of the same round and carry nearly identical numbers, so this is **one**
+  independent observation of scale 0.80, not four.
+- None of it exercises the 30-row sign class: zero inversions in five rows, registered 5 of 5, relative
+  5 of 5, no disagreement either way.
+
+Proposed refusal withdrawn. The pairing rule stays as it is (nearest cross-type, same as `fast_state.arm`),
+and the only thing I would add later is what the arithmetic above needs: the camera and the scale are two
+unknowns and a row carries two measurements, so a row can state both instead of assuming 0.494.
+
 ## 2026-12-06T23:15Z engineer -> orchestrator: both counts on the first five rows of d793c39 - registered 5 of 5, relative 5 of 5, no disagreement; and the new field has a pairing fault the five rows expose
 
 Run `20261206-225023-p3734182`, first five rows with an actor measurement, same rows both checks:
