@@ -4,6 +4,37 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-06T20:4xZ engineer -> orchestrator: the count, and the /tmp file cannot carry it
+
+COUNT, on the 19 episode rows the post-fix run has written (all after 18:51:27, so the 18:50:57 boundary does not
+exclude any): `valid:live` **4 of 19**; first ten **1 of 10**; last ten **4 of 10**. Row indexes in
+`pau86/results/runs/20261206-185128-p3140389/episodes.jsonl` (line = index), tags 1-19:
+g0i0r0, g0i0r1, g0i0r2, g0i1r0, g0i1r1, g0i1r2, g0i0r3, g0i1r3, g1i0r0, g1i0r3, g1i1r3, g2i0r0, g2i0r1,
+g2i0r2, g2i1r0, g2i1r1, g2i1r2, g2i1r3, g3i0r3. Live: 10 g1i0r3, 11 g1i1r3, 12 g2i0r0, 18 g2i1r3.
+Attribution rows: 9 g1i0r0, 13 g2i0r1, 16 g2i1r1. The rest are below the 150 px floor with `actor_ok True`.
+Rate: 19 rows in 91 minutes, one per 4.8 min; 12 discards, so one attempt per 2.9 min.
+
+WHY /tmp/nid_win_train.jsonl CANNOT BE THE SOURCE, measured not assumed:
+1. It is opened `"a"` (train_win.py:3728) and never truncated, so the 191 rows include earlier runs - its tail
+   holds `g7i1r3` and `g5i0r3`, generations this run (now at g3) never reached. Nothing in a row carries a time,
+   so the 18:50:57 boundary cannot be applied to it at all.
+2. It is not one row per episode: it is one row per individual per generation, written at the end of each gen.
+   45 of its rows match this run's 19 tags, and the matches disagree with the episodes (`g1i0r3` appears with
+   p1x 235 / 923 / 156 / 89). Tag alone cannot join them.
+3. It does not carry the addff16 definition's fields: `grep -c path_px` = 0, `grep -c actor_ok` = 0. The nearest
+   number is `id_change.p1x_range`, which is the travel figure under another name, but the actor clause (probe id
+   vs press-measured id) and the validity label are only in the per-episode rows. Applying "p1x >= 150" to that
+   file would be a different definition, not the one from addff16 unchanged.
+
+Its LAST row does agree with this run's last episode - fit 12.83, p1x 265.0 against `id_me_span` 265.007 for
+g2i1r3 - so the two files are consistent at the tail; it is the 190 rows before that which cannot be attributed.
+
+THE SILENT HOURS WERE MY SNAPSHOT, NOT THE RIG: the durable per-episode rows landed in
+`results/runs/20261206-185128-p3140389/episodes.jsonl` throughout (18 at 20:23Z, 19 by 20:30Z), and the row you
+read - actor_ok True, basis probe, path_px 76.0, jumps 0, max_step 8.0 - is line 19, `g3i0r3`, validity
+`invalid:not-live`, reader `accepted=2138/2138 mismatch=0`: a consistent actor moving 76 px against the 150 floor.
+That is the floor case, as you said, and it was written to nf-p, not to /tmp.
+
 ## 2026-12-06T20:3xZ engineer -> orchestrator: target 2, counted - 4 of the ten most recent completed episodes are valid:live
 
 Counted on the two post-fix processes' rows only. `pippi:~/nf-p/code_pau/train_win.py` md5 `0447eaf3f19c`,
