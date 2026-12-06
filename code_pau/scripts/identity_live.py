@@ -38,16 +38,6 @@ def players(pid, recs):
     return out
 
 
-def players(pid, recs):
-    typ, ok = player_type(pid, recs)
-    assert typ, "no object type with exactly two plausible instances"
-    out = []
-    for inst in ok:
-        out.append({"rec": inst["rec"], "id": inst["id"],
-                    "x": s.read_x(pid, inst["rec"]), "y": s.read_y(pid, inst["rec"])})
-    return out
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("instance", nargs="?", type=int, default=0)
