@@ -32,6 +32,7 @@ import neuro
 import train_state as TS
 from tools.outcome_events import ARENA_ROOMS
 from tools import travel as _travel
+from tools import identity as _ident
 from tools import hold_liveness_gate as _hlg
 
 # Critic 2026-11-29T00:57Z step 4: the death outcome comes from the game's own player
@@ -194,7 +195,7 @@ ME_TYPE, THEM_TYPE = 244, 155
 # measurement at the top of every episode and drives _roles() for that episode.
 _MEASURED_TYPE = None
 # {"type","id"} of the record that answered our own `d` in this episode, or None. The id is what
-# names OUR fighter when the type word does not (see _pick_pair).
+# names OUR fighter when the type word does not (see _pair_from_identity).
 _MEASURED_ACTOR = None
 # ids of census records that changed x in the last couple of seconds (set by the probe's re-arm loop,
 # the only place with history). None until something has been observed.
@@ -208,7 +209,7 @@ try:
     from tools.fast_state import LIVE_Y as _LIVE_Y, LIVE_Y_BAND as _LIVE_Y_BAND
 except Exception:                       # pragma: no cover - constants only
     _LIVE_Y, _LIVE_Y_BAND = 192.0, 24.0
-# Why the last _pick_pair refused (or how it chose). Printed with the census, so a refused episode
+# Why the last pair decision refused (or how it chose). Printed with the census, so a refused episode
 # says so in the log instead of spending a window on a record nobody pressed.
 _PICK_WHY = None
 _OUR_KEY = "d"             # the key that drives our fighter this launch (see round_now)             # a fighter record's y band; overlays sit at y=74..96 (see round_pick)
@@ -224,7 +225,7 @@ def _roles(d):
     if not d:
         return d
     # ONE ROLE DECISION, NOT TWO. `read_state_direct` assigns me/them from the record that answered
-    # our key (_pick_pair) and marks the dict; swapping it again here by the measured TYPE inverted
+    # our key (_pair_from_identity) and marks the dict; swapping it again here by the measured TYPE inverted
     # every row - measured 2026-12-03T04:1xZ, `g0i0r1 me=[1323..1362]` was the arrows-driven record
     # while our own fighter (which moved +68 px on `d`) was `them`. The file and read_pair sources
     # still carry object 155 in the p1 field, so they still come through here.
@@ -595,7 +596,7 @@ def read_state_direct(iid):
             "me_x": me["x"], "me_y": me["y"],
             "have154": 1 if them else 0, "have242": 1, "src": "census", "seq": None,
             "me_id": me.get("id"), "them_id": (them or {}).get("id"),
-            "roles_set": True}          # _pick_pair already put OUR record in me: do not swap again
+            "roles_set": True}          # _pair_from_identity already put OUR record in me: do not swap again
 
 
 # WHERE THE PREVIOUS BEST LIVES (supervisor 2026-12-05T21:15Z item 2). This file is the only carrier
@@ -665,105 +666,71 @@ def warm_start(pop, seed, path=WARM_SEED, jitter=0.06, verbose=True):
     return n
 
 
-def _pick_pair(recs, measured_id=None, measured_type=None, moving_ids=None, in_arena=False):
-    """(me, them) from the records: the record that ANSWERED our key wins, then the fighting height.
+def _pair_from_identity(gp, recs, measured_id=None, measured_type=None):
+    """(me, them) from the ENGINE'S OWN instance list, or (None, None) with a loud reason.
 
-    MEASURED 2026-12-03T04:1x-04:4xZ. In a live round the type word does not name the fighter:
-    pressing `d` moved record 106118 (type 244, x=1122->1190, y=192) by +68 px while the arrows moved
-    106229 (type 155, y=160), and one snapshot of the same room held two records with the SAME word
-    (both 244). So:
-      1. measured_id present in the census -> me is that record, them the nearest other record (two
-         fighters in a round are the closest pair; the nearest other record is the opponent, not a
-         roster sprite several hundred px away);
-      2. else the cross-type pair CLOSEST TO THE FIGHTING HEIGHT first, then the closest pair;
-      3. else (no cross-type pair) the record of our type nearest the fighting height.
+    THE CENSUS NO LONGER DECIDES THE PAIR (step 3, 2026-12-06). Everything this file used to do here -
+    the type word, the fighting height, the nearest cross-type pair, the refusal when the measured
+    record had left the census - was our own reconstruction of a fact the game keeps in one list.
+    `tools.identity` reads that list: from a record, the object definition (`nidstate.type_of_record`)
+    -> `instances_of_type` -> the instances that pass `identity.plausible`, and a live match has
+    exactly two of them. `scripts/identity_live.py` is the live acceptance test for the claim.
 
-    THE HEIGHT COMES BEFORE THE DISTANCE (critic 472e3b6, 2026-12-05T07:2xZ). The rule was "closest
-    cross-type pair" alone, which is a menu rule: in `20261205-031005` four not-live rows carried
-    `me` on a y=160 roster record (ids 102931/102934/102937/102940 at x 168-189, a new id every
-    episode) with the fighters standing at y=192, and in `20261205-065611` three rows carried
-    102833/102698 - the y=96 HUD pair, whose 33 px separation beat fighters standing 192 px apart.
-    Rows are refused rather than bound to a stranger when the press test named a record that is no
-    longer in the census and the best pair left is off the fighting height.
+    WHAT THAT FIXES, all of it measured on 2026-12-05:
+      * a pair holding two records of ONE type word, so the probe refused to start ("pair is not one
+        155 and one 244") - the identity list has the two fighters, whatever their type words say
+        (the live log today prints "me=obj155 ... them=obj155");
+      * a row bound to a roster sprite at y=160 or the y=96 HUD pair, because those were nearer;
+      * a within-arena refusal to bind two records that ARE the two fighters (LIMITATIONS L79).
+
+    ORIENTATION is still the press test, and this is deliberate: nothing in the instance list says
+    which of the two we command. `measured_id` (the record our own `d` moved this episode) names it;
+    failing that, `measured_type` when it matches exactly ONE of the two. Neither is present -> the
+    pair is NOT guessed: (None, None) and the reason, so the episode is a no_match with a log line
+    instead of a row describing a stranger. The old code fell through to `measured_type or 155`, which
+    is how the opponent's travel was written into `me_*` (see `ident_measure` below).
     """
     global _PICK_WHY
     _PICK_WHY = None
     if not recs:
         _PICK_WHY = "the census is empty"
         return None, None
-    if measured_id is not None:
-        hit = next((r for r in recs if r.get("id") == measured_id), None)
-        if hit is not None:
-            others = [r for r in recs if r is not hit]
-            if not others:
-                return hit, None
-            # THE OPPONENT IS THE OTHER TYPE WORD (measured 2026-12-05T09:4xZ, run 20261205-093329
-            # g0i1r3: our actor 104158 (244, y=192) with the nearest other record being 103158, also a
-            # 244 at y=160, 82 px away against the real opponent 103820 (155) 294 px away). The pair
-            # then held two records of one type, `_by` keyed by type collapsed them, and the log said
-            # `probe not started (pair is not one 155 and one 244)` - no travel, no reward, one more
-            # not-live row. `tools/fast_state.pick_pair` has always filtered cross-type here; this
-            # function did not.
-            cross = [r for r in others if r.get("type") != hit.get("type")]
-            # THE OPPONENT IS A RECORD THAT MOVES WITH THE GAME. Measured 2026-12-03T05:4xZ
-            # (supervisor): the opponent 103568 stood at y=160 while we stood at y=192, so a floor test
-            # alone cannot find it, and a roster sprite can be nearer in x (sprite 999001 at (1210,136)
-            # is 65 px from us against the opponent's 213). So: prefer records seen moving, then records
-            # on the round floor over the select overlay's sprites (y=96..160), then the nearest.
-            pool = [r for r in cross if r["id"] in moving_ids] if moving_ids else []
-            if not pool:
-                pool = cross or others
-            try:
-                from tools.entry_health import FLOOR_Y as _FLOOR_Y
-                floor = [r for r in pool if r["y"] >= _FLOOR_Y]
-            except Exception:
-                floor = []
-            pool = floor or pool
-            them = min(pool, key=lambda r: abs(r["x"] - hit["x"]) + abs(r["y"] - hit["y"]))
-            return hit, them
-    def _h(r):
-        return abs(r.get("y", 0.0) - _LIVE_Y)
-
-    ours = measured_type if measured_type in (155, 244) else 155
-    pairs = [(a, b) for a in recs for b in recs
-             if a["id"] != b["id"] and a.get("type") != b.get("type")]
-    if pairs:
-        # furthest record from the fighting height first, then the nearer of the two, then distance
-        a, b = min(pairs, key=lambda p: (max(_h(p[0]), _h(p[1])), _h(p[0]) + _h(p[1]),
-                                         abs(p[0]["x"] - p[1]["x"]) + abs(p[0]["y"] - p[1]["y"])))
-        if (measured_id is not None and max(_h(a), _h(b)) > _LIVE_Y_BAND and not in_arena):
-            # OUR MEASURED FIGHTER IS GONE AND EVERY PAIR LEFT IS OFF THE FLOOR: refuse - but ONLY
-            # OUTSIDE AN ARENA. The refusal was written to keep a row off a roster sprite (y=160)
-            # or the HUD pair (y=96) in a MENU, and it was firing inside arenas too: measured
-            # 2026-12-05T20:0xZ, cycle `soak_loop_20261205-200030`, the census held exactly two
-            # records - (103748, 155, x1440, y160) and (102639, 244, x1136, y192), one per type -
-            # and `pair pick: measured id 102752 left the census and the best pair (103748,102639)
-            # is 32 px off y=192 -> REFUSED` repeated for the whole cycle: 6 of 7 rows no_match.
-            # Inside an arena this is wrong, and this file's own measurement says so: fighters
-            # stand at y=160 in a fresh entry (round_pick docstring, 2026-12-03T04:06Z, the opponent
-            # at y=160 while we stood at y=192). Two cross-type records in an arena are the two
-            # fighters; the height now orders the choice and never vetoes it, exactly as an earlier
-            # critic ruled for a measurement-less READY pair.
-            _PICK_WHY = (f"measured id {measured_id} left the census and the best pair "
-                         f"({a['id']},{b['id']}) is {max(_h(a), _h(b)):.0f} px off y={_LIVE_Y:.0f}"
-                         f"; outside an arena that pair is refused, inside it it binds")
-            return None, None
-        _PICK_WHY = (f"cross-type pair {a['id']}/{b['id']} "
-                     f"{[round(_h(a)), round(_h(b))]} px off y={_LIVE_Y:.0f}"
-                     + ("" if max(_h(a), _h(b)) <= _LIVE_Y_BAND
-                        else ("; inside an arena, so the height orders rather than vetoes"
-                              if in_arena else "; off the fighting height, left to the press test")))
-        return ((a, b) if a["type"] == ours else (b, a))
-    _PICK_WHY = f"no cross-type pair (types {sorted({r.get('type') for r in recs})})"
-    me = min([r for r in recs if r.get("type") == ours] or recs, key=_h)
-    them = next((r for r in recs if r.get("type") != me.get("type")), None)
+    if not gp:
+        _PICK_WHY = "no game pid: the instance list is read through the game process"
+        return None, None
+    seeds = [r["addr"] for r in recs if r.get("id") == measured_id and r.get("addr")]
+    seeds += [r["addr"] for r in recs if r.get("addr") and r.get("addr") not in seeds]
+    found, why = _ident.players(gp, seeds)
+    if not found:
+        _PICK_WHY = (f"engine instance list: {why}; the type word is not a fallback "
+                     f"(census {[(r['id'], r['type']) for r in recs]})")
+        return None, None
+    by_id = {r["id"]: r for r in recs}
+    out = []
+    for f in found:
+        r = by_id.get(f["id"]) or {}
+        out.append({"id": f["id"], "x": f["x"], "y": f["y"], "addr": r.get("addr") or f["rec"],
+                    "type": r.get("type")})
+    me = next((r for r in out if measured_id is not None and r["id"] == measured_id), None)
+    if me is None and measured_type in (155, 244):
+        cand = [r for r in out if r["type"] == measured_type]
+        me = cand[0] if len(cand) == 1 else None
+    if me is None:
+        _PICK_WHY = (f"engine instance list: {why}; the two players are "
+                     f"{[(r['id'], r['type']) for r in out]} and nothing names OUR side "
+                     f"(measured id {measured_id}, measured type {measured_type}) -> not guessed")
+        return None, None
+    them = next((r for r in out if r is not me), None)
+    _PICK_WHY = (f"engine instance list: {why}; me=id {me['id']} them=id {them['id']} "
+                 f"(types {me['type']}/{them['type']})")
     return me, them
 
 
 def _measured_type():
     """The type word of the fighter we command: this episode's measurement, else the last one.
 
-    ONE SOURCE FOR FOUR READERS. `_pick_pair` used `measured_type or 155` as its last resort, so a
+    ONE SOURCE FOR FOUR READERS. The retired census picker used `measured_type or 155` as its last
+    resort, so a
     launch whose object is 244 (measured at entry, id then gone from the census) read the OBJ155
     record as ours and wrote the opponent's travel into `me_*` (see `ident_measure`). The entry
     measurement is the stronger one and `_MEASURED_ACTOR` already survives a no-measure episode, so
@@ -818,10 +785,9 @@ def _census_pair(iid):
             _room = read_room_now(iid)
         except Exception:
             _room = None
-        me, them = _pick_pair(recs,
-                              measured_id=(_MEASURED_ACTOR or {}).get("id"),
-                              measured_type=_measured_type(), moving_ids=_MOVING_IDS,
-                              in_arena=(_room in ARENA_ROOMS))
+        me, them = _pair_from_identity(gp, recs,
+                                       measured_id=(_MEASURED_ACTOR or {}).get("id"),
+                                       measured_type=_measured_type())
         if _PICK_WHY:
             print(f"pair pick: {_PICK_WHY}" + ("  -> REFUSED" if not (me and them) else ""),
                   flush=True)
@@ -1472,8 +1438,8 @@ def ident_measure(pid, log=print, tag="?"):
     global _MEASURED_TYPE, _MEASURED_ACTOR
     # A NO-MEASURE EPISODE MUST NOT FORGET WHICH OBJECT IS OURS. This used to clear _MEASURED_TYPE
     # whenever the episode's press test measured nothing, while KEEPING _MEASURED_ACTOR by design (see
-    # the comment below). The pair then disagreed: _pick_pair's measured-id branch missed (the id was
-    # gone from the census), `measured_type` was None, it fell through to `ours = measured_type or 155`,
+    # the comment below). The pair then disagreed: the census picker's measured-id branch missed (the id
+    # was gone from the census), `measured_type` was None, it fell through to `ours = measured_type or 155`,
     # and every sample described the OBJ155 record as us. Measured 2026-12-05T02:1xZ, run
     # 20261205-020203-p1808029 row g0i0r2: the probe said "me obj244 id 102939" while the row's own
     # sample said "src=census me_id=102936 them_id=102939 me_x=460.0" - 102936 is the obj155 record at
@@ -1794,9 +1760,9 @@ def _probe_rearm(mgr, id_probe, tag="", log=print, stale_s=2.0):
                 break
         else:
             return False                     # both watched records are present and moving: nothing to do
-        me, them = _pick_pair(recs, measured_id=(_MEASURED_ACTOR or {}).get("id"),
-                              measured_type=_measured_type(), moving_ids=_MOVING_IDS,
-                              in_arena=(room_now() in ARENA_ROOMS))
+        me, them = _pair_from_identity(gp, recs,
+                                       measured_id=(_MEASURED_ACTOR or {}).get("id"),
+                                       measured_type=_measured_type())
         if not (me and them):
             return False
         if _dd.set_watch(gp, _probe_watch_addrs(me, them)):
@@ -2973,6 +2939,13 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     # read:room_counter, read:room_counter+ready_tally,
                     # inferred:room_transition_direction, none - never an unlabelled mixture.
                     "outcome_basis": _oc["basis"],
+                    # WHICH PAIR THIS ROW WATCHED, AND WHY (supervisor 2026-12-06T01:02Z). The census
+                    # picker wrote its reason only to the log (`pair pick: ...`), so a stored row could
+                    # not say which rule drew its pair. The pair now comes from the engine's instance
+                    # list; this field carries that decision's own words (the object definition, the
+                    # seed, and both ids) beside `me_id`/`them_id`, which name the pair itself. Last
+                    # decision before the row was built - the one in force for it.
+                    "pair_why": _PICK_WHY,
                     # WHICH KIND OF FITNESS THIS IS (supervisor 2026-12-05T21:02Z items 1-2). A row
                     # that played and saw no boundary keeps `outcome_term: absent` (it must not
                     # borrow an outcome it did not observe) and says here that its fitness is shaping

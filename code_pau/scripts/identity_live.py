@@ -23,35 +23,19 @@ import nidlinux as n  # noqa: E402
 import nidstate as s  # noqa: E402
 
 
-def plausible(pid, rec):
-    """The five discriminators that killed every junk pair during Gate A."""
-    raw = n.memory_many(pid, [(rec + 0x80, 0x80, "/tmp/id_rec.bin")])[0]
-    if raw is None or len(raw) < 0x80:
-        return False
-    typ, anim = struct.unpack_from("<I", raw, 0x88 - 0x80)[0], struct.unpack_from("<I", raw, 0xBC - 0x80)[0]
-    facing, x, y = (struct.unpack_from("<f", raw, off - 0x80)[0] for off in (0xD8, 0xEC, 0xF0))
-    return (typ > 0x10000 and 0 < anim < 10000 and facing in (-1.0, 1.0)
-            and 0.0 <= x <= 2200.0 and 15.0 <= y <= 300.0)
+# THE DISCRIMINATORS AND THE TYPE LOOKUP LIVE IN ONE PLACE (2026-12-06): `tools/identity`. This file
+# used to carry its own copy of `plausible()` and `player_type()` while `train_win` carried a third,
+# census-based pair rule - two readers of one fact. `identity.players` is the reader now; this script
+# is its live acceptance test, so it must exercise the shipped code, not a private clone of it.
+from tools import identity as ident          # noqa: E402
 
 
-def player_type(pid, recs):
-    """The object definition whose instance list is exactly the two players.
-
-    A seed record can belong to any object (swords, particles: a 13-instance list was found
-    this way), so the type is chosen by shape: exactly two instances that pass the record test.
-    """
-    seen = {}
-    for rec, _x, _y, _t in recs[:24]:
-        typ = s.type_of_record(pid, rec)
-        if not typ or typ in seen:
-            continue
-        chain = s.instances_of_type(pid, typ)
-        ok = [i for i in chain if plausible(pid, i["rec"])]
-        seen[typ] = ok
-        print(f"   type {typ:#x}: {len(chain)} instances, {len(ok)} plausible")
-        if len(ok) == 2:
-            return typ, ok
-    return None, None
+def players(pid, recs):
+    """The two players, via `tools.identity` - asserts rather than returning a half pair."""
+    out, why = ident.players(pid, [r[0] for r in recs])
+    print(f"   identity: {why}")
+    assert out, f"no object type with exactly two plausible instances: {why}"
+    return out
 
 
 def players(pid, recs):

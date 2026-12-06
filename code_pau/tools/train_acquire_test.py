@@ -121,164 +121,133 @@ class AcquireLiveAccept(unittest.TestCase):
 
 
 
-class PickPair(unittest.TestCase):
-    """The pair rule on the census measured 2026-12-03T04:1xZ, where the type word does not name us.
+class _FakeIdentity:
+    """Stands in for `tools.identity.players`: the walk the engine would return for this process."""
 
-    Pressing `d` moved record 106118 (type 244, x 1122 -> 1190, y=192) by +68 px; the arrow keys moved
-    106229 (type 155, y=160). The row's `me` was the arrows-driven record under the type-word rule.
+    def __init__(self, players=None, why="type 0x16e9a00 (seed 0x18f2200)"):
+        self.players = list(players or [])
+        self.why = why
+        self.calls = []
+
+    def __call__(self, gp, seeds, max_seeds=6):
+        self.calls.append((gp, list(seeds)))
+        return list(self.players), self.why
+
+
+class PairFromIdentity(unittest.TestCase):
+    """STEP 3 (2026-12-06): the pair comes from `nidstate.instances_of_type` / `instance_chain`, read
+    through `tools.identity`, and the census no longer decides it.
+
+    What is gone with the census picker: the type word as a discriminator, the fighting height, the
+    nearest cross-type pair, and the fallback `measured_type or 155`. What stays: OUR side is named by
+    the press test (`measured_id`, else a `measured_type` that matches exactly one of the two), and
+    when nothing names it the pair is refused outright rather than guessed at.
+
+    The census measured 2026-12-03T04:1xZ is kept below as the *census*: pressing `d` moved 106118
+    (244, y=192, +68 px) while the arrows moved 106229 (155, y=160). The walk's answer no longer
+    depends on any of those coordinates.
     """
 
-    RECS = [{"id": 106229, "type": 155, "x": 1323.0, "y": 160.0},
-            {"id": 106121, "type": 155, "x": 1025.0, "y": 192.0},
-            {"id": 105937, "type": 155, "x": 1097.0, "y": 136.0},
-            {"id": 105934, "type": 244, "x": 885.0, "y": 136.0},
-            {"id": 106118, "type": 244, "x": 1239.0, "y": 192.0}]
+    CENSUS = [{"id": 106118, "type": 244, "x": 1239.0, "y": 192.0, "addr": 0x18f2200},
+              {"id": 106121, "type": 155, "x": 1025.0, "y": 192.0, "addr": 0x18f2400},
+              {"id": 106229, "type": 155, "x": 1323.0, "y": 160.0, "addr": 0x18f2600},
+              {"id": 105937, "type": 155, "x": 1097.0, "y": 136.0, "addr": 0x18f2800}]
+    WALK = [{"rec": 0x18f2200, "id": 106118, "x": 1239.0, "y": 192.0},
+            {"rec": 0x18f2400, "id": 106121, "x": 1025.0, "y": 192.0}]
 
-    def test_measured_id_wins_over_the_type_word(self):
-        me, them = TW._pick_pair(self.RECS, measured_id=106118, measured_type=244)
+    def setUp(self):
+        self._real = TW._ident.players
+        self.fake = _FakeIdentity(self.WALK)
+        TW._ident.players = self.fake
+
+    def tearDown(self):
+        TW._ident.players = self._real
+
+    def test_the_measured_id_names_our_side(self):
+        me, them = TW._pair_from_identity(4242, self.CENSUS, measured_id=106118, measured_type=244)
+        self.assertEqual((me["id"], them["id"]), (106118, 106121))
+        self.assertIn("engine instance list", TW._PICK_WHY)
+        self.assertIn("me=id 106118", TW._PICK_WHY)
+
+    def test_the_walk_decides_even_when_the_census_geometry_disagrees(self):
+        """A nearer record OUTSIDE the walk (a sprite 30 px away, the opponent 294 px) cannot become
+        `them`: the walk holds the two players. This is the 2026-12-05T09:4xZ defect (a pair holding
+        one type word, so the probe refused to start) and the 07:2xZ one (the y=96 HUD pair 33 px
+        apart) in one case - the coordinates are not consulted any more."""
+        census = list(self.CENSUS) + [{"id": 999001, "type": 155, "x": 1210.0, "y": 136.0,
+                                       "addr": 0x18f2a00}]
+        me, them = TW._pair_from_identity(4242, census, measured_id=106118, measured_type=244)
+        self.assertEqual((me["id"], them["id"]), (106118, 106121))
+
+    def test_two_players_of_ONE_type_word_are_the_pair(self):
+        """The live log today prints `me=obj155 ... them=obj155`: both fighters share a type word. The
+        old picker's cross-type demand turned that into `probe not started (pair is not one 155 and one
+        244)`; the walk has the two players either way."""
+        census = [{"id": 7, "type": 155, "x": 100.0, "y": 192.0, "addr": 0x18f2200},
+                  {"id": 8, "type": 155, "x": 900.0, "y": 160.0, "addr": 0x18f2400}]
+        self.fake.players = [{"rec": 0x18f2200, "id": 7, "x": 100.0, "y": 192.0},
+                             {"rec": 0x18f2400, "id": 8, "x": 900.0, "y": 160.0}]
+        me, them = TW._pair_from_identity(4242, census, measured_id=7, measured_type=155)
+        self.assertEqual((me["id"], them["id"]), (7, 8))
+        self.assertEqual({me["type"], them["type"]}, {155})
+
+    def test_the_measured_type_orientates_when_the_measured_id_is_gone(self):
+        """A new round reallocates the records: the press test's id is gone but its type word still
+        matches exactly one of the two."""
+        me, them = TW._pair_from_identity(4242, self.CENSUS, measured_id=999999, measured_type=244)
         self.assertEqual(me["id"], 106118)
+        self.assertEqual(them["id"], 106121)
 
-    def test_opponent_is_the_nearest_floor_record_not_a_roster_sprite(self):
-        me, them = TW._pick_pair(self.RECS, measured_id=106118, measured_type=244)
-        self.assertEqual(them["id"], 106121)          # (1025,192), not 105937 at (1097,136)
-
-    def test_two_records_of_the_same_type_word(self):
-        recs = [{"id": 1, "type": 244, "x": 800.0, "y": 192.0},
-                {"id": 2, "type": 244, "x": 900.0, "y": 192.0}]
-        me, them = TW._pick_pair(recs, measured_id=1, measured_type=244)
-        self.assertEqual((me["id"], them["id"]), (1, 2))
-
-    def test_type_word_still_used_when_nothing_was_measured(self):
-        me, them = TW._pick_pair(self.RECS, measured_id=None, measured_type=155)
-        self.assertEqual(me["type"], 155)
-
-    def test_unknown_measured_id_falls_back(self):
-        me, them = TW._pick_pair(self.RECS, measured_id=999999, measured_type=244)
-        self.assertEqual(me["type"], 244)
-
-
-class PickPairOnTheLoggedCensus(unittest.TestCase):
-    """The census rows the supervisor read out of logs/train_win_20261203T040624Z.log.
-
-    Identity was measured (actor=244 id 103457, on the floor at y=192, x 1156->1201) with the opponent
-    103568 (type 155, y=160) moving 1338->1382, while the probe watched 155 id 102833 (a parked sprite
-    at x=1889, y=96) and 244 id 102698 (absent from the census). Expected pair: me=103457, them=103568.
-    """
-
-    def test_logged_rows(self):
-        recs = [{"id": 103457, "type": 244, "x": 1201.0, "y": 192.0},
-                {"id": 103568, "type": 155, "x": 1382.0, "y": 160.0}]
-        me, them = TW._pick_pair(recs, measured_id=103457, measured_type=244,
-                                 moving_ids={103457, 103568})
-        self.assertEqual((me["id"], them["id"]), (103457, 103568))
-
-    def test_logged_rows_with_a_nearer_roster_sprite(self):
-        """A sprite nearer in x than the opponent must not become `them` when we are on the floor."""
-        recs = [{"id": 103457, "type": 244, "x": 1201.0, "y": 192.0},
-                {"id": 103568, "type": 155, "x": 1382.0, "y": 160.0},
-                {"id": 999001, "type": 155, "x": 1210.0, "y": 136.0}]
-        me, them = TW._pick_pair(recs, measured_id=103457, measured_type=244,
-                                 moving_ids={103457, 103568})     # the sprite is not moving
-        self.assertEqual(them["id"], 103568)
-
-
-class PickPairAtTheFightingHeight(unittest.TestCase):
-    """Height beats distance (critic 472e3b6, 2026-12-05T07:2xZ): the four not-live rows of run
-    `20261205-031005` carried `me` on a y=160 roster record (ids 102931/102934/102937/102940 at
-    x 168-189, a new id every episode) with the fighters at y=192, and run `20261205-065611` put
-    `me` on the y=96 HUD pair because those two records are only 33 px apart.
-
-    Falsifier: with the pre-patch rule (closest cross-type pair, no height) each of these returns the
-    roster/HUD pair.
-    """
-
-    # the census printed by the live run (`logs/soak_loop_20261205-065607.log`, g4)
-    HUD_AND_FIGHTERS = [{"id": 104269, "type": 155, "x": 959.0, "y": 192.0},
-                        {"id": 102833, "type": 155, "x": 1889.0, "y": 96.0},
-                        {"id": 103820, "type": 155, "x": 778.0, "y": 160.0},
-                        {"id": 103158, "type": 244, "x": 975.0, "y": 160.0},
-                        {"id": 104158, "type": 244, "x": 1151.0, "y": 192.0},
-                        {"id": 102698, "type": 244, "x": 1922.0, "y": 96.0},
-                        {"id": 103977, "type": 244, "x": 513.0, "y": 128.0}]
-
-    def test_the_fighters_beat_a_closer_hud_pair(self):
-        me, them = TW._pick_pair(self.HUD_AND_FIGHTERS, measured_id=None, measured_type=244)
-        self.assertEqual({me["id"], them["id"]}, {104158, 104269})
-        self.assertEqual((me["y"], them["y"]), (192.0, 192.0))
-        self.assertEqual(me["type"], 244, "measured_type still names which of the pair is ours")
-
-    def test_a_measured_record_that_left_the_census_is_not_replaced_by_a_roster_record(self):
-        """The 031005 shape: a select screen, no fighter at the fighting height, and the id the press
-        test named is gone. Refuse - the row then says no probe started instead of describing a menu."""
-        select = [{"id": 102931, "type": 155, "x": 186.0, "y": 160.0},
-                  {"id": 102928, "type": 244, "x": 1200.0, "y": 160.0}]
-        me, them = TW._pick_pair(select, measured_id=103346, measured_type=155)
-        self.assertIsNone(me)
-        self.assertIsNone(them)
-        self.assertIn("left the census", TW._PICK_WHY)
-        self.assertIn("off y=192", TW._PICK_WHY)
-
-    def test_the_same_census_INSIDE_an_arena_is_the_fighter_pair(self):
-        """Measured 2026-12-05T20:0xZ, cycle `soak_loop_20261205-200030`: the census held exactly two
-        records, (103748, 155, x1440, y160) and (102639, 244, x1136, y192) - one per type - and the
-        picker refused for the whole cycle (`measured id 102752 left the census and the best pair is
-        32 px off y=192`), 6 of 7 rows `no_match`. Inside an arena that is wrong: this file's own
-        `round_pick` docstring records fighters at y=160 in a fresh entry (2026-12-03T04:06Z, the
-        opponent at y=160 while we stood at y=192). The height ORDERS the pair; it cannot veto it
-        inside an arena."""
-        arena = [{"id": 103748, "type": 155, "x": 1440.0, "y": 160.0},
-                 {"id": 102639, "type": 244, "x": 1136.0, "y": 192.0}]
-        me, them = TW._pick_pair(arena, measured_id=102752, measured_type=244, in_arena=True)
-        self.assertEqual({me["id"], them["id"]}, {103748, 102639})
-        self.assertEqual(me["type"], 244, "the measured type still names which of the pair is ours")
-        self.assertIn("orders rather than vetoes", TW._PICK_WHY)
-
-    def test_the_refusal_still_returns_BOTH_none(self):
-        """The refusal branch must RETURN, not merely set `_PICK_WHY`: a patch on 2026-12-05T22:1xZ
-        dropped the return, so every refusal in every room fell through to the pair branch and was
-        reported as an acceptance with the refusal text overwritten - the assertion above caught it."""
-        select = [{"id": 102931, "type": 155, "x": 186.0, "y": 160.0},
-                  {"id": 102928, "type": 244, "x": 1200.0, "y": 160.0}]
-        me, them = TW._pick_pair(select, measured_id=103346, measured_type=155, in_arena=False)
+    def test_nothing_naming_our_side_is_refused_NOT_guessed(self):
+        """Both records are 244 and the measured id is gone: the old code fell through to
+        `measured_type or 155` and wrote the opponent's travel into `me_*` (see `ident_measure`). Now
+        it refuses, loudly, and returns BOTH None (the 2026-12-05T22:1xZ lesson: a patch that dropped
+        the return turned every refusal into an acceptance)."""
+        census = [{"id": 7, "type": 244, "x": 100.0, "y": 192.0, "addr": 0x18f2200},
+                  {"id": 8, "type": 244, "x": 900.0, "y": 160.0, "addr": 0x18f2400}]
+        self.fake.players = [{"rec": 0x18f2200, "id": 7, "x": 100.0, "y": 192.0},
+                             {"rec": 0x18f2400, "id": 8, "x": 900.0, "y": 160.0}]
+        me, them = TW._pair_from_identity(4242, census, measured_id=999999, measured_type=244)
         self.assertIsNone(me, "a refusal must return None for me")
         self.assertIsNone(them, "a refusal must return None for them")
-        self.assertIn("left the census", TW._PICK_WHY)
+        self.assertIn("not guessed", TW._PICK_WHY)
 
-    def test_a_cross_type_pair_off_the_floor_still_arms_when_nothing_was_measured(self):
-        """Height ORDERS, it never vetoes without a measurement (critic 2026-12-04T23:41Z): a READY
-        screen with both fighters at y=128 is legitimate and must still be watched."""
-        ready = [{"id": 103276, "type": 155, "x": 468.0, "y": 128.0},
-                 {"id": 103158, "type": 244, "x": 301.0, "y": 128.0}]
-        me, them = TW._pick_pair(ready, measured_id=None, measured_type=155)
-        self.assertEqual({me["id"], them["id"]}, {103276, 103158})
-        self.assertIn("press test", TW._PICK_WHY)
+    def test_one_instance_is_refused(self):
+        self.fake.players = self.WALK[:1]
+        me, them = TW._pair_from_identity(4242, self.CENSUS, measured_id=106118, measured_type=244)
+        self.assertIsNone(me)
+        self.assertIsNone(them)
 
-    def test_the_opponent_is_the_other_type_word_even_when_our_own_type_is_nearer(self):
-        """Measured 2026-12-05T09:4xZ, run `20261205-093329` g0i1r3: our actor 104158 (244, y=192) and
-        the nearest other record a 244 at (975,160), 82 px away, while the real opponent 103820 (155)
-        stood 294 px away. The pair then held one type, `_by` collapsed to a single key and the log said
-        `probe not started (pair is not one 155 and one 244)` - no travel, no reward.
+    def test_three_instances_is_refused(self):
+        self.fake.players = self.WALK + [{"rec": 0x18f2600, "id": 106229, "x": 1323.0, "y": 160.0}]
+        me, them = TW._pair_from_identity(4242, self.CENSUS, measured_id=106118, measured_type=244)
+        self.assertIsNone(me)
+        self.assertIsNone(them)
 
-        Falsifier: with the pre-patch rule (nearest of any type) `them` is 103158, same type as us.
-        """
-        census = [{"id": 104158, "type": 244, "x": 1025.0, "y": 192.0},
-                  {"id": 103158, "type": 244, "x": 975.0, "y": 160.0},
-                  {"id": 103820, "type": 155, "x": 763.0, "y": 160.0},
-                  {"id": 103977, "type": 244, "x": 513.0, "y": 128.0}]
-        me, them = TW._pick_pair(census, measured_id=104158, measured_type=244)
-        self.assertEqual(me["id"], 104158)
-        self.assertEqual(them["id"], 103820)
-        self.assertEqual(them["type"], 155)
-        # and the caller can now build the two-key mapping it needs
-        self.assertEqual({me["type"], them["type"]}, {155, 244})
+    def test_the_measured_record_is_the_first_seed(self):
+        """`type_of_record` costs a full memory dump, so the seed order matters: the record the press
+        test measured is tried first, then the rest of the census."""
+        TW._pair_from_identity(4242, self.CENSUS, measured_id=106229, measured_type=155)
+        self.assertEqual(self.fake.calls[0][1][0], 0x18f2600)
+        self.assertNotIn(0x18f2600, self.fake.calls[0][1][1:])
 
-    def test_a_census_with_no_cross_type_partner_still_returns_our_record(self):
-        """One type word only: `them` is the nearest other record, and the caller's own check refuses it."""
-        same = [{"id": 1, "type": 244, "x": 10.0, "y": 192.0},
-                {"id": 2, "type": 244, "x": 20.0, "y": 160.0}]
-        me, them = TW._pick_pair(same, measured_id=1, measured_type=244)
-        self.assertEqual(me["id"], 1)
-        self.assertEqual(them["id"], 2)
+    def test_no_game_pid_is_refused(self):
+        me, them = TW._pair_from_identity(None, self.CENSUS, measured_id=106118, measured_type=244)
+        self.assertIsNone(me)
+        self.assertIn("no game pid", TW._PICK_WHY)
+        self.assertEqual(self.fake.calls, [], "the walk is not attempted without a process")
+
+    def test_an_empty_census_is_refused(self):
+        me, them = TW._pair_from_identity(4242, [], measured_id=None, measured_type=None)
+        self.assertIsNone(me)
+        self.assertIn("census is empty", TW._PICK_WHY)
+
+    def test_the_row_records_which_pair_was_drawn(self):
+        """The pairing must stay auditable in the record, not only in the log: the row carries
+        `pair_why` beside `me_id`/`them_id`."""
+        src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                "train_win.py")).read()
+        self.assertIn('"pair_why": _PICK_WHY,', src)
 
 
 class RoundPick(unittest.TestCase):
