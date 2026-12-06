@@ -58,7 +58,7 @@ def actors(pid):
     return out
 
 
-def sprite(kind, shots=2):
+def sprite(kind, shots=1):
     vals = []
     for _ in range(shots):
         px = grab(":88")
@@ -75,7 +75,7 @@ def sprite(kind, shots=2):
 
 
 def snap(pid):
-    return {"y": sprite("yellow"), "o": sprite("orange"), "a": actors(pid), "t": time.time()}
+    return {"y": sprite("yellow"), "a": actors(pid), "t": time.time()}
 
 
 def main():
@@ -93,15 +93,19 @@ def main():
             y = (s["y"] or {}).get("xc")
             yp = (prev["y"] or {}).get("xc")
             dy = round(y - yp, 1) if (y is not None and yp is not None) else None
-            moved = {k: round(v["x"] - prev["a"][k]["x"], 1)
-                     for k in s["a"] if k in prev["a"]}
+            moved = {k: round(rec["x"] - prev["a"][k]["x"], 1)
+                     for k, rec in s["a"].items() if k in prev["a"]}
             big = {k: v for k, v in moved.items() if abs(v) >= 3.0}
             for k, v in sorted(big.items(), key=lambda kv: -abs(kv[1]))[:2]:
                 f = s["a"][k]["f"]
                 cam = round(s["a"][k]["x"] - y, 1) if y is not None else None
                 camp = round(prev["a"][k]["x"] - yp, 1) if yp is not None else None
                 dc = round(cam - camp, 1) if (cam is not None and camp is not None) else None
+                # |dy| <= 1 is the camera-locked case train_win.py accepts (ident_consistent,
+                # screen_noise=1.0): the sprite stands still while the camera follows. Labelling it
+                # "against" counted 3 of 8 non-events in the first live run.
                 verdict = ("no-yellow" if dy is None else
+                           "locked" if abs(dy) <= 1.0 else
                            "with" if (dy > 0) == (v > 0) else "against")
                 rows.append({"t": round(s["t"] - t0, 2), "rec": k, "facing": f, "dx": v,
                              "dy": dy, "d_camera": dc, "verdict": verdict})
@@ -112,7 +116,7 @@ def main():
         time.sleep(step)
     print("\nBY FACING (samples with |record dx| >= 3 and a yellow centroid both sides)")
     for f in (-1.0, 1.0):
-        sub = [r for r in rows if r["facing"] == f and r["verdict"] != "no-yellow"]
+        sub = [r for r in rows if r["facing"] == f and r["verdict"] in ("with", "against")]
         if not sub:
             continue
         w = sum(1 for r in sub if r["verdict"] == "with")
