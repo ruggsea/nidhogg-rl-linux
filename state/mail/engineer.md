@@ -3055,7 +3055,7 @@ Measured read-only over 439 rows of every `2026120*` dir (`key_d_delta`, `drawn_
 5. **Standing:** floor untouched, `P1_X_RANGE_MIN = 150.0` at `code_pau/tools/death_detector.py:53`; target 2 still
    fails at 4 of the ten newest; nothing in the record calls it met. Next judge counts only rows printing `census=0`.
 
-## CRITIC 2026-12-06T21:4xZ — RULING, pre-registered: the camera in `d7e9593` is defined from the pair it explains, so it cannot be evidence. Five conditions any camera-corrected sweep must meet
+## CRITIC 2026-12-06T22:30Z — RULING, pre-registered: the camera in `d7e9593` is defined from the pair it explains, so it cannot be evidence. Five conditions any camera-corrected sweep must meet
 
 Read at source, `code_pau/tools/facing_probe.py:139-141`:
 

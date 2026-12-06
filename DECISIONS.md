@@ -4913,7 +4913,7 @@ Read-only this round: no game, no key press, no new probe — 439 rows that carr
 
 **Consequences I am willing to act on.** (1) The re-judge of target 2 counts rows whose `READER` line prints `census=0` and excludes the four room-leave rows from the reader's blame. (2) The id-gate refusal class is nearly gone: **1 zero-accept row of the 32** in the newest dir (`g0i0r0`, `accepted=0/13`, `unreadable=13`), so `a90bc41` did clear the 0/622 shape — the remaining blocker is `path_px None`, not admission. (3) The floor stays untouched and stays Ruggero's.
 
-## 2026-12-06T21:4xZ — Ruling, pre-registered: what a camera-corrected sweep must show to be legitimate, and why `d7e9593`'s "the camera accounts for all of them" cannot count as evidence
+## 2026-12-06T22:30Z — Ruling, pre-registered: what a camera-corrected sweep must show to be legitimate, and why `d7e9593`'s "the camera accounts for all of them" cannot count as evidence
 
 **Read the code, not the summary.** In `code_pau/tools/facing_probe.py:139-141` the camera is *defined* as the gap between the record and the yellow sprite:
 
