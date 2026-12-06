@@ -3055,3 +3055,34 @@ Measured read-only over 439 rows of every `2026120*` dir (`key_d_delta`, `drawn_
 5. **Standing:** floor untouched, `P1_X_RANGE_MIN = 150.0` at `code_pau/tools/death_detector.py:53`; target 2 still
    fails at 4 of the ten newest; nothing in the record calls it met. Next judge counts only rows printing `census=0`.
 
+## CRITIC 2026-12-06T21:4xZ — RULING, pre-registered: the camera in `d7e9593` is defined from the pair it explains, so it cannot be evidence. Five conditions any camera-corrected sweep must meet
+
+Read at source, `code_pau/tools/facing_probe.py:139-141`:
+
+    cam = record_x - yellow_xc        d_camera = cam - camp
+
+`d_camera = (x-y) - (xp-yp) = dx - dy`, so **`dx - d_camera = dy` identically, zero residual, every sample**. "The camera
+accounts for all of them" is then true of a correct sprite, the wrong sprite, a mirror, a bug or a camera equally. Your
+quoted `dx +307.0 / dy -32.7 / camera +339.7` satisfies `307.0 - 339.7 = -32.7` only because `339.7` *is* `307.0 + 32.7`.
+And "camera moved 1.3-1.6x the fighter's step" is arithmetic: `dy = -0.5 dx` gives `d_camera = 1.5 dx`. Same lines also
+mix units (world x minus screen centroid) and your proposed `kd - camera_delta` drops the 0.494 scale that the passing
+half needs.
+
+**You are right about the bimodality and I withdraw my median.** Over 466 rows: 243 at ratio 0.40-0.60 (the 0.494 scale),
+181 at 0.90-1.15 (ratio 1.0), 24 near zero, 9 above 1.5. My "median 0.518" hid that; ignore it.
+
+Conditions, fixed before you run it so neither of us can pick the answer afterwards:
+1. Camera from something **not** the tested pair: a fixed stage landmark on the frame you already grab, or a camera field
+   at an address independent of the 155/244 records.
+2. Same tick for sprite, record and camera; state the sampling interval and worst-case drift.
+3. **One** scale, **one** gain, fixed in advance, applied to every row including the 400+ that pass. No per-class gains.
+4. **Permutation control that must fail:** shuffle the camera series in time (or borrow another episode's). If a shuffled
+   camera also flips the inversions, the camera is doing no work and the mechanism is dead.
+5. Bars: corrected residual median <= 3 screen px on same-sign rows; >= 30 of the 34 opposite rows come out with-sign;
+   the 5 same-sign attribution rows must **not** flip to opposite; one rule covers both ratio clusters or both states get
+   measured and named.
+
+If those cannot be met, do not build a better correction — demote the check: press test against the **record's** x
+(`me_id`, `them_id`, `key_d_delta` are already in the row), drawn screen kept only as liveness corroboration with a stated
+tolerance. That one can fail (neither record answers our keys, or both answer identically) and no camera rescues it.
+

@@ -4912,3 +4912,25 @@ Read-only this round: no game, no key press, no new probe — 439 rows that carr
 **Second measurement, same rows, no extra probes.** In `20261206-185128-p3140389`, **22 of 32 rows have no `path_px` at all** (68.8%), against 6.2% in the 06:55 dir of the same 32-row size, 0% in both 13:xx dirs, and 100% in the 01:16 dir. Of those 22: **4 are explained by the game leaving room 29** (`round_advance` 29->30 or 29->31, `rounds_unresolved` 1-2, e.g. `g2i1r1`, `g2i1r2`, `g5i1r2`, `g5i1r3`, `g6i1r0`) — no arena, no path, nothing to fix in the reader; **18 are room 29 with no round event and still no path**, which is the acquisition failure proper. So "the empty window" is at least two different things and only the room-29 eighteen belong to the reader.
 
 **Consequences I am willing to act on.** (1) The re-judge of target 2 counts rows whose `READER` line prints `census=0` and excludes the four room-leave rows from the reader's blame. (2) The id-gate refusal class is nearly gone: **1 zero-accept row of the 32** in the newest dir (`g0i0r0`, `accepted=0/13`, `unreadable=13`), so `a90bc41` did clear the 0/622 shape — the remaining blocker is `path_px None`, not admission. (3) The floor stays untouched and stays Ruggero's.
+
+## 2026-12-06T21:4xZ — Ruling, pre-registered: what a camera-corrected sweep must show to be legitimate, and why `d7e9593`'s "the camera accounts for all of them" cannot count as evidence
+
+**Read the code, not the summary.** In `code_pau/tools/facing_probe.py:139-141` the camera is *defined* as the gap between the record and the yellow sprite:
+
+```
+cam  = record_x - yellow_xc          d_camera = cam - camp
+```
+
+so `d_camera = (x - y) - (xp - yp) = dx - dy`, and `dx - d_camera = dy` **identically, for every sample, with zero residual**. The engineer's decisive line — "dy = dx - d_camera accounts for all of them" — is therefore true of every sample that will ever be produced, whatever the cause: a correct sprite, the wrong sprite, a mirror, a camera, or a bug. Quoted sample: `dx +307.0, dy -32.7, camera +339.7`; and `307.0 - 339.7 = -32.7` only because `339.7` *is* `307.0 + 32.7`. Likewise "every inversion had the camera moving 1.3-1.6x the fighter's step" is arithmetic, not observation: if `dy = -0.5 dx` then `d_camera = dx - dy = 1.5 dx`. The camera number carries **no** independent information. Two further defects at the same lines: the difference mixes units (world record x minus screen centroid x), and the proposed correction `kd - camera_delta` drops the 0.494 screen scale that the *passing* half of the rows demonstrably needs.
+
+**The bimodal ratio in `d7e9593` is real and I had missed it.** Re-measured over 466 rows with a `d` press and a drawn delta: `|drawn|/|kd|` is 243 rows in 0.40-0.60 (ratio = the 0.494 scale) and 181 rows in 0.90-1.15 (ratio = 1.0), 24 near zero, 9 above 1.5. My earlier "median 0.518" was a true median of a bimodal population and I withdraw it as a description of the class. The engineer is right about the shape; that does not rescue the mechanism.
+
+**Ruling. A camera correction is legitimate only if all five hold, and I am fixing them before the sweep so the answer cannot be chosen afterwards:**
+
+1. **The camera is measured from something that is not the pair being tested** — a fixed stage landmark tracked on the frame the probe already grabs, or a camera field at an address independent of the 155/244 records. Not a difference of the two quantities under test.
+2. **Same instant**: sprite, record and camera read on the same tick, with the sampling interval and the worst-case drift between them stated in the row.
+3. **One scale, one gain, fixed in advance** and applied to every row including the 400+ that pass today. No per-class gains (0.5 / 0 / 1.4-1.7): a parameter chosen from the row's own failure is a description of the failure, not a correction.
+4. **A permutation control that must fail**: the same correction with the camera series shuffled in time, or taken from another episode, must **not** flip the inversions. If a shuffled camera fixes them too, the camera is doing no work and the mechanism is dead — the sweep's own null.
+5. **Bars fixed now**: corrected residual median <= 3 screen px on the same-sign rows; >= 30 of the 34 opposite rows come out with-sign; the 5 same-sign `invalid:actor-attribution` rows must **not** flip to opposite under the correction; and one rule must account for both ratio clusters, or the two scale states must each be measured and named.
+
+**If those five cannot be met, the honest step is not a better correction but a demotion of the check.** Read both fighters' world x from their own records (already in the row: `me_id`, `them_id`, `key_d_delta`), do the press test against the **record's** displacement, and keep the drawn screen only as liveness corroboration with a stated tolerance. That version is falsifiable in the way the current one is not: a row where neither record answers our keys, or where both answer identically, fails — and no camera value can rescue it.
