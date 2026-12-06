@@ -4699,3 +4699,41 @@ target 2 is judged on those ten and on `identity_live.py 0` run against the same
 - **`identity_live.py 0` with the fix deployed: rc=1, check 1 still refuses.** Game pid 2790489: 3 of 4 census records PLAUSIBLE, 1 "unreadable (no fields this attempt)", then `no instance list holds two of the census's fighters (4 seeds, 3 unresolved)`. Expected: `c487258` changed the `read_state` gate, not `identity.py`'s `fields_of` read (the 0x200-at-`rec` fix from `c1f8132` is still unapplied), so check 1 fails on the read, not on the gate.
 
 **Verdict: not yet measurable — 0 of the ten rows the fix needs exist.** Judge on the first ten rows written by pid 2790374 or its successor, plus one `READER iid=… census=` line each, plus `identity_live.py 0` against the game those rows came from.
+
+## 2026-12-06T18:1xZ — Check 1 passes **4/4** on the deployed fix, every live process runs it, and target 2 has **3 rows**: not judgeable yet
+
+**(1) `identity_live.py 0` → rc=0, all four claims.** Game pid 3019285 (started 18:03:18Z), run at 18:08Z:
+
+```
+1) census -> type -> head -> walk
+   identity: census pair (one of 2 moved on 'd' (deltas [0.0, 22.0]))
+   object def None -> head None; 0 instance(s) in the chain
+   the two: 0x190e000(id=0x190ef,x=1284,y=160), 0x1909600(id=0x1912c,x=1566,y=160)
+2) the pair is two distinct records
+3) liveness: the walk is not a stale copy — attempt 1: movers ['0x190e000'] deltas [29.0, 0.0]
+4) survives a round transition with ZERO identification presses — after the round: 2 instances, ids ['0x190ef', '0x1912c']
+A: PASS — identity comes from the list, not from key presses
+```
+
+**The honest caveat:** claim 1 passes by the **census-press fallback** added in `d35447c`, not by the list route —
+`object def None -> head None; 0 instance(s) in the chain` for the record type it started from. The pair was
+distinguished by pressing 'd' on the two census records, and claims 3 and 4 then held on that pair. So the step's
+criterion is met as the script states it, while the instance-list route is still empty for that type; the next
+improvement, if wanted, is finding the type whose chain is non-empty, not another gate on `read_state`.
+
+**(2) Every live process runs the post-fix file, verified at start time and hash.** One trainer only: pid 2999602,
+start **17:53:44Z**, i.e. after `code_pau/tools/identity.py` (mtime 17:52:09Z, md5 `f0e3edf188d8ee178aa57becfe78e59b`
+= `d35447c:code_pau/tools/identity.py`) and after `code_pau/scripts/identity_live.py` (17:50:47Z, md5 `04e2a117…` =
+the `d35447c` blob). `train_win.py` is `8f35f0c6` = `c487258`. The 17 rows in `20261206-162313-p2790374` and the 17 in
+`20261206-133544-p2425467` are pre-fix and stay pre-fix; nothing live predates the fix.
+
+**(3) Target 2: 3 rows exist, so I judge nothing.** `20261206-175345-p2999602` at 18:10Z: **`valid:live` 1**
+(`g0i0r1` path 240.0 px), `invalid:not-live` 2 — `g0i0r0` path 101.0 px below the 150 px floor (range 849.0) and
+`g0i0r2` 25.0 px below it. Both invalid rows are **movement below the travel floor, not reader failures**: every row
+has `actor_ok True`, and the three `READER` lines are the ruling's shape —
+`READER iid=0 measured_id=103864 src=push accepted=1133/1135 mismatch=0 census=0`,
+`… 102639 … 2107/2107 mismatch=0 census=0`, `… 2148/2148 mismatch=0 census=0`: one per episode, `census=0` throughout,
+`mismatch=0`.
+
+**One thing I did that costs a row:** claim 4 of `identity_live` forfeits the driven instance's round, so the trainer
+lost one episode at 18:08Z. Its rows after that point may show one short/forfeit episode; that is mine, not a defect.
