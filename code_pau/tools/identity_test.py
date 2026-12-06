@@ -219,6 +219,38 @@ class WholeRecordRead(unittest.TestCase):
         self.assertEqual(ident.reject_reason(1, 0x1000), "unreadable")
 
 
+class Census(unittest.TestCase):
+    """The census is the one place fighter records are collected, and it must not admit junk.
+
+    `nidstate.find_fighters` handed two records at 64-bit host addresses to a live check whose "id"
+    was a float re-read as u32 (1061486592 = 6.4). Critic 2026-12-06T05:2xZ.
+    """
+
+    def setUp(self):
+        from tools import death_detector as dd
+        from tools import p1_impact_probe as p1i
+        self._real = (dd.find_player_candidates, p1i.fields, ident.n.ping)
+        ident.n.ping = lambda pid: True
+
+        def cands(pid, types=(155, 244)):
+            return {t: [(0x190e200, 102639, 226),        # a real record
+                        (0x7517486e0000, 1057964032, 518)]  # 64-bit junk, id out of range
+                       if t == 155 else [] for t in types}
+        dd.find_player_candidates = cands
+        p1i.fields = lambda pid, addr: {"id": 0, "x": 1000.0, "y": 192.0, "addr": addr}
+
+    def tearDown(self):
+        from tools import death_detector as dd
+        from tools import p1_impact_probe as p1i
+        dd.find_player_candidates, p1i.fields, ident.n.ping = self._real
+
+    def test_a_64_bit_address_and_an_out_of_range_id_are_not_census_records(self):
+        got = ident.census(1, types=(155, 244))
+        addrs = [r["addr"] for r in got]
+        self.assertIn(0x190e200, addrs)
+        self.assertNotIn(0x7517486e0000, addrs)
+
+
 class Players(unittest.TestCase):
     """The pair from the engine's list, and WHICH chain is the players' decided by control."""
 

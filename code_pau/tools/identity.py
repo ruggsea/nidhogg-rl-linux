@@ -128,6 +128,12 @@ def census(pid, types=(155, 244)):
     out = []
     for t in types:
         for addr, rid, _spr in dd.find_player_candidates(pid, types=[t]).get(t, []):
+            # A 32-bit heap address. `nidstate.find_fighters` admitted two records at 64-bit host
+            # addresses (0x7517xxx...) whose "id" was a float re-read as u32 (1061486592 = 6.4) —
+            # critic 2026-12-06T05:2xZ. The id range below rejects those too; this is the cheap
+            # second door, because a junk address that happens to land in 90000..200000 would not be.
+            if not (0 < addr < 0x100000000):
+                continue
             f = p1i.fields(pid, addr)
             if f and 90000 <= rid <= 200000 and 0.0 <= f["x"] <= 1943.0:
                 out.append({**f, "type_word": t})
