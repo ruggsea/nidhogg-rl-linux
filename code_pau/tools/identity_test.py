@@ -182,14 +182,29 @@ class Players(unittest.TestCase):
         self.assertTrue(all(set(p) == {"rec", "id", "x", "y"} for p in out))
         self.assertIn("type 0x16e9a00", why)
 
-    def test_one_player_is_not_a_pair(self):
+    def test_a_type_with_one_instance_is_not_resolved_at_all(self):
+        """`resolve_type` refuses a definition whose list is not exactly two, so `players` reports the
+        resolution failure - the message names the seeds it tried."""
         self.g.chains[0x16E9A00] = [{"rec": 0x1000, "id": 11}]
         out, why = ident.players(7, [0x1000])
         self.assertEqual(out, [])
-        self.assertIn("not two", why)
+        self.assertIn("exactly two plausible instances", why)
+        self.assertIn("0x1000", why)
 
-    def test_an_empty_walk_is_not_a_pair(self):
-        self.g.chains[0x16E9A00] = []
+    def test_a_list_that_shrinks_between_the_resolve_and_the_re_walk_is_refused(self):
+        """`players` re-walks after resolving the type; a new round can reallocate under it. Then the
+        pair is refused as `not two` rather than handed on as a half pair (this branch is why a
+        1-instance walk cannot reach the caller as one player)."""
+        real = self.g.instances_of_type
+        state = {"n": 0}
+
+        def shrinking(pid, type_ptr):
+            state["n"] += 1
+            if state["n"] == 1:
+                return real(pid, type_ptr)          # resolve_type sees two
+            return [{"rec": 0x1000, "id": 11}]      # the re-walk sees one
+
+        self.g.instances_of_type = shrinking
         out, why = ident.players(7, [0x1000])
         self.assertEqual(out, [])
         self.assertIn("not two", why)

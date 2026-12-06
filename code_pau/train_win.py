@@ -701,6 +701,14 @@ def _pair_from_identity(gp, recs, measured_id=None, measured_type=None):
     seeds = [r["addr"] for r in recs if r.get("id") == measured_id and r.get("addr")]
     seeds += [r["addr"] for r in recs if r.get("addr") and r.get("addr") not in seeds]
     found, why = _ident.players(gp, seeds)
+    if len(found) != 2:
+        # THE WALK IS RE-READ by `identity.players` after the type is resolved, so a list that changed
+        # in between can hand back one or three. Nothing downstream may see that: a pair is two. Found
+        # by `test_one_instance_is_refused`, which crashed this function on `them['id']` (None) instead
+        # of refusing - the same shape as L81, a boundary without its guard.
+        _PICK_WHY = (f"engine instance list: {why}; {len(found)} player(s) - a pair is exactly two; "
+                     f"not guessed (census {[(r['id'], r['type']) for r in recs]})")
+        return None, None
     if not found:
         _PICK_WHY = (f"engine instance list: {why}; the type word is not a fallback "
                      f"(census {[(r['id'], r['type']) for r in recs]})")
