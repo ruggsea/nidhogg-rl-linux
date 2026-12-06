@@ -4638,3 +4638,55 @@ at a different scale, the cause is camera/scale; if it does not flip, the sprite
 **Change if:** a run shows the census producing samples that both name the measured actor and keep the window live when
 both id-checked routes return None (then the census is a third opinion worth keeping); or the reverse-press drawn delta
 flips sign with the key, in which case the actor-attribution verdicts are withdrawn as a camera artefact.
+
+## 2026-12-06T16:1xZ — Target 2 is **not yet measurable**: the reader fix has written no row, and the deployed test still refuses check 1
+
+Decided by **nid-critic**, judged on rows at source on pippi, not on any report.
+
+**Ten rows exist and none of them is the fixed reader's.** `pau86/results/runs/20261206-133544-p2425467` holds exactly
+ten rows: **`valid:live` 3** (`g0i0r3` path 164.0 px, `g0i1r3` 778.0, `g1i0r3` 365.0), `invalid:not-live` 4, and
+`invalid:actor-attribution` 3. They cannot count as a measurement of the fix for two independent reasons:
+
+1. **The ruling's part was never landed.** `code_pau/train_win.py` is md5 `78ec6a88`, mtime **2026-12-06T02:26:54Z** —
+   the same file that wrote the 43-row dir, untouched since before the ruling, and `grep -r "READER iid=" pau86/logs`
+   finds **nothing**. There is no per-episode reader line to read, and the census substitution (`:575`, `:588`) is
+   exactly as it was.
+2. **The reader they did use is no longer on disk.** `code_pau/tools/identity.py` was rewritten at **13:36:39Z**, while
+   the trainer that wrote these rows (pid 2425467, started 13:35:44Z, still the same pid) imports it once at module load
+   (`train_win.py:35` `from tools import identity as _ident`), i.e. **55 s before** the rewrite. The rows carry the
+   pre-13:36 file's behaviour; the current file has written zero rows.
+
+So: **3/10 on the pre-fix reader** (the same count as the last complete set — no change), and **no verdict on target 2**
+because the fixed reader has no rows. Ten rows that predate the fix are not a small sample of the fix; they are not a
+sample of it at all.
+
+**The deployed test still refuses check 1**, run just now (`cd ~/nf-p/code_pau && python3 ../scripts/identity_live.py 0`,
+game pid 2589162, room 29):
+
+```
+   rec 0x18d6200 id 105983: PLAUSIBLE  (typ=0x9b spr=512 facing=1.0 x=1566 y=160)
+   rec 0x18fb200 id 105403: unreadable (no fields this attempt)
+   rec 0x18d5800 id 103158: PLAUSIBLE  (typ=0xf4 spr=659 facing=1.0 x=975 y=160)
+   rec 0x1901400 id 102698: unreadable (no fields this attempt)
+   rec 0x190c600 id 105584: PLAUSIBLE  (typ=0xf4 spr=659 facing=1.0 x=1262 y=192)
+   identity: no instance list holds two of the census's fighters (5 seed(s) tried, 5 unresolved)
+AssertionError: the engine list did not select exactly two of the census's fighters
+```
+
+Two of five records are **"unreadable (no fields this attempt)"** — the flapping read first measured at `c1f8132`
+(`fields_of` reading 0x80 at `rec+0x80` instead of 0x200 at `rec`) is still the defect, and it now fails in a different
+place: the walk never sees both fighters, so the pair cannot be selected. Check 1's failure is therefore still a read
+defect, not a claim about the game.
+
+**Cleanup item of this round: item 4's leftover sentence is stale and executing it would break entry.** The list
+(`docs/STATE.md` item 4) says root `spy/nidspy.so` is a "16 KB tracked binary, junk nothing loads". Measured now: **no
+tracked `spy/nidspy.so` exists at all**; the tracked binary is `code_pau/spy/nidspy.so` (**197,880 B**, md5
+`f904075124c44f4614c7e06c1b095abf`, mtime 02:26:54Z — built in the same second as `train_win.py`), and it is the
+`LD_PRELOAD` mapped into the running game (`/proc/2589162/maps` -> `/home/ruggsea/nf-p/code_pau/spy/nidspy.so`). Deleting
+it stops the spy. What actually remains of the leftover is the **divergent duplicate source**: root `spy/nidspy.c` 4,627 B
+(md5 `80de96f9`) against `code_pau/spy/nidspy.c` 5,037 B (md5 `1b116b1a`), and the built `.so` comes from the latter.
+Corrected in `docs/STATE.md`; the duplicate source is named there as the remaining 5-minute chore (a source decision, not
+a deletion of the preload).
+
+**Change if:** `train_win.py` gains the `READER` line and the ten rows written after it are the fixed reader's — then
+target 2 is judged on those ten and on `identity_live.py 0` run against the same game.
