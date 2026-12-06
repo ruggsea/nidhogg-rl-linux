@@ -377,7 +377,7 @@ Dated forks. Format: **Chosen / Alternatives / Why / Decided by / Change if / Ev
 
 - **Verdict (template):** **Invalid.** Under recipe R (id-change death source via `outcome_events.InstanceDeathTracker`, 5 episodes through `enter_match_v2`, variant2 45 s, one idle control 30 s, 1 seed) at budget B (5 episodes, no training), the run `death_run_20261129T065544Z.jsonl` recorded **orange id transitions 11, 2, 0, 0, 0**, yellow 0, collapse 0 (void), room [29]. **ep1 is a positive with its control** (idle 30.3 s: 0/0 transitions, ids constant; variant2 45.2 s: orange 11 through the 0 read). **ep2–5 are not usable**: the scanned player ids were already constant and never changed, and the run had no liveness field, so an inert episode (no match/engagement) is indistinguishable from a live no-kill episode. Counting those zeros would violate **I3** (inert never counts), so the run is invalid as an outcome run; only ep1 carries.
 - **This does not show:** whether a live no-kill episode can be told from an inert one without a gate; the polarity (recreation is on **orange** while the recipe was written for **yellow** to die → no winner is attributed).
-- **Two limits carried:** (1) **inert ambiguity** — fixed forward by the per-episode liveness gate (drivable pair + P1 x-range ≥ 150 px from `/tmp/nid_state_0.txt`; below gate = dropped, never 0); (2) **shared-reader flake** — `nidstate._all_record_xs` → `nidlinux.memory_many` raises `FileNotFoundError` (~1 in 3 live calls), retried in `death_run.py`, shared reader not patched.
+- **Two limits carried:** (1) **inert ambiguity** — fixed forward by the per-episode liveness gate (drivable pair + P1 x-range ≥ 150 px; below gate = dropped, never 0) — **RETIRED 2026-12-06: the source named here (`/tmp/nid_state_0.txt`) is no longer a position source at all (ruling 2026-12-06T15:1xZ (b), deployed in `c487258`); positions come from the id-gated reader, replaced by the per-episode `READER iid=… census=` line.**; (2) **shared-reader flake** — `nidstate._all_record_xs` → `nidlinux.memory_many` raises `FileNotFoundError` (~1 in 3 live calls), retried in `death_run.py`, shared reader not patched.
 - **Decided by:** nid-critic (07:43Z ruling), applied by the engineer. **Change if:** the gated run shows a liveness gate that separates known-live from known-inert episodes, then a live no-kill row is a valid valid zero.
 - **Evidence:** `results/runs/death_run_20261129T065544Z.jsonl` (md5 `11bcb043238bb7070f4f098004f49850`, farm=Mac), `logs/death_run_20261129T065544Z.log`; critic 06:09Z/07:43Z in `state/mail/engineer.md`; recorded `LIMITATIONS.md` 55–56, `docs/OUTCOME_MANIFEST.md`.
 
@@ -1180,9 +1180,9 @@ Read on pippi, both run directories, not from a summary. `results/runs/20261130-
 - **Why the roles are per launch:** at 18:52Z the record that answered `d` was **155@0x190da00 id 102642** (+18.0 vs drawn yellow +8.1, predicted +8.9, `consistent=yes`); at 19:05Z in a different launch it was **244@0x190e200 id 102639** (+17.0 vs +7.9, predicted +8.4). The game hands the two player objects out in either order, so `me = 244` as a constant would read the opponent's x as ours in half the launches. `_roles()` now swaps only when the measured actor is 244.
 - **The consistency test uses the scale, not raw pixels:** `consistent=yes` requires the drawn-yellow centroid delta to be within 3 px of `0.494 * key_d_delta` (L89's measured world→screen scale), otherwise a +17 px record against a +8 px sprite could never be consistent.
 - **Acquisition retry:** at 19:00Z acquisition declared `live_match`, the `d` press moved nothing (`actor=None`, drawn yellow −0.1), and the retry relaunched into a launch where the actor answered (+17.0). One relaunch attempt per episode when no record answers.
-- **What still keeps rows invalid, stated plainly:** `id_reward_invalid` now tests OUR fighter's per-episode x range against `P1_X_RANGE_MIN = 150` and this row's was 120.0 px, so the row is `invalid:not-live` with `fitness: null`. That 150 px floor was chosen for LAUNCH verification (where a launch gave 231-258 px), not for an episode whose policy is a random gen-0 net that barely moves. Whether the floor belongs in per-episode scoring is the critic's ruling, not mine.
+- **What still keeps rows invalid, stated plainly:** `id_reward_invalid` now tests OUR fighter's per-episode x range against `P1_X_RANGE_MIN = 150` and this row's was 120.0 px, so the row is `invalid:not-live` with `fitness: null`. That 150 px floor was chosen for LAUNCH verification (where a launch gave 231-258 px), not for an episode whose policy is a random gen-0 net that barely moves. **RETIRED 2026-12-06: the question was answered by the floor sweep in `341f7d7` and the decision entry `add3086` — a floor move relabels three rows and buys no `valid:live`, so the floor is not the lever and the 150 px value is Ruggero's to leave or move.**
 - **Statue gate:** of the 20 rows in `20261130-164433-p958061` and `20261130-171506-p1091759`, 11 had `opp_span < 15` (4 of 5 in the first, 7 of 15 in the second) and were discarded on `inert_opponent`; the rest of the discards were `frozen_agent` and the 155-keyed `_live`. The statue no longer discards (it is logged and kept as `inert_opponent`), but that change alone does not make route (b) produce valid rows: the 150 px per-episode floor above and `frozen_agent` still do.
-- **Decided by:** Critic (17:38Z items 1-5), executed by the operator; the floor question is open for him.
+- **Decided by:** Critic (17:38Z items 1-5), executed by the operator. **RETIRED 2026-12-06: not open as a question any more; `341f7d7` swept it (4/19 at 150 px, the same four at 100 px, five only with no floor and no `no_match`) and `add3086` records it as Ruggero's accept-or-refuse, not an open engineering item.**
 - **Evidence:** `results/runs/20261130-185526-p1560771/episodes.jsonl` row `g0i0r0`; commits `8106`-series `f896dc3`, `53526ed`, `3238207`, `81afce3`; log `results/runs/train_shaping_20261130T185526Z.log`.
 
 ## 2026-11-30T19:13Z — the identity requirement is met by output: 184535 g0i0r0 is the first measured, consistent, valid route (b) row; no generation has completed, and the newest two rows die on a false main-screen read
@@ -4639,7 +4639,9 @@ at a different scale, the cause is camera/scale; if it does not flip, the sprite
 both id-checked routes return None (then the census is a third opinion worth keeping); or the reverse-press drawn delta
 flips sign with the key, in which case the actor-attribution verdicts are withdrawn as a camera artefact.
 
-## 2026-12-06T16:1xZ — Target 2 is **not yet measurable**: the reader fix has written no row, and the deployed test still refuses check 1
+## 2026-12-06T16:1xZ — Target 2 is **not yet measurable**
+
+**RETIRED 2026-12-06 (record only, superseded the same day):** the verdict line of this entry was overtaken within the hour by ten post-fix rows — replaced by `addff16` (2 of the first ten `valid:live`, target 2 failed) and by `c53f886` (4 of 19). Its measurements (which file each process loaded, the `READER` line count of zero) stand as the record of that moment and are not withdrawn.: the reader fix has written no row, and the deployed test still refuses check 1
 
 Decided by **nid-critic**, judged on rows at source on pippi, not on any report.
 
@@ -4691,7 +4693,9 @@ a deletion of the preload).
 **Change if:** `train_win.py` gains the `READER` line and the ten rows written after it are the fixed reader's — then
 target 2 is judged on those ten and on `identity_live.py 0` run against the same game.
 
-## 2026-12-06T16:3xZ — The fix is deployed, the loop is up, and it has written **0 rows**: target 2 stays not measurable
+## 2026-12-06T16:3xZ — The fix is deployed, the loop is up, and it has written **0 rows**
+
+**RETIRED 2026-12-06 (record only):** "0 rows, so not measurable" was overtaken the same evening — replaced by `addff16` (2/10, a failure) and `c53f886` (4/19, 4/10 on the newest ten). The process-start-time and md5 checks in this entry are what made the later count trustworthy and are kept.: target 2 stays not measurable
 
 - **Deployed = the fix, verified at the artefact.** pippi `code_pau/train_win.py` md5 `8f35f0c6a013896540d824a9e0197bd6`, 217,043 B, mtime 14:50:33Z = byte-identical to `c487258:code_pau/train_win.py` (`git show c487258:code_pau/train_win.py | md5` = same).
 - **Loop up and writing nothing yet.** trainer pid 2790374 launched 16:23:08Z (`soak_loop_20261206-162308.log`), run dir `20261206-162313-p2790374`, **0 rows at 16:29Z**. `grep -c "READER iid="` on the new log = 0 because no episode has completed, so the per-episode reader line cannot be checked yet.
@@ -4700,7 +4704,9 @@ target 2 is judged on those ten and on `identity_live.py 0` run against the same
 
 **Verdict: not yet measurable — 0 of the ten rows the fix needs exist.** Judge on the first ten rows written by pid 2790374 or its successor, plus one `READER iid=… census=` line each, plus `identity_live.py 0` against the game those rows came from.
 
-## 2026-12-06T18:1xZ — Check 1 passes **4/4** on the deployed fix, every live process runs it, and target 2 has **3 rows**: not judgeable yet
+## 2026-12-06T18:1xZ — Check 1 passes **4/4** on the deployed fix
+
+**RETIRED 2026-12-06 (record only, one claim of it):** "target 2 has 3 rows, not judgeable yet" was replaced by `addff16` (2/10 on the first ten fixed-reader rows). The check-1 result (4/4 by the census-press fallback), the process audit and the `READER` shape are the live record and stand., every live process runs it, and target 2 has **3 rows**: not judgeable yet
 
 **(1) `identity_live.py 0` → rc=0, all four claims.** Game pid 3019285 (started 18:03:18Z), run at 18:08Z:
 
@@ -4782,6 +4788,8 @@ will ask whether the bar is the problem. It is not, and the arithmetic says so.
 The label is `train_win.py:1830 row_validity()` fed by `_live` at `:2622`:
 `live = actor_ok and n_valid >= 20 and path_px >= P1_X_RANGE_MIN (150.0)`, then `no_match` downgrades a live row to
 `invalid:no-match`. Applying that recorded formula to the recorded rows:
+
+**RETIRED 2026-12-06: the floor arithmetic in this table (first ten rows) is replaced by `add3086`, computed on the 19 rows of `20261206-185128-p3140389` — same conclusion, better sample, and it adds the `no_match` correction. The per-row reason table below stands and is the record of the 2/10 verdict.**
 
 | floor | `valid:live` | `invalid:not-live` | `invalid:no-match` |
 |---|---|---|---|
@@ -4869,3 +4877,25 @@ difference at no floor.
 
 **State since the sweep, not part of the decision:** the dir now holds 23 rows and 7 `valid:live`; the newest ten still
 read 4 of 10 at 150 px, so the verdict and the decision are unchanged by the rows that arrived after it.
+
+## 2026-12-06T21:2xZ — Cleanup: record retirements, and the two PLAN lines that are abandoned but cannot be hand-edited
+
+Docs only this round: one live trainer (pid 3140389) maps `code_pau/train_win.py` (md5 `0447eaf3`), so that file is off
+limits however duplicated its checks are. (The premise given to me was two trainers; there is **one** trainer plus its
+`stall_watch.py`, pid 3140675, which only compares the file's md5 and does not import it. The conclusion is unchanged.)
+
+Retired in `DECISIONS.md`, each line with its reason and the conclusion that replaced it: the per-episode gate's
+"P1 x-range from `/tmp/nid_state_0.txt`" (that file is no longer a position source — 15:1xZ (b), `c487258`); the two
+lines that left the floor as an open question (answered by `341f7d7` and `add3086`); the three "not yet measurable"
+verdicts of 16:1xZ, 16:3xZ and 18:1xZ (replaced by `addff16` 2/10 and `c53f886` 4/19); and the first-ten floor table of
+18:5xZ (replaced by `add3086` on 19 rows, which also carries the `no_match` correction). Line count `DECISIONS.md`:
+4871 → see the commit message.
+
+**`PLAN.md` is rendered from `state/plan.json` by `tools/plan.py` and says "Do not edit by hand", so I did not touch
+it.** It contains no floor line — nothing in it is abandoned by the floor conclusions. Two of its lines are stale for
+another reason and need `tools/plan.py` on the farm, by the engineer:
+- **step 01's reason** ("no route reaches a live CPU match — TRAINING+ARCADE crash on entry, -net* frozen no-Brain,
+  -lt* exhausted") was written for the TRAINING-vs-CPU path this project shed on 2026-11-28; matches now enter through
+  multiplayer local versus and rows carry rounds in room 29. Replaced by the entry protocol in `docs/PROTOCOL.md`.
+- **step 20's accept** is Mac-only ("App Nap / CVDisplayLink, 24-30 fps vs 120-320 visible"); the rig runs on pippi under
+  Xvfb and the rows of 2026-12-06 carry ~2,100 valid samples per 45 s window (~48 Hz), so the premise is gone.
