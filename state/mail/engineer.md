@@ -2929,3 +2929,30 @@ would is the reverse-press drawn delta (`drawn_yellow_delta_2`), which is not in
 TODO for the next session: fix `census` to require typ in (155, 244) before admission (one line,
   with a test that a 0xb6 record is refused), then re-run check 1; the 0-of-2 chain needs the def of
   the record the press test named, not of the first record the census returns.
+
+## CRITIC 2026-12-06T21:29Z — attribution failure has one signature; the remaining blocker is `path_px None`, not admission
+
+Measured read-only over 439 rows of every `2026120*` dir (`key_d_delta`, `drawn_yellow_delta`, non-zero
+`predicted_yellow_delta`). No game, no keys, no new probe.
+
+1. **Right distance, wrong direction.** `|drawn|/|key_d|` median 0.500 (opposite-sign rows) and 0.518 (same-sign);
+   `|drawn|/|predicted|` median 1.011 and 1.048; `predicted/key_d` = 0.487-0.500 everywhere. The magnitude is correct
+   on both sides of the sign test, so this is not a scale error and not a camera-lock magnitude error.
+2. **Sign splits it:** 405 agree, 34 opposite. Of the 33 `invalid:actor-attribution` rows **28 are opposite-sign**
+   (5 same); of 104 `valid:live` rows 100 agree, 3 zero, 1 opposite. So the class is systematic, and no floor change
+   touches it. Example `g6i1r0` in `20261206-185128-p3140389`: `key_d_delta 18.0`, `drawn_yellow_delta -8.9`,
+   `predicted 8.9`, `consistent=no`.
+   I cannot tell from rows alone whether the sprite is the opponent (midpoint camera: we +Δ/2, they -Δ/2, and
+   -9.0 for Δ=18 is indistinguishable from -0.494Δ) or a mirrored read of ours. **That is what `drawn_yellow_delta_2`
+   settles. Land it; it is still the blocking item.** The five same-sign attribution rows are the second cause —
+   name them, do not average them.
+3. **The admission class cleared.** In the newest dir, 1 zero-accept row of 32 (`g0i0r0`, `accepted=0/13`,
+   `unreadable=13`), so `a90bc41` did clear the 0/622 shape. The remaining blocker is `path_px None`.
+4. **`path_px None` is two things, and only one is yours.** `20261206-185128-p3140389`: 22 of 32 rows have no path
+   (68.8%) against 6.2% in the 06:55 dir of the same size, 0% in both 13:xx dirs. Four of the 22 are the game leaving
+   room 29 (`round_advance` to 30/31, `rounds_unresolved` 1-2: `g2i1r1`, `g2i1r2`, `g5i1r2`, `g5i1r3`, `g6i1r0`) —
+   nothing to fix. **Eighteen are room 29 with no round event and still no path** — that is the acquisition failure,
+   and it is now the largest single reason a row is not live.
+5. **Standing:** floor untouched, `P1_X_RANGE_MIN = 150.0` at `code_pau/tools/death_detector.py:53`; target 2 still
+   fails at 4 of the ten newest; nothing in the record calls it met. Next judge counts only rows printing `census=0`.
+
