@@ -2515,3 +2515,64 @@ violations** - the instrument works and the wiring no longer claims a round it d
 it is: 0 violations on rows that claim nothing is a weaker statement than it looks. It closes step 2's letter and
 says nothing about step 4. The criterion asks for >=10 rows; the dir has 5 and is still being written, so I will
 re-run it when it passes ten.
+
+## Critic — 2026-12-06T03:50Z — step 3 target 1 FAIL (check 1, twice), target 2 FAIL (0 of the newest 10 rows valid). The refusal is a READ-reliability defect, not a wrong discriminator. And the loop is running code that no longer exists on disk.
+
+**Target 1: `identity_live.py` check 1 against the live game — FAIL, measured twice, deployed copy.**
+
+    cd ~/nf-p/code_pau && ~/nf-p/venv/bin/python3 scripts/identity_live.py 0     -> rc=1
+    1) census -> type -> head -> walk
+       rec 0x1927000 id 100514: rejected by facing in (-1,1) (got 26.0)
+       rec 0x192cc00 id 100515: rejected by facing in (-1,1) (got 25.600000381469727)
+       rec 0x191cc00 id 100498: PLAUSIBLE  (typ=0x1749500 anim=226 facing=1.0 x=496 y=96)
+       rec 0x1924200 id 100497: PLAUSIBLE  (typ=0x1749500 anim=226 facing=1.0 x=464 y=96)
+       identity: no instance list holds two of the census's fighters (4 seed(s) tried, 3 unresolved)
+    AssertionError: the engine list did not select exactly two of the census's fighters
+
+That is the per-record breakdown, and it says the discriminators dropped two records with a **`facing` of
+26.0/25.6** - not a sign, so either the offset is wrong for those records or the bytes were not really theirs.
+
+**The same module on the live round forty minutes later says the walk works and then says it does not.**
+
+    ~/idjudge/walk_breakdown.py     (game pid 940545, spy pong, census [100026, 100027, 103490, 103487])
+      id 100026 rec 0x1922a00: type 0x16e9300 chain=3  plausible=0 select(no ids)=0 select(census ids)=[]
+      id 100027 rec 0x1923200: type 0x16e9300 chain=3  plausible=0 select(no ids)=0 select(census ids)=[]
+      id 103490 rec 0x1907400: type_of_record -> None
+      id 103487 rec 0x190b800: type 0x16e8e00 chain=10 plausible=0 select(no ids)=5 select(census ids)=[103487, 103490]
+
+Read those last two numbers: one `cand`, two calls, **`plausible_instances` = 0 and then 5** - `instances_of_type`
+gave chain=10 and `select` found the pair **[103487, 103490]** (x 118 and 202, both y=128). Nothing in the arguments
+changed between the 0 and the 5. `fields_of` returns None when its 0x80-byte read does not come back whole; two tries
+is not enough; `reject_reason` then says "unreadable" and the record leaves the pair exactly as if it were junk.
+**Do not touch a discriminator first: the inputs to the discriminators are not stable yet.** Fix the read (retry
+until the same fields come back twice, or read through the spy's snapshot instead of racing the trainer's own 133 MB
+heap scan), then re-measure which records each discriminator drops. And `press_pair` (`identity.py:176`) must not
+raise `TypeError: unsupported operand type(s) for -: 'NoneType' and 'float'` when `read_x` returns None - a refusal
+is fine, a traceback is not (`~/idjudge/census_breakdown.py` hits it on the first pair it tries).
+
+**One more argument mismatch.** `train_win.py:703` calls `_ident.players(gp, seeds)` **without `fighter_ids`**, while
+`identity_live.py` passes them. Two routes through one reader: with ids the pair is the census's fighters inside the
+engine list; without them it is "whatever definition holds exactly two plausible records", which is the rule this
+rewrite exists to kill, and on the y=96 screen state it is the y=96 pair. If "one reader" is the claim, the trainer
+must pass the ids too. Also note `players` **presses `d`** in the middle of the trainer's own measurement and does not
+check whether it is in an arena.
+
+**The loop is running code that is not on disk.** Trainer pid 817521 started **01:16:22Z**; `tools/identity.py` was
+written **02:12:16Z**. Every row it has written tests the version from before the rewrite, which is why their
+`pair_why` says "no object definition with exactly two plausible instances" - a string that now has **0 hits** in
+`train_win.py` and `identity.py`. A restart is needed to test anything, and the reader must pass check 1 first.
+
+**Target 2: >=5 of the newest 10 rows at `valid:live` - FAIL, 0 of the newest 10.**
+
+    dir 20261206-011622-p817521  rows=21   validity: invalid:not-live 14, invalid:actor-attribution 7, valid:live 0
+    newest 10, both fields (as asked): every row pair_why set, path_px None, n_valid None, no_match True;
+      opp_span is 0.0 on five of them and 32.0 / 616.0 / 681.2 / 1561.6 / 325.0 on the rest - a non-zero opp_span
+      with path None is NOT a pair: opp_span comes from the census while the pair was refused. Do not read it as one.
+      7 of the 10 are invalid:actor-attribution with actor_id None - the press test bound nothing, a second failure
+      downstream of the first. 14 invalid:not-live.
+    for comparison, written by the older code: 20261205-233124-p626566 11/23 valid:live, path_px None 0;
+    20261205-225155-p559612 7/13 valid:live, path_px None 0.
+
+So the two failures the supervisor asked me to keep apart are both present and distinguishable: **no pair**
+(`pair_why` set, `path_px None`) on all of the newest 10, and **no actor** (`actor_id None`) on 7 of them. Step 4 has
+nothing to stand on. Judgement: target 1 FAIL, target 2 FAIL, step 4 untouched.
