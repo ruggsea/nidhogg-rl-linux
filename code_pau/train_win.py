@@ -400,6 +400,53 @@ def fitness_delta_on_room_change(prev, cur, rounds_won=0, rounds_lost=0, me_yell
 _ACTOR_PRINTED = False
 _ACTOR_LINE = None            # the per-episode MEASURED identity line, written into every row
 _IDENT = None                 # its fields, for the per-row validity label
+# THE READER'S OWN TALLY, ONE LINE PER EPISODE (critic ruling 2026-12-06T15:1xZ, DECISIONS.md).
+# Before this a reader failure was invisible except as a verdict about the game: the push sample was
+# refused on an id mismatch, `read_direct` (no id check at all) and then the census (a different rule,
+# not a second opinion of the same one) replaced it, and the row came out `invalid:not-live` - a
+# statement about the fighter produced by a failure of the reader. Every route is id-gated now, the
+# state file is gone as a position source, and the episode ends with one line naming the channel that
+# answered: `READER iid=0 measured_id=104004 src=push accepted=118/120 mismatch=2 census=0`.
+_READER = {"measured": None, "src": None, "accepted": 0, "reads": 0, "mismatch": 0, "census": 0}
+
+
+def reader_reset():
+    """Zero the per-episode tally. Called once at the top of play(), so the line is the episode's."""
+    _READER.update({"measured": None, "src": None, "accepted": 0, "reads": 0,
+                    "mismatch": 0, "census": 0})
+
+
+def reader_take(src, measured):
+    """One sample accepted, from `src`, carrying the measured actor's id."""
+    _READER["reads"] += 1
+    _READER["accepted"] += 1
+    if _READER["src"] is None:
+        _READER["src"] = src
+    if measured is not None:
+        _READER["measured"] = measured
+
+
+def reader_miss():
+    """One read that produced no sample (silent channel, dead sentinel, refused sample)."""
+    _READER["reads"] += 1
+
+
+def reader_line(iid=0):
+    """The one observable the ruling asks for: which channel answered, and how often it failed."""
+    r = _READER
+    return (f"READER iid={iid} measured_id={r['measured']} src={r['src']} "
+            f"accepted={r['accepted']}/{r['reads']} mismatch={r['mismatch']} census={r['census']}")
+
+
+def reader_bad():
+    """True when the census answered while a measured actor existed: a reader defect, not a verdict.
+
+    The census decides by type word and floor band; it cannot say which record our keys drive. With a
+    measured id in hand it is not a second opinion, it is a different rule, so a row it answered is
+    `invalid:reader-id-mismatch` and may never be counted as `invalid:not-live`.
+    """
+    measured = _READER["measured"] is not None or _MEASURED_ACTOR is not None
+    return _READER["census"] > 0 and measured
 
 
 def state_of(mgr):
@@ -433,49 +480,22 @@ def state_of(mgr):
 
 
 def read_state(iid):
-    # THE MEASURED ACTOR WINS OVER THE FILE'S CONVENTION. Measured 2026-12-02T01:5xZ: the bridge's file
-    # is written with p1=object 155, p2=object 244 (nid_state_bridge.py:8), while this build's ACTOR line
-    # measured our fighter as object 244 (actor=244 id 102639 consistent=yes). Reading the file then
-    # reported me/them swapped - the row carried me=[1042..1058] them=[1112..1112] against a census that
-    # puts 102642 at 1112 and 102639 at 1058 - and every row came out
-    # validity='invalid:actor-attribution', reward_invalid=True and no_match=True. So when the press test
-    # has named our object, the direct read is the source and the file is the fallback, not the reverse.
-    if _measured_type() in (155, 244):      # this episode's measurement, else the last one
-        direct = read_state_direct(iid)
-        if direct is not None:
-            return direct
-    try:
-        v = open(TS.STATE.format(iid)).read().split()
-        if len(v) < 6:
-            return read_state_direct(iid)      # empty or short file: same fallback as a missing one
-        # File order: p2_x p2_y p1_x p1_y p2_alive p1_alive, and since 2026-11-30 (L76)
-        # p1 = object 155 (ours, the drawn yellow) and p2 = object 244 (the opponent).
-        p2x, p2y, p1x, p1y, h1, h2 = (float(x) for x in v[:6])
-        # DO NOT discard the sample when a flag reads 0. MEASURED (raw trace, t=0.25 s):
-        # the CPU's existence flag flickers to 0 for a frame or two while the fighter is
-        # plainly alive at (262, 560) - a reader flicker, the same artefact that once
-        # produced "345 kills, 0 deaths". Returning None here turned every flicker into
-        # "the match ended", which aborted episodes one second in. The flags travel with
-        # the sample now and the CALLER decides what a 0 means, with a sustained timer.
-        # GATE: a (0,0) pair is a not-yet-initialised / frozen instance, not a
-        # fighter standing at the goal. Without this the goal-crossing detector
-        # counted every blank sample as a round loss (157/episode once).
-        if p1x <= 1.0 and p2x <= 1.0:
-            return None
-        if not (0.0 <= p1x <= 3000.0 and 0.0 <= p2x <= 3000.0):
-            return None
-        # The flags MUST be included. This function and InstanceManager.read_state()
-        # returned different shapes: this one omitted have154/have242, so any caller that
-        # then asked has_players() raised KeyError: 'have154'. Measured cost: an episode
-        # that had run its whole window (samples=1200) was marked inert by the exception
-        # and discarded - the gate error was the only trace, and it hid behind
-        # "no match" reporting for hours.
-        # keys are historic: have154 = P2(244)'s flag, have242 = P1(155)'s flag. Positions are
-        # the liveness signal (see has_players); these are kept so raw[4]/raw[5] stay indexed.
-        return {"them_x": p2x, "them_y": p2y, "me_x": p1x, "me_y": p1y,
-                "have154": int(h1), "have242": int(h2)}
-    except (OSError, ValueError):
-        pass
+    """The one reader. Every route is id-gated; a mismatch returns None rather than a substitute.
+
+    RULING (nid-critic 2026-12-06T15:1xZ, DECISIONS.md), implementing what this function used to do:
+    it preferred the direct read, and when that refused on an id mismatch it read the bridge file
+    `/tmp/nid_state_{iid}.txt` - six floats with NO ids, written with p1=155/p2=244, the convention the
+    press test contradicted on 2026-12-02 - and returned that as the episode's positions. Measured on
+    cycle 6 g0i1r1: the armed record was me=105936@0x18e0600 at x=973, `read_state_direct` refused, and
+    this file answered `me_x=1261.6708984375 them_x=1239.0`, which are the PREVIOUS pair's coordinates
+    (105189@1262, 104161@1239); a fractional x is not a memory read. The row was then labelled
+    `invalid:not-live`, a verdict about the fighter produced by a failure of the reader.
+
+    So: no positions from that file, under any condition (a channel that cannot name who it describes
+    cannot prove it describes our fighter), and no silent substitution between channels. With a
+    measured actor id in hand, a read that does not come back carrying it returns None - the reason is
+    `id_mismatch`, and the episode's READER line says so.
+    """
     return read_state_direct(iid)
 
 
@@ -540,6 +560,8 @@ def read_state_direct(iid):
     # (`census reads: 2 in 3.0 s`), so a 45 s window carried 5-8 samples and no_match (>= 20) was
     # unreachable.
     _aid_row = (_MEASURED_ACTOR or {}).get("id")
+    if _aid_row is not None:
+        _READER["measured"] = _aid_row
     try:
         from tools import fast_state as _fs
         d = _fs.read(iid)
@@ -557,6 +579,7 @@ def read_state_direct(iid):
                 _FS_ID_MISMATCH = (d.get("me_id"), _aid_row)
                 print(f"  fast_state: {d.get('src')} sample describes id {d.get('me_id')} but the "
                       f"press test named {_aid_row}: dropped", flush=True)
+            _READER["mismatch"] += 1
             d = None
         # A DEAD SENTINEL IS NOT A POSITION (measured 2026-12-05T09:0xZ, g6i0r2: me_x 0.0 for 10 s
         # against the watch's 1361.47 px on the same record). Drop the sample and read the record
@@ -571,27 +594,43 @@ def read_state_direct(iid):
             d = None
         if d is None:
             # THE PUSHED FILE IS SILENT ON THIS BUILD (n.state -> None while n.memory works), so read
-            # the two armed records directly: two reads instead of a 1.4 s census walk.
+            # the two armed records directly: two reads instead of a 1.4 s census walk. THE SAME ID
+            # CONDITION GATES THIS ROUTE (ruling 2026-12-06T15:1xZ): it took no id check at all, so a
+            # channel that had just mismatched was replaced by one that never had to say who it was.
             d = _fs.read_direct(iid)
+            if d is not None and _aid_row is not None and d.get("me_id") is not None \
+                    and int(d["me_id"]) != int(_aid_row):
+                _READER["mismatch"] += 1
+                d = None
             if d is not None and _dead_x(_our_x_in(d, _aid_row)):
                 d = None
         if d is not None:
+            reader_take(d.get("src"), _aid_row)
             return d
+        reader_miss()
     except Exception as _e:
         # NEVER SILENT. A swallowed exception here is exactly how an episode reads the bridge file
         # while the identified actor moves elsewhere (me_span [1112..1112] against actor x=997).
         global _FS_ERR_PRINTED
         if not _FS_ERR_PRINTED:
-            print(f"  fast_state: read failed ({type(_e).__name__}: {_e}); falling back to the "
-                  f"census", flush=True)
+            print(f"  fast_state: read failed ({type(_e).__name__}: {_e}); no memory sample this "
+                  f"call", flush=True)
             _FS_ERR_PRINTED = True
+    # THE CENSUS IS REACHABLE ONLY WHEN NO ACTOR WAS MEASURED (ruling 2026-12-06T15:1xZ). It was built
+    # for that case (a build that writes no state file and has no press measurement yet), and it decides
+    # by type word plus floor band - it cannot say which record our keys drive. With a measured id in
+    # hand it is a different rule, not a second opinion, so the episode is refused instead: None.
+    if _aid_row is not None:
+        return None
     me, them, _diag = _census_pair(iid)
     if me is None:
         return None
     # OUR OWN x MUST BE A POSITION (same rule as above; the pre-2026-12-05 form required BOTH x to be
     # dead, so a census that read our record as 0.0 while the opponent read fine was handed on).
     if _dead_x(me["x"]):
+        reader_miss()
         return None
+    _READER["census"] += 1
     return {"them_x": them["x"] if them else 0.0, "them_y": them["y"] if them else 0.0,
             "me_x": me["x"], "me_y": me["y"],
             "have154": 1 if them else 0, "have242": 1, "src": "census", "seq": None,
@@ -853,13 +892,10 @@ def read_raw(iid):
                     1.0 if d["have154"] else 0.0, 1.0 if d["have242"] else 0.0)
     except Exception:
         pass
-    try:
-        v = open(TS.STATE.format(iid)).read().split()
-        if len(v) >= 6:
-            return (float(v[0]), float(v[1]), float(v[2]), float(v[3]),
-                    float(v[4]), float(v[5]))
-    except (OSError, ValueError):
-        pass
+    # THE BRIDGE FILE IS NOT A POSITION SOURCE (ruling 2026-12-06T15:1xZ): it publishes six floats and
+    # no ids, so it cannot prove it describes our fighter. It used to answer here as well as in
+    # read_state, which is how a refused pair came back as coordinates. Gone, not put behind a
+    # condition.
     me, them, diag = _census_pair(iid)
     if me is None:
         return None
@@ -1791,7 +1827,7 @@ def _probe_rearm(mgr, id_probe, tag="", log=print, stale_s=2.0):
     return False
 
 
-def row_validity(ident, live, no_match):
+def row_validity(ident, live, no_match, reader_bad_row=False):
     """The row's label, computed from what the row shows (critic f22e2d7 as amended 17:38Z).
 
     A constant string is not a label. Order matters: an unmeasured identity cannot be called
@@ -1801,6 +1837,10 @@ def row_validity(ident, live, no_match):
         return "invalid:actor-attribution-unverified"
     if not ident.get("consistent"):
         return "invalid:actor-attribution"
+    # A READER DEFECT IS NOT A VERDICT ABOUT THE FIGHTER (ruling 2026-12-06T15:1xZ): a row the census
+    # answered while a measured actor existed may never be counted as `invalid:not-live`.
+    if reader_bad_row:
+        return "invalid:reader-id-mismatch"
     if not live:
         return "invalid:not-live"
     if no_match:
@@ -1817,6 +1857,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     global _ACTOR_PRINTED, _ACTOR_LINE, _IDENT   # one measured ACTOR line per episode
     _ACTOR_PRINTED = False
     _ACTOR_LINE = None
+    reader_reset()                              # one READER line per episode (ruling 15:1xZ)
     if not _acquire_episode(mgr, log):
         # Proven arena acquisition failed; do not fall back to the menu-accepting entry.
         # Do NOT restart here: the generation loop does one global reset instead.
@@ -2825,6 +2866,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
            if _ro is not None else
            {"term": OUTCOME_TERM, "events": [], "tally": None, "basis": "none",
             "source": "row_outcome module unavailable"})
+    print(f"  {reader_line(mgr.iid)}", flush=True)      # one line per episode (ruling 2026-12-06T15:1xZ)
     if RUN_DIR:
         try:
             import os as _os, json as _json
@@ -2967,7 +3009,8 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "fitness_kind": ("shaping+outcome" if _oc["events"] else "shaping-only"),
                     "outcome_note": (_ro.outcome_note(_oc["events"], None if no_match else fitness)
                                      if _ro is not None else None),
-                    "validity": row_validity(_IDENT, _live_row, no_match),
+                    "validity": row_validity(_IDENT, _live_row, no_match, reader_bad()),
+                    "reader": reader_line(mgr.iid),
                     "run_validity": VALIDITY,
                 }) + "\n")
             # THE WATCH THE TRAVEL NUMBER CAME FROM, capped. Without it no travel number can be
