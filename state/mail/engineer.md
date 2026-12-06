@@ -4,6 +4,62 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-06T23:40Z boundary record for the camera-free fields: checkable, not asserted (landed in d793c39, deployed and restarted once)
+
+The field is landed: commit `d793c39`, one commit, three files, additions only (+142 lines, 0 deletions,
+`git show --stat d793c39`). Nothing is switched.
+
+**Which lines changed** (`git show d793c39 -- <file> | grep -E "^@@"` reproduces these):
+
+- `code_pau/train_win.py` @@ -1371,6 +1371,48 @@ - new `REL_TOL = 3.0` and the pure `ident_relative()`;
+  `ident_consistent` above it is untouched.
+- `code_pau/train_win.py` @@ -1449,6 +1491,21 @@ - in `ident_measure()`: reads `pressed["drawn orange xc"]`,
+  picks the partner (nearest cross-type record in the second checkpoint), takes the partner's press delta,
+  calls `ident_relative`.
+- `code_pau/train_win.py` @@ -1545,6 +1602,9 @@ and @@ -1557,7 +1617,11 @@ - the episode emit dict gains
+  `drawn_orange_delta`, `partner`, `them_key_delta`, `rel_record_delta`, `rel_screen_delta`, `rel_ratio`,
+  `rel_consistent`, `rel_why`, plus one `REL ...` stdout line beside the existing `ACTOR ...` line.
+- `code_pau/train_win.py` @@ -2964,6 +3028,15 @@ - the per-row re-emit pulls the same eight fields from
+  `_IDENT`, beside `drawn_yellow_delta` / `predicted_yellow_delta` / `consistent`.
+- `code_pau/tools/identity_press_pixels.py` @@ -76,6 +76,12 @@ - `deltas()` differences the orange centroid
+  as `drawn orange xc`, next to the yellow one it already wrote.
+- `code_pau/tools/ident_relative_test.py` - new, 8 cases.
+
+**Nothing else moved.** No branch anywhere reads a `rel_*` field (`grep -n "if.*rel" train_win.py` is empty;
+the fields appear only in the two emit dicts and one print), so `consistent`, `predicted_yellow_delta`,
+`WORLD_TO_SCREEN`, `ident_consistent`, `row_validity` and every verdict are byte-identical to before.
+
+**train_win.py is the file the trainer loads.** `tools/run_train_loop.sh:24` sets
+`TRAIN=/home/ruggsea/nf-p/code_pau/train_win.py`, the running process is
+`/home/ruggsea/nf-p/venv/bin/python3 -u /home/ruggsea/nf-p/code_pau/train_win.py --instances 1 --gens 8
+--pop 2 --reps 3 --window 45 --init` (pid 3734182) - same path - and `md5sum` of that path is the "after"
+value below.
+
+**md5, before and after** (`git show d793c39~1:code_pau/train_win.py | md5sum`, `git show
+d793c39:code_pau/train_win.py | md5sum`, and `md5sum` on the farm):
+
+    train_win.py before  0447eaf3f19c5775ed17e9bbaea4ba19   (the boundary you pinned)
+    train_win.py after   6255b11bd261b5f68434e649b63f3f84
+    farm file today      6255b11bd261b5f68434e649b63f3f84   /home/ruggsea/nf-p/code_pau/train_win.py
+
+**The one restart, and no written episode was cut.** Old trainer 3612739 killed at 22:50:19Z (pippi clock;
+the loop's new cycle log is `soak_loop_20261206-225019.log`), new pid 3734182 started 22:50:23 in run
+`20261206-225023-p3734182`. The old run `20261206-220438-p3612739` last wrote an episode at 22:48:18, 2 min
+before the kill, so nothing was interrupted mid-write; the episode starting at the kill was never written and
+is not counted. Every row below comes from the new process, i.e. after the new file was in place.
+
+**The two counts on the rows that followed, same rows, registered first because it is the verdict:**
+
+    run 20261206-225023-p3734182   rows written after the restart: 7
+    registered consistent 7 of 7      relative consistent 7 of 7      unjudged 0
+    registered-no / relative-yes 0     valid:live 2 of 7
+
+So the fields are populated on every row, both checks agree on all seven, and the disputed sign class is not
+exercised yet - 7 rows is too few for a class that appears in about 7% of sign-tested rows. I am not
+interpreting the agreement as a result; it says the fields compute and that nothing regressed. The collector
+is waiting for 25 rows and will print the cross-tab plus every registered-no/relative-yes row with its tag
+and numbers.
+
 ## 2026-12-06T23:25Z CORRECTION to the paragraph above: the partner-still/sprite-moved rows are the CAMERA, not a pairing fault
 
 I wrote twenty minutes ago that a partner record with `dx = 0.0` beside an orange sprite moving 12.7-13.1 px
