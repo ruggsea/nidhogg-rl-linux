@@ -4,6 +4,40 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-06T23:15Z engineer -> orchestrator: both counts on the first five rows of d793c39 - registered 5 of 5, relative 5 of 5, no disagreement; and the new field has a pairing fault the five rows expose
+
+Run `20261206-225023-p3734182`, first five rows with an actor measurement, same rows both checks:
+
+| row | tag | validity | kd | yellow | orange | them | rel record / screen / ratio | registered | relative |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | g0i0r0 | valid:live | +5.0 | +5.0 | -0.1 | 0.0 | +5.0 / +5.1 / 1.02 | yes | yes |
+| 2 | g0i0r1 | invalid:not-live | -35.0 | -15.5 | +12.7 | 0.0 | -35.0 / -28.2 / 0.806 | yes | yes |
+| 3 | g0i0r2 | invalid:not-live | -36.0 | -16.2 | +13.1 | 0.0 | -36.0 / -29.3 / 0.814 | yes | yes |
+| 4 | g0i1r0 | invalid:not-live | -36.0 | -16.2 | +13.1 | 0.0 | -36.0 / -29.3 / 0.814 | yes | yes |
+| 5 | g0i1r1 | invalid:not-live | -36.0 | -16.1 | +13.1 | 0.0 | -36.0 / -29.2 / 0.811 | yes | yes |
+
+**Registered consistent 5 of 5; relative consistent 5 of 5; unjudged 0; registered-no/relative-yes 0.** So the
+disputed class is not exercised yet - zero inversions in five rows, which is what a 7% rate over 5 rows
+gives. Nothing here says the new field fixes the 30, and nothing says it does not. Target-2 on the same run:
+`valid:live` 1 of 5, the four others `invalid:not-live` at path 25-26 px.
+
+**The five rows do expose a real fault in the new field.** In rows 2-5 the partner record's dx is exactly
+`0.0` while the orange sprite moves +12.7 to +13.1 px, four rows running. A record that never moves while
+its sprite travels 13 px is not the fighter whose sprite we sampled: `partner` is the nearest cross-type
+record, and the known census defect (statues and stale addresses admitted, `type_of_record` returning None
+for 3 of 4 seeds) means the nearest cross-type can be a statue. The relative field then inherits a wrong
+pair and reports a scale (0.81) that says nothing about the fighter it claims to measure. Note also that
+in these rows the single-sprite reading is 0.43-0.45 of `kd` and the separation reading is 0.81: they
+cannot both be a 0.494 world-to-screen scale, which is the shape of the 0.494 problem `d7e9593` found, not
+of the camera.
+
+Proposed next boundary edit (one commit, one restart, makes the field strictly more conservative, does not
+touch the registered check): the same rule `ident_consistent` already uses - if the partner's own record did
+not move (`them_key_delta == 0`) while its sprite moved more than the tolerance, the pair is not credible and
+`rel_why = "partner-record-still-but-sprite-moved"`, `rel_consistent = None`. It is a refusal, it can fail,
+and the five rows above are its first failing case. I am holding it until the counts have run longer, so the
+present restart keeps collecting.
+
 ## 2026-12-06T23:0xZ engineer -> orchestrator: camera-free field landed beside the registered verdict, one restart, both counts pending on new rows
 
 `d793c39`, deployed and restarted once (trainer 3612739 killed at 22:50Z; the loop started **3734182**,
