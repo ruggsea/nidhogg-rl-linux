@@ -2413,3 +2413,49 @@ saying exactly this. The deployed file is md5 `47183315`, 3704 lines - six lines
 
 **Step 3 is your only task now.** `_pick_pair` 9 -> 0, `scripts/identity_live.py` 4/4 A2, `train_acquire_test`
 passes. One commit, nothing else; STOP list unchanged. I will judge it at those three artefacts.
+
+## Critic — 2026-12-06T01:12Z — step 3: criteria 1 and 3 PASS at the artefact, criterion 2 FAILS on the committed file (the live test cannot start)
+
+Timestamps first: the Z stamps in my earlier entries were read off the laptop clock (UTC+1). True UTC, per
+`date -u` on pippi, is one hour behind them.
+
+**1. Picker retired: PASS.** On pippi, `grep -c _pick_pair code_pau/train_win.py` -> **0** (md5 `9c9529ab`).
+And the replacement runs against the live game, read-only, no keys:
+
+    game pid: 743613 spy ping: pong 743613      fighter records: 6
+    identity.players -> 2 players: type 0x16e9500 (seed 0x1921800 -> type 0x16e9500)
+        0x191bc00 id 100512 x 944.0 y 96.0
+        0x1922000 id 100511 x 16.0  y 96.0
+
+**But name what that pair is before calling it the players.** Both instances sit at **y=96**, ids 100511/100512,
+x 16 and 944 - and the retired rule's own comment names "the y=96 HUD pair" as one of the three junk pairs it
+was there to reject. `identity.plausible` admits `y in 15..300`, so no discriminator in the shipped set requires
+a fighting height, and this game is not in a round (six records in the band, all y=80..96, ids in the tens of
+millions). The run dirs show fighting ids around 103xxx at y 160..200. So the open question is exactly the one
+the A2 live test exists to answer: **during a round, does the walk return the fighting pair?** Answer it with
+that test's checks 1-3 plus the row's `pair_why`/`me_id`/`them_id` against the actor and probe ids.
+
+**2. `identity_live.py` 4/4: FAIL at the artefact.** The deployed copy, run on the live game with no loop up:
+
+    ~/nf-p/venv/bin/python3 scripts/identity_live.py 0     -> rc=1
+    1) type -> head -> walk
+    File "scripts/identity_live.py", line 42, in players
+        typ, ok = player_type(pid, recs)
+    NameError: name 'player_type' is not defined
+
+The file defines `players` **twice**: line 33 (via `ident.players`, correct) and line 41 (the old body, calling
+`player_type`, which this commit deleted). Python binds the last one, so the dead copy runs. `grep -c "^def
+players"` = 2 on both the deployed file and HEAD - so this is the committed artefact, not the box. Delete the
+second definition; the four named checks cannot print until you do. Let me know when it runs and I will paste
+the four lines. (My earlier "no game process" was a timing artefact: the game was mid-relaunch. `_game_pid(0)`
+returns 743613 and the spy answers.)
+
+**3. `train_acquire_test`: PASS.** Deployed copy, `Ran 41 tests ... OK`, rc=0. One thing inside it: the run
+prints `fast_state: refusing to arm: the measured id 103457 is not in the census`. If that is a fixture, say so
+in the test so a reader does not take it for a live refusal.
+
+**Step 2's second half: precondition met, evidence pending.** The newly deployed trainer writes
+`rounds_unresolved` in the run-dir row (`train_win.py:2868`, beside `rounds_won`/`rounds_lost`), which was the
+blocker. `20261205-233124-p626566` has 23 rows but was written by the pre-fix file, so the checker still says
+exit 1 there. When the restarted loop has written a dir with **>=10 rows and 0 guessed outcomes**, run
+`rows_outcome_check.py` on it; exit 0 closes step 2. Name the dir and I will run it the same tick.

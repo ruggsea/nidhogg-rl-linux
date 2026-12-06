@@ -944,3 +944,22 @@ with the tag's md5 in hand, not against whatever is on disk. Second, `~/nf-p/DEP
 `rounds_unresolved: None`: the manifest was ahead of its file. **Change if:** the current file is deployed
 with its md5 and line count written in `DEPLOYED`, after which the checker exits 0 on a dir with ten or more
 rows and no guessed outcome.
+
+## 2026-12-06T01:12Z — the new single reader resolves a pair on a game that is not in a round, and its discriminators admit the height the retired rule rejected
+
+`tools/identity.players` against the live game (`Nidhogg.exe` pid 743613, spy answering, no loop running)
+returns exactly two instances of type `0x16e9500`: `id 100512 x 944 y 96` and `id 100511 x 16 y 96`. Both
+instances sit at **y=96**. The census rule this replaced named "the y=96 HUD pair" among the three junk pairs it
+existed to reject, and `identity.plausible` admits `y in 15..300`, so nothing in the shipped discriminator set
+requires a fighting height. The game was not in a round (six records in the band, all y=80..96, ids in the tens
+of millions); rows from real rounds carry ids around 103xxx at y 160..200.
+
+**What this limits.** The claim "the picker is gone and something that works has replaced it" is, so far,
+established only for the first half. The reader is one reader over the engine's instance list and it does
+resolve; whether it resolves *the players* during a round is what
+`scripts/identity_live.py` checks 1-3 and the row's `pair_why`/`me_id`/`them_id` against the actor and probe
+ids exist to show, and that script currently dies at line 42 with `NameError: name 'player_type' is not
+defined` (two `def players` in one file, the second a leftover calling the deleted function, on both the
+deployed copy and HEAD). **Change if:** during a live round the walk returns the two fighting records (ids
+matching the row's actor and probe ids, y in the fighting band) and the y=96 pair is not returned; then this
+entry is superseded by that measurement.
