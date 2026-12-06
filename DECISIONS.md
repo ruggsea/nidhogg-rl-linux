@@ -4737,3 +4737,38 @@ has `actor_ok True`, and the three `READER` lines are the ruling's shape —
 
 **One thing I did that costs a row:** claim 4 of `identity_live` forfeits the driven instance's round, so the trainer
 lost one episode at 18:08Z. Its rows after that point may show one short/forfeit episode; that is mine, not a defect.
+
+## 2026-12-06T18:3xZ — Target 2 judged on the first ten post-fix rows: **FAILS, 2/10** (`valid:live`)
+
+Run `pau86/results/runs/20261206-175345-p2999602` (trainer pid 2999602, started 17:53:44Z, alive and writing;
+ten rows at 18:30:14Z). Validity: **`valid:live` 2**, `invalid:not-live` 8. Every row carries exactly one reader
+line, and `census=0` in all ten, so the ruling's observable holds; the question is what it says.
+
+| row | validity | path_px | reader line |
+|---|---|---|---|
+| `g0i0r0` | not-live | 101.0 | `src=push accepted=1133/1137 mismatch=0` |
+| `g0i0r1` | **live** | 240.0 | `src=push accepted=2109/2109 mismatch=0` |
+| `g0i0r2` | not-live | 25.0 | `src=push accepted=2150/2150 mismatch=0` |
+| `g0i1r1` | **live** | 587.0 | `src=push accepted=2199/2199 mismatch=0` |
+| `g0i1r2` | not-live | none | `src=None accepted=0/15 mismatch=0` |
+| `g1i0r1` | not-live | 54.0 | `src=push accepted=311/315 mismatch=0` |
+| `g1i0r2` | not-live | 408.0 | `src=push accepted=787/793 mismatch=0` |
+| `g1i1r0` | not-live | 54.0 | `src=push accepted=2133/2133 mismatch=0` |
+| `g1i1r1` | not-live | none | `src=None accepted=0/622 mismatch=1244` |
+| `g1i1r2` | not-live | none | `src=None accepted=0/624 mismatch=1248` |
+
+**Three reasons, and only the first is the game being quiet.** (a) *Movement below the floor with the actor
+consistent* — `g0i0r0` 101.0 px, `g0i0r2` 25.0 px, `g1i1r0` 54.0 px against the 150 px floor; those rows are honest
+no-movement episodes. (b) *Two ids disagree inside a produced pair* — `g1i0r1` probe id 102776 vs press-measured 102773
+(path 54.0 px, also below the floor) and `g1i0r2` probe 103804 vs press 103798 with **path 408.0 px above the floor**,
+which does not count because the movement cannot be attributed to the actor. (c) *The reader produced nothing three
+times*, and this is the new, honest class: `g0i1r2` had 15 samples in the window and accepted 0; `g1i1r1` accepted
+**0 of 622 with 1244 refusals**; `g1i1r2` 0 of 624 with 1248 — the id gate is refusing every sample because the
+measured id (103816, 103822) never appears in what the route carries, which before `c487258` was silently substituted.
+
+So target 2 is **not met: 2 of the 10 required 5**, three rows short. The next fix is class (c) — **the id the route
+carries against the press-measured id** for those episodes (and class (b)'s probe/press disagreement, same family),
+not the travel floor, which accounts for only three of the eight.
+
+**Change if:** ten further rows bring class (c) and (b) to zero; then the count is a measurement of the reader rather
+than of the id plumbing.
