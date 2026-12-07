@@ -1156,6 +1156,61 @@ _PULSE_N = {}       # iid -> number of refresh presses this episode
 # process per cycle), so it cannot perturb an episode's own 45 s window. See ident_measure.
 _DOSE_DONE = False
 
+# HOLD TRACE (`NID_HOLD_TRACE=1`, off by default, writes RUN_DIR/hold_trace.jsonl). One traced cycle
+# answers the question the frozen windows pose: a hold walks 110 px/s when exercised alone (dose arm:
+# one 2.00 s keydown = 219 px) but five windows holding `d` for 95-99% of 45 s travel 6-24 px. Four
+# sites can end a hold (the arena check, the READY accept, an idle decision, the window end); a fifth
+# possibility is that nothing releases and the press is simply not applied. The trace names whichever
+# it is with one line per event instead of a list of suspects. `tools/hold_trace.py report <run_dir>`
+# reads it back and labels each stall.
+_HOLD_TRACE = os.environ.get("NID_HOLD_TRACE", "").strip().lower() in ("1", "true", "yes")
+_TRACE_LAST = {}      # iid -> the fields of the last traced sample (so a release can carry them)
+_TRACE_N = {}         # iid -> samples traced this episode, for the cheaper sprite cadence
+
+
+def _trace(event, iid, **kv):
+    if not _HOLD_TRACE:
+        return
+    try:
+        from tools import hold_trace as _ht
+        last = _TRACE_LAST.get(iid) or {}
+        _ht.event(RUN_DIR, ev=event, iid=iid, keys=list(_HELD.get(iid, ())),
+                  me_x=last.get("me_x"), drawn_xc=last.get("drawn_xc"),
+                  focus_ok=last.get("focus_ok"), tag=last.get("tag"), **kv)
+    except Exception:
+        pass
+
+
+def _trace_sample(mgr, st, tag):
+    """One sample line per second while tracing, and the drawn sprite every fifth (a grab costs ~0.1 s)."""
+    if not _HOLD_TRACE:
+        return
+    try:
+        from tools import hold_trace as _ht
+        import nidlinux as _n
+        iid = mgr.iid
+        n = _TRACE_N.get(iid, 0) + 1
+        _TRACE_N[iid] = n
+        if n % 46:                      # ~1 s at the 0.02 s sample period
+            return
+        _w = _n.window(iid)
+        _fw, _ok = _ht.focus(iid, _w)
+        _draw = None
+        if n % (46 * 5) == 0:
+            try:
+                from tools.identity_press_pixels import drawn as _drawn1
+                _d = _drawn1(shots=1)
+                _draw = ((_d or {}).get("yellow") or {}).get("xc")
+            except Exception:
+                _draw = None
+        rec = {"me_x": (st or {}).get("me_x"), "drawn_xc": _draw, "focus_ok": _ok,
+               "room": read_room_now(iid), "tag": tag}
+        _TRACE_LAST[iid] = rec
+        _ht.event(RUN_DIR, ev="sample", iid=iid, keys=list(_HELD.get(iid, ())), **rec)
+    except Exception:
+        pass
+
+
 
 def _decision_vks(code):
     """The decision's VK codes plus the P2 mirror of each one (both fighters are driven, both live)."""
@@ -1216,7 +1271,7 @@ def hold_decision(mgr, code):
     except Exception:
         inside = False
     if not inside:
-        release_held(mgr)
+        release_held(mgr, "non-arena")
         return False
     want = tuple(sorted(_keysyms_for(code)))
     have = _HELD.get(iid, ())
@@ -1241,10 +1296,15 @@ def hold_decision(mgr, code):
     return True
 
 
-def release_held(mgr):
-    """Release everything this instance holds (episode start, READY accept, episode end)."""
+def release_held(mgr, reason="?"):
+    """Release everything this instance holds (episode start, READY accept, episode end).
+
+    `reason` exists only for the hold trace: it is written before the keys come up, so a stall can be
+    attributed to the site that ended the hold rather than to all four at once.
+    """
     iid = mgr.iid
     t = time.monotonic()
+    _trace("release", iid, reason=reason)
     _account(iid, t)
     for k in _HELD.pop(iid, ()):
         _n_keyup(iid, k)
@@ -1252,7 +1312,8 @@ def release_held(mgr):
 
 def reset_hold(mgr):
     """Start an episode's hold accounting from zero."""
-    release_held(mgr)
+    release_held(mgr, "episode-start")
+    _TRACE_N[mgr.iid] = 0
     iid = mgr.iid
     _HOLD_S[iid] = 0.0
     _HOLD_TOT[iid] = 0.0
@@ -2621,7 +2682,7 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
         # the next round, which is the only way to get more than ONE round of signal
         # into a 45 s window (measured: every episode was exactly 1 round, 42/42).
         if next_accept_t and time.time() >= next_accept_t:
-            release_held(mgr)                 # never accept a round with a direction key down
+            release_held(mgr, "accept")       # never accept a round with a direction key down
             mgr.press(13)
             next_accept_t = 0.0
         # relative approach speed, for strike timing (see neuro.obs_vector input 5)
@@ -2651,12 +2712,13 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             # moves 219 px, while whole windows with duty 0.95-0.99 moved 0-141 px - the keys down cannot
             # be assumed to be the decision. IDLE now releases, so `duty` means "the decision had keys
             # down" and `act_pct` names which action that was.
-            release_held(mgr)
-        _act_tick(mgr.iid, held_code, time.monotonic())    # which action the window is holding
+            release_held(mgr, "idle")
+        _act_tick(mgr.iid, held_code, time.monotonic())
+        _trace_sample(mgr, st, tag)                 # NID_HOLD_TRACE=1 only; no-op otherwise    # which action the window is holding
         time.sleep(0.02)
 
     _act_tick(mgr.iid, None, time.monotonic())             # close the last interval honestly
-    release_held(mgr)                       # the window is over; nothing may stay down
+    release_held(mgr, "window-end")          # the window is over; nothing may stay down
     _h_duty, _h_sw, _h_pulses = hold_stats(mgr.iid)
     _act_pct = act_stats(mgr.iid)
     print(f"  {tag}: hold_duty={_h_duty} hold_switches={_h_sw} hold_pulses={_h_pulses}" + (

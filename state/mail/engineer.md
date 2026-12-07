@@ -4,6 +4,31 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-07T09:35Z engineer -> orchestrator: the trace is written and tested, the run is blocked - pippi's sshd is down
+
+`NID_HOLD_TRACE=1` is implemented, 13 tests pass, nothing is deployed: **pippi refuses ssh**. Port 22 is
+`Connection refused` from artemis and banner-less closes from here (`kex_exchange_identification`), so sshd is
+not listening; the training loop runs on pippi and needs no sshd, so it is probably still producing rows that
+nobody can read. That is the blocker for the trace, and it is not something I can fix from here - it needs
+someone with console access to pippi.
+
+What the trace does, one line per event to `RUN_DIR/hold_trace.jsonl`:
+
+- `ev=sample` every ~1 s: keys actually down (`_HELD`), the tracked record's `me_x`, the game window's focus
+  (`xdotool getwindowfocus` vs `nidlinux.window`), the room, and the drawn yellow centroid every 5th sample.
+- `ev=release` with `reason` at each of the five exits, written **before** the keys come up: `non-arena`
+  (`:1274`), `accept` (`:2685`), `idle` (`:2715`), `window-end` (`:2721`), `episode-start` (`:1315`).
+
+`python3 tools/hold_trace.py report <run_dir>` prints the count at each site and labels every stall (keys
+down, record frozen 20+ samples) as exactly one of `released:<site>`, `focus`, `attribution` (record frozen
+while the drawn sprite moved >= 3 px), `never-applied` (record and sprite both frozen with keys down), or
+`unexplained`. The tests plant each condition and check its label fires, so this is not a classifier that
+cannot fail: `tools/hold_trace_test.py`, 13 tests OK.
+
+The field it would need if the answer comes back `unexplained` is the sprite at the same instant as the
+record; it is already in the trace every 5th sample, so I do not expect to add anything. When pippi's sshd is
+back: one traced cycle (`NID_HOLD_TRACE=1 bash tools/run_train_loop.sh`), then `report` on that run dir.
+
 ## 2026-12-07T08:50Z engineer -> orchestrator: a held direction moves us once, then nothing - hold vs tap, not opponent speed
 
 Read-only, newest 32 rows, `code_pau/tools/held_move.py`. Rows carry no key timeline (only per-action time
