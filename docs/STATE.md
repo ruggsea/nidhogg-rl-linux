@@ -264,3 +264,53 @@ Tracked-file count: **800 before, 789 after** (the two restored root modules are
   assumptions fail intermittently.
 * Files in `/tmp` persist across launches (`nid_state_*.txt`, `nid_inject_*.log`), which
   caused a readiness check to read previous runs' frame counters.
+
+## Starting the farm, and why a restart is cheap now (2026-12-07T12:49Z)
+
+**Nothing survives a restart of pippi.** Not the trainer, not Xvfb, not tmux: a reboot ends every
+process on the machine, so any sentence of the form "the tmux loop survived the restart" is wrong.
+What tmux buys is survival **across an ssh session ending**, and it is the launcher used from
+2026-12-07 on because it also makes the loop findable by name.
+
+**What does not survive a disconnect either, despite its name:** `nohup` only ignores `SIGHUP`.
+A `nohup`-started trainer survives ssh logging out while the machine stays up, then dies with the
+machine exactly like everything else — and when it does die it is anonymous: `ps` is the only place
+it shows up, there is no session to attach to and no window to read. The 2026-12-07 morning is the
+worked example: the trainer from the night was gone with the reboot, had to be relaunched by hand,
+and nothing on the box said which of the four stale directories belonged to it.
+
+**The launcher, from now on.** One line, from the farm root, inside a named tmux session:
+
+```bash
+ssh pippi
+tmux new -s nidloop -c ~/nf-p/pau86 'bash tools/run_train_loop.sh'
+```
+
+- `code_pau/tools/run_train_loop.sh` never exits on its own (2026-12-05T16:23Z); its only exit is
+  the pidfile guard at `~/nf-p/pau86/logs/soak_loop.pid`, which refuses a second instance. Each
+  cycle writes one log `logs/soak_loop_<stamp>.log` and one run dir whose name carries the pid, so
+  a relaunch never reuses a name.
+- Start it from `~/nf-p/pau86` — the script `cd`s there itself, but the relative `tools/...` path is
+  the one that has been run, and it sources `env.sh` from the farm root.
+- Detach with `Ctrl-b d`. The loop keeps running after the ssh session closes; it does not keep
+  running after the machine restarts.
+
+**Two commands that answer "is it running" after a reboot.** Both are read-only and take a second:
+
+```bash
+ssh -o ConnectTimeout=8 pippi 'tmux ls; pgrep -af "run_train_loop.sh|train_win.py" | grep -v pgrep'
+ssh -o ConnectTimeout=8 pippi 'd=$(ls -t ~/nf-p/pau86/results/runs | head -1); echo "$d rows=$(wc -l < ~/nf-p/pau86/results/runs/$d/episodes.jsonl 2>/dev/null) mtime=$(date -u -r ~/nf-p/pau86/results/runs/$d/episodes.jsonl 2>/dev/null)"'
+```
+
+The first says whether the loop and the trainer exist; the second says whether the newest run dir is
+still growing, which is the only claim worth making — a live pid with a run dir whose mtime is an hour
+old is a hung cycle, and a run dir that grew is proof regardless of what `ps` says (PROTOCOL.md 9b:
+a count carries the file's mtime and row count).
+
+**Where the 2026-12-07 restart stands, measured at 12:49:38 UTC.** pippi uptime **43 minutes**, so
+boot at **12:06 UTC**; `/tmp/.X11-unix` empty, so no display server and no traced window yet. Trainers
+relaunched **12:36:45** (ended inside 20 s) and **12:37:04** (pid 18143, under `tmux nidloop`, parent
+`bash tools/run_train_loop.sh`); **first row written 12:43:37** in
+`results/runs/20261207-123704-p18143`, one row at the time of writing. Two runs finished before the
+reboot and are intact on disk: `20261207-051406-p434423` (25 rows, mtime 07:30Z) and
+`20261207-020056-p4168706` (32 rows, mtime 05:13Z).
