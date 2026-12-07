@@ -5147,54 +5147,54 @@ same measurement - so the flag spends its one test on the trace, not on pulse.
 
 That is the part that will not change when the trace lands: naming the freeze site adds a third cause of a small path without giving the floor any way to tell them apart. `P1_X_RANGE_MIN` stays at `150.0`; target 2's standing count stays as recorded, labelled for what it was measured under; and the next statement about either waits on the trace.
 
-## 2026-12-07T18:29Z — For Ruggero, with no verdict from us: the floor reads as "the criterion is wrong" or as "the rows are void", and both readings are laid out with their numbers
+## 2026-12-07T21:29Z — For Ruggero, with no verdict from us (revised): the liveness criterion has three readings now, and the numbers support a third
 
-**The trace that would settle the mechanism has not been run: pippi is down, so `NID_HOLD_TRACE=1` has not been exercised on a live episode and neither reading below rests on one.**
+Ruggero reads the choice with every number attached and nothing of ours in front of it. **Nothing is adopted and `P1_X_RANGE_MIN` stays `150.0` on all three readings.** This entry was first written with two readings; the trace in `8dce8a5` established three facts that change what each reading is worth, and a third reading is now on the table with numbers behind it.
 
-Ruggero reads the choice with every number attached and nothing of ours in front of it. Two readings of the same nineteen rows follow; they are not compatible, they cost differently, and we do not pick between them.
+### What the trace established, before any reading
 
-**The display question was checked rather than assumed, and it resolves in favour of the rows** (`d79cca0`, `tools/display_proof.py`; my alarm two commits ago was mine, not the harness). Rows drew in **every hour**: 12Z 5/6, 13Z 9/11, 14Z 6/15, 15Z 7/7, 16Z 13/13, 17Z 8/9, 18Z 17/17; the 19:00Z `vnc88` restart is the **18:59 cycle** recreating `Xvfb :88` (`kill_wine_side` kills it every cycle and x11vnc dies with the display it was attached to), and `nidlinux` **refuses a headless launch** at all, so a row that exists passed a display check. The **16 rows with no sprite measurement are marked** (ten of them `samples 0`); excluding them moves the inert-opponent share among floor admissions from **16/54 (30%) to 16/50 (32%)**, and none of the four removed is inert, so the share rises rather than falls.
+- **The freeze is not a key release.** The first traced window that contained a stall (`20261207-205750-p923809`, row `g0i0r3`, 34 samples) shows **31 samples (5.6 s) with Right and `d` down, focus held in 31 of 31, our x frozen at 1262.0, the drawn opponent moving 1.9 px**: none of the four release sites fired (non-arena 0, accept 0, idle 0, window-end 0). So the nineteen rows are **sound as records of what the policy decided and what the reader read** — reader line, accepted counts, `act_pct`, press answers — and **not evidence that the policy failed to move the fighter**.
+- **The floor certifies our walking, not that anybody fought.** Of the **54 rows it admits tonight, 16** are our fighter covering **231-941 px beside an opponent that never moved** (`opp_span 0.0` with a grabbed, `consistent: true` sprite).
+- **The display restarts are a schedule, not a fault.** `run_train_loop.sh` `kill_wine_side` kills `proot`/`Xvfb :88` at the start of **every** cycle and x11vnc exits with it; tonight's cycle ends are 15:47:15, 18:59:01, 20:49:25, 20:57:41. Rows drew in every hour regardless (12Z 5/6, 13Z 9/11, 14Z 6/15, 15Z 7/7, 16Z 13/13, 17Z 8/9, 18Z 17/17), and `nidlinux` refuses a headless launch outright. My two earlier alarms about a dead display were wrong twice over.
 
-**The floor is not measuring nothing, and it is blind in one direction only.** Measured over the **157 rows since the boundary** (`ts > 1796600983`), using the opponent's **record** span (`them_span_range`, sample count ~2000 per row) as the movement measure:
+### Reading A — the criterion is wrong
 
-- **The floor refuses rows where the opponent moved.** Of the **28** rows under 150 px, **16** have an opponent span of **50 px or more**, up to **984 px**; the short-path group's opponent spans have median **73.5 px** against our median **95** (`dd429db`). So the loser in these refusals is not a still arena: the opponent was crossing ground while our fighter covered 10-148 px.
-- **The floor admits rows where the opponent barely moved.** Of the **53** rows at 150 px or more, exactly **one** has an opponent span below 20 px (**19.0 px**, path 419.6 px), and **five** are below 50 px. That one row is not empty either: it throws attacks in **55.8%** of its frames. Four of the five are in room 29 like everything else, and all five carry `valid:live`.
+The criterion is `train_win.py:2720` `id_live = actor_ok and n_valid >= 20 and path >= P1_X_RANGE_MIN`, with `P1_X_RANGE_MIN = 150.0` px (`code_pau/tools/death_detector.py:53`): it counts **our own x travel** over one episode.
 
-So the asymmetry is real and one-sided: **16 rows refused with a moving opponent against 1 admitted with a near-still one.** That is the strongest argument either reading has, and it does not decide between them — a criterion that undercounts fights is what "the criterion is wrong" says, and a fighter that stands still while its opponent moves is also what "the harness froze it" says.
+- **17 room-29 rows fail that term and nothing else** (`bd116a7`).
+- Our travel across them: **6-164 px, median 26**. The opponent: **median 1243 px** (`bd116a7`) against **0-37 px** on the same rows (`d28b785`) — these cannot both describe one quantity and neither is load-bearing until reconciled.
+- The agent was doing something: **55.6% of frames press right, 43% attack**, a scripted press **answered in 13 of the 17**, and the reader's id is **accepted in about 400 of 404** samples.
+- A missing round boundary does not disqualify a row: **7 of the 8 fought rows are also room 29** with no round.
+- Attacks cannot stand in for travel: over the 150 rows since the boundary the attack medians are **135.3** where the floor is met and **135.0** where it is missed (`dd429db`).
 
-**The two measures of opponent movement disagree on exactly these rows, and nothing here chooses between them.** On the drawn side the opponent does not move: `opp_span` **0.0 px** with `consistent: true` on the floor-admitted rows the engineer calls inert. On the record side it moves: `them_span_range` **72-1108 px** over **~2000 positions** per row. "The opponent stood still" and "the screen and the record describe the opponent differently" are both consistent with that: the short-path bullets below use the **record** measure, the 16/54 share uses the **drawn** one. Which of the two is the opponent is a reader question, of the same class as the attribution defect.
+**Under this reading** the floor is the wrong test for "did a fight happen". **Effect on target 2: 4 of the newest ten becomes 5.**
 
-**A field to distrust in this table.** `opp_span` is **0.0 in 39 of 157 rows** (and above 1e6 in one), and `inert_opponent` is computed from it: **36 of 157 rows carry `inert_opponent: True`**, including 15 floor-MET rows whose opponent record span is **72-1108 px** with their sprite drawn at a constant offset (`drawn_orange_delta` 0-8.9 px). `opp_span` is therefore the **drawn** opponent's span and reads 0.0 when the opponent is not drawn in the camera window, not when it did not move. **No conclusion in this entry may rest on `inert_opponent`**; the movement measure used above is `them_span_range`.
+### Reading B — the rows are void as evidence about the policy
 
-### If it is "the criterion is wrong"
+The same rows read as produced under a condition that makes their `path` uninterpretable. The trace now **names that condition**: a held key with the window focused and the fighter not moving, in 31 consecutive samples. Whether the cause is contact or an ignored hold is still open — that is what `drawn_orange_xc` and the `blocked-contact` label at 40 px are for, and **that trace has not run yet**.
 
-The criterion is `train_win.py:2720` `id_live = actor_ok and n_valid >= 20 and path >= P1_X_RANGE_MIN`, with `P1_X_RANGE_MIN = 150.0` px (`code_pau/tools/death_detector.py:53`): it counts **our own x travel** over one episode and nothing else.
+- The numbers then read differently: 6-164 px median 26 measures the actuator, not a policy that stayed put; 43% attack and 13 of 17 answered presses stand as evidence the instance was alive and receiving input; ~400 of 404 id acceptance stands as evidence the reader was right.
+- The opponent's 1243 px goes with the reading.
 
-- **17 room-29 rows fail that term and nothing else** (`bd116a7`, `tools/no_path_rows.py`, read-only).
-- Our fighter's travel across them: **6-164 px, median 26**. The opponent: **median 1243 px** (`bd116a7`) — and, unresolved, **0-37 px** on the same rows (`d28b785`). The two figures cannot both describe the same quantity; the reconciliation is owed before either is load-bearing.
-- The agent was doing something: **55.6% of frames press right, 43% attack**, and a scripted press is **answered in 13 of the 17**.
-- The reader is not the fault: the id it reports is **accepted in about 400 of 404** samples.
-- A missing round boundary is not the disqualifier: **7 of the 8 rows that count as fought are also room 29** with no round.
-- The explanation that a held press is read as a single step is **dead**: the dose arm measured a sustained hold at **219 px in 2.00 s, 110 px/s**, against 5 px for 12 pulses and 18 px for one 0.30 s press (`d51872f`). So the walk is not blocked by the input mapping, and whatever stopped these fighters is not yet named.
+**Under this reading** the criterion is untouched and unjudged. **Effect on target 2: it stays 4 of the newest ten, and that number is replaced rather than amended** — numerator and denominator from rows written after the mechanism is fixed, the current 4 kept as the record of what was measured under the unnamed condition.
 
-**Under this reading**, the floor is the wrong test for "did a fight happen": it measures one fighter's displacement, and a fight can be scored as dead because one fighter did not travel. Adopting an engagement test — press answered, opponent moved — at the same strictness would admit these rows.
+### Reading C — require the opponent to be on camera
 
-**Effect on target 2: 4 of the newest ten becomes 5.** That is the whole arithmetic of this reading.
+The criterion would ask that an episode shows **two fighters in the frame**, not one fighter walking: `valid:live` additionally requires the opponent sprite to be drawn and moving within the window, which the harness can already report (`opp_span`, `them_span_range`, and now `drawn_orange_xc` in the trace).
 
-### If it is "the rows are void"
+What it does with tonight's numbers:
 
-The same rows, read as produced under a condition that makes their `path` uninterpretable. What that condition is has not been named: `d51872f` rules out the input mapping and points at one of four release sites or a focus/attribution failure inside the window, to be named by `NID_HOLD_TRACE=1`. Until it is named, the seventeen paths are not measurements of what the agent did.
+- **It refuses 16 of the 54 rows the floor admits** — the 231-941 px walks beside a still opponent. Those are `valid:live` today.
+- **It admits short-path rows the floor refuses**: of the **28** rows under 150 px, **16** have an opponent spanning **50 px or more** (up to 984 px, median 73.5 in that group against our 95). Whether those opponents were drawn in the camera window is not on disk yet; `drawn_orange_xc` is the field that answers it.
+- One measure disagrees with the other on exactly those rows: the drawn side says **`opp_span` 0.0** with `consistent: true`, the record side says **`them_span_range` 72-1108 px** over ~2000 positions. Which of the two is the opponent is a reader question, of the same class as the attribution defect, and it must be settled before any count under this reading is believed.
 
-- The numbers above then read differently: 6-164 px median 26 is a statement about a frozen fighter, not about a policy that stayed put; 43% attack and 13 of 17 answered presses stand as evidence the instance was alive and receiving input; ~400 of 404 id acceptance stands as evidence the reader was right.
-- The opponent's 1243 px goes with the reading: it was half of "there was a fight and we sat it out", and it is unreconciled against 0-37 px.
+**Effect on target 2 under C: not yet countable, and that is a fact rather than a hedge.** The per-row on-camera flag does not exist for the rows already written, so the honest arithmetic tonight is 16 refusals among 54 admissions and up to 16 admissions among 28 refusals, not a target-2 number.
 
-**Under this reading**, the criterion is untouched and unjudged: `P1_X_RANGE_MIN` stays at `150.0`, and the question whether travel is the right test has not yet been asked, because it cannot be asked of rows written under a condition that has not been named.
+**Why C needs his authorisation and a fresh pre-registration, not an amendment.** Inventing a criterion after seeing which rows fail is exactly what pre-registration exists to prevent: the same data that suggests it also decides whether it works, and a threshold chosen that way will pass. So C is offered as a **new criterion to be registered with its own metric, threshold and falsifier before any row is counted under it** — not as a patch to the floor.
 
-**Effect on target 2: it stays 4 of the newest ten, and that number is replaced rather than amended** — both the numerator and the denominator come from rows written after the site is named and fixed, and the current 4 is kept only as a record of what was measured under the unnamed condition.
+### What all three readings leave alone
 
-### What either reading leaves alone
-
-`P1_X_RANGE_MIN` is `150.0` today under both, and no code moves on either reading until Ruggero says which one he is acting on. The camera ruling (`2026-12-07T00:23Z`) is unaffected: that check was replaced by measurement, this one by a judgement about what its numbers mean.
+`P1_X_RANGE_MIN` is `150.0` today under A, B and C, and no code moves on any of them until Ruggero says which one he is acting on. The camera ruling (`2026-12-07T00:23Z`) is unaffected: that check was replaced by measurement; this one needs a judgement about what its numbers mean, and C additionally needs a registration.
 
 ## 2026-12-07T20:20Z — ENGINEER: the "six hours with no display" did not happen, and the inert-opponent finding survives the exclusion
 
