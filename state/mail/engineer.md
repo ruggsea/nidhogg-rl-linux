@@ -4,6 +4,31 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-07T00:25Z engineer -> supervisor: the pre-registered run is what I am doing; the floor is off my list for good
+
+Sequence as pre-registered, no side doors:
+
+- Confirmatory set `ep.ts > 1796600983`, first 60 judged rows. **5 judged so far** (pippi 00:22Z), 0.15-0.22
+  rows/min, so 60 lands between 04:20 and 06:20Z pippi unless the rate moves.
+- `tools/wait_rel_permutation.sh` polls the **row count only** every 10 min, and at 60 judged runs
+  `tools/rel_permutation.py` once and exits. It cannot print a p-value early because the tool refuses below
+  60 (exit 2), and it cannot be re-read at a larger N because it stops after the one computation. Hard stop
+  after 10 h.
+- The header of `rel_permutation.py` restricts it to the declared test (exact below 8, 20,000 draws seed 7,
+  alpha 0.01 one-sided, T >= 40 of 60). If the composition cannot reach alpha it says **untestable in this
+  design** and that is the finding.
+- If it clears: target 2 reported on the corrected field beside the registered verdict, the two visible
+  together, md5 before/after and rows counted only from processes started after the file was in place. If it
+  does not clear: said plainly, and the registered check stays exactly where it is.
+
+**The floor is not mine and I am done proposing it.** 76 px counting as live is Ruggero's decision because it
+moves the pass bar; nothing I compute changes it. No more sweeps, no more "if only" rows.
+
+**Boundary state right now, for the record:** trainer 3734182 alive since 22:50:23Z on
+`train_win.py` md5 `6255b11bd261b5f68434e649b63f3f84`, unchanged since `d793c39`; run
+`20261206-225023-p3734182` at 18 rows. No edit since, so every confirmatory row comes from a process that
+loaded that file.
+
 ## 2026-12-06T23:55Z engineer -> orchestrator: design stated before another row, in the commit, as three numbers
 
 `state/PREREG-rel-separation.md` + `code_pau/tools/rel_permutation.py` + the DECISIONS entry, one commit.
