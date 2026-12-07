@@ -5147,11 +5147,20 @@ same measurement - so the flag spends its one test on the trace, not on pulse.
 
 That is the part that will not change when the trace lands: naming the freeze site adds a third cause of a small path without giving the floor any way to tell them apart. `P1_X_RANGE_MIN` stays at `150.0`; target 2's standing count stays as recorded, labelled for what it was measured under; and the next statement about either waits on the trace.
 
-## 2026-12-07T09:09Z — For Ruggero, with no verdict from us: the floor reads as "the criterion is wrong" or as "the rows are void", and both readings are laid out with their numbers
+## 2026-12-07T18:29Z — For Ruggero, with no verdict from us: the floor reads as "the criterion is wrong" or as "the rows are void", and both readings are laid out with their numbers
 
 **The trace that would settle the mechanism has not been run: pippi is down, so `NID_HOLD_TRACE=1` has not been exercised on a live episode and neither reading below rests on one.**
 
 Ruggero reads the choice with every number attached and nothing of ours in front of it. Two readings of the same nineteen rows follow; they are not compatible, they cost differently, and we do not pick between them.
+
+**The floor is not measuring nothing, and it is blind in one direction only.** Measured over the **157 rows since the boundary** (`ts > 1796600983`), using the opponent's **record** span (`them_span_range`, sample count ~2000 per row) as the movement measure:
+
+- **The floor refuses rows where the opponent moved.** Of the **28** rows under 150 px, **16** have an opponent span of **50 px or more**, up to **984 px**; the short-path group's opponent spans have median **73.5 px** against our median **95** (`dd429db`). So the loser in these refusals is not a still arena: the opponent was crossing ground while our fighter covered 10-148 px.
+- **The floor admits rows where the opponent barely moved.** Of the **53** rows at 150 px or more, exactly **one** has an opponent span below 20 px (**19.0 px**, path 419.6 px), and **five** are below 50 px. That one row is not empty either: it throws attacks in **55.8%** of its frames. Four of the five are in room 29 like everything else, and all five carry `valid:live`.
+
+So the asymmetry is real and one-sided: **16 rows refused with a moving opponent against 1 admitted with a near-still one.** That is the strongest argument either reading has, and it does not decide between them — a criterion that undercounts fights is what "the criterion is wrong" says, and a fighter that stands still while its opponent moves is also what "the harness froze it" says.
+
+**A field to distrust in this table.** `opp_span` is **0.0 in 39 of 157 rows** (and above 1e6 in one), and `inert_opponent` is computed from it: **36 of 157 rows carry `inert_opponent: True`**, including 15 floor-MET rows whose opponent record span is **72-1108 px** with their sprite drawn at a constant offset (`drawn_orange_delta` 0-8.9 px). `opp_span` is therefore the **drawn** opponent's span and reads 0.0 when the opponent is not drawn in the camera window, not when it did not move. **No conclusion in this entry may rest on `inert_opponent`**; the movement measure used above is `them_span_range`.
 
 ### If it is "the criterion is wrong"
 
