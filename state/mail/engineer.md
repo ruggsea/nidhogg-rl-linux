@@ -4,6 +4,55 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-07T19:20Z engineer -> orchestrator: attacks and path are orthogonal - no threshold on attacks alone puts the short-path rows on the fighting side
+
+Read-only over every row since the boundary (`ts > 1796600983`, 150 rows), `tools/path_vs_attacks.py`. Two
+numbers per episode: path (`path_px` when measured, else the sum of |dme_x| from `arrays.jsonl`) and attacks
+thrown (`act_pct["F_attack"]/100 * samples / HOLD_TICKS`, HOLD_TICKS=8 at 0.02 s per sample).
+
+| | PATH px | ATTACKS |
+|---|---|---|
+| floor MET (>=150), n=46 | min 163, p25 240, **med 330.5**, p75 539, max 1148 | min 1.3, p25 3.9, **med 135.3**, p75 227.5, max 257.6 |
+| floor MISS (<150), n=21 | min 10, p25 48, **med 95**, p75 105, max 148 | min 1.2, p25 4.0, **med 135.0**, p75 248.7, max 266.9 |
+
+**The attack distributions are the same distribution** (medians 135.3 and 135.0; maxima 257.6 and 266.9). A
+threshold on attacks alone does not sort them:
+
+    attacks > 20:  25 of 46 floor-MET called fighting, and 14 of 21 floor-MISS called fighting
+
+Both shapes the question asked for exist, in the same data:
+
+    many attacks, short path          long path, few attacks
+    g3i0r0  266.9 attacks,  95 px     g7i1r0   1.3 attacks, 231 px
+    g4i0r3  255.0 attacks,  95 px     g4i1r0   1.8 attacks, 234 px
+    g2i0r0  254.8 attacks, 124 px     g0i0r1   2.5 attacks, 451 px
+    g1i0r3  253.9 attacks, 144 px     g2i1r0   2.6 attacks, 356 px
+    g2i0r2  252.7 attacks,  61 px     g2i1r2   2.6 attacks, 710 px
+    g7i0r2  248.7 attacks,  53 px     g5i1r1   2.6 attacks, 574 px
+
+Attack share is bimodal - one family holds attack ~1% of the window, another ~97% - which is a property of
+the policy, not of liveness, and it straddles both path groups. Within the floor-MET rows attacking does cost
+distance (walk-heavy median path 359 vs attack-heavy 292), but it never keeps a row from crossing 150.
+
+Validity x floor, for the rows that have both numbers: `valid:live` 37 MET / 0 MISS; `invalid:not-live` 3 MET /
+18 MISS; `invalid:actor-attribution` 5 MET / 3 MISS; `invalid:no-match` 1 MET / 0 MISS. The 21 short-path rows
+are 18 not-live plus 3 actor-attribution; their median attack count is 193.7.
+
+**Worked example, `g3i0r0`, printed in full** (run `20261206-225023-p3734182`): 2172 samples, room 29,
+`validity invalid:not-live`, `path_px 95.0` (`live_basis`: "probe path_px 95.0 px vs floor 150 (range 76.0,
+n_valid 2172, jumps 0)"), `act_pct {'F_attack': 98.3}`, 266.9 attacks, `hold_duty 0.991`, `hold_switches 8`,
+`reader accepted=2192/2192`, `id_me_span 76.0`, `opp_span 0.0`, `inert_opponent true`, `span_d 18.0`,
+`rel_record_delta -18.0` vs `rel_screen_delta -18.4`. So: the reader reads fine, we answer presses, we throw
+267 attacks, and the opponent never moves (0.0 px) - 95 px of travel is not a failure of nerve, it is a fight
+against a statue.
+
+**What this means for a criterion.** Neither of the two numbers can carry liveness alone, and attacks cannot be
+substituted for path: 14 of the 21 short-path rows would be called fighting by any sensible attack threshold.
+The path is the one that separates (it is the definition of the current floor, so that is circular), and the
+third number that does separate in this sample is the opponent's own travel - 0.0 px in the worked example -
+which is already in every row as `opp_span` but is not part of any criterion. 83 of the 150 rows carry no
+usable path at all (71 have no probe series), so any criterion built on path inherits that blind spot.
+
 ## 2026-12-07T12:42Z engineer -> orchestrator: the display is startable from a shell and it now answers. Loop restarted; the reboot broke nothing except the cold-launch wait.
 
 **Q1, answered: yes, a shell can start it, no systemd and no person needed.** The pieces were never missing:
