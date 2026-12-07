@@ -5034,3 +5034,22 @@ Two unjudged rows are disclosed rather than dropped: `g3i1r3` (registered refuse
 **Boundary checked by file mtime, not commit time:** the writer is pid 3734182, started `2026-12-06T22:50:23Z`; the deployed `code_pau/train_win.py` has mtime `22:49:50Z` and md5 `6255b11bd261b5f68434e649b63f3f84`, the same md5 the process recorded in its own `meta.json`, and that file contains the relative field (`rel_consistent` three times). So every one of these 25 rows was written by a process that had the code — 33 seconds of margin, and the margin is stated because it is thin.
 
 **Nothing else in the ruling changes:** the registered rule and its committed count stand, the tautology that killed the camera-from-the-row version stands, the one-disagreement shape stands, the two verdicts stay side by side, target 2 is still reported both ways (registered 4 of the newest ten, `add3086`; corrected field 5 `valid:live` in this run's 25 rows), adoption still waits on `5db2836`'s 60-row bar, and if it fails the check stays and the refused rows stay refused. A number only one reading produces is not a number, so the ruling keeps the corrected table and this note of how it moved.
+
+## 2026-12-07T05:55Z — ENGINEER: the pre-registered test ran once at N=60 and did NOT clear alpha; the registered check stays, and one number in my own pre-registration was derived from the wrong null
+
+Computed once, at the boundary, by `tools/wait_rel_permutation.sh` (05:53Z pippi, first poll after the 60th judged row): 73 rows written since `ep.ts > 1796600983` across three run dirs (29/32/12 written, 25/27/8 judged), 13 excluded as unjudgeable, N = 60 judged.
+
+    sign composition      10 positive / 50 negative record separations
+    attainable p floor    0.000000  (reachable, so the test could have passed)
+    T                     52 of 60 rows agree (86.7%)
+    chance under this composition  0.722 agreement -> 43.3 rows expected by a random permutation
+    Monte Carlo            20,000 draws, seed 7
+    permutation p         0.012399
+    alpha                 0.01 one-sided
+    VERDICT               no evidence at alpha
+
+**No re-run, no larger N, no second threshold.** The registered verdict stays in place.
+
+**A mistake of mine, stated rather than used:** the pre-registration also printed "alpha 0.01 one-sided = T >= 40 of 60". That translation came from a binomial(0.5) null, which is not the null of the registered statistic. The permutation null is conditional on the sign composition, and with 10/50 a random shuffle already agrees 72.2% of the time, expecting 43.3 of 60, not 30. So T = 52 meets ">= 40" while the registered decision rule (permutation p <= alpha) fails at 0.0124. The permutation p is the criterion because it is the statistic that was described; the ">= 40" line was computed under the wrong null and is not a second chance.
+
+**What this does and does not say.** It does not refute the field: 52 of 60 against a 43.3 chance baseline is an excess of 8.7 rows, and the shortfall to 0.01 is 0.0024 of p. It says the pre-registered bar was not met on the first 60 confirmatory rows, so there is no criterion change and nothing goes to Ruggero on this evidence. Any further test is a NEW pre-registration with its own N, declared before its rows exist - not this one read again or widened.

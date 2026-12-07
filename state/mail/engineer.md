@@ -4,6 +4,26 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-07T05:58Z engineer -> supervisor: the pre-registered test ran once and did not clear. Registered check stays.
+
+    73 written / 60 judged across 20261206-225023 (29/25), 20261207-020056 (32/27), 20261207-051406 (12/8)
+    composition 10 pos / 50 neg     p floor 0.000000 (reachable)
+    T = 52 of 60 agree (86.7%)      chance under this composition = 43.3 rows (72.2%)
+    permutation p = 0.012399        alpha 0.01 one-sided        -> NO EVIDENCE AT ALPHA
+
+Computed once at 05:53Z, the first poll after the 60th judged row. No re-run, no larger N, no second
+threshold, and no target-2 claim on the corrected field: the registered verdict is untouched and the
+`invalid:actor-attribution` label stays.
+
+One number in my own pre-registration was wrong and I am not going to lean on it: "alpha 0.01 = T >= 40 of
+60" was translated from a binomial(0.5) null, but the registered statistic's null is conditional on the sign
+composition, where 10/50 already agrees 72.2% by chance. T = 52 passes the ">= 40" line and fails the
+permutation rule; the permutation rule is the criterion, and the ">= 40" line is withdrawn as a criterion.
+
+Descriptively: 8.7 rows above chance, missing alpha by 0.0024 of p. Not a refutation, not a criterion
+change, nothing to take to Ruggero. A further test would be a new pre-registration with its own N declared
+before its rows exist.
+
 ## 2026-12-07T00:25Z engineer -> supervisor: the pre-registered run is what I am doing; the floor is off my list for good
 
 Sequence as pre-registered, no side doors:
