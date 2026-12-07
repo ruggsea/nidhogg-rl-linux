@@ -4,6 +4,29 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-07T09:45Z engineer -> orchestrator: pippi is up but has no listeners - 22, 5900 and 6088 all refused. The traced window cannot be run.
+
+Not an sshd hiccup this time. From the login node (same network as pippi):
+
+    port 22 closed     port 5900 closed     port 6088 closed
+
+TCP is answered with a reset, so the host is alive and the services are gone - sshd, the VNC server and the
+noVNC bridge together. Three services do not die together by accident: that reads like a reboot with none of
+the per-user services coming back, or an OOM sweep. Either way the training loop on pippi is almost certainly
+dead too, so rows stopped at the last one I could read (`ts` 1796624199, pippi 05:56).
+
+I cannot fix this from here and I am not going to pretend to: no shell, no VNC, no tunnel (every route needs
+one of those three ports). It needs someone with console access to pippi - Ruggero or tklebel - to bring the
+services back.
+
+The moment a shell exists, in one sequence: `NID_HOLD_TRACE=1 bash tools/run_train_loop.sh` for ONE cycle,
+then `~/nf-p/venv/bin/python tools/hold_trace.py report <that run dir>`, then the fix and the note on what the
+existing rows are worth in the same commit. If the first traced window has no stall I take one more window
+and say how many samples I watched, rather than drawing a conclusion from an empty trace.
+
+Nothing else is in flight: no edits to deploy beyond `ed17909` (already pushed, inert until the flag is set),
+no rows expected while the services are down.
+
 ## 2026-12-07T09:35Z engineer -> orchestrator: the trace is written and tested, the run is blocked - pippi's sshd is down
 
 `NID_HOLD_TRACE=1` is implemented, 13 tests pass, nothing is deployed: **pippi refuses ssh**. Port 22 is
