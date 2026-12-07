@@ -1,4 +1,5 @@
-updated=2026-12-06T18:56Z
+updated=2026-12-07T09:55Z
+STAND-DOWN: pippi answers ping but refuses 22, 5900 and 6088 (sshd and display server down on a live kernel, confirmed from here and artemis), so the soak loop that was running there is dead; the NID_HOLD_TRACE=1 run (ed17909) exists to name which release site ends a held key, and the RG floor entry is paused until that trace runs - Ruggero has it, only console or out-of-band restart fixes it; nothing is relaunched or probed from here.
 STEP 3 TARGET 2 NOT MET, and the three causes are now separated by measurement:
  (1) rows below the 150 px floor with a consistent actor (3 of the last ten) - a definition of "live", not a reader defect;
  (2) probe/press id disagreements (2 of the last ten, one at 408 px) - unattributable, under review;
