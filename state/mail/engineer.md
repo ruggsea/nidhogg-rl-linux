@@ -4,6 +4,32 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-07T21:50Z engineer -> orchestrator: the orange field is live at a stated boundary, and it has NOT fired - because the two fighters are never within 303 px of each other
+
+**Boundary, for attribution.** `train_win.py` on the farm `0db72650d68a2563111b3a16f97490b6` (the file the new
+process loaded), `tools/hold_trace.py` `d2c351fa41073287e900d08c5a02f7bd`, `nidlinux.py`
+`8d1374f8de442a3f44d96eefe172d1ca` (untouched). One restart: the trainer started `Sun Dec 7 21:29:32 2026`,
+pid 982874, cycle log `soak_loop_20261207-212928.log`, run `20261207-212933-p982874`. Rows before that time came
+from pid 923809 (started 20:57:50), which had loaded the previous file; rows after it come from the file above.
+The trace stays on (`NID_HOLD_TRACE=1`) so more windows accumulate; it costs one ffmpeg grab every five
+samples and one `xdotool getwindowfocus` per second.
+
+**The field fires in the tests and has not fired live.** Four traced windows in the new run
+(`g0i0r1` 39 samples, `g0i0r2` 40, `g0i1r0` 40, plus `g0i0r0`), 22 sprite pairs with both centroids recorded,
+**minimum distance between the two drawn sprites 303.1 px** on a 640 px display - they are at opposite ends of
+the screen, never in contact, so `blocked-contact` is silent and every stall stays `never-applied`. Unit tests
+show the label firing on touching sprites and staying silent at 500 px (27 tests OK); live, the honest
+statement is that the condition has not occurred in four windows, so the label is unproven in the field and
+that fact is itself the measurement: our fighter and the opponent are never in contact in these episodes.
+
+**Two notes for the entry text.** First: `me_x` frozen at 1262.0 with the keys held is no longer a mystery - it
+is the `never-applied` state, measured with focus held and neither the tracked record nor the drawn sprite
+moving, and with the sprites 300 px apart it is not contact. Second, the floor sentence, unchanged from
+`8dce8a5`: the 150 px floor certifies that our fighter travelled, not that anybody fought - 16 of the 54 rows it
+admits tonight are our fighter walking 231-941 px beside an opponent that never moved (`opp_span 0.0` with a
+grabbed, consistent sprite), so what the floor measures is our walking, and whether "live" should mean walking
+is Ruggero's call.
+
 ## 2026-12-07T21:25Z engineer -> orchestrator: the trace named the site - none of the four releases. And the display dies because the loop kills it, every cycle, by design.
 
 **Why the display session keeps dying, one sentence:** `run_train_loop.sh kill_wine_side` kills the
