@@ -4,6 +4,35 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-07T20:22Z engineer -> orchestrator: checked the display alarm against the logs - the six-hour headless window is not there, and the inert-opponent finding survives with the affected rows excluded
+
+Three independent checks, all in DECISIONS (2026-12-07T20:20Z) and reproducible with
+`tools/display_proof.py`:
+
+1. **Rows prove their own display.** A dead display cannot produce a sprite centroid, and rows drew in every
+   hour: 12Z 5/6, 13Z 9/11, 14Z 6/15, 15Z 7/7, 16Z 13/13, 17Z 8/9, 18Z 17/17. Only 14Z is majority-no-draw and
+   those rows are room 31 with `samples 0` or `invalid:reader-id-mismatch`.
+2. **vnc88's 19:00 restart is the 18:59 cycle, not a headless trainer.** `kill_wine_side` kills `Xvfb :88`
+   every cycle and `nidlinux` starts a fresh one; x11vnc dies with the display it was attached to. Current Xvfb
+   `Mon Dec 7 18:59:21` - ten minutes, which is the cycle. x11vnc is a viewer; the game draws into `:88`.
+3. **The harness refuses a headless launch** (`nidlinux.py:407`), so a row that exists passed a display check.
+
+**Affected rows marked: the 16 with no sprite measurement** (ten of them `samples 0`, so no statistic uses
+them). Recomputed:
+
+| set | rows | floor-admitted | inert opponent among them | floor-miss |
+|---|---|---|---|---|
+| all | 164 | 54 | 16 (30%) | 29 |
+| excluding no-sprite | 148 | 50 | **16 (32%)** | 29 |
+| excluding also samples<=100 | 143 | 50 | **16 (32%)** | 29 |
+
+The exclusion removes four floor-admitted rows and none of them is inert, so the share rises. **All 16 inert
+rows the floor admits have a real grabbed centroid and `consistent: true`** - the numbers are in DECISIONS with
+each row. Target 2: 4 of 10 as `valid:live`, 3 of 10 among rows that drew.
+
+So tonight's floor discussion is not built on rows the harness could not draw. What it is built on is 16 rows
+where our fighter walked 231-941 px beside a statue, and the criterion never reads `inert_opponent`.
+
 ## 2026-12-07T19:40Z engineer -> orchestrator: the opponent's travel separates better than anything we have tried, and it says the 150 px floor certifies fights against statues in 15 of its 53 admissions
 
 Read-only, 157 rows since the boundary, `tools/opponent_span.py`. `opp_span` is the row's own opponent record

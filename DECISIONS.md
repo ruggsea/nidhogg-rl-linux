@@ -5193,3 +5193,48 @@ The same rows, read as produced under a condition that makes their `path` uninte
 ### What either reading leaves alone
 
 `P1_X_RANGE_MIN` is `150.0` today under both, and no code moves on either reading until Ruggero says which one he is acting on. The camera ruling (`2026-12-07T00:23Z`) is unaffected: that check was replaced by measurement, this one by a judgement about what its numbers mean.
+
+## 2026-12-07T20:20Z — ENGINEER: the "six hours with no display" did not happen, and the inert-opponent finding survives the exclusion
+
+The alarm was that vnc88 was recreated at 19:00:02 with the trainer untouched since 12:37, so up to six hours
+of rows might have been written with the emulator drawing nowhere. Measured, it does not hold, on three
+independent grounds.
+
+**1. The rows are their own proof of a display.** Every episode grabs `:88` with ffmpeg and reports the sprite
+centroid; a dead display cannot produce that number. Rows that drew, by hour (UTC): 12Z 5 of 6, 13Z 9 of 11,
+14Z 6 of 15, 15Z 7 of 7, 16Z 13 of 13, 17Z 8 of 9, 18Z 17 of 17. There is no stretch in which rows stopped
+drawing - only 14Z is majority-no-draw, and those rows are room 31 with `samples 0` (the enter loop, no episode)
+or `invalid:reader-id-mismatch`. 16 of 164 rows carry no sprite measurement at all, listed below.
+
+**2. The vnc88 restart is a cycle boundary, not a headless trainer.** `run_train_loop.sh kill_wine_side` kills
+the `proot`/`Xvfb :88` pair at every cycle start and `nidlinux` creates a fresh Xvfb per instance; x11vnc dies
+with the display it was attached to, so the watchdog recreated vnc88 at 19:00:02, 41 s after the 18:59 cycle.
+The current Xvfb :88 is 10 minutes old (`Mon Dec 7 18:59:21`), which is the cycle, not a recovery from a
+six-hour outage. x11vnc is a viewer: the game draws into `:88`, not into x11vnc.
+
+**3. The harness refuses a headless launch** (`nidlinux.py:407 assert_display(pid, display)`, "refuse to
+continue on a headless launch"), so a row that exists passed a display check at launch.
+
+**Affected rows, marked: 16 without any sprite measurement** - `g4i1r0` (00:38), `g5i1r0` (04:10, samples 0),
+`g5i1r2` (04:13), `g0i1r2` (12:58, samples 0), `g1i1r1` (13:22, samples 0), `g1i1r2` (13:24), `g3i1r0` (14:09),
+`g3i1r1` (14:11, samples 0), `g3i1r2` (14:14, samples 0), `g4i0r0` (14:16, samples 0), `g4i0r1` (14:18,
+samples 0), `g4i0r2` (14:20, samples 0), `g4i1r0` (14:22, samples 0), `g4i1r1` (14:24, samples 0), `g4i1r2`
+(14:26, samples 0), `g3i1r2` (17:04). Ten of the sixteen have `samples 0`, so they enter no statistic anyway.
+
+**Recomputed with them excluded:**
+
+| set | rows | floor-admitted | inert opponent among them | floor-miss |
+|---|---|---|---|---|
+| all since boundary | 164 | 54 | **16 (30%)** | 29 |
+| excluding no-sprite rows | 148 | 50 | **16 (32%)** | 29 |
+| excluding also `samples <= 100` | 143 | 50 | **16 (32%)** | 29 |
+
+The four floor-admitted rows removed by the exclusion were none of them inert, so the percentage goes up, not
+down. **Every one of the 16 inert-opponent rows the floor admits has a real sprite measurement** (grabbed
+centroid and `consistent: true`): `g6i1r3 -8.8`, `g7i0r0 -16.2`, `g7i1r0 -9.4`, `g1i1r3 -8.6`, `g3i0r1 -8.8`,
+`g4i0r3 -18.0`, `g7i1r3 -8.9`, `g0i0r1 -16.0`, `g1i0r3 -18.0`, `g1i1r3 -7.7`, `g2i0r1 -7.8`, `g2i1r0 -9.0`,
+`g2i1r2 -7.6`, `g6i0r3 -17.0`, `g6i1r3 -9.0`, `g7i0r0 -16.2`. An inert opponent in a row that drew is not a
+dead-display artifact; it is a statue, exactly as `inert_opponent: true` says.
+
+Target 2 on the newest ten: 4 of 10 as `valid:live`; **3 of 10** among the rows that drew. Unchanged in
+substance.
