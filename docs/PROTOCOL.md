@@ -212,6 +212,14 @@ Pass/fail checks computed by a script from the run's own files. A run that fails
 
 - **Not masked**: With a stronger input present (for example raw text), the new component still carries signal; if not, the run tests the stronger input only.
 
+### 9b. Counting a file that is still being written
+
+Before counting anything, check whether the file is still growing — most of what we count (`episodes.jsonl` per run dir) is written by a live trainer. A count read from a file that is still being written carries **its mtime and the id of the last row it saw**, and the number is quoted with both. Without them the number cannot be told apart from a later, larger reading of the same file, and two people counting "the same rows" will disagree honestly and wrongly.
+
+Worked example, 2026-12-07: `pau86/results/runs/20261206-225023-p3734182/episodes.jsonl` was read while the run was writing. First read gave **registered 17 agree / 1 refuse and camera-free 16 / 2**; the same path a while later gave **22 / 1 and 21 / 2**, because the file had grown from 18 rows to 25. Nothing had changed but the file. The one durable finding (exactly one row where the two verdicts part) survived the growth; the counts around it did not. A fresh recount, from the durable file alone and without consulting the entry, is what caught this, and the correction was committed with the file's mtime and row count beside it.
+
+So: mtime, last row id, and the row count go in the same sentence as the number, or the number is not yet a number.
+
 ## 10. Is the result real?
 
 - Numbers re-read from raw files, never from a summary; the metric recomputed from per-example outputs.
