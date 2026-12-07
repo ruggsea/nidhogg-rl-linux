@@ -5053,3 +5053,27 @@ Computed once, at the boundary, by `tools/wait_rel_permutation.sh` (05:53Z pippi
 **A mistake of mine, stated rather than used:** the pre-registration also printed "alpha 0.01 one-sided = T >= 40 of 60". That translation came from a binomial(0.5) null, which is not the null of the registered statistic. The permutation null is conditional on the sign composition, and with 10/50 a random shuffle already agrees 72.2% of the time, expecting 43.3 of 60, not 30. So T = 52 meets ">= 40" while the registered decision rule (permutation p <= alpha) fails at 0.0124. The permutation p is the criterion because it is the statistic that was described; the ">= 40" line was computed under the wrong null and is not a second chance.
 
 **What this does and does not say.** It does not refute the field: 52 of 60 against a 43.3 chance baseline is an excess of 8.7 rows, and the shortfall to 0.01 is 0.0024 of p. It says the pre-registered bar was not met on the first 60 confirmatory rows, so there is no criterion change and nothing goes to Ruggero on this evidence. Any further test is a NEW pre-registration with its own N, declared before its rows exist - not this one read again or widened.
+
+## 2026-12-07T06:49Z — For Ruggero: the liveness floor measures our fighter's travel, not whether a fight happened. Moving it would loosen the pass bar, so it is his to give or withhold
+
+**The criterion, as registered.** `train_win.py:2720`: `id_live = actor_ok and n_valid >= 20 and path >= P1_X_RANGE_MIN`, with `P1_X_RANGE_MIN = 150.0` px (`code_pau/tools/death_detector.py:53`). A row labelled `valid:live` needs that term true; the same number decides target 2, which asks for five of the newest ten.
+
+**What it actually measures.** The travelled x-range of **our** fighter on the drawn frame, over one episode. It is not a statement about whether a fight occurred, who attacked, or whether the opponent was engaged. On the run measured in `bd116a7` (`tools/no_path_rows.py`, read-only), the 17 room-29 rows that fail the liveness term **fail that one term and nothing else**: our fighter's path is **6-164 px, median 26**, while during the same episodes the **opponent sprite crosses a median 1243 px**. Two fighters in an arena, one of them moving 48 times as far as the other, and the label is decided by the one that stayed put.
+
+**The evidence that these episodes contain fighting.** Two measurements, both read from the rows on disk:
+
+- the agent acts: **55.6% of its frames press right, 43% attack**, and a scripted press is **answered in 13 of the 17** episodes — an idle or detached instance does not answer presses;
+- the reader is not the problem: the id it reports is **accepted in about 400 of 404** samples, so these rows are not the read-reliability class;
+- the missing round boundary is not the disqualifier either: **7 of the 8 rows that do count as fought are also room 29 with no round boundary**, so "no round observed" cannot be what separates them from the live ones.
+
+**What changing it would do to target 2.** It would take the count from **4 of the newest ten to 5**. That is the whole effect and it is the reason this entry exists: the change does not fix a measurement, it lowers the bar a row must clear to be called live.
+
+**Why this one is his and the camera one was mine.** Correcting the camera check replaced a wrong measurement with a right one and left the pass bar exactly where it was. Moving this floor does the opposite: the measurement is not wrong about what it measures, it measures the wrong thing for the question, and the only way to admit those 17 rows is to **loosen the criterion that a row must clear**. Loosening a registered pass bar is **Ruggero's to authorise, not the team's and not mine**.
+
+**His choice, plainly, three ways:**
+
+1. **Leave `150.0` px.** Target 2 stays failed at 4 of 10, the 17 rows stay `invalid:not-live`, and the record keeps a liveness test that undercounts fights where our fighter circles rather than charges.
+2. **Replace travel with an engagement test** — whether a press was answered, or the opponent sprite moved — at the same strictness. This admits fights the floor cannot see without admitting idle episodes, but it is a new criterion and would need its own falsifier and its own registration before it counts anything.
+3. **Lower the floor now** to admit these rows. Fastest, and it takes target 2 to 5 of 10; the cost is that some genuinely quiet episodes would also pass, and the number 5 would be produced by a bar chosen after seeing which rows fail.
+
+**I am not adopting it and not arguing for it.** The numbers are his to weigh. `P1_X_RANGE_MIN` stands at `150.0` and nothing in the code moves until he rules.
