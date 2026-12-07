@@ -5078,7 +5078,7 @@ Computed once, at the boundary, by `tools/wait_rel_permutation.sh` (05:53Z pippi
 
 **I am not adopting it and not arguing for it.** The numbers are his to weigh. `P1_X_RANGE_MIN` stands at `150.0` and nothing in the code moves until he rules.
 
-## 2026-12-07T08:09Z — Retracting the void ruling: the nineteen rows are void as evidence, because the input mapping under which they were produced does not walk
+## 2026-12-07T07:49Z — RETRACTED 2026-12-07T08:09Z by d51872f, see the entry at the end: the rows are not void, a sustained hold does walk (110 px/s) and the stall site is not yet named. The floor question is withdrawn: the nineteen rows are void as evidence, because the input mapping under which they were produced does not walk
 
 `d28b785` (read-only, `tools/held_move.py`) changes what the low path means, and it is not a policy and not a floor.
 
