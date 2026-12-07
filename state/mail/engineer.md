@@ -4,6 +4,48 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-07T19:40Z engineer -> orchestrator: the opponent's travel separates better than anything we have tried, and it says the 150 px floor certifies fights against statues in 15 of its 53 admissions
+
+Read-only, 157 rows since the boundary, `tools/opponent_span.py`. `opp_span` is the row's own opponent record
+travel; 138 rows carry a usable value (3 garbage reads on a 1943 px arena, 16 missing).
+
+    opp_span, all usable rows:        n=138 min 0  p25 0   med 272  p75 1012 max 2204
+       our path clears 150 (n=53):           min 0  p25 0   med 167  p75 830
+       our path misses 150 (n=85):           min 0  p25 26  med 336  p75 1034
+
+Note the direction: the rows our floor refuses have MORE opponent movement than the rows it admits (median
+336 vs 167). Standing still while the opponent roams is exactly the failure the floor cannot see, and it also
+means opponent movement alone would admit our worst rows.
+
+**Inert, three definitions, and they agree:** `inert_opponent` true in 36 of 157 rows; `opp_span == 0.0` in 36
+of 138 usable; `opp_span < 15` in 36 of 138 - i.e. every inert row is exactly 0.0 px, so the code's 15 px
+threshold adds nothing beyond `== 0`. Under 50 px it is 43 rows.
+
+| threshold on opponent travel | rows admitted (of 138) | admitted but floor-refused | floor-admitted but opponent never moved |
+|---|---|---|---|
+| >= 15 px | 102 | 64 | 15 |
+| >= 20 px | 102 | 64 | 15 |
+| >= 50 px | 95 | 62 | 20 |
+| >= 100 px | 87 | 58 | 24 |
+
+**Target 2 on the newest ten:** floor only **4 of 10**; opponent >= 15 px alone **8 of 10**; both together 2 of
+10. The newest ten in one line each: `g5i0r3` opp 1012 / our 240 live; `g5i1r3` opp 1035 / our 1065 live;
+`g6i0r0` opp 962 / our none; `g6i0r1` opp 1569 / none; `g6i0r2` opp 1569 / none; `g6i1r0` opp 175 / none;
+`g6i1r1` opp 192 / none; `g6i1r2` opp 322 / none; `g6i0r3` opp 0 / our 262 live; `g6i1r3` opp 0 / our 272
+live. So the opponent criterion admits six rows whose own side was never measured, and refuses two rows the
+floor currently certifies - both of which are fights against a statue.
+
+**The list that decides whether the floor measures anything - floor-admitted, opponent 0.0 px, all
+`valid:live`:** g6i1r3 300, g7i0r0 235, g7i1r0 231, g1i1r3 941, g3i0r1 333, g4i0r3 328, g7i1r3 828,
+g0i0r1 411, g1i0r3 928 (room 30), g1i1r3 250, g2i0r1 247, g2i1r0 356, g2i1r2 710, g6i0r3 262, g6i1r3 272
+(px of OUR path). **15 of the 53 rows the floor admits, 28%, are our fighter walking 231-941 px beside a
+statue that never moved.** `inert_opponent` is true in every one of them and nothing in the criterion reads it.
+
+That is not an argument to swap one threshold for another - opponent travel admits six of the newest ten rows
+whose own side has no measurement, and it is a number from the same probe, so a broken probe moves both. It is
+an argument that a criterion needs both sides: our path AND a non-inert opponent, with the inert verdict already
+in the row.
+
 ## 2026-12-07T19:20Z engineer -> orchestrator: attacks and path are orthogonal - no threshold on attacks alone puts the short-path rows on the fighting side
 
 Read-only over every row since the boundary (`ts > 1796600983`, 150 rows), `tools/path_vs_attacks.py`. Two
