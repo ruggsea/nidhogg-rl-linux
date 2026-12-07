@@ -314,3 +314,32 @@ relaunched **12:36:45** (ended inside 20 s) and **12:37:04** (pid 18143, under `
 `results/runs/20261207-123704-p18143`, one row at the time of writing. Two runs finished before the
 reboot and are intact on disk: `20261207-051406-p434423` (25 rows, mtime 07:30Z) and
 `20261207-020056-p4168706` (32 rows, mtime 05:13Z).
+
+## The display disappears on a schedule, and that is not a failure (2026-12-07T23:49Z)
+
+**Nothing here is a fault.** `code_pau/tools/run_train_loop.sh` calls `kill_wine_side` at the start of
+every cycle, which kills the `proot`/`Xvfb :88` pair; `x11vnc` is attached to that display and exits with
+it. So the viewer vanishing means **a cycle just started**, not that the game or the trainer died. Observed
+cycle ends: **15:47, 18:59, 20:49, 20:57** (2026-12-07 UTC). Rows are unaffected, because the rebuild *is*
+the cycle.
+
+This has been raised as an alarm twice (both times wrongly). Two read-only commands settle it in a second:
+
+```bash
+# 1. is a viewer running at all (0 = the display was just rebuilt, or is about to be)
+ssh -o ConnectTimeout=8 pippi 'pgrep -c -x x11vnc || echo 0'
+
+# 2. is the farm writing? rows and the newest row's mtime
+ssh -o ConnectTimeout=8 pippi 'd=$(ls -t ~/nf-p/pau86/results/runs | head -1); p=~/nf-p/pau86/results/runs/$d/episodes.jsonl; echo "$d rows=$(wc -l < $p) mtime=$(date -u -r $p)"'
+```
+
+- **Viewer absent, rows landing (mtime within a few minutes): nothing is broken.** Wait for the next cycle;
+  do not restart the display and do not touch the trainer. Restarting the viewer mid-cycle is treating the
+  schedule as a crash.
+- **Viewer absent and the newest row is stale by more than a cycle:** that is a real failure — read
+  `logs/soak_loop_<stamp>.log` for the cycle and the pidfile `logs/soak_loop.pid` before doing anything.
+- **Viewer present:** nothing to conclude; a display can outlive its usefulness, so still check the rows.
+
+**The watchdog changed (2026-12-07T23:49Z).** The orchestrator-side watchdog now waits for **two consecutive
+missing passes** before it restarts the display, so it no longer interrupts a cycle in progress. A restart
+therefore means two passes saw no viewer, not one.
