@@ -5153,6 +5153,8 @@ That is the part that will not change when the trace lands: naming the freeze si
 
 Ruggero reads the choice with every number attached and nothing of ours in front of it. Two readings of the same nineteen rows follow; they are not compatible, they cost differently, and we do not pick between them.
 
+**Conditional, 2026-12-07T19:09Z: the display session died during the window these counts cover and the trainers kept writing rows without one (vnc88 was recreated at 19:00:02Z and Xvfb :88 with it), and an inert opponent with a 0.0 px span is exactly what a dead display produces. The window is still being established. **Every count below is conditional on those rows having been drawn**, and a reader who acts on the number before this line is using it wrongly.**
+
 **The floor is not measuring nothing, and it is blind in one direction only.** Measured over the **157 rows since the boundary** (`ts > 1796600983`), using the opponent's **record** span (`them_span_range`, sample count ~2000 per row) as the movement measure:
 
 - **The floor refuses rows where the opponent moved.** Of the **28** rows under 150 px, **16** have an opponent span of **50 px or more**, up to **984 px**; the short-path group's opponent spans have median **73.5 px** against our median **95** (`dd429db`). So the loser in these refusals is not a still arena: the opponent was crossing ground while our fighter covered 10-148 px.
