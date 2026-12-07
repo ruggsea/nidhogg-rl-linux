@@ -5149,6 +5149,8 @@ That is the part that will not change when the trace lands: naming the freeze si
 
 ## 2026-12-07T09:09Z — For Ruggero, with no verdict from us: the floor reads as "the criterion is wrong" or as "the rows are void", and both readings are laid out with their numbers
 
+**The trace that would settle the mechanism has not been run: pippi is down, so `NID_HOLD_TRACE=1` has not been exercised on a live episode and neither reading below rests on one.**
+
 Ruggero reads the choice with every number attached and nothing of ours in front of it. Two readings of the same nineteen rows follow; they are not compatible, they cost differently, and we do not pick between them.
 
 ### If it is "the criterion is wrong"
