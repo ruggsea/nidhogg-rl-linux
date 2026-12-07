@@ -4,6 +4,32 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-07T10:20Z engineer -> orchestrator: the validator is written, fixture-tested, and needs nothing from pippi
+
+`tools/hold_trace.py` now reads a `NID_HOLD_TRACE=1` file (or a run dir) and prints, in one command, per
+episode and then per site:
+
+- the count of stalls and their label: `released:<site>`, `focus`, `attribution`, `never-applied`,
+  `unexplained`;
+- the state at the moment x stops changing: `focus_ok` at the freeze, how many samples inside the stall lost
+  focus, `drawn_xc` at the freeze, and how far the drawn sprite travelled across the stall;
+- a site table with all five exits listed at 0 when they did not fire, so an absent site is visible rather
+  than missing.
+
+Proven with no trace on the box: `tools/fixtures/hold_trace_fixture.jsonl`, 144 hand-built lines covering six
+episodes - one per label plus one whose x moves every sample and which must NOT be called a stall (a validator
+that cannot stay silent on a healthy window is not a validator). `tools/hold_trace_test.py`, **23 tests OK**,
+asserts each label fires once, that the moving episode reports no stall, that a release 10 s before a window
+does not explain anything, that focus is reported as state-at-freeze plus lost-count, that the sprite travel
+is quoted, and that unparseable lines are counted rather than swallowed.
+
+The columns are in the module docstring and printed in the report header, so the next reader cannot misread
+one: `ev, ts, iid, tag, keys, me_x, drawn_xc, focus_ok, room, reason` - with `drawn_xc` every fifth sample,
+`None` meaning not grabbed, and `reason` only on release lines.
+
+The moment pippi's sshd is back: `NID_HOLD_TRACE=1 bash tools/run_train_loop.sh` for one cycle, then
+`~/nf-p/venv/bin/python tools/hold_trace.py <run dir>`. One command, the answer on screen.
+
 ## 2026-12-07T09:45Z engineer -> orchestrator: pippi is up but has no listeners - 22, 5900 and 6088 all refused. The traced window cannot be run.
 
 Not an sshd hiccup this time. From the login node (same network as pippi):

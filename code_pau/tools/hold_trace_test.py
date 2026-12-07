@@ -114,5 +114,90 @@ class Writer(unittest.TestCase):
             ht.TRACE = old
 
 
+
+
+class Fixture(unittest.TestCase):
+    """The recorded fixture proves the validator runs with no trace on the box.
+
+    Six hand-built episodes, one per label plus one that must NOT be called a stall:
+      gA release `idle` 0.5 s before the freeze, sprite frozen      -> released:idle
+      gB no release, focus lost at sample 5 of the stall            -> focus
+      gC record frozen, drawn sprite travels 12 px                  -> attribution
+      gD keys down, focus ok, sprite frozen, nothing released       -> never-applied
+      gE the same freeze with no sprite grab at all                 -> unexplained
+      gF x moves every sample, one `accept` release far before      -> no stall
+    """
+
+    PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "fixtures", "hold_trace_fixture.jsonl")
+
+    def setUp(self):
+        self.a = ht.analyse(ht.read(self.PATH))
+        self.by = {e["tag"]: e for e in self.a["episodes"]}
+
+    def test_every_label_fires_once(self):
+        self.assertEqual(self.a["sites"], {"released:idle": 1, "focus": 1, "attribution": 1,
+                                           "never-applied": 1, "unexplained": 1})
+
+    def test_six_episodes_and_no_bad_lines(self):
+        self.assertEqual(len(self.a["episodes"]), 6)
+        self.assertEqual(self.a["bad_lines"], 0)
+        self.assertEqual(self.a["samples"], 142)
+        self.assertEqual(self.a["releases"], 2)
+
+    def test_the_moving_episode_is_not_a_stall(self):
+        self.assertEqual(self.by["gF"]["stalls"], [])
+
+    def test_release_site_needs_to_be_near_the_freeze(self):
+        self.assertEqual(self.by["gF"]["releases"], {"accept": 1})
+        self.assertEqual(self.by["gA"]["stalls"][0]["label"], "released:idle")
+
+    def test_focus_state_is_reported_at_the_freeze(self):
+        it = self.by["gB"]["stalls"][0]
+        self.assertEqual(it["focus_ok"], True)          # focused when x stopped changing
+        self.assertEqual(it["focus_lost"], 1)           # and lost once inside the stall
+
+    def test_attribution_reports_the_sprite_travel(self):
+        it = self.by["gC"]["stalls"][0]
+        self.assertEqual(it["drawn_span"], 12.0)
+        self.assertEqual(it["drawn_first"], 1112.0)
+
+    def test_unexplained_says_it_has_no_sprite(self):
+        it = self.by["gE"]["stalls"][0]
+        self.assertEqual(it["drawn_n"], 0)
+        self.assertIsNone(it["drawn_span"])
+
+    def test_render_prints_a_site_table(self):
+        out = ht.render(self.a, self.PATH)
+        self.assertIn("== stalls by site", out)
+        self.assertIn("attribution            1", out)
+        self.assertIn("released:idle          1", out)
+        self.assertIn("released:non-arena     0", out)
+
+    def test_report_accepts_a_file_and_a_directory(self):
+        import io
+        from contextlib import redirect_stdout
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(ht.report(self.PATH), 0)
+        self.assertIn("released:idle", buf.getvalue())
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "hold_trace.jsonl"), "w") as f:
+            f.write(open(self.PATH).read())
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(ht.report(d), 0)
+        self.assertIn("attribution", buf.getvalue())
+
+    def test_unparseable_lines_are_counted_not_swallowed(self):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, "t.jsonl")
+        with open(p, "w") as f:
+            f.write('{"ev": "sample", "tag": "x", "ts": 1.0, "keys": [], "me_x": 1.0}\n')
+            f.write("not json\n")
+        a = ht.analyse(ht.read(p))
+        self.assertEqual(a["bad_lines"], 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
