@@ -5054,7 +5054,7 @@ Computed once, at the boundary, by `tools/wait_rel_permutation.sh` (05:53Z pippi
 
 **What this does and does not say.** It does not refute the field: 52 of 60 against a 43.3 chance baseline is an excess of 8.7 rows, and the shortfall to 0.01 is 0.0024 of p. It says the pre-registered bar was not met on the first 60 confirmatory rows, so there is no criterion change and nothing goes to Ruggero on this evidence. Any further test is a NEW pre-registration with its own N, declared before its rows exist - not this one read again or widened.
 
-## 2026-12-07T06:49Z — WITHDRAWN 2026-12-07T07:49Z, see the entry at the end of this file: the low path in those rows is an artefact of a broken input mapping (d28b785), so the rows are void as evidence and the question was mine to withdraw, not his to answer. For Ruggero: the liveness floor measures our fighter's travel, not whether a fight happened. Moving it would loosen the pass bar, so it is his to give or withhold
+## 2026-12-07T06:49Z — HELD 2026-12-07T08:09Z: still open for Ruggero, not withdrawn -- the void ruling that superseded it was itself retracted (d51872f: a sustained hold does walk, 110 px/s). For Ruggero: the liveness floor measures our fighter's travel, not whether a fight happened. Moving it would loosen the pass bar, so it is his to give or withhold
 
 **The criterion, as registered.** `train_win.py:2720`: `id_live = actor_ok and n_valid >= 20 and path >= P1_X_RANGE_MIN`, with `P1_X_RANGE_MIN = 150.0` px (`code_pau/tools/death_detector.py:53`). A row labelled `valid:live` needs that term true; the same number decides target 2, which asks for five of the newest ten.
 
@@ -5078,7 +5078,7 @@ Computed once, at the boundary, by `tools/wait_rel_permutation.sh` (05:53Z pippi
 
 **I am not adopting it and not arguing for it.** The numbers are his to weigh. `P1_X_RANGE_MIN` stands at `150.0` and nothing in the code moves until he rules.
 
-## 2026-12-07T07:49Z — The floor question is withdrawn: the nineteen rows are void as evidence, because the input mapping under which they were produced does not walk
+## 2026-12-07T08:09Z — Retracting the void ruling: the nineteen rows are void as evidence, because the input mapping under which they were produced does not walk
 
 `d28b785` (read-only, `tools/held_move.py`) changes what the low path means, and it is not a policy and not a floor.
 
@@ -5138,3 +5138,11 @@ and 0.5 px/s inside the window.
 record x, so the first frozen window names its own release; then a smoke that a 2 s hold inside the window
 still moves continuously, quoted in px per held sample. Pulse mode is not the fix - it is 44x worse by the
 same measurement - so the flag spends its one test on the trace, not on pulse.
+
+## 2026-12-07T08:09Z — Retracting the void ruling (d51872f refuted its mechanism), and the one thing about the floor that is already settled
+
+**The retraction, in one line:** the 07:49Z entry declared the nineteen rows void because "a held direction steps once, not walks". `d51872f` refutes that mechanism — the game sustains a hold, measured at **219 px in 2.00 s (110 px/s)** versus 5 px for 12 pulses and 18 px for one 0.30 s press, so `d28b785`'s **0.100 px per held sample** is a bad-denominator ratio computed over rows that were holding attack, not a property of the input mapping. **The rows are therefore not yet void**, and nothing in the 07:49Z entry survives except its refusal to touch `P1_X_RANGE_MIN`. The stalls point at a release site or a focus/attribution failure inside the window, to be named by `NID_HOLD_TRACE=1` rather than guessed. **No further writing about the floor until the trace names the site**, and no option goes to Ruggero before then.
+
+**What does not depend on the mechanism, and is worth writing now.** The criterion (`train_win.py:2720`, `id_live = actor_ok and n_valid >= 20 and path >= 150.0`) counts **our own displacement**. That is a property of the measurement, true whatever stopped the fighter: it **cannot distinguish a fighter that chose not to move from one the harness froze**. A row under either condition produces the same small `path` and the same `invalid:not-live` label, so the floor cannot be read as a statement about the policy — not because it is miscalibrated, and not because 150 is the wrong number, but because it has one output for two different causes.
+
+That is the part that will not change when the trace lands: naming the freeze site adds a third cause of a small path without giving the floor any way to tell them apart. `P1_X_RANGE_MIN` stays at `150.0`; target 2's standing count stays as recorded, labelled for what it was measured under; and the next statement about either waits on the trace.
