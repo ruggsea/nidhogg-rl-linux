@@ -5096,3 +5096,45 @@ Computed once, at the boundary, by `tools/wait_rel_permutation.sh` (05:53Z pippi
 2. The standing 4-of-the-newest-ten stays in the record as measured **under the broken mapping**, labelled as such; it is not a measurement of the policy and must not be compared with a post-fix count.
 3. The next count that matters is the first ten rows written after the held-press fix, and it carries the file mtime and last row id (PROTOCOL.md 9b).
 4. The mapping defect is now the first blocker ahead of the reader fixes: no liveness, floor or target-2 statement can be made from rows generated while a held direction steps once.
+
+## 2026-12-07T09:05Z — ENGINEER: the action-to-key line is three calls deep and it does NOT explain the freeze; `d28b785` framed it wrong and this corrects it
+
+**The line, read from the code (read-only).** `train_win.py:2643` `neuro.decide()` -> `:2649
+hold_decision(mgr, held_code)` -> `:1212 _keysyms_for` -> `:1229 if have != want:` -> `:1231/:1238
+_n_keydown(iid, k)` -> `:1305` -> `nidlinux.keydown()` at `nidlinux.py:639`, which is `_focus(i)` then
+`xdotool keydown keysym`. One XTEST key press, and **nothing is re-sent while the wanted key set is
+unchanged**: the re-send branch at `:1235` only runs when `HOLD_MODE == "pulse"`, and `:1151` reads
+`NID_HOLD_MODE` with the default `"hold"`. The four places a hold ends: `:1219` (room read is not an arena),
+`:2624` (`release_held` before an Enter accept), `:2654` (the decision went idle), `:2659` (window over).
+
+**Correction to `d28b785`.** I reported "a held direction moves us once, then nothing - the game applies an
+edge". That is wrong, and the repository already held the measurement that refutes it (dose arm, run
+`20261205-050240-p2264248` row `g0i0r0`, DECISIONS 2026-12-05 06:2xZ):
+
+| actuation, same episode | movement |
+|---|---|
+| one 2.00 s keydown (a hold) | **219.0 px = 110 px/s** |
+| 12 pulses in 2.00 s | 5.0 px |
+| one 0.30 s press | 18.0 px |
+
+So the game sustains a held key and answers taps 44x worse. The hold-vs-tap split I measured across rows is
+therefore not about the send path: in the rows where `d` is held briefly (1-44% of the window) the policy
+holds **attack** for 89-98%, which lunges, and the travel per `d`-held sample looks large because the
+denominator is tiny. My "0.100 vs 4.825 px per held sample" is a true ratio of a bad denominator, not
+evidence that a hold does not work.
+
+**What that leaves.** The freeze in those five rows (24 px over 2028 samples with `d` down 99%) is not the
+send path, which walks 110 px/s when exercised alone. It is one of the four release sites, a focus loss (the
+`_focus` cache is 2 s, `nidlinux.py:597`), or an attribution failure - the row's tracked `me_x` may simply not
+be the fighter we drive, which the frozen partner (span 0-37 px) also suggests. The rows cannot separate these
+and I will not guess between them.
+
+**The one sentence about everything collected so far:** every row in every run directory was trained and
+measured under hold mode - one keydown per decision change, nothing re-sent per frame, `hold_mode: "hold"`,
+`hold_pulses: 0`, no row under pulse mode - and under that same send path the fighter walks 110 px/s at entry
+and 0.5 px/s inside the window.
+
+**Next, and it needs the game:** a `NID_HOLD_TRACE=1` flag on the four release sites, logging reason plus the
+record x, so the first frozen window names its own release; then a smoke that a 2 s hold inside the window
+still moves continuously, quoted in px per held sample. Pulse mode is not the fix - it is 44x worse by the
+same measurement - so the flag spends its one test on the trace, not on pulse.

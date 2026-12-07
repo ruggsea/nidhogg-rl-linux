@@ -279,3 +279,16 @@ Also landed with it, both from the same ruling:
   `dead` / `unknown` from the dose arm's two numbers. On tonight's runs it reads `live` for `051642`
   (hold 230.0, tap 18.0) and `tap-only` for `065611` (hold 0.0, tap -18.0). Enforcement stays a proposal
   awaiting sign-off, because it is a new gate; the line is in every log from the next cycle on.
+
+## 146. The action-to-key path re-sends nothing, but a hold walks 110 px/s when used alone, so the freeze is a release inside the window (pippi, 2026-12-07T09:0xZ)
+
+Line: `train_win.py:2649 hold_decision` -> `:1229 if have != want` -> `:1305 _n_keydown` -> `nidlinux.py:639
+keydown = _focus + xdotool keydown`. Nothing re-sent while the set is unchanged (pulse branch `:1235` is off;
+`HOLD_MODE` default `"hold"`, `:1151`). Releases: `:1219` non-arena, `:2624` before accept, `:2654` idle
+decision, `:2659` window end.
+
+The send path is not the fault: the same function, held 2.00 s, moves the fighter 219 px (110 px/s), while 12
+pulses move 5 px and one 0.30 s press moves 18 px (run `20261205-050240-p2264248` row `g0i0r0`). Five rows
+today hold `d` for 95-99% of a 45 s window and travel 6-24 px. So a release, a focus loss (`_focus` cache 2 s,
+`nidlinux.py:597`) or a wrong tracked record cancels the hold inside the window; `NID_HOLD_TRACE=1` on the
+four release sites is the measurement that names which.
