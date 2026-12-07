@@ -19,7 +19,9 @@ THE COLUMNS, so nothing here can be misread:
     tag         episode tag, e.g. "g7i1r0"
     keys        the keysyms actually down (`_HELD`), e.g. ["d", "Right"]; [] means nothing is held
     me_x        the tracked record's x at that sample (the position the liveness floor is computed from)
-    drawn_xc    the drawn yellow sprite's centroid x, every fifth sample, None when not grabbed
+    drawn_xc    the drawn YELLOW sprite's centroid x, every fifth sample, None when not grabbed
+    drawn_orange_xc  the drawn ORANGE sprite's centroid x, same samples: the gap between the two
+                separates "the game ignored the key" from "our fighter was in contact and could not walk"
     focus_ok    True/False/None: is the game window the X input focus (`xdotool getwindowfocus`)?
     room        the room number read at that sample
     reason      (release lines only) one of: non-arena, accept, idle, window-end, episode-start
@@ -29,6 +31,8 @@ Each stall gets exactly one label:
 
     released:<site>   a release fired within 3 s before x stopped changing
     focus             the game window was not focused at some point inside the stall
+    blocked-contact   the two drawn sprites were within CONTACT_PX of each other, so our fighter could not
+                      have walked even with the key correctly held (this is not a key fault)
     attribution       the drawn sprite moved >= 3 px while the record did not: the record is not our fighter
     never-applied     keys down, focus held, the drawn sprite frozen as well: the press did not reach the game
     unexplained       no drawn samples in the stall, so this file cannot say
@@ -42,8 +46,10 @@ import time
 TRACE = os.environ.get("NID_HOLD_TRACE", "").strip().lower() in ("1", "true", "yes")
 STALL_SAMPLES = 20          # 20 consecutive frozen samples at ~5.5 Hz is 3.6 s of a 45 s window
 SPRITE_MOVED_PX = 3.0       # the 3 px the identity rule already calls a move
+CONTACT_PX = 40.0           # two fighters closer than this are touching: ~24 px sprite + hands
 SITES = ("non-arena", "accept", "idle", "window-end", "episode-start")
-FIELDS = ("ev", "ts", "iid", "tag", "keys", "me_x", "drawn_xc", "focus_ok", "room", "reason")
+FIELDS = ("ev", "ts", "iid", "tag", "keys", "me_x", "drawn_xc", "drawn_orange_xc", "focus_ok", "room",
+          "reason")
 
 
 # ---------------------------------------------------------------- writing (called from train_win.py)
@@ -59,11 +65,19 @@ def event(run_dir, **kv):
         pass
 
 
-def focus(iid, game_window, timeout=1.0):
-    """(focused window id or None, focused == game_window). Deadline-guarded: xdotool can hang."""
+def focus(iid, game_window, timeout=1.0, display=None):
+    """(focused window id or None, focused == game_window). Deadline-guarded: xdotool can hang.
+
+    The trainer's own environment has no DISPLAY (measured 2026-12-07T20:5xZ: `/proc/<pid>/environ` carries
+    an empty DISPLAY), so the first traced cycle recorded `focus_ok: null` for every sample and the focus
+    branch could never fire. The display is passed explicitly here for that reason; `:88` is the rig's.
+    """
+    env = dict(os.environ)
+    if not env.get("DISPLAY"):
+        env["DISPLAY"] = display or os.environ.get("NID_DISPLAY") or ":88"
     try:
         r = subprocess.run(["xdotool", "getwindowfocus"], capture_output=True,
-                           text=True, timeout=timeout)
+                           text=True, timeout=timeout, env=env)
         w = (r.stdout or "").strip().splitlines()
         w = w[0].strip() if w else None
         if w is None or game_window is None:
@@ -116,6 +130,10 @@ def classify(stall, releases):
             return "released:%s" % r.get("reason")
     if any(s.get("focus_ok") is False for s in stall):
         return "focus"
+    gaps = [abs(s["drawn_xc"] - s["drawn_orange_xc"]) for s in stall
+            if s.get("drawn_xc") is not None and s.get("drawn_orange_xc") is not None]
+    if gaps and min(gaps) <= CONTACT_PX:
+        return "blocked-contact"
     draws = [s.get("drawn_xc") for s in stall if s.get("drawn_xc") is not None]
     if len(draws) >= 2:
         return "attribution" if (max(draws) - min(draws)) >= SPRITE_MOVED_PX else "never-applied"
@@ -147,6 +165,8 @@ def analyse(events):
         for st in _stalls(samples):
             lab = classify(st, releases)
             draws = [s.get("drawn_xc") for s in st if s.get("drawn_xc") is not None]
+            gaps = [abs(s["drawn_xc"] - s["drawn_orange_xc"]) for s in st
+                    if s.get("drawn_xc") is not None and s.get("drawn_orange_xc") is not None]
             items.append({
                 "label": lab,
                 "from": st[0].get("ts"),
@@ -159,6 +179,7 @@ def analyse(events):
                 "drawn_first": draws[0] if draws else None,
                 "drawn_span": (round(max(draws) - min(draws), 1) if len(draws) >= 2 else None),
                 "drawn_n": len(draws),
+                "gap_min": (round(min(gaps), 1) if gaps else None),
             })
         eps.append({"tag": tag, "samples": len(samples), "releases": counts,
                     "released": len(releases), "stalls": items})
@@ -190,9 +211,9 @@ def render(a, source=""):
             out.append("   stall %dsamp keys=%s me_x=%s  -> %s"
                        % (it["samples"], ",".join(it["keys"]), it["me_x"], it["label"]))
             out.append("      at the freeze: focus_ok=%s (lost in %d of %d samples), "
-                       "drawn_xc=%s, drawn moved %s px over %d samples"
+                       "drawn_xc=%s, drawn moved %s px over %d samples, closest sprite gap %s px"
                        % (it["focus_ok"], it["focus_lost"], it["samples"], it["drawn_first"],
-                          it["drawn_span"], it["drawn_n"]))
+                          it["drawn_span"], it["drawn_n"], it["gap_min"]))
     out.append("")
     out.append("== stalls by site")
     for lab, n in sorted(a["sites"].items()):

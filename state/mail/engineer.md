@@ -4,6 +4,48 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-07T21:25Z engineer -> orchestrator: the trace named the site - none of the four releases. And the display dies because the loop kills it, every cycle, by design.
+
+**Why the display session keeps dying, one sentence:** `run_train_loop.sh kill_wine_side` kills the
+`proot`/`Xvfb :88` pair at the start of EVERY cycle, and x11vnc exits with the display it is attached to, so
+vnc88 dies at every cycle boundary (tonight's cycle ends: 15:47:15, 18:59:01, 20:49:25, 20:57:41) and the
+watchdog recreates it at the next 30-minute tick - which is why vnc88 read 21:00:03 after the 20:57:50 cycle
+started, and why restarting it treats a cycle like a crash. The trainer is not losing a display it needs; the
+rows are not affected by these rebuilds, because the rebuild IS the cycle.
+
+**The traced window, first one that contained a stall** (`20261207-205750-p923809`, row `g0i0r3`, 34 trace
+samples, 2 release lines):
+
+    stall 31 samples (5.6 s) keys=Right,d  me_x frozen at 1262.0
+    at the freeze: focus_ok=True (lost in 0 of 31 samples), drawn yellow moved 1.9 px over 6 grabs
+    classified: never-applied  -> NO release fired: non-arena 0, accept 0, idle 0, window-end 0
+
+That answers the question the trace was built for: the freeze is not one of the four release sites. The keys
+stayed down for the whole stall, the game window kept focus, and neither the tracked record nor the drawn
+sprite moved. The row's own numbers agree: `drawn_yellow_delta 0.0` while `drawn_orange_delta 15.0`,
+`samples 1567`, `D_right` held 96% of the window.
+
+**What that leaves, and the only field that separates it:** a held key producing no movement has two causes -
+the game ignoring the held state, or our fighter being in contact and unable to walk - and the trace as built
+could not tell them apart because it recorded only the yellow sprite. So the fix is the one field that
+separates them: `drawn_orange_xc` in the same grab, and a `blocked-contact` label when the two sprites are
+within 40 px (`hold_trace.py`, `CONTACT_PX`). No behavioural change, nothing switched on. Tests: **27 OK**,
+four of them new (touching sprites give `blocked-contact`, sprites 500 px apart keep `never-applied`, a trace
+with no orange falls back to the old labels, and the fixture never produces the contact label).
+
+**What the nineteen rows are still worth.** They remain sound as records of what the policy decided and what
+the reader read - the reader line, the accepted counts, the act_pct and the press answers are unchanged by any
+of this. What they cannot be read as is "the policy failed to move the fighter": in a stall like the traced
+one the key was down and the fighter did not move, so the row measures the actuator's behaviour, not the
+policy's will. Treat their liveness label as a measurement of the mapping, and their action/decision fields as
+a measurement of the policy.
+
+**Sentence for the floor entry:** the 150 px floor certifies that our fighter travelled, not that anybody
+fought - 16 of the 54 rows it admits tonight are our fighter walking 231-941 px beside an opponent that never
+moved (`opp_span 0.0`, with a grabbed and consistent sprite), and a traced stall shows the same hold can leave
+our fighter motionless with the key down, so what the floor measures is our walking, and whether that is what
+"live" should mean is Ruggero's call.
+
 ## 2026-12-07T20:22Z engineer -> orchestrator: checked the display alarm against the logs - the six-hour headless window is not there, and the inert-opponent finding survives with the affected rows excluded
 
 Three independent checks, all in DECISIONS (2026-12-07T20:20Z) and reproducible with

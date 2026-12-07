@@ -199,5 +199,29 @@ class Fixture(unittest.TestCase):
         self.assertEqual(a["bad_lines"], 1)
 
 
+class Contact(unittest.TestCase):
+    """`blocked-contact` exists because a frozen record with keys down has two causes the old labels mixed:
+    the game ignoring a held key, and our fighter being in contact and unable to walk."""
+
+    def test_two_sprites_touching_is_contact_not_a_key_fault(self):
+        ss = samples(25)
+        for s in ss:
+            s["drawn_xc"], s["drawn_orange_xc"] = 1000.0, 1030.0     # 30 px apart: touching
+        self.assertEqual(ht.classify(ss, []), "blocked-contact")
+
+    def test_sprites_apart_keeps_the_key_fault_label(self):
+        ss = samples(25)
+        for s in ss:
+            s["drawn_xc"], s["drawn_orange_xc"] = 1000.0, 1500.0     # 500 px apart
+        self.assertEqual(ht.classify(ss, []), "never-applied")
+
+    def test_no_orange_measurement_falls_back_to_the_old_labels(self):
+        self.assertEqual(ht.classify(samples(25), []), "never-applied")
+
+    def test_the_fixture_has_no_orange_so_no_contact_label(self):
+        a = ht.analyse(ht.read(Fixture.PATH))
+        self.assertNotIn("blocked-contact", a["sites"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

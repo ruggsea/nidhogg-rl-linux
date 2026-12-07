@@ -1195,15 +1195,17 @@ def _trace_sample(mgr, st, tag):
             return
         _w = _n.window(iid)
         _fw, _ok = _ht.focus(iid, _w)
-        _draw = None
+        _draw = _draw_or = None
         if n % (46 * 5) == 0:
             try:
                 from tools.identity_press_pixels import drawn as _drawn1
-                _d = _drawn1(shots=1)
-                _draw = ((_d or {}).get("yellow") or {}).get("xc")
+                _d = _drawn1(shots=1) or {}
+                _draw = (_d.get("yellow") or {}).get("xc")
+                _draw_or = (_d.get("orange") or {}).get("xc")
             except Exception:
-                _draw = None
-        rec = {"me_x": (st or {}).get("me_x"), "drawn_xc": _draw, "focus_ok": _ok,
+                _draw = _draw_or = None
+        rec = {"me_x": (st or {}).get("me_x"), "drawn_xc": _draw, "drawn_orange_xc": _draw_or,
+               "focus_ok": _ok,
                "room": read_room_now(iid), "tag": tag}
         _TRACE_LAST[iid] = rec
         _ht.event(RUN_DIR, ev="sample", iid=iid, keys=list(_HELD.get(iid, ())), **rec)
