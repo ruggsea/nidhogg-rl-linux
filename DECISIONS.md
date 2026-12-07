@@ -5146,3 +5146,37 @@ same measurement - so the flag spends its one test on the trace, not on pulse.
 **What does not depend on the mechanism, and is worth writing now.** The criterion (`train_win.py:2720`, `id_live = actor_ok and n_valid >= 20 and path >= 150.0`) counts **our own displacement**. That is a property of the measurement, true whatever stopped the fighter: it **cannot distinguish a fighter that chose not to move from one the harness froze**. A row under either condition produces the same small `path` and the same `invalid:not-live` label, so the floor cannot be read as a statement about the policy — not because it is miscalibrated, and not because 150 is the wrong number, but because it has one output for two different causes.
 
 That is the part that will not change when the trace lands: naming the freeze site adds a third cause of a small path without giving the floor any way to tell them apart. `P1_X_RANGE_MIN` stays at `150.0`; target 2's standing count stays as recorded, labelled for what it was measured under; and the next statement about either waits on the trace.
+
+## 2026-12-07T09:09Z — For Ruggero, with no verdict from us: the floor reads as "the criterion is wrong" or as "the rows are void", and both readings are laid out with their numbers
+
+Ruggero reads the choice with every number attached and nothing of ours in front of it. Two readings of the same nineteen rows follow; they are not compatible, they cost differently, and we do not pick between them.
+
+### If it is "the criterion is wrong"
+
+The criterion is `train_win.py:2720` `id_live = actor_ok and n_valid >= 20 and path >= P1_X_RANGE_MIN`, with `P1_X_RANGE_MIN = 150.0` px (`code_pau/tools/death_detector.py:53`): it counts **our own x travel** over one episode and nothing else.
+
+- **17 room-29 rows fail that term and nothing else** (`bd116a7`, `tools/no_path_rows.py`, read-only).
+- Our fighter's travel across them: **6-164 px, median 26**. The opponent: **median 1243 px** (`bd116a7`) — and, unresolved, **0-37 px** on the same rows (`d28b785`). The two figures cannot both describe the same quantity; the reconciliation is owed before either is load-bearing.
+- The agent was doing something: **55.6% of frames press right, 43% attack**, and a scripted press is **answered in 13 of the 17**.
+- The reader is not the fault: the id it reports is **accepted in about 400 of 404** samples.
+- A missing round boundary is not the disqualifier: **7 of the 8 rows that count as fought are also room 29** with no round.
+- The explanation that a held press is read as a single step is **dead**: the dose arm measured a sustained hold at **219 px in 2.00 s, 110 px/s**, against 5 px for 12 pulses and 18 px for one 0.30 s press (`d51872f`). So the walk is not blocked by the input mapping, and whatever stopped these fighters is not yet named.
+
+**Under this reading**, the floor is the wrong test for "did a fight happen": it measures one fighter's displacement, and a fight can be scored as dead because one fighter did not travel. Adopting an engagement test — press answered, opponent moved — at the same strictness would admit these rows.
+
+**Effect on target 2: 4 of the newest ten becomes 5.** That is the whole arithmetic of this reading.
+
+### If it is "the rows are void"
+
+The same rows, read as produced under a condition that makes their `path` uninterpretable. What that condition is has not been named: `d51872f` rules out the input mapping and points at one of four release sites or a focus/attribution failure inside the window, to be named by `NID_HOLD_TRACE=1`. Until it is named, the seventeen paths are not measurements of what the agent did.
+
+- The numbers above then read differently: 6-164 px median 26 is a statement about a frozen fighter, not about a policy that stayed put; 43% attack and 13 of 17 answered presses stand as evidence the instance was alive and receiving input; ~400 of 404 id acceptance stands as evidence the reader was right.
+- The opponent's 1243 px goes with the reading: it was half of "there was a fight and we sat it out", and it is unreconciled against 0-37 px.
+
+**Under this reading**, the criterion is untouched and unjudged: `P1_X_RANGE_MIN` stays at `150.0`, and the question whether travel is the right test has not yet been asked, because it cannot be asked of rows written under a condition that has not been named.
+
+**Effect on target 2: it stays 4 of the newest ten, and that number is replaced rather than amended** — both the numerator and the denominator come from rows written after the site is named and fixed, and the current 4 is kept only as a record of what was measured under the unnamed condition.
+
+### What either reading leaves alone
+
+`P1_X_RANGE_MIN` is `150.0` today under both, and no code moves on either reading until Ruggero says which one he is acting on. The camera ruling (`2026-12-07T00:23Z`) is unaffected: that check was replaced by measurement, this one by a judgement about what its numbers mean.
