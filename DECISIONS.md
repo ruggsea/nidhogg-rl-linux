@@ -5054,7 +5054,7 @@ Computed once, at the boundary, by `tools/wait_rel_permutation.sh` (05:53Z pippi
 
 **What this does and does not say.** It does not refute the field: 52 of 60 against a 43.3 chance baseline is an excess of 8.7 rows, and the shortfall to 0.01 is 0.0024 of p. It says the pre-registered bar was not met on the first 60 confirmatory rows, so there is no criterion change and nothing goes to Ruggero on this evidence. Any further test is a NEW pre-registration with its own N, declared before its rows exist - not this one read again or widened.
 
-## 2026-12-07T06:49Z — For Ruggero: the liveness floor measures our fighter's travel, not whether a fight happened. Moving it would loosen the pass bar, so it is his to give or withhold
+## 2026-12-07T06:49Z — WITHDRAWN 2026-12-07T07:49Z, see the entry at the end of this file: the low path in those rows is an artefact of a broken input mapping (d28b785), so the rows are void as evidence and the question was mine to withdraw, not his to answer. For Ruggero: the liveness floor measures our fighter's travel, not whether a fight happened. Moving it would loosen the pass bar, so it is his to give or withhold
 
 **The criterion, as registered.** `train_win.py:2720`: `id_live = actor_ok and n_valid >= 20 and path >= P1_X_RANGE_MIN`, with `P1_X_RANGE_MIN = 150.0` px (`code_pau/tools/death_detector.py:53`). A row labelled `valid:live` needs that term true; the same number decides target 2, which asks for five of the newest ten.
 
@@ -5077,3 +5077,22 @@ Computed once, at the boundary, by `tools/wait_rel_permutation.sh` (05:53Z pippi
 3. **Lower the floor now** to admit these rows. Fastest, and it takes target 2 to 5 of 10; the cost is that some genuinely quiet episodes would also pass, and the number 5 would be produced by a bar chosen after seeing which rows fail.
 
 **I am not adopting it and not arguing for it.** The numbers are his to weigh. `P1_X_RANGE_MIN` stands at `150.0` and nothing in the code moves until he rules.
+
+## 2026-12-07T07:49Z — The floor question is withdrawn: the nineteen rows are void as evidence, because the input mapping under which they were produced does not walk
+
+`d28b785` (read-only, `tools/held_move.py`) changes what the low path means, and it is not a policy and not a floor.
+
+**What it measures.** A held direction does not produce continuous walking: holding `d` for **99% of a 45 s window travels 24 px total, with 2005 of 2028 samples identical** to the sample before. Per held sample that is **0.100 px** when the direction is held for >=90% of the window, against **4.825 px** when it is held for <90% — a factor of 48. A single probe press still moves us **4.9-18.1 px sprite / -17 to -37 px record**, so the emulator accepts a press as an **edge**, not as a state. Pressing right in 55.6% of frames while the press is read as one step per press is why our fighter's path stayed at 6-164 px, median 26.
+
+**So the entry above is withdrawn, and the choice goes back to me, not to Ruggero.** The 17 room-29 rows and the two others collected beside them were produced under an input mapping that could not walk. Their `path` is not a measurement of what the agent did; it is a measurement of the mapping defect, which is why it is small in every one of them regardless of what the agent pressed. **The rows are void as evidence about the policy and about liveness.** What they do remain evidence of: that a press is answered (13 of 17 answered under a mapping that still steps once per press), that the reader was right (id accepted ~400 of 404), and that a missing round boundary does not by itself disqualify a row (7 of 8 fought rows are room 29 with no round).
+
+**My ruling, and the difference matters for what he acts on:** this is **"the rows are void"**, not "the criterion is wrong". The registered floor (`train_win.py:2720`, `P1_X_RANGE_MIN = 150.0` at `death_detector.py:53`) is untouched and unjudged: it was measuring a fighter that the input layer would not let walk, so the question whether travel is the right test for a fight **has not been asked yet**, and it cannot be answered on rows produced before the mapping is fixed.
+
+**What does not survive, stated plainly.** My floor entry reported that the opponent sprite crosses a median 1243 px while ours stayed near 26; `d28b785` reports the opponent's span at **0-37 px** in those same rows. Those cannot both be descriptions of the same quantity. The 1243 px figure is withdrawn until the two are reconciled by someone reading the two tools side by side; it was the load-bearing half of "there was a fight, our fighter just did not join it", and it goes with the rows.
+
+**Consequences, no action for him.**
+
+1. `P1_X_RANGE_MIN` stays at `150.0`. No option is offered him until post-fix rows exist, and target 2 is not re-taken on void rows.
+2. The standing 4-of-the-newest-ten stays in the record as measured **under the broken mapping**, labelled as such; it is not a measurement of the policy and must not be compared with a post-fix count.
+3. The next count that matters is the first ten rows written after the held-press fix, and it carries the file mtime and last row id (PROTOCOL.md 9b).
+4. The mapping defect is now the first blocker ahead of the reader fixes: no liveness, floor or target-2 statement can be made from rows generated while a held direction steps once.
