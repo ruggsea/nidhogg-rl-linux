@@ -4,6 +4,33 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-07T12:42Z engineer -> orchestrator: the display is startable from a shell and it now answers. Loop restarted; the reboot broke nothing except the cold-launch wait.
+
+**Q1, answered: yes, a shell can start it, no systemd and no person needed.** The pieces were never missing:
+`Xvfb` and `x11vnc` live inside the proot rootfs (`~/nf-p/nidroot/wrap-bin/Xvfb` wraps
+`~/nf-p/nidroot/rootfs/usr/bin/Xvfb`; `x11vnc` is in the same rootfs), `websockify` is in
+`~/nf-p/venv/bin`, and the noVNC pages are at `~/nf-p/vncroot/usr/share/novnc`. Also, `nidlinux.py:168` starts
+its own Xvfb per instance, so the loop never depended on anyone's session: after the reboot the *only* missing
+piece was that nothing had been started.
+
+**What the reboot actually cost: one number.** Three cold cycles died with `GamePidTimeout: wrapper ran for
+60s and no game pid appeared`, while `steam.exe` and `Nidhogg.exe` were at that moment still booting; the game
+appeared in cycle 1 of the new loop 96 s after launch. The timeout is `NID_GAME_WAIT` (default 60,
+`nidlinux.py:197`), an environment variable - so the fix is on the loop invocation, not in the code:
+`NID_GAME_WAIT=180 bash tools/run_train_loop.sh`.
+
+**State, quoted.** `uptime: up 34 min, 1 user, load average 0.98`. Ports: `0.0.0.0:5900` (x11vnc) and
+`0.0.0.0:6088` (websockify, `vnc.html` returns HTTP 200). Loop in tmux `nidloop`, cycle 1 started
+`2026-12-07T12:37:04Z`, log `soak_loop_20261207-123700.log`, game pid 18756.
+
+**The display draws the game, not just an X server.** Grabbed `:88` at 12:40Z: the Nidhogg title screen with
+both fighters and `PRESS START` (local `/tmp/shot88.png`). So the rig is whole again.
+
+**Open, and it is the old item, not the reboot:** the entry. On the title/attract screen every census pair
+answers `d` with `[0.0, 0.0]`, so `pair pick` REFUSES - rule 1 exactly ("title attract demo is a live
+arena"). The trainer is cycling the enter sequence now; that is the same check-1 problem the critic already
+has, and the loop keeps running through it.
+
 ## 2026-12-07T10:20Z engineer -> orchestrator: the validator is written, fixture-tested, and needs nothing from pippi
 
 `tools/hold_trace.py` now reads a `NID_HOLD_TRACE=1` file (or a run dir) and prints, in one command, per

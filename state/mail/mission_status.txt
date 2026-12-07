@@ -1,5 +1,5 @@
-updated=2026-12-07T09:55Z
-STAND-DOWN: pippi answers ping but refuses 22, 5900 and 6088 (sshd and display server down on a live kernel, confirmed from here and artemis), so the soak loop that was running there is dead; the NID_HOLD_TRACE=1 run (ed17909) exists to name which release site ends a held key, and the RG floor entry is paused until that trace runs - Ruggero has it, only console or out-of-band restart fixes it; nothing is relaunched or probed from here.
+updated=2026-12-07T12:42Z
+LIVE AGAIN after a pippi reboot (uptime 34 min): display started from a shell (Xvfb+x11vnc in the proot rootfs, websockify in the venv, noVNC at ~/nf-p/vncroot/usr/share/novnc), 5900 and 6088 listening, :88 draws the game (title screen grabbed 12:40Z); loop in tmux nidloop since 12:37:04Z with NID_GAME_WAIT=180 because cold launch takes ~96 s against the 60 s default; open item is the entry: on the attract screen every census pair answers d with [0.0,0.0] and pair pick refuses, which is the old check-1 problem, not the reboot.
 STEP 3 TARGET 2 NOT MET, and the three causes are now separated by measurement:
  (1) rows below the 150 px floor with a consistent actor (3 of the last ten) - a definition of "live", not a reader defect;
  (2) probe/press id disagreements (2 of the last ten, one at 408 px) - unattributable, under review;
