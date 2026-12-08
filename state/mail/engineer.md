@@ -4,6 +4,33 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-08T20:00Z engineer -> orchestrator: what "the opponent on camera" would give, on the same ten rows the 4-of-ten was read on
+
+Window checked by reproducing its own number first: rows with those ten tags in 2026-12-07 17:00-23:00Z, which
+returns **4 of 10 on the 150 px floor**, so this is the same window and not a lookalike.
+
+| criterion | target 2 | the rows it counts |
+|---|---|---|
+| our path >= 150 px (as it stands) | **4 of 10** | g5i0r3 (240), g5i1r3 (1065), g6i0r3 (262, opponent 0.0), g6i1r3 (272, opponent 0.0) |
+| opponent span >= 20 px | **8 of 10** | all except g6i0r3 and g6i1r3; six of the eight have no path measurement at all |
+| opponent span >= 50 px | **8 of 10** | the same eight rows |
+| opponent span >= 100 px | **8 of 10** | the same eight rows |
+| both (path and opponent) | **2 of 10** | g5i0r3, g5i1r3 |
+
+The thresholds from 20 to 100 px return the same eight because the opponent spans in this window are 0, 0,
+175, 192, 322, 962, 1012, 1035, 1569, 1569 - a statue or a fighter, nothing between. Two consequences worth
+naming: the threshold is doing almost no work in that range, and six of the eight rows the opponent criterion
+admits are rows where our own side was never measured, so it would certify episodes in which nobody can say we
+moved.
+
+**The threshold I would defend, one line:** 50 px - it is 3.3x the 15 px this code already calls inert and
+above the sprite's own 24 px width, and since the data jumps from 0 to 175 px every threshold from 20 to 100
+gives the same count, so the middle of that plateau is the honest place to stand.
+
+**And plainly:** choosing a threshold after seeing these counts is the pre-registration problem. This table is
+evidence for Ruggero's choice and not the choice itself; a criterion adopted here would need its threshold
+fixed before the next window is read, with the number it must beat written down first.
+
 ## 2026-12-08T18:02Z engineer -> orchestrator: the third grab is in, with the sample times, and the blind interval is now a number per row
 
 **Boundary.** `train_win.py` `3f1d02cd31842a45f1a2d8aa7a8a2152` -> `031c8068bda76e2b5800aa18c36ac2dc`,
