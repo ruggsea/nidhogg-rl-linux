@@ -223,5 +223,88 @@ class Contact(unittest.TestCase):
         self.assertNotIn("blocked-contact", a["sites"])
 
 
+class ContactBoundary(unittest.TestCase):
+    """The 40 px boundary has to be tested from both sides, and the missing-orange case has to be stated.
+
+    The stated decision (`CONTACT_PX`, `contact_of`): contact is `gap <= 40.0`, so 40.0 itself is contact;
+    a gap above it is not; and a MISSING orange centroid is `unknown`, which never produces
+    `blocked-contact` - a detector that cannot see the opponent must not be read as "far away" (that would
+    silently assert no contact) nor as touching.
+    """
+
+    def stall(self, yellow, orange):
+        ss = samples(22)
+        for s in ss:
+            s["drawn_xc"] = yellow
+            s["drawn_orange_xc"] = None if orange is None else orange
+        return ss
+
+    def test_just_inside_the_boundary_is_contact(self):
+        ss = self.stall(1000.0, 1039.9)
+        self.assertEqual(ht.contact_of(ss)[0], "yes")
+        self.assertEqual(ht.classify(ss, []), "blocked-contact")
+
+    def test_exactly_the_boundary_is_contact(self):
+        ss = self.stall(1000.0, 1040.0)
+        state, gap = ht.contact_of(ss)
+        self.assertEqual(state, "yes")
+        self.assertEqual(gap, 40.0)
+        self.assertEqual(ht.classify(ss, []), "blocked-contact")
+
+    def test_just_outside_the_boundary_is_not_contact(self):
+        ss = self.stall(1000.0, 1040.1)
+        self.assertEqual(ht.contact_of(ss)[0], "no")
+        self.assertEqual(ht.classify(ss, []), "never-applied")
+
+    def test_missing_orange_is_unknown_not_contact(self):
+        ss = self.stall(1000.0, None)
+        self.assertEqual(ht.contact_of(ss), ("unknown", None))
+        self.assertEqual(ht.classify(ss, []), "never-applied")
+
+    def test_opponent_off_camera_with_zero_span_reads_unknown(self):
+        """The case that matters: the opponent is off camera (no orange centroid, its span 0.0 px), our
+        fighter frozen. The verdict must be unknown contact - NOT contact, and not a claim of no contact."""
+        ss = self.stall(1000.0, None)
+        events = [(i + 1, dict(s, ev="sample", tag="offcam")) for i, s in enumerate(ss)]
+        a = ht.analyse(events)
+        item = a["episodes"][0]["stalls"][0]
+        self.assertEqual(item["contact"], "unknown")
+        self.assertIsNone(item["gap_min"])
+        self.assertEqual(item["label"], "never-applied")
+        self.assertNotIn("blocked-contact", a["sites"])
+
+
+class GrabFixture(unittest.TestCase):
+    """Built from a real grab: pippi `:88`, 2026-12-08T01:09:28Z, png md5 84bc346a8b19fbce5b7a537086f2ca91.
+    The detector measured yellow xc 168.43 (bbox 161-178, y 294-319, 167 px) and orange xc 470.65 (bbox
+    461-478, y 262-287, 169 px), i.e. 302.2 px apart. The fixture replays those positions as a stall."""
+
+    PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "fixtures", "hold_trace_grab_fixture.jsonl")
+
+    def setUp(self):
+        self.a = ht.analyse(ht.read(self.PATH))
+        self.item = self.a["episodes"][0]["stalls"][0]
+
+    def test_real_grab_is_not_contact_and_the_row_says_so(self):
+        self.assertEqual(self.item["contact"], "no")
+        self.assertAlmostEqual(self.item["gap_min"], 302.3, places=1)
+        self.assertEqual(self.item["label"], "never-applied")
+
+    def test_the_same_real_positions_do_fire_contact_when_the_opponent_is_close(self):
+        ev = []
+        for n, e in ht.read(self.PATH):
+            e = dict(e)
+            e["drawn_orange_xc"] = 198.4          # 30 px from the measured yellow centroid
+            ev.append((n, e))
+        a = ht.analyse(ev)
+        self.assertEqual(a["episodes"][0]["stalls"][0]["label"], "blocked-contact")
+        self.assertEqual(a["episodes"][0]["stalls"][0]["contact"], "yes")
+
+    def test_provenance_travels_with_the_fixture(self):
+        _n, e = ht.read(self.PATH)[0]
+        self.assertIn("84bc346a8b19fbce5b7a537086f2ca91", e.get("grab", ""))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

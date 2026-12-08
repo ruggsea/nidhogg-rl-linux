@@ -46,7 +46,11 @@ import time
 TRACE = os.environ.get("NID_HOLD_TRACE", "").strip().lower() in ("1", "true", "yes")
 STALL_SAMPLES = 20          # 20 consecutive frozen samples at ~5.5 Hz is 3.6 s of a 45 s window
 SPRITE_MOVED_PX = 3.0       # the 3 px the identity rule already calls a move
-CONTACT_PX = 40.0           # two fighters closer than this are touching: ~24 px sprite + hands
+CONTACT_PX = 40.0           # two fighters closer than this are touching: ~24 px sprite + hands.
+                            # The test is `<=`: a gap of exactly 40.0 counts as contact (stated, not defaulted).
+                            # A MISSING orange centroid is not "no contact": the contact question is then
+                            # UNKNOWN (the opponent may be off camera, or the detector may have missed it),
+                            # and unknown never produces `blocked-contact`.
 SITES = ("non-arena", "accept", "idle", "window-end", "episode-start")
 FIELDS = ("ev", "ts", "iid", "tag", "keys", "me_x", "drawn_xc", "drawn_orange_xc", "focus_ok", "room",
           "reason")
@@ -122,6 +126,21 @@ def _stalls(samples):
     return out
 
 
+def contact_of(stall):
+    """('yes'|'no'|'unknown', min gap or None). `unknown` is a real answer: no pair was measured.
+
+    This is the decision the off-camera case forces: a missing orange centroid says nothing about distance,
+    so it must not be read as "far apart" (which would silently assert no contact) nor as touching. The
+    caller gets "unknown" and `blocked-contact` cannot fire on it.
+    """
+    gaps = [abs(s["drawn_xc"] - s["drawn_orange_xc"]) for s in stall
+            if s.get("drawn_xc") is not None and s.get("drawn_orange_xc") is not None]
+    if not gaps:
+        return "unknown", None
+    m = min(gaps)
+    return ("yes" if m <= CONTACT_PX else "no"), round(m, 1)
+
+
 def classify(stall, releases):
     """One label per stall, from the trace alone (see the module docstring)."""
     t0 = stall[0].get("ts")
@@ -130,9 +149,7 @@ def classify(stall, releases):
             return "released:%s" % r.get("reason")
     if any(s.get("focus_ok") is False for s in stall):
         return "focus"
-    gaps = [abs(s["drawn_xc"] - s["drawn_orange_xc"]) for s in stall
-            if s.get("drawn_xc") is not None and s.get("drawn_orange_xc") is not None]
-    if gaps and min(gaps) <= CONTACT_PX:
+    if contact_of(stall)[0] == "yes":
         return "blocked-contact"
     draws = [s.get("drawn_xc") for s in stall if s.get("drawn_xc") is not None]
     if len(draws) >= 2:
@@ -165,8 +182,7 @@ def analyse(events):
         for st in _stalls(samples):
             lab = classify(st, releases)
             draws = [s.get("drawn_xc") for s in st if s.get("drawn_xc") is not None]
-            gaps = [abs(s["drawn_xc"] - s["drawn_orange_xc"]) for s in st
-                    if s.get("drawn_xc") is not None and s.get("drawn_orange_xc") is not None]
+            cstate, cgap = contact_of(st)
             items.append({
                 "label": lab,
                 "from": st[0].get("ts"),
@@ -179,7 +195,8 @@ def analyse(events):
                 "drawn_first": draws[0] if draws else None,
                 "drawn_span": (round(max(draws) - min(draws), 1) if len(draws) >= 2 else None),
                 "drawn_n": len(draws),
-                "gap_min": (round(min(gaps), 1) if gaps else None),
+                "contact": cstate,
+                "gap_min": cgap,
             })
         eps.append({"tag": tag, "samples": len(samples), "releases": counts,
                     "released": len(releases), "stalls": items})
@@ -211,9 +228,9 @@ def render(a, source=""):
             out.append("   stall %dsamp keys=%s me_x=%s  -> %s"
                        % (it["samples"], ",".join(it["keys"]), it["me_x"], it["label"]))
             out.append("      at the freeze: focus_ok=%s (lost in %d of %d samples), "
-                       "drawn_xc=%s, drawn moved %s px over %d samples, closest sprite gap %s px"
+                       "drawn_xc=%s, drawn moved %s px over %d samples, contact %s (gap %s px)"
                        % (it["focus_ok"], it["focus_lost"], it["samples"], it["drawn_first"],
-                          it["drawn_span"], it["drawn_n"], it["gap_min"]))
+                          it["drawn_span"], it["drawn_n"], it["contact"], it["gap_min"]))
     out.append("")
     out.append("== stalls by site")
     for lab, n in sorted(a["sites"].items()):

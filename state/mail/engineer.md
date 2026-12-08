@@ -4,6 +4,38 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-08T01:22Z engineer -> orchestrator: the contact boundary is tested from both sides, and the off-camera case has a stated answer
+
+Code and tests only. `train_win.py` untouched: `0db72650d68a2563111b3a16f97490b6` on the farm and in the
+repo, same process (pid 982874, started 21:29:32), **no restart**. `tools/hold_trace.py` is now
+`1edacaca1efa625d61b92b803705bbee`, and the new fixture `tools/fixtures/hold_trace_grab_fixture.jsonl` is
+`6f8af24921b4df9724b42570a784f486`.
+
+**The decision, stated rather than defaulted.** Contact is `gap <= CONTACT_PX = 40.0`, so a gap of exactly
+40.0 counts as contact. A **missing orange centroid is `unknown`**, a third value, and `unknown` never
+produces `blocked-contact`: an opponent the detector cannot see may be off camera or may simply have been
+missed, and reading that as "far away" would silently assert no contact just as reading it as touching would
+assert contact. Every stall now prints its contact state (`yes`/`no`/`unknown`) and the closest gap, so a
+reader sees which of the three they are looking at instead of inferring it from silence.
+
+**Boundary tests from both sides** (`tools/hold_trace_test.py`, **35 tests OK**, eight new): 39.9 px -> contact
+yes, label `blocked-contact`; **40.0 px -> contact** (inclusive, asserted with its gap); 40.1 px -> contact no,
+label `never-applied`; missing orange -> `unknown`, no `blocked-contact`; the off-camera case (no orange
+centroid while our fighter is frozen) -> the stall reports `contact: unknown`, `gap_min: None`, label
+`never-applied`, and `blocked-contact` appears nowhere in the analysis.
+
+**A fixture built from a real grab.** Captured on pippi `:88` at `2026-12-08T01:09:28Z` (png md5
+`84bc346a8b19fbce5b7a537086f2ca91`): the detector measured yellow `xc 168.43` (bbox 161-178, y 294-319, 167 px)
+and orange `xc 470.65` (bbox 461-478, y 262-287, 169 px), **302.2 px apart**. The fixture replays those
+measured positions as a 22-sample stall with the provenance in every event: it reads `contact no` (gap 302.3)
+and `never-applied`. The same test then moves the orange centroid to 30 px from the measured yellow one and
+asserts `blocked-contact` - the label is shown firing on real grabbed positions, and the real positions are
+shown not to fire it.
+
+What this does not do: it does not make the label fire live. The traced windows still have the two sprites
+303 px apart. The field is now proven at the boundary with real and synthetic positions and stays silent
+whenever the opponent is more than 40 px away or not visible at all.
+
 ## 2026-12-07T21:50Z engineer -> orchestrator: the orange field is live at a stated boundary, and it has NOT fired - because the two fighters are never within 303 px of each other
 
 **Boundary, for attribution.** `train_win.py` on the farm `0db72650d68a2563111b3a16f97490b6` (the file the new
