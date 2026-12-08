@@ -5157,6 +5157,16 @@ Ruggero reads the choice with every number attached and nothing of ours in front
 - **The floor certifies our walking, not that anybody fought.** Of the **54 rows it admits tonight, 16** are our fighter covering **231-941 px beside an opponent that never moved** (`opp_span 0.0` with a grabbed, `consistent: true` sprite).
 - **The display restarts are a schedule, not a fault.** `run_train_loop.sh` `kill_wine_side` kills `proot`/`Xvfb :88` at the start of **every** cycle and x11vnc exits with it; tonight's cycle ends are 15:47:15, 18:59:01, 20:49:25, 20:57:41. Rows drew in every hour regardless (12Z 5/6, 13Z 9/11, 14Z 6/15, 15Z 7/7, 16Z 13/13, 17Z 8/9, 18Z 17/17), and `nidlinux` refuses a headless launch outright. My two earlier alarms about a dead display were wrong twice over.
 
+### How often the freeze happens, in that order: rate, implication, and the field still missing
+
+**The rate** (`ac7e684`, `tools/freeze_rate.py`, read-only over today's durable rows): of **173 episodes**, **116** carry a measurable x series, **64** hold a direction for at least half the window, and of those **4 (6%) hold keys while travelling under 15 px** — 7-14 px over a whole episode, median travel among the 64 being **258 px** (p25 118, p75 513). Yesterday by the same method: **11 of 129 (9%)**. Inside a window it is commoner than that: **14 stalls in 44 traced windows (32%)**, each a run of 20+ frozen samples. Two different numbers, both true: a stall interrupts a third of windows for part of the window, a whole frozen episode is rare.
+
+**What it implies.** The harness explains **a minority** of the small-path rows, not most of them: a direction held for half a window usually moves us 258 px, so the floor's refusals are **mostly policy after all**, and the **16-of-54 opponent-off-camera** finding stays the stronger argument against the floor as it stands. The bound matters and is stated rather than buried: **57 of the 173 episodes (33%) have no x series at all**, so if every one of those were frozen the rate would be **61 of 121**, and nothing in the records rules that out.
+
+**The field that is still missing.** The signature has three parts — keys held, our x frozen, the drawn side moving — and a durable row carries only two: `drawn_yellow_delta` is the sprite's movement **during the entry probe**, not during the episode, so "the drawn side moved while we were frozen" cannot be counted from rows at all. What would settle it is **a per-window sprite position sampled like `me_x`** — what `NID_HOLD_TRACE=1` already writes as `drawn_xc`/`drawn_orange_xc`, made default or summarised per row instead of only for traced runs.
+
+**This does not soften the sentence about the nineteen rows.** They remain **records of what the policy decided and what the reader read, and not evidence that the policy failed to walk** — the freeze is real, contact or a blocked key, and it is simply rarer than the argument needed it to be.
+
 ### Reading A — the criterion is wrong
 
 The criterion is `train_win.py:2720` `id_live = actor_ok and n_valid >= 20 and path >= P1_X_RANGE_MIN`, with `P1_X_RANGE_MIN = 150.0` px (`code_pau/tools/death_detector.py:53`): it counts **our own x travel** over one episode.
