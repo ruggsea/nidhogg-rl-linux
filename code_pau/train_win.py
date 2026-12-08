@@ -1181,6 +1181,22 @@ def _trace(event, iid, **kv):
         pass
 
 
+# DRAWN-SIDE SUMMARY (two points per episode, not a series). The freeze signature has three parts: keys
+# held, our x frozen, and the DRAWN side moving. A durable row carried only the first two, because
+# `drawn_yellow_delta` is the entry probe rather than the window. So each episode takes one sprite reading at
+# the window's entry and one at its exit - two points, of which `drawn_reads` says how many were readable (0,
+# 1 or 2) - and the row carries both centroids. It costs two grabs per episode; sampling the whole window
+# would cost ~45 grabs and is what NID_HOLD_TRACE=1 already does when someone asks for it.
+def _drawn_pair():
+    """(yellow xc, orange xc) from one grab, or (None, None)."""
+    try:
+        from tools.identity_press_pixels import drawn as _drawn1
+        d = _drawn1(shots=1) or {}
+        return ((d.get("yellow") or {}).get("xc"), (d.get("orange") or {}).get("xc"))
+    except Exception:
+        return (None, None)
+
+
 def _trace_sample(mgr, st, tag):
     """One sample line per second while tracing, and the drawn sprite every fifth (a grab costs ~0.1 s)."""
     if not _HOLD_TRACE:
@@ -2256,6 +2272,10 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
 
     t0 = time.time()
     trace = []
+
+    drawn_entry = None       # (yellow xc, orange xc) at the window's first sample
+    drawn_exit = None        # the same at its last sample
+    drawn_reads = 0          # how many of the two were readable (0..2): two points, not a series
     prev = None
     held_code = None
     hold_left = 0
@@ -2717,14 +2737,25 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             release_held(mgr, "idle")
         _act_tick(mgr.iid, held_code, time.monotonic())
         _trace_sample(mgr, st, tag)                 # NID_HOLD_TRACE=1 only; no-op otherwise    # which action the window is holding
+        if drawn_entry is None:                     # first sample of the window: the entry reading
+            _y0, _o0 = _drawn_pair()
+            if _y0 is not None or _o0 is not None:
+                drawn_entry = (_y0, _o0)
+                drawn_reads += 1
         time.sleep(0.02)
 
     _act_tick(mgr.iid, None, time.monotonic())             # close the last interval honestly
+    _y1, _o1 = _drawn_pair()                 # the EXIT reading: the second of two points
+    if _y1 is not None or _o1 is not None:
+        drawn_exit = (_y1, _o1)
+        drawn_reads += 1
     release_held(mgr, "window-end")          # the window is over; nothing may stay down
     _h_duty, _h_sw, _h_pulses = hold_stats(mgr.iid)
     _act_pct = act_stats(mgr.iid)
     print(f"  {tag}: hold_duty={_h_duty} hold_switches={_h_sw} hold_pulses={_h_pulses}" + (
         " PULSE-MODE" if HOLD_MODE == "pulse" else "") + f" act_pct={_act_pct}", flush=True)
+    # the drawn side, said out loud per episode so a row can be checked against the log
+    print(f"  {tag}: DRAWN entry={drawn_entry} exit={drawn_exit} reads={drawn_reads}", flush=True)
 
     # ID-CHANGE OUTCOME (critic 00:57Z step 4; fixes critic 09:40Z defects 1-3). P1 = object
     # 155 = us (drawn yellow), P2 = object 244 = them (drawn orange), roles corrected
@@ -3114,6 +3145,13 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     "pulse2_n": (_IDENT or {}).get("pulse2_n"),
                     "room": read_room_now(), "screen_why": _why,
                     "id_live": bool(_live_row), "id_me_span": _rng,
+                    # THE DRAWN SIDE, two points per episode (entry and exit), so "did the sprite move
+                    # while our x was frozen" is answerable from a durable row. None means unreadable.
+                    "drawn_yellow_entry": (drawn_entry or (None, None))[0],
+                    "drawn_orange_entry": (drawn_entry or (None, None))[1],
+                    "drawn_yellow_exit": (drawn_exit or (None, None))[0],
+                    "drawn_orange_exit": (drawn_exit or (None, None))[1],
+                    "drawn_reads": drawn_reads,
                     # PATH LENGTH IS THE TRAVEL NUMBER (critic 2026-12-05T08:2xZ): |dx| summed over
                     # consecutive valid samples, with every step over 40 px/sample excluded and
                     # counted. `id_me_span` (the range) stays beside it as the diagnostic - a range

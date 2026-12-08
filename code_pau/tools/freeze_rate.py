@@ -105,10 +105,21 @@ def main():
         print("  their rooms: %s" % dict(collections.Counter(g[0].get("room") for g in froze)))
     liveness = collections.Counter((g[0].get("validity") or "")[:12] for g in froze)
     print("  their validity labels: %s" % dict(liveness))
-    print("  CAN THE RECORDS ANSWER THE FULL SIGNATURE? no - the third piece, whether the DRAWN side moved")
-    print("  while we were frozen, is not in a row: drawn_yellow_delta is the entry probe, not the window.")
-    print("  The single field that would settle it: a per-window sprite position sampled like me_x")
-    print("  (what NID_HOLD_TRACE=1 already writes as drawn_xc / drawn_orange_xc for traced runs only).")
+    # THE THIRD PART, now that rows carry it: two points (entry, exit) of the drawn orange centroid.
+    have = [g for g in froze if g[0].get("drawn_reads") == 2
+            and g[0].get("drawn_orange_entry") is not None and g[0].get("drawn_orange_exit") is not None]
+    moved = [g for g in have if abs(g[0]["drawn_orange_exit"] - g[0]["drawn_orange_entry"]) >= 3.0]
+    nofield = [g for g in froze if g[0].get("drawn_reads") is None]
+    print("  THE FULL SIGNATURE (frozen + drawn orange moved >= 3 px between entry and exit):")
+    print("     %d of %d frozen episodes%s" % (len(moved), len(froze),
+          "" if not nofield else "; %d of the frozen rows predate the two-point field" % len(nofield)))
+    for g in moved:
+        print("       %-9s our x %5.0f px, orange %7.1f -> %7.1f px"
+              % (g[0].get("tag"), g[1], g[0]["drawn_orange_entry"], g[0]["drawn_orange_exit"]))
+    unmeasurable = [g for g in froze if g[0].get("drawn_reads") != 2]
+    if unmeasurable:
+        print("     %d frozen episodes have fewer than two readable sprite points, so the third part"
+              " cannot be judged for them" % len(unmeasurable))
     return 0
 
 

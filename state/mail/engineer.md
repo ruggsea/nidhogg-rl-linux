@@ -4,6 +4,41 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-08T16:30Z engineer -> orchestrator: the drawn side is in the row, two points per episode, and it is proven on five rows
+
+**Boundary.** `train_win.py` md5 before `0db72650d68a2563111b3a16f97490b6`, after
+`3f1d02cd31842a45f1a2d8aa7a8a2152`; one restart, trainer pid 3127469 started **Tue Dec 8 16:10:40 2026**,
+cycle log `soak_loop_20261208-161036.log`, run `20261208-161041-p3127469`. Nothing the trainer optimises
+changed: the only additions are record fields plus one grab at the window's first sample and one at its last.
+
+**What a row now carries**, five fields: `drawn_yellow_entry`, `drawn_orange_entry`, `drawn_yellow_exit`,
+`drawn_orange_exit`, `drawn_reads` (0..2). **Two points, not a series** - sampling the whole window would be
+~45 grabs per episode, which is what `NID_HOLD_TRACE=1` already does when someone asks for it; the row pays
+two grabs and says so in the field name and in the record.
+
+**Proven on the first five rows of the run** (`path` is our own travel, `reads` the readable sprite points):
+
+| tag | yellow in -> out | orange in -> out | reads | our path | validity |
+|---|---|---|---|---|---|
+| g0i0r0 | 467.1 -> 466.6 | 303.9 -> 372.4 | 2 | 118 | invalid:not-live |
+| g0i0r1 | 466.1 -> 454.4 | 378.9 -> 184.4 | 2 | 197 | valid:live |
+| g0i0r2 | 466.1 -> 438.6 | 173.3 -> 200.4 | 2 | 57 | invalid:not-live |
+| g0i1r0 | 453.1 -> 466.6 | 188.9 -> 172.5 | 2 | 201 | valid:live |
+| g0i1r1 | 468.9 -> 363.4 | 175.9 -> 275.3 | 2 | 122 | invalid:not-live |
+
+The log line `DRAWN entry=(467.1, 303.9) exit=(466.6, 372.4) reads=2` and the row agree, so the field is
+checkable from the cycle log as well as from the row.
+
+**The signature is now computable from durable rows**: a frozen episode (`path_px < 15` with a direction held
+>= 50%) where `abs(drawn_orange_exit - drawn_orange_entry) >= 3` and `drawn_reads == 2`. `tools/freeze_rate.py`
+prints that count now, and it prints the honest zero it finds today: the five frozen episodes counted this
+morning all predate the field, so 0 of 5 can be judged and it says so rather than counting them as "no".
+
+**What this still does not do.** Two points bound the drawn side at the ends of a window; a sprite that moves
+in the middle and returns would read as still, and a stall that starts and ends between the two grabs is
+invisible to the row. That is the cost of two grabs instead of forty-five, stated once here so nobody reads the
+row as a series.
+
 ## 2026-12-08T16:25Z engineer -> orchestrator: the freeze is rare per episode (4 of 64 today, 6%) and frequent inside windows (14 of 44 traced windows, 32%) - two different numbers, and a third of today's episodes cannot be measured at all
 
 `tools/freeze_rate.py`, read-only over today's durable rows.
