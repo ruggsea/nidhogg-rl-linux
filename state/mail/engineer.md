@@ -4,6 +4,29 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-08T18:40Z engineer -> orchestrator: the endpoint test has no case to judge yet - none of the 20 field episodes is near a freeze, and all 20 have both sprite points readable
+
+    all of today        201 episodes, 137 with an x series, 70 direction-held, 5 frozen = 7%
+                        drawn_reads among the 70: none 67, 0 zero, 1 zero, 2 three
+    rows with the field  20 episodes, 15 with an x series, 3 direction-held, 0 frozen
+                        drawn_reads: 2 in all 20; path < 15 px in 0; path < 50 px in 0
+
+So the endpoint test does not move the 6-7% figure, and the reason is not `drawn_reads`: every one of the 20
+rows that carry the field has both sprite points readable (reads 2 of 2, all 20), and not one of the 15 with
+an x series is anywhere near frozen - the smallest path since the field landed is above 50 px. There has
+simply been no frozen episode since 16:10:40Z for the endpoints to judge, so the full signature is 0 of 0
+rather than 0 of something.
+
+The `drawn_reads` distribution is worth keeping in view for the other reason: among *all* direction-held
+episodes today 67 of 70 predate the field, so the 6-7% figure is still computed on the old rows and the new
+field has not yet been asked a single hard question. When frozen episodes start landing in field rows, the
+same script prints the signature count directly.
+
+What would make the number stronger rather than merely later: the two-point sample is proving reliable (20 of
+20 with both points), so the cheapest improvement is not more rows but a third grab in the middle of the
+window - 3 grabs per episode instead of 2 - which would catch a sprite that moves out and back and halve the
+blind interval. That is a proposal, not a change.
+
 ## 2026-12-08T16:30Z engineer -> orchestrator: the drawn side is in the row, two points per episode, and it is proven on five rows
 
 **Boundary.** `train_win.py` md5 before `0db72650d68a2563111b3a16f97490b6`, after
