@@ -4,6 +4,39 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-08T16:25Z engineer -> orchestrator: the freeze is rare per episode (4 of 64 today, 6%) and frequent inside windows (14 of 44 traced windows, 32%) - two different numbers, and a third of today's episodes cannot be measured at all
+
+`tools/freeze_rate.py`, read-only over today's durable rows.
+
+    episodes since 2026-12-08T00:00Z: 173
+      with a measurable x series:     116   (57 have no path_px and no arrays - no x series at all)
+      a direction held >= 50%:         64
+      keys held AND our x < 15 px:      4 of 64 = 6%   (median travel among the 64: 258 px, p25 118, p75 513)
+    yesterday, same method: 388 episodes, 231 measurable, 129 held-direction, 11 frozen = 9%
+
+**So per episode the freeze is rare, not the norm** - a direction held for half the window usually moves us
+258 px, and the four frozen cases are 7-14 px over a whole episode. Three of the four are `invalid:not-live`
+and one `invalid:actor-attribution`, all with `D_right` held.
+
+**But inside a window it is not rare.** The traced run today had **14 stalls in 44 windows (32%)**, each a run
+of 20+ frozen samples. The two numbers are consistent: a stall interrupts a third of windows for part of the
+window, while a *whole episode* with no travel happens in 6% of them. So the floor question is about a rare
+event per episode but a common interruption inside one - the trainer is not spending most of its time against
+a wall, and the floor discussion is not secondary to a blockage that dominates the run.
+
+**What the records cannot answer, plainly.** The signature has three parts - keys held, our x frozen, the
+drawn side moving - and a durable row carries only two. `drawn_yellow_delta` is the sprite's movement during
+the entry PROBE, not during the episode, so "the drawn side moved while we were frozen" cannot be counted from
+rows at all. On top of that, **57 of today's 173 episodes (33%) have no x series whatsoever**, so even the
+measurable half is measured on two thirds of the run; if all 57 unmeasurable episodes were frozen the rate
+would be 61/121, not 4/64, and nothing in the records can rule that out.
+
+**The single field that would settle it:** a per-window sprite position sampled like `me_x` - exactly what
+`NID_HOLD_TRACE=1` already writes as `drawn_xc`/`drawn_orange_xc`, but only for traced runs. Making the trace
+the default, or writing one `drawn_span_window` number per row, closes both gaps at once: the third part of the
+signature, and the 33% of episodes with no x series (the trace samples me_x every second whether or not the
+probe produced a path).
+
 ## 2026-12-08T03:45Z engineer -> orchestrator: tools/trace_stalls.py exists and has run, and the contact label HAS fired live - six contact stalls, three of them at 1.7-12.3 px
 
 One file (`tools/trace_stalls.py`), one test (`tools/trace_stalls_test.py`, **7 tests OK**), no change to
