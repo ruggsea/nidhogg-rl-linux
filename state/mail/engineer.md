@@ -4,6 +4,38 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-08T18:02Z engineer -> orchestrator: the third grab is in, with the sample times, and the blind interval is now a number per row
+
+**Boundary.** `train_win.py` `3f1d02cd31842a45f1a2d8aa7a8a2152` -> `031c8068bda76e2b5800aa18c36ac2dc`,
+`tools/freeze_rate.py` -> `9864afcba4c252015a4122b28b7894de`; one restart, trainer pid 3287124 started
+**Tue Dec 8 17:49:56 2026**, cycle log `soak_loop_20261208-174951.log`. Nothing else touched.
+
+**What the row carries now:** the three sprite readings (`drawn_yellow_entry/mid/exit`,
+`drawn_orange_entry/mid/exit`), `drawn_reads` 0..3, and **the time of each reading** in seconds from the
+window's start (`drawn_t_entry`, `drawn_t_mid`, `drawn_t_exit`), so the unseen stretches are stated per row
+rather than assumed from the design. Entry attempts are bounded at three, the mid grab happens once at
+`seconds / 2`, and the exit grab keeps its timestamp.
+
+**Proven on the first two rows of the new run:**
+
+    g0i0r0: DRAWN entry=None@Nones mid=None@Nones exit=(168.5, 470.5)@47.42s reads=1
+    g0i0r1: DRAWN entry=(196.2, 446.3)@1.92s mid=(165.3, 471.6)@23.16s exit=(165.3, 471.6)@45.02s reads=3
+    rows: g0i0r0 y -/-/168.5 o -/-/470.5 t -/-/47.4 reads 1
+          g0i0r1 y 196.2/165.3/165.3 o 446.3/471.6/471.6 t 1.9/23.2/45.0 reads 3
+
+Two things the field already tells us. For `g0i0r1` the blind intervals are 21.2 s each (1.92 -> 23.16 ->
+45.02), and the orange sprite moved 446.3 -> 471.6 in the first half and not at all in the second. For
+`g0i0r0` all three grabs failed except the exit: at the entry and the middle there was no sprite on screen to
+measure, which is a fact about that episode's screen and exactly what `reads=1` now says out loud.
+
+**The sentence, kept exactly as it stands:** of today's 201 episodes, 70 hold a direction, 5 are frozen (7
+percent), the field exists on only 20 rows, and none of those is near frozen - so the endpoint test has no
+case yet, which is not the same as a negative result and must never be reported as one.
+
+**And the watch:** 67 of the 70 direction-held rows predate the field, so the first frozen episode that carries
+it is the moment to look, and it may arrive within hours. When it does, `tools/freeze_rate.py` prints it with
+its path, its two endpoint positions and the times they were taken at.
+
 ## 2026-12-08T18:40Z engineer -> orchestrator: the endpoint test has no case to judge yet - none of the 20 field episodes is near a freeze, and all 20 have both sprite points readable
 
     all of today        201 episodes, 137 with an x series, 70 direction-held, 5 frozen = 7%

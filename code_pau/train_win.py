@@ -2274,8 +2274,15 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     trace = []
 
     drawn_entry = None       # (yellow xc, orange xc) at the window's first sample
+    drawn_mid = None         # the same at the middle of the window
     drawn_exit = None        # the same at its last sample
-    drawn_reads = 0          # how many of the two were readable (0..2): two points, not a series
+    drawn_reads = 0          # how many of the three grabs were readable (0..3)
+    # THE SAMPLE TIMES, in seconds from the window's start, so the blind interval is a stated number per
+    # row instead of a property of the design: the analysis can say which stretch of the window it could
+    # not see (entry->mid and mid->exit), rather than assuming "two points covers 45 s".
+    drawn_t_entry = drawn_t_mid = drawn_t_exit = None
+    _entry_tries = 0
+    _mid_done = False
     prev = None
     held_code = None
     hold_left = 0
@@ -2737,15 +2744,26 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
             release_held(mgr, "idle")
         _act_tick(mgr.iid, held_code, time.monotonic())
         _trace_sample(mgr, st, tag)                 # NID_HOLD_TRACE=1 only; no-op otherwise    # which action the window is holding
-        if drawn_entry is None:                     # first sample of the window: the entry reading
+        _now = time.time() - t0
+        if drawn_entry is None and _entry_tries < 3:    # bounded: a dead grab must not cost 45 tries
+            _entry_tries += 1
             _y0, _o0 = _drawn_pair()
             if _y0 is not None or _o0 is not None:
                 drawn_entry = (_y0, _o0)
+                drawn_t_entry = round(_now, 2)
+                drawn_reads += 1
+        if drawn_mid is None and not _mid_done and _now >= seconds / 2.0:
+            _mid_done = True                            # one attempt, at the middle of the window
+            _ym, _om = _drawn_pair()
+            if _ym is not None or _om is not None:
+                drawn_mid = (_ym, _om)
+                drawn_t_mid = round(time.time() - t0, 2)
                 drawn_reads += 1
         time.sleep(0.02)
 
     _act_tick(mgr.iid, None, time.monotonic())             # close the last interval honestly
-    _y1, _o1 = _drawn_pair()                 # the EXIT reading: the second of two points
+    drawn_t_exit = round(time.time() - t0, 2)
+    _y1, _o1 = _drawn_pair()                 # the EXIT reading: the last of three points
     if _y1 is not None or _o1 is not None:
         drawn_exit = (_y1, _o1)
         drawn_reads += 1
@@ -2755,7 +2773,8 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
     print(f"  {tag}: hold_duty={_h_duty} hold_switches={_h_sw} hold_pulses={_h_pulses}" + (
         " PULSE-MODE" if HOLD_MODE == "pulse" else "") + f" act_pct={_act_pct}", flush=True)
     # the drawn side, said out loud per episode so a row can be checked against the log
-    print(f"  {tag}: DRAWN entry={drawn_entry} exit={drawn_exit} reads={drawn_reads}", flush=True)
+    print(f"  {tag}: DRAWN entry={drawn_entry}@{drawn_t_entry}s mid={drawn_mid}@{drawn_t_mid}s "
+          f"exit={drawn_exit}@{drawn_t_exit}s reads={drawn_reads}", flush=True)
 
     # ID-CHANGE OUTCOME (critic 00:57Z step 4; fixes critic 09:40Z defects 1-3). P1 = object
     # 155 = us (drawn yellow), P2 = object 244 = them (drawn orange), roles corrected
@@ -3149,9 +3168,14 @@ def play(mgr, w, seconds, seed, tag, log=print, ep=None):
                     # while our x was frozen" is answerable from a durable row. None means unreadable.
                     "drawn_yellow_entry": (drawn_entry or (None, None))[0],
                     "drawn_orange_entry": (drawn_entry or (None, None))[1],
+                    "drawn_yellow_mid": (drawn_mid or (None, None))[0],
+                    "drawn_orange_mid": (drawn_mid or (None, None))[1],
                     "drawn_yellow_exit": (drawn_exit or (None, None))[0],
                     "drawn_orange_exit": (drawn_exit or (None, None))[1],
                     "drawn_reads": drawn_reads,
+                    # seconds from the window's start, so the unseen stretches are stated per row
+                    "drawn_t_entry": drawn_t_entry, "drawn_t_mid": drawn_t_mid,
+                    "drawn_t_exit": drawn_t_exit,
                     # PATH LENGTH IS THE TRAVEL NUMBER (critic 2026-12-05T08:2xZ): |dx| summed over
                     # consecutive valid samples, with every step over 40 px/sample excluded and
                     # counted. `id_me_span` (the range) stays beside it as the diagnostic - a range

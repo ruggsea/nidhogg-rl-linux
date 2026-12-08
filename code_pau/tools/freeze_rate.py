@@ -71,9 +71,13 @@ def main():
     ap.add_argument("--day", default=None)
     ap.add_argument("--held", type=float, default=50.0)
     ap.add_argument("--frozen", type=float, default=15.0)
+    ap.add_argument("--field-only", action="store_true",
+                    help="only episodes that carry the drawn-side field (drawn_reads not None)")
     a = ap.parse_args()
     day = a.day or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
     rows = load(day_start(day))
+    if a.field_only:
+        rows = [r for r in rows if r.get("drawn_reads") is not None]
     got = []
     for r in rows:
         t, src = travel(r)
@@ -106,19 +110,23 @@ def main():
     liveness = collections.Counter((g[0].get("validity") or "")[:12] for g in froze)
     print("  their validity labels: %s" % dict(liveness))
     # THE THIRD PART, now that rows carry it: two points (entry, exit) of the drawn orange centroid.
-    have = [g for g in froze if g[0].get("drawn_reads") == 2
-            and g[0].get("drawn_orange_entry") is not None and g[0].get("drawn_orange_exit") is not None]
+    have = [g for g in froze if g[0].get("drawn_orange_entry") is not None
+            and g[0].get("drawn_orange_exit") is not None]
     moved = [g for g in have if abs(g[0]["drawn_orange_exit"] - g[0]["drawn_orange_entry"]) >= 3.0]
     nofield = [g for g in froze if g[0].get("drawn_reads") is None]
+    reads = collections.Counter(g[0].get("drawn_reads") for g in held_dir)
+    print("  drawn_reads across the held-direction episodes: %s"
+          % {"none": reads.get(None, 0), 0: reads.get(0, 0), 1: reads.get(1, 0), 2: reads.get(2, 0)})
     print("  THE FULL SIGNATURE (frozen + drawn orange moved >= 3 px between entry and exit):")
     print("     %d of %d frozen episodes%s" % (len(moved), len(froze),
           "" if not nofield else "; %d of the frozen rows predate the two-point field" % len(nofield)))
     for g in moved:
         print("       %-9s our x %5.0f px, orange %7.1f -> %7.1f px"
               % (g[0].get("tag"), g[1], g[0]["drawn_orange_entry"], g[0]["drawn_orange_exit"]))
-    unmeasurable = [g for g in froze if g[0].get("drawn_reads") != 2]
+    unmeasurable = [g for g in froze if g[0].get("drawn_orange_entry") is None
+                    or g[0].get("drawn_orange_exit") is None]
     if unmeasurable:
-        print("     %d frozen episodes have fewer than two readable sprite points, so the third part"
+        print("     %d frozen episodes lack an entry or an exit sprite point, so the third part"
               " cannot be judged for them" % len(unmeasurable))
     return 0
 
