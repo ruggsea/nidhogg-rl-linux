@@ -982,3 +982,35 @@ outcome - 0 violations on rows that claim nothing is a weaker statement than it 
 progress. **Change if:** the reader resolves during a round (the row's `pair_why` names the resolve and
 `me_id`/`them_id` match `probe_me_id`/`probe_them_id`) and `identity_live.py` prints its four checks; then this
 entry is superseded and the shaping terms become worth recording beside the series that produced them.
+
+## 2026-12-08T17:09Z — The drawn-side fields are two samples per episode, so they cannot show a freeze in the middle of one
+
+The trainer now records the opponent's and our sprite positions at the **entry** and the **exit** of the window:
+`drawn_yellow_entry/exit`, `drawn_orange_entry/exit`, and `drawn_reads` for how many samples there were. It works.
+The row that was checked by hand:
+
+    run 20261208-161041-p3127469, ep 7 (iid 1): path_px 864.0
+      drawn_yellow_entry 411.2  drawn_yellow_exit 471.6
+      drawn_orange_entry 228.3  drawn_orange_exit None
+      drawn_reads 2
+
+The drawn side moved **60 px** while our fighter walked **864**, which is the camera-relative picture the
+attribution work already established, and consistent with it.
+
+**What this limits.** `drawn_reads == 2` means the summary compares **endpoints and nothing between them**. A
+freeze in the middle of a window is invisible to it, and an episode that starts and ends moving can hide one
+entirely. This is not a rare edge: **every row that carries the fields carries exactly two reads** — measured
+today, **14 of 412 rows since the boundary have `drawn_reads == 2` and 0 have three or more**, the other 398
+carry no drawn fields at all, and **2 of the 14 have an `exit` of `None`**, so for those not even an endpoint
+delta exists.
+
+So any analysis that says "the drawn side moved while we were frozen" may count a row only when
+`drawn_reads >= 3`; with the field as deployed that set is **empty**, which is the finding. `tools/drawn_reads_guard.py`
+enforces it read-only: it prints the distribution and both counts, and `--require-series` **exits 1** while any
+row carrying the fields has fewer than three readings (today: `exit=1`, "14 row(s) carry the fields with fewer
+than three readings; a series cannot be claimed from them").
+
+**Change if:** rows carry `drawn_reads >= 3` over a window, or the per-window sprite position is sampled like
+`me_x` (the trace's `drawn_xc`/`drawn_orange_xc` made default or summarised per window). Then a mid-window freeze
+becomes visible in the records and this entry is superseded by a count taken from a series. **No change to the
+training side** is part of this limitation.
