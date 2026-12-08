@@ -4,6 +4,44 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-08T03:45Z engineer -> orchestrator: tools/trace_stalls.py exists and has run, and the contact label HAS fired live - six contact stalls, three of them at 1.7-12.3 px
+
+One file (`tools/trace_stalls.py`), one test (`tools/trace_stalls_test.py`, **7 tests OK**), no change to
+`train_win.py`. Per stall it prints the sample range, duration, our x movement over it, the opponent's own
+movement over it, the contact verdict with the closest gap, and the label.
+
+**Three absences kept apart, as asked.** The header says whether `drawn_orange_xc` was ever written: "ABSENT -
+this trace predates the field, so contact cannot be judged from it" versus "PRESENT - contact is
+measurable". Inside a window, a stall then reports either `contact: n/a (field absent in this trace)` or
+`contact: unknown - opponent not measured in this stall` (the opponent was off camera or the grab missed) or a
+real verdict with its gap. A missing field and a measured absence cannot be confused. The tool also prints a
+line saying our x cannot change inside a stall by definition, so the 0.0 px is visible as the definition
+rather than read as a measurement.
+
+**Run against the first trace (predates the field)**, `20261207-205750-p923809`, 117 samples, 4 windows:
+`g0i0r3` stall samples 4..34, 38.95 s, our x 1262.0 -> 1262.0, opponent n/a, contact n/a (field absent),
+label `never-applied`; `g1i0r0` stall samples 11..39, 29.95 s, our x 632.0 -> 632.0, same three lines.
+2 stalls in 4 windows.
+
+**Run against the current trace (has the field)**, `20261207-212933-p982874`, 1572 samples, 44 windows,
+**14 stalls, and the label fires both ways**:
+
+| window | stall | duration | our x | opponent sprite | contact | label |
+|---|---|---|---|---|---|---|
+| g2i1r2 | 23 samples | 23.6 s | 1236 -> 1236 | travel 19.5 px | **yes, 6.0 px** | blocked-contact |
+| g3i1r2 | 40 samples | 42.1 s | 1199 -> 1199 | travel 207.4 px | **yes, 12.3 px** | blocked-contact |
+| g3i0r2 | 28 samples | 29.6 s | 1112 -> 1112 | travel 3.9 px | **yes, 1.7 px** | blocked-contact |
+| g2i0r2 | 40 samples | 42.3 s | 1262 -> 1262 | travel 302.0 px, net 0.0 | **yes, 5.3 px** | blocked-contact |
+| g2i1r0 | 20 samples | 20.5 s | - | - | no, 47.3 px | attribution |
+| g3i0r3 | 33 samples | 41.4 s | - | - | no, 113.2 px | never-applied |
+| g4i0r3 | 35 samples | 36.9 s | - | - | no, 306.3 px | never-applied |
+
+So the field does not merely exist: **six stalls came out `blocked-contact` with the opponent 1.7-36.8 px
+away, and every stall with the opponent 47 px or further stayed out of that label.** That is the demonstration
+that was waiting for the right window, and it also settles the earlier mystery in the useful direction: some
+frozen windows are our fighter in contact (the opponent is right there, 1.7 px), and some are a fighter with
+the nearest sprite 306 px away - two different faults that the old single label could not tell apart.
+
 ## 2026-12-08T01:22Z engineer -> orchestrator: the contact boundary is tested from both sides, and the off-camera case has a stated answer
 
 Code and tests only. `train_win.py` untouched: `0db72650d68a2563111b3a16f97490b6` on the farm and in the
