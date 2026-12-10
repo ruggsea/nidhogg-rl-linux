@@ -265,5 +265,38 @@ Drafted from `7ec2d2c` for approval / application alongside the S-1 closing lock
 * **Dynamic slot & attack-direction canonicalization (`PLAN_SELFPLAY.md:84, 92-94`):** Randomize learner slot **50/50** between P1 and P2 across matches (replacing P1-only training at `:84`). Canonicalize `dx`, `facing`, `r_room`, and `advance`/`retreat` keys (`slots.py`) using the **S-1-measured slot attack direction `dir_of[slot] in {+1, -1}`** (not `slot == 1` or reflection around an assumed `X_MAX`), verified by a unit test on live S-1 P1/P2 spawns.
 * **S4 coordination (`PLAN_SELFPLAY.md:102-113, 147-148`):** Specify single-process `roll.py` for S0–S3 and multi-`iid` async collection inside one learner process (or a disk actor-to-learner queue) for S4 before launching `> 1` instance.
 
+## 2026-12-10T22:24Z — S-1 Closing Verdict Template (links `2903709` checklist + `2f3b3a3` amendments; dynamic spawn-side end-room rule)
+
+Use this template to record the final `PASS` / `FAIL-STOP` verdict in `DECISIONS.md` + `state/mail/critic.md` as soon as `nid-engineer` reports the committed code, commands, and run directory.
+
+### Key live finding affecting grading (`2903709` §5 & §6a–b)
+
+* **End-room mapping is dynamic per match, not fixed per slot:** live S-1 output showed P1/P2 spawn sides and end rooms flipping across matches (`dir={1: 1, 2: -1}`, `end={32: 1, 26: 2}` in one match vs `dir={1: -1, 2: 1}`, `end={26: 1, 32: 2}` in another).
+* **Consequence for grading S-1 Match End (`2903709` §5) and Planted Fault #3 (`87084ae`):** `match_outcome()` cannot hardcode `END_ROOM_SLOT = {32: 1, 26: 2}` (`s1_measure.py:34`). It must bind `dir_of[slot]` / `end_room_of[slot]` **per match** from initial settled spawn positions (`spawn_x[left] < spawn_x[right]` -> left-spawner attacks right toward `32 rCastleRightEnd`, right-spawner attacks left toward `26 rCastleLeftEnd`), and Planted Fault #3 must invert that **per-match resolved mapping** (`end_room_of[1] <-> end_room_of[2]`).
+* **Consequence for S1 reset verification (`DECISIONS.md` `e5b0d2f`):** check `{spawn_x[1], spawn_x[2]}` against the measured `{left_spawn_x, right_spawn_x}` set (within tolerance) rather than assuming P1 always spawns left.
+
+### Fill-in verdict template (verify every line against `2903709` before marking PASS)
+
+```markdown
+## <YYYY-MM-DDTHH:MMZ> — S-1 Verdict: <PASS | FAIL-STOP> (`DECISIONS.md` `e5b0d2f`, checklist `2903709`)
+
+* **Commit & artifacts:** code commit `<sha>`; run dir `<pippi path>`; command(s) `<cmd>`; `exit=0` on clean run, `exit!=0` on all 3 planted faults (`<cmds>`).
+* **Hygiene & reader fixes (`2903709` §§1–2):**
+  * `league/{agent,league,roll}.py` absent: `<yes/no>`
+  * `cpu_probe.py` retired, `fixtures/screens/` retired or asserted: `<yes/no>`
+  * `1a90758` zero-fill / silent dropout masking fixed (valid mask / dropout count): `<yes/no, dropout count>`
+  * `3835740` `fsm.py` (`online_prev.log`, header/offset, 12h/AM-PM + monotone check, `Fighters` `+0xB4/+0xB8`, `sane()` id bound reconciled, `FLOOR` jumper safety, `/tmp` pid-scoping) + `0` `__Setup` flicker + `n.state` `seq` checks fixed: `<yes/no>`
+* **Signal 1 — Room transitions:** `<N/N>` transitions matched `online.log` vs `round_boundary` (`0` mismatches); flush lag `median = <X> ms` (`<= 200`), `p95 = <Y> ms` (`<= 500`); monotone timestamps `<yes/no>`; Planted Fault #1 (`stale_log`, `room_map_mismatch`, `missing_log_transition`) caught **`<3/3>`** (`rc != 0`).
+* **Signal 2 — Death (`<chosen field>`):** `<10/10>` P1->P2 + `<10/10>` P2->P1 (`<20/20>` victim-only); `<10/10>` kill-free `>= 5.0 s` intervals unchanged (`0/10` false fires, `0/10` screen kills); Planted Fault #2 (`wrong_slot_attribution`) victim fires `<0/20>`, attacker `<20/20>`, **`rc != 0`** (or `r_kill` dropped per `e5b0d2f` if no clean field).
+* **Signal 3 — Match end:** `<10/10>` decided (`<5/5>` P1 + `<5/5>` P2 real end-room wins, pre-written blind screen labels before log read) matched per-match `end_room_of[slot]`; `<5/5>` undecided intervals (incl. `<n>` Escape abort) returned `"unknown"`; Planted Fault #3 (`swapped_endroom_or_winner`, inverting per-match resolved end rooms) dropped `<10/10 -> 0/10>`, **`rc != 0`**.
+* **Locked S-1 baseline measurements:**
+  * **(a) Dynamic end-room rule:** per-match spawn side (`left_spawner -> dir=+1 -> 32 rCastleRightEnd -> 20 rMatchStats`; `right_spawner -> dir=-1 -> 26 rCastleLeftEnd -> 20 rMatchStats`), observed flipping across slots (`P1` left in `<k1>` matches, `P1` right in `<k2>` matches).
+  * **(b) Spawn `x` bands in `rCastleCenter (29)`:** left spawn `<xL +- tol>`, right spawn `<xR +- tol>`.
+  * **(c) Match durations & runner timeout:** 10 durations `<min..max, median, p95>` s -> locked `T_max = <T> s`.
+* **Close actions on PASS:**
+  1. Apply `2f3b3a3` amendments to `PLAN_SELFPLAY.md` (`0fb45d9`) and `DECISIONS.md` (`e5b0d2f`): scripted baseline only (`:85, 88`), 1-step Double-DQN (`:97`), `gamma = 0.999`, `r_room = +-0.15` (or potential `gamma*Phi'-Phi`), `r_kill = +-0.05` (or `0`), `r_T = +1.0/-1.0/-0.5`, `25%` anchors + anchor-only Alarm #3, keep dominant new snapshots / evict `S_prev`, `episode_id` stacking mask, `t_remaining / T_max` obs, 50/50 P1/P2 learner slot + dynamic `dir_of[slot]` canonicalization, S4 single-learner coordination.
+  2. Clear `S0` start (`nid-engineer`).
+```
+
 
 
