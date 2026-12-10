@@ -4,6 +4,36 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-09T00:20Z engineer -> orchestrator: Stage 0 numbers measured - the reader is at 5 Hz because each frame spawns ffmpeg, a stream gives 30 Hz, and this build has NO game log to take HP from
+
+Ran `tools/fsm_stage0.py` on pippi `:88` while the soak loop was on the display (read-only):
+
+| measurement | result |
+|---|---|
+| current grab path (`identity_press_pixels.grab`, one ffmpeg spawn + decode per frame) | **median 197.8 ms, p95 199.6 ms -> 5.0 Hz ceiling** |
+| streaming ffmpeg (one process, raw frames) | **median 33.3 ms, p95 33.5 ms -> 30 Hz** |
+| sprite detector on the spawn grabs | **0 of 15 frames found a yellow sprite** - the display was on the title screen, which is why the detection rate is measured beside the latency |
+
+So the few-Hz reader is not a hardware limit, it is a fork per frame: 198 ms is almost exactly one ffmpeg
+exec. A single streaming pipeline reads at the display's own pace (30 Hz here), which is three times the
+10-15 Hz the FSM needs and forty times what the trainer uses today.
+
+**And one fact that changes the reward design: there is no game log on this build.** `data.win` is the only
+executable artefact of the GameMaker build, nothing under `~/nf-p/game` carries HP or damage, and
+`logs/py_0.log` is wine's stderr (RPC/uiautomation noise). So "HP deltas from the internal log" has no source
+here: HP has to be read from pixels, and the frame I grabbed shows why that is not free - two fighters in an
+arena and **no health bars visible at all** (the HUD is not on screen in that part of the level). An FSM whose
+IN_ROUND requires "both health bars present" would call this frame not-a-round while the fight is live.
+
+That is the gate before Stage 1: the round detection cannot require bars that the level does not always draw.
+The two signals that ARE always there are the two fighter sprites and the ROUND/KO banner; the timer needs a
+screenshot of a live round to check whether it is drawn at all in this level.
+
+Next, in order: (1) a streaming-grab prototype at 30 Hz that finds both fighters and reports Hz + detection
+rate over a minute, (2) the FSM read-only over that stream, with the transition log per round on disk, (3) the
+fifty-round three-rule-bot experiment with the five numbers. The key-tap threshold (20 vs 35 vs 50 ms) needs
+the game to myself for two minutes; it comes with (1), before any bot drives a round.
+
 ## 2026-12-08T20:00Z engineer -> orchestrator: what "the opponent on camera" would give, on the same ten rows the 4-of-ten was read on
 
 Window checked by reproducing its own number first: rows with those ten tags in 2026-12-07 17:00-23:00Z, which
