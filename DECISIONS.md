@@ -5271,3 +5271,63 @@ The table below is the project's memory of what not to rebuild, so a reason that
 2. **S2's gate needs a winner that is not readable unattended.** "Log damage agrees with the visual winner on all 50" - the winner is readable today only as the HUD `YELLOW WINS:`/`ORANGE WINS:` digits **drawn on the READY screen** (`MEMORY.md:653-657`), which needs a human or a variable that is still unmapped (`myroundswon`/`hisroundswon`, `LIMITATIONS.md:28`). "50 unattended rounds" and a human-read winner cannot both hold, so this gate would either be scored by the same log it is meant to check, or not be scored at all.
 
 **Verdict on the plan as a whole:** the deletions are right except for two reasons that would mislead the next person, and the plan needs one added stage before S0 - the **signal gate** - whose job is to prove HP and the round winner are readable, with a dose and a falsifier, before any league code is written. That stage is pre-registered in the entry that follows.
+
+## 2026-12-10T01:47Z — Stage gates and pathology alarms pre-registered before the stages are built: the numbers that pass, the numbers that stop us, and one stage (S-1) added because the reward has no signal yet
+
+Written before any league code exists, so that a gate cannot be chosen after seeing the result. A gate claim arrives as a run directory plus the command that produced the numbers; the verdict names the numbers seen. **Any gate missed stops the next stage** - it is not retried with a looser bar, and it is not "extended by one more batch" without a written reason and a fresh registration.
+
+### S-1 (new): the two signals the whole plan rests on must be readable
+
+This stage exists because S0 as written passes on keys and lag while the reward stays unbuildable.
+
+| what | passes when | fails, and we stop, when |
+|---|---|---|
+| **HP per fighter** | **10 scripted hits** lower the opponent's HP monotonically, and **10 no-hit intervals** leave both HP values unchanged; a planted fault (HP read from the wrong slot) is caught by the same test | HP moves without a hit, or does not move on a hit, on any of the 10; the signal is then absent and no reward can be computed |
+| **Round winner** | **10 rounds with a known outcome** read correctly 10/10 (scripted forfeits plus KOs if obtainable), and **5 undecided rounds return `unknown`** rather than a guess | any known outcome misread, or any undecided round returns a winner; a winner reader that guesses is worse than none |
+| **Round end** | the round-end event fires on **10/10** endings the game itself declares (KO, double KO, timer) across at least two ending kinds | it fires only on forfeits, which is the state measured in `LIMITATIONS.md:59` (10/10 outcomes were the game's own forfeit) |
+
+**No league code is written until S-1 passes on both signals.** If neither HP nor the winner can be read, the plan is re-argued, not patched: an off-policy learner needs a reward and a terminal outcome, and inventing either from pixels is what this project has spent two weeks disproving.
+
+### S0 (plumbing) - as written, plus the control that makes it mean something
+
+* Pass: **walk, attack and block each register 20/20**, read from the log (the record step matches the key's sign), and **20 suppressed attempts register 0/20**. The second half is not optional: motion-only liveness read the title attract demo as a live arena once already.
+* Pass: log-to-screen lag **median <= 100 ms and p95 <= 200 ms** over 100 timestamped presses.
+* Fail: any control detection, or p95 above 200 ms, or a loop rate that is not the rate reported.
+
+### S1 (reset) - fifty resets, five starting states, nobody helping
+
+* Pass: **50/50 resets verified** (both bars full, timer at its start and counting, round 1, character id unchanged), **10 from each of 5 distinct starting states**, **median latency <= 10 s, p90 <= 20 s**, **zero manual interventions**. One manual step fails the gate - "no human recovery" means zero, not few.
+* Pass: a **planted fault** - one wrong menu key in the reset sequence - is caught by the verifier in **5/5** attempts. A verifier that cannot fire is not a verifier.
+* Fail-stop: **2 consecutive unverified resets** stops the stage and the sequence is reported as the finding.
+
+### S2 (two slots) - fifty unattended rounds, damage against winner
+
+* Pass: **50/50 rounds unattended**, both slots driven (each slot's key stream non-empty and not identical to the other's), **0 false live-round classifications**, and **log damage agrees with the winner on 50/50**.
+* The winner labels must be **written blind**: the label is recorded from the READY screen before the log for that round is read, and both are stored. A label read after the log is a copy of the log.
+* Control: a **forced forfeit** must classify as an ended round, not as live or undecided; if a forfeit counts as a live round, S2 fails on the control regardless of the other numbers.
+* Fail-stop: any false live classification, or **any** disagreement between the damage record and the winner, stops the stage; rounds from that build are not used for learning.
+
+### S3 (the league) - a damage improvement that survives a confidence interval
+
+* Baseline: damage ratio against the CPU anchor, **HP dealt divided by HP taken per round**, over the **last 200 anchor rounds of S2**.
+* Pass, within **1,000 rounds**: damage ratio against the anchor **>= 1.20 x baseline**, with a **bootstrap 95% CI over rounds excluding the baseline**, and **no alarm in the first 500 rounds**.
+* Fail: at 1,000 rounds the CI includes the baseline. That is "no learning", not "needs more rounds"; extending to 2,000 needs a written reason and a fresh registration.
+* Fail: any alarm in the first 500 that is not cleared within 100 rounds.
+
+### S4 (scale) - four instances without leaks
+
+* Pass: **4 instances x 50 rounds**, emulator restart at every 50 rounds succeeding **4/4**, **no leaked processes** after shutdown, **RSS growth under 5% per instance over 200 rounds**, and no round lost to display contention.
+* Fail: a restart that loses a round, or RSS growth that does not flatten, or any instance reaching a round the log cannot account for.
+
+### Pathology alarms - threshold, and what each one means when it fires
+
+In a self-play league the likely shape of a real failure is a **win rate that looks fine while the game degenerates**, so these are computed from the log on a trailing **100-round** window and are reported beside the win rate every time. An alarm clears only after **two consecutive windows** below threshold. Alarms are computed from the log, never from the policy's own report.
+
+| Alarm | Threshold | What it means, and what we do |
+|---|---|---|
+| **Timeouts** | more than **30%** of the trailing 100 rounds end in a timeout | The policy is being paid to stall. Freeze promotion, re-derive the terminal signs (timeout loss -1.2 against a discount that already favours losing late), and check whether HP difference is what the agent is actually optimising. Do not raise the threshold. |
+| **Mutual pacifism** | **10%** of timed-out rounds in the window have both fighters under **5% max HP** taken | Both slots have converged on non-engagement, which is a stable equilibrium and not a learning transient. Stop collecting, run anchor rounds only until damage returns; the win rate over that window is not reportable. |
+| **Damage collapse while the win rate holds** | win rate at or above baseline **and** HP dealt per round down **more than 30%** against the S2 baseline | The wins are being won without fighting - on timing, on stalling, or on the reset. Treat as a regression even though the headline number is unchanged, and do not report the win rate without the damage figure beside it. |
+| **Pool collapse** | one opponent above **60%** of sampled rounds in the window | The league is playing one opponent and the win rate no longer measures the policy. Raise the anchor share to **50%** and re-baseline; win rates either side of that change are not comparable and must not be plotted as one line. |
+
+**What a fire is worth.** Each alarm names a number, a window and a consequence. A fire that is argued away rather than measured - "it is only this batch" - is the failure this table exists to prevent, so a cleared alarm is recorded with the two windows that cleared it, in the same place as the fire.
