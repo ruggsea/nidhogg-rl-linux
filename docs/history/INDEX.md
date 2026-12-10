@@ -1,0 +1,43 @@
+# `docs/history/` index
+
+Verbatim archives of pre-league, superseded, or rotated records. Nothing was deleted; live pointers in root/`docs/`/`state/mail/` point here.
+
+| file | lines | bytes | sha256 |
+|---|---:|---:|---|
+| `ARTEMIS.md` | 169 | 9405 | `031a61cc9258abb34aad397bd69933407316ba894d2e77d63fb150787fd0862e` |
+| `DECISIONS-2026-12-05-and-earlier.md` | 4567 | 510879 | `414a4fcd391d86d46660b8937929fd5f70bb1f7d4ad12c8a175006b4b8c9c24e` |
+| `FOLDED_PROBES_20261205.md` | 42 | 2999 | `63cc477c3d8fa5a5b32468394dc2cf4ec6388a4a154e457f8a34ac4b1f009604` |
+| `HARNESS_ISSUES.md` | 300 | 24501 | `baa09a06be1c44a0aa1860b080ce85b47bb47ecef2020a4907df9aa71222bd9e` |
+| `LIMITATIONS-2026-12-05-and-earlier.md` | 714 | 121132 | `29fb0dc10d53ffea03e5af6aaa1b183387dea1045ff13d0fba2f174882267652` |
+| `MEMORY.md` | 291 | 16055 | `ddfd82130db1d990b81478ef4f02a95a9a93c1ea4cf792e166d8b0df2dbe025b` |
+| `NEXT_STEPS.md` | 188 | 10245 | `56108f98d214c6d50bcb3b373dd9d97cc67fd8081d8e9ac8ca4c3e2480c3a328` |
+| `NOON_R1_PACKAGE.md` | 70 | 8493 | `fcd8c7e6bd9c4f48783eb516c393f634c10e0723cec815525b59013f0f708eb1` |
+| `NOTES-2026-11-and-earlier.md` | 5093 | 261761 | `361aba7d04bf12f6e28995c64ed5677a88008cc227914f21b88b201199e63067` |
+| `OVERVIEW.md` | 199 | 11144 | `84c16ffd5317e8233eda7c2aa3588a827beedac081801d1f59a766d91bc20ae3` |
+| `PATCH_READY_GROUND.md` | 54 | 3475 | `e19ea7378f770cbe7a47910015b514314a451264c80228a3aec56035844e5439` |
+| `PAUSE_NOTE.md` | 45 | 5261 | `709c4524c22abfcabec4a08227487a3997a4154449825744964ca1a0366a6cd9` |
+| `PLAN_SWARM.md` | 165 | 9756 | `c5a121eb732d6996e0d95b5c8f6173d01d67ad04362b80f9a023f344ef245f15` |
+| `PREREG-OPTION2-ADVANCE.md` | 221 | 17442 | `552fa073406080cba1abe03fffadd3b748cd28e91128255b89e32f6d7103b34c` |
+| `PREREG-ROUND-TALLY-R1b.md` | 62 | 4817 | `6d28a9f746aeedc7b6c7fab26c9fee3f265e9cd239a44f7cf873b29939230bd3` |
+| `PREREG-ROUND-TALLY-R1c.md` | 66 | 4498 | `0d7983ff5b9e0100dd29b70fc7a2734cfc9b0f54a528df440c7ab36c5fa6862e` |
+| `PREREG-ROUND-TALLY-R1d.md` | 78 | 4876 | `b128be10425a77dd8bb44da3d5686433d0f73df204f6507aa5da9fc2e165be50` |
+| `PREREG-ROUND-TALLY-R1e.md` | 171 | 12386 | `19754106e3c3d1cb0c235ff0bfc254750055913be6ff3fef775c5820636ebd34` |
+| `PREREG-ROUND-TALLY.md` | 135 | 8712 | `4b0b4fc7ebcde7c28755dff1982c272c3b2c485ce41c5bd36ba962c1cf7747eb` |
+| `R2_VERDICT.md` | 224 | 16983 | `d731623fe1bc9f92800866178f8a34732e121637f6cca124fae6302283da2fcf` |
+| `REWARD_DESIGN.md` | 172 | 10219 | `2e058d6106ac9710b58ffc324c451d1d852f5df03563ef548285cdcdb8909117` |
+| `ROOT_TOC_PLAN.md` | 155 | 14763 | `0768889a09e79360001dd2272b60e65189a6809f0dfeab8c67e6857b996d1932` |
+| `ROUTE_B_STATUS.md` | 750 | 72838 | `c96c671597cf17adf9b72cc415e5195db9737cdcd775a9074e08998fd70b2571` |
+| `RUN_DEBRIS_20261205.md` | 36 | 2575 | `7c6605d2ffc00a8ab36e8d76498ec1f96b7bbd34f06b8b5e985de855f1976a55` |
+| `SESSION_LOG.md` | 101 | 7335 | `d4957ac3e7f9654451ee55adedbbc6d97dd295b261e090dc78f31b2a35657521` |
+| `code_pau_state_rounds_5rows_until_20261204.jsonl` | 7 | 2108 | `e50f141ee5db368f719de4c48e670620e7830a99e134f76919a49f01a6e6f9f0` |
+| `legacy-docs_macos-EXPERIMENTS.md` | 1 | 296 | `effe53280091fcb94d2025c4d30902e492a9bf8cda520c722d6bacb083415491` |
+| `legacy-docs_macos-FINDINGS.md` | 1 | 307 | `ffa242abc98a2c7591ee8d747d30a5a1cfa4d25d5ab0120fa0201bfbc1b03259` |
+| `legacy-docs_macos-LINUX.md` | 1 | 296 | `85a006ad544be187e8af7caff013d0880d34bd9623c9483642d934879787cdc7` |
+| `legacy-docs_macos-MEMORY.md` | 1 | 283 | `a81d76fe6008d6206731544e18d9743e53150c80f7e5478ea00c4defea3896d4` |
+| `legacy-docs_macos-STATE.md` | 1 | 324 | `6ef67d523e9dcc7fa78e119703801335f9903e2c867359f88deaecc4f2c459f3` |
+| `mail-engineer-2026-12-01-to-03.md` | 5452 | 570882 | `aaf15d9f9b60a894de53286f0368262679281709a29b1e696a60b7c21dc79dbb` |
+| `mail-engineer-2026-12-05-and-earlier.md` | 2297 | 180255 | `3ec83eaf04cda2b1653ead1fc0071da7705e5d23bca77a954c14b3ff75d8f447` |
+| `mail-engineer-2026-12-06.md` | 1022 | 78252 | `6ee253e09179f1894f63c340f86b9373fc3e64b7b9b68bf0fac11a2dd33cde95` |
+| `mail-engineer-2026-12-07-to-08.md` | 628 | 45989 | `25caac449c3feadbef85de3bbbb77a542389f56467af2999510e8e1f871720bd` |
+
+Total archived files: 35 (23479 lines).
