@@ -128,5 +128,32 @@ Note: `league/{fsm,sampler,s1_signals}.py` do **not** import `fast_state.py` (`s
 
 * `grep -rn "cpu_probe\|fixtures/screens\|fixtures\\screens" code_pau/` -> **1 hit total**, `code_pau/tools/cpu_probe.py:14` (its own docstring). Zero tracked files in `code_pau/` import or reference either path.
 
+## 2026-12-10T21:24Z — Read-only audit of untracked `code_pau/tools/s1_measure.py` (490 L) against S-1 gates (`e5b0d2f`), planted faults (`87084ae`), and `round_boundary`/`fast_state` pitfalls (`c5520e9`)
+
+### Coverage summary
+
+| S-1 gate (`DECISIONS.md` `e5b0d2f` & `state/mail/critic.md` `87084ae`) | Status in `s1_measure.py` |
+|---|---|
+| Death: 10+10 kills, 10 kill-free intervals, planted fault #2 | Partial — `death` runs 10+10 and 10 `free` (`>= 5.6 s`), but always exits `0`, leaves `free` screen kills ungraded, and tests planted fault #2 only via an un-re-evaluated `id_changed` slice |
+| Room transitions: `online.log` vs `round_boundary`, lag, monotonicity, planted fault #1 (3 cases) | **Not implemented (0%)** — `TransitionWatcher` collects `mem_ev`/`log_ev` and discards both; `0` flicker bug present; no lag, monotonicity, `online_prev.log`, or planted fault |
+| Match end: 10 decided (5+5) + 5 `unknown`, blind screen label, S-1 baselines (a)/(b)/(c), planted fault #3 | **Not implemented (0%)** — docstring (`:6`) advertises `matches`, `main()` (`:482`) accepts only `death`; `winner_banner()` and `match_outcome()` are unused; spawn `x`, end rooms, and match durations are not saved |
+
+### Specific defects and gaps
+
+1. **Always exits `0` (`:464-467, 480-490`):** `run_death_suite` writes `death_summary.json` and returns normally even when `p1_kills < 10`, `p2_kills < 10`, `free_false > 0`, or `planted_fault_caught` is `False` (`87084ae` requires non-zero exit).
+2. **Death suite bugs (`:162-171, 255-477`):**
+   * *Planted fault #2 (`:451, 463-464`):* `planted_inv_hits` checks `r["id_changed"][r["att"]]` inside the saved `all20` dicts rather than re-running the chosen death detector with swapped slot attribution (`addr[1] <-> addr[2]` or `3 - vic`), and ignores `direct_present_dropped` and `spy_have_dropped` if one of those is the passing field.
+   * *`free` suite gaps (`:391-444`):* `staged = stage_flat((910.0, 1130.0))` (`:395`) has no `if not staged:` guard (`:396` raises `TypeError` on `None`), and `summary` ignores `rec["kill_seen_on_screen"]` (`:438`), so an accidental screen kill during a kill-free interval neither fails `free_false` nor stops the run.
+   * *Dropped reads and empty-sample crash (`:339, 358, 410`):* avoids `s1_signals.py`'s `b"\0" * 512` zero-fill, but silently skips failed/short `n.memory()` calls without recording a dropout count; `samples == []` makes `raw_arr` 1D and crashes at `:373`/`431` (`IndexError`).
+   * *Role-binding and `id` bounds (`:153-171, 473-477`):* `bind_roles_by_press` (`:168`) takes `max(..., key=lambda t: x1[t] - x0[t])` without checking `delta > 0` or P2 key response; `newest_by_type` (`:154`) scans `50 <= y <= 250` without filtering non-fighter objects; `s1_signals_present` (`:477`) caps `id <= 400000` (disagreeing with `identity.py:152` `200000`); `id_changed` (`:373`) masks on `rm_arr == rm0`, hiding an ID change if a kill pushes into an adjacent room.
+   * *GO-arrow staging race and dead read (`:124-131, 304-322, 359-362`):* `arrow()` uses uncalibrated RGB thresholds on `a[:55]` and discards pixel counts; `att` is picked opposite `cur_arrow` before `stage_flat` (`:304-309`) while `before_arrow` is read after (`:322`); `:359-360` is immediately overwritten by `:362`.
+   * *`fast_state` / `n.state` hazards (`c5520e9`):* calls `fs.arm()` (`:260, 319, 399`) and reads `n.state(pid)` (`:337, 356, 408`) without checking `st.seq` advancing (`n.state` returns `None` on this Linux build, and any stale `/tmp/nid_state_<pid>` returns frozen flags).
+3. **Room-transition defects in `TransitionWatcher` and `parse_online_log` (`:28-119`):**
+   * `TransitionWatcher` (`:78-119`) collects `mem_ev` and `log_ev`, and nothing in `s1_measure.py` saves, compares, or grades them (no flush-lag check, no `0` mismatch check, no planted fault #1).
+   * `:103` filters `rm is not None` and **not `rm != 0`**, repeating the `sampler.py:53-55` `__Setup` (`0`) flicker bug from `c5520e9` so `round_boundary(0, 30)` drops real transitions.
+   * `read_watch_room` (`:42-52`) never checks watch tick/seq freshness (`u[1..4]`), and `parse_online_log` (`:55-75`) still drops `online_prev.log`, lacks AM/PM handling on `H:MM:SS` (`:71-73`), and does not verify timestamp monotonicity (`ROOM_MAP` at `:28-33` also covers only 14 rooms).
+4. **Match-end dead code and unrecorded S-1 baselines (`:34, 133-142, 174-208, 255`):**
+   * `END_ROOM_SLOT = {32: 1, 26: 2}` (`:34`) is assumed rather than measured, `winner_banner()` (`:133-142`) is uncalibrated and never called, `enter_from_lobby_or_any` returns `spawn` and `:255` discards it (so spawn `x` is unrecorded), and `match_outcome()` (`:174-181`) is unused, breaks if `0` flickers between `32`/`26` and `20` (`[..., 32, 0, 20]`), returns `1`/`2` instead of `"P1"`/`"P2"`, and stops on the first `cur == 20` in `room_seq`.
+
 
 
