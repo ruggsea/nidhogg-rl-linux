@@ -5331,3 +5331,65 @@ In a self-play league the likely shape of a real failure is a **win rate that lo
 | **Pool collapse** | one opponent above **60%** of sampled rounds in the window | The league is playing one opponent and the win rate no longer measures the policy. Raise the anchor share to **50%** and re-baseline; win rates either side of that change are not comparable and must not be plotted as one line. |
 
 **What a fire is worth.** Each alarm names a number, a window and a consequence. A fire that is argued away rather than measured - "it is only this batch" - is the failure this table exists to prevent, so a cleared alarm is recorded with the two windows that cleared it, in the same place as the fire.
+
+## 2026-12-10T20:07Z — Stage gates and pathology alarms re-registered for real Nidhogg (`0fb45d9`), superseding the HP and round-timer parts of `0124e1d`
+
+`PLAN_SELFPLAY.md` (`0fb45d9`) drops HP bars and round timers because Nidhogg is one-hit kills, tug-of-war rooms, and match-end by reaching the last room or a runner timeout (draw `-0.2`). This entry pre-registers the matching gates before `nid-engineer`'s S-1 numbers arrive. `0124e1d` (`DECISIONS.md:5275-5333`) is left untouched; the superseded lines are named below, and every other line of `0124e1d` (`:5277`, `:5294-5295`, `:5300-5301`, `:5324` two-window clearing, `:5333`) stays in force.
+
+### Lines of `0124e1d` superseded by this entry
+
+* `DECISIONS.md:5279-5289` (`S-1` HP per fighter, round winner, round end on KO/timer): **superseded in full** by S-1 below (room transitions, death, match end).
+* `DECISIONS.md:5293` (`S0` `walk, attack and block`): `block` is **superseded** by `jump` (`walk/attack/jump` 20/20, 20 suppressed 0/20, `PLAN_SELFPLAY.md:135`); lag bounds at `:5294-5295` stay against `online.log`.
+* `DECISIONS.md:5299` (`S1` reset verification clause `(both bars full, timer at its start and counting, round 1, character id unchanged)`): **superseded** by the S1 reset verification clause below; the 50/50 count across 5 starting states, latency bounds (`median <= 10 s`, `p90 <= 20 s`), zero manual interventions, planted fault `5/5` (`:5300`), and fail-stop (`:5301`) stay.
+* `DECISIONS.md:5303-5308` (`S2` rounds, log damage vs READY-screen winner): **superseded** by S2 below (50/50 unattended matches, blind screen label of the winner vs event record).
+* `DECISIONS.md:5310-5315` (`S3` HP damage ratio `>= 1.20x` over 200 anchor rounds): **superseded** by S3 below (win rate and kill ratio with bootstrap 95% CI over matches).
+* `DECISIONS.md:5317-5320` (`S4` scale): unit `rounds` updated to `matches` (`4 instances x 50 matches`, restart every 50 matches `4/4`, no leaked processes, RSS growth `< 5%` over 200 matches, no match lost or unaccounted for).
+* `DECISIONS.md:5324-5331` (`Pathology alarms` `100-round` window and four table rows): **superseded** by the `100-match` window and four Nidhogg rows below; log-only calculation and the two-window clearing rule (`:5324`, `:5333`) stay.
+
+### S-1: three signals before any league code
+
+Written before S-1 numbers arrive. No league code (`league/agent.py`, `league/league.py`, `league/roll.py`) is written until S-1 passes; passing also locks the slot end-room map, spawn `x` values, runner timeout, and provisional reward weights (`r_room +/-0.5`, `r_kill +/-0.1`, `r_T +1.0/-1.0/-0.2`) in a follow-up entry.
+
+| what | passes when | fails, and we stop, when |
+|---|---|---|
+| **Room transitions** | `online.log` agrees with the memory room index (`outcome_events.round_boundary`) on **every transition** across menus and arena rooms (0 mismatches); wall-clock flush lag is **median <= 200 ms and p95 <= 500 ms**; `online.log` timestamps are **monotone non-decreasing** across the session; a planted fault (e.g. stale `online_prev.log` / pre-transition line or wrong room map) is caught | any log-vs-index mismatch, p95 flush lag > 500 ms (block-buffered log: `r_room` must then read the room index instead), non-monotone timestamps (e.g. `7f73595` `1:51:45` after `1:57:10` unexplained), or planted fault uncaught |
+| **Death** | **10 kills each way** (10 P1-kills-P2 and 10 P2-kills-P1, `20/20` total) change the chosen field (`have154`/`have242` `1 -> 0` or mapped death field); **10 kill-free intervals** (>= 5 s each with movement/whiffs) leave both fields **unchanged (`0/10` false fires)**; a planted fault (wrong slot / inverted attribution) is caught | any of the 20 kills missed, any kill-free false fire, or planted fault uncaught; if no clean death field holds, `r_kill` is dropped (`r = r_room + r_T`, `PLAN_SELFPLAY.md:80`) with a written note rather than training on a proxy |
+| **Match end** | **10 matches with a known outcome** (covering both P1 and P2 reaching their end room, not forfeits only) read **10/10** correctly from the event record; **5 undecided / in-progress intervals** return **`unknown`** (`5/5`); a planted fault (swapped end-room-to-slot mapping or inverted winner) is caught | any known outcome misread, any undecided interval returning a winner, or planted fault uncaught |
+
+The S-1 report also records, measured not assumed: (a) which `rCastleLeft*` / `rCastleRight*` / `rMatchStats` rooms belong to each slot's end, (b) spawn `x` per slot in `rCastleCenter` (with tolerance), and (c) measured match durations used to set the runner timeout before S2.
+
+### S0 (plumbing)
+
+* Pass: **walk, attack and jump each register 20/20** from the log/memory step, and **20 suppressed attempts register 0/20** (`PLAN_SELFPLAY.md:135`).
+* Pass: `online.log` / event-to-screen lag **median <= 100 ms and p95 <= 200 ms** over 100 timestamped presses (`0124e1d:5294`).
+* Fail: any control detection on suppressed attempts, p95 > 200 ms, or an unverified loop rate (`0124e1d:5295`).
+
+### S1 (reset verification)
+
+* Pass: **50/50 resets verified**, **10 from each of 5 distinct starting states** (e.g. `rMatchStats`, mid-match `rCastleCenter`, off-center arena room, pause menu, `rLevelSelect`/`rOnlineLobby`), **median latency <= 10 s, p90 <= 20 s**, **zero manual interventions**.
+* Reset verification check (all four must hold): (1) `online.log` writes `rCastleCenter` with a timestamp **after** the reset started; (2) both fighter presence flags read **`1/1`**; (3) both fighters' `x` positions match their S-1 **spawn `x`** values within S-1 tolerance; (4) character IDs are **unchanged** across the reset.
+* Planted fault & fail-stop: a wrong menu key (or stale pre-reset `rCastleCenter` line) is caught by the verifier **5/5** (`0124e1d:5300`); **2 consecutive unverified resets** stops S1 (`0124e1d:5301`).
+
+### S2 (two slots)
+
+* Pass: **50/50 unattended matches**, both slots driven (each slot's key stream non-empty and not identical to the other's), **0 false live-match classifications**, and **the event record agrees with a blind screen label of the winner on 50/50**.
+* Blind labeling rule: the screen label (recorded from the end-of-match / winner screen grab) is written to disk **before** the event record (`online.log` / room index) for that match is read, and both are stored; a label read after the event record is a copy, not a check.
+* Control: a forced forfeit / Escape exit from a live match must classify as an ended/aborted non-win, never as live or as a match win for either slot.
+* Fail-stop: any false live-match classification or **any** disagreement between the blind screen label and the event record winner stops S2; matches from that build are not used for learning.
+
+### S3 (the league)
+
+* Baseline: **match win rate** and **kill ratio (`kills_ours / kills_theirs`)** against the anchor over the S2 anchor matches (at least 50 anchor matches; exact `N_baseline` recorded before S3 starts).
+* Pass, within **1,000 matches**: both **match win rate** and **kill ratio** against the anchor beat the S2 baseline, with the **bootstrap 95% CI over matches** (10,000 resamples) for both `(win_rate - baseline_win_rate)` and `(kill_ratio - baseline_kill_ratio)` **strictly above 0** (excluding the S2 baseline), and **no alarm in the first 500 matches**. Raw kills/match and net rooms/match are reported alongside.
+* Fail: at 1,000 matches either 95% bootstrap CI still includes the S2 baseline (that is "no learning", not "needs more matches"; extending to 2,000 needs a written reason and a fresh registration), or any alarm fires in the first 500 matches.
+
+### Pathology alarms (Nidhogg terms)
+
+Computed from `online.log` and the memory event log on a trailing **100-match** window and reported beside the win rate every time. An alarm clears only after **two consecutive windows** below threshold, with both clearing windows recorded beside the fire (`0124e1d:5324, 5333`).
+
+| Alarm | Threshold | What it means, and what we do |
+|---|---|---|
+| **Timeouts** | **> 30%** of the trailing 100 matches end in a runner timeout (draw `-0.2`) | The policy is being paid to stall. Freeze promotion, inspect timeout `-0.2` vs loss `-1.0` under `gamma = 0.995` and match lengths against the S-1 timeout bound; do not raise the threshold. |
+| **Mutual pacifism** | **>= 10%** of timed-out matches in the window have **0 kills and 0 room transitions** | Both slots converged on non-engagement, a stable equilibrium rather than a learning transient. Stop collecting, run anchor matches only until kills and room transitions return; win rate over that window is not reportable. |
+| **Kills or rooms collapse while win rate holds** | win rate at or above S2 baseline **and** **kills per match or room transitions per match** down **> 30%** against the S2 baseline | Wins are coming without active fencing (timeout/forfeit/reset artefacts). Treat as a regression even though headline win rate holds; do not report win rate without kills/match and rooms/match beside it. |
+| **Pool collapse** | one opponent **> 60%** of sampled matches in the window | The league is playing one opponent and win rate no longer measures general play. Raise anchor share to **50%** and re-baseline; win rates either side of that change are not comparable and must not be plotted as one line. |
