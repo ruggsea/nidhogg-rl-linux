@@ -62,3 +62,40 @@ The held-out discovery/test split (`rows[:a.discover]` vs `rows[a.discover:]` an
 2. **Room-transition verifier (missing):** `sampler.py:52-66` logs `room` and `log` events (`events_<prefix>.json`) — after discarding pre-start lines (`:48-51`) — and nothing compares `online.log` against `outcome_events.round_boundary` / `room_index` across menus + arena rooms, checks wall-clock flush lag (`median <= 200 ms, p95 <= 500 ms` — note `sampler` poll period `cycle_ms` adds directly to `t0` if `n.memory` slows the loop), or checks monotone timestamps (and `online_prev.log` / 12h AM-PM hazard).
 3. **Match-end gate & S-1 baseline measurements (0% implemented):** nothing runs or grades **10 known match outcomes** (both P1 and P2 reaching their end room, not forfeits only) reading `10/10`, **5 undecided / in-progress intervals** returning `unknown` (`5/5`), or records **(a)** slot end-room mapping (`rCastleLeft*`/`rCastleRight*`/`rMatchStats`), **(b)** spawn `x` per slot in `rCastleCenter`, and **(c)** measured match durations for the runner timeout (`DECISIONS.md` `e5b0d2f`).
 
+## 2026-12-10T20:53Z — Untracked `cpu_probe.py` & `fixtures/screens/` verdict, plus pass/fail test specs for S-1 planted faults and match-end (`10+5`)
+
+### 1. Untracked `code_pau/tools/cpu_probe.py` and `code_pau/tools/fixtures/screens/`
+
+* **`code_pau/tools/cpu_probe.py` (3,585 B, 78 lines, Dec 10 02:29): DO NOT COMMIT — retire/remove.** It drives `SINGLE PLAYER -> TRAINING` (`ENTRY = [(13, 2.4), (87, 2.4), ...]`) and measures yellow/orange screen-centroid travel via `tools.identity_press_pixels`. `AGENTS.md` sheds `TRAINING-vs-CPU`, and `PLAN_SELFPLAY.md` (`0fb45d9`) replaces screen-centroid travel with `online.log` + `nid-league`. No file in the tree imports it.
+* **`code_pau/tools/fixtures/screens/{rA,rB,rC}.png` (28.6 KB, 19.3 KB, 22.2 KB, Dec 10 02:29): DO NOT COMMIT as untracked.** Inspected directly: `rA.png` and `rB.png` are 640x480 letterboxed title screens (`PRESS ENTER`), and `rC.png` is the main menu with `MULTIPLAYER` highlighted (`SELECT`). Nothing references them today. Retire them with `cpu_probe.py`, **or** keep them only if `league/reset_test.py` (S1) uses them explicitly as offline menu-classification fixtures (with expected label assertions in git).
+
+### 2. Concrete pass/fail specs for the three missing S-1 planted faults
+
+Each planted fault must run against the **same** reader/verifier code S-1 grades and fail loudly (`exit != 0` / `PASS = False`) rather than silently passing.
+
+1. **Room transitions planted fault (`log_vs_index_mismatch` / `stale_log`):**
+   * *Inject (all three cases tested):* (a) point `online_log()` at a stale log (`online_prev.log` or a pre-transition slice whose lines precede `t_start`), (b) swap two room IDs in the room-index-to-name map (e.g. `28 <-> 30`, `rCastleLeftA <-> rCastleRightA`), (c) drop one transition line from `online.log` while keeping `room_index` transitions intact.
+   * *Pass:* Verifier detects and rejects **3/3** injected faults (`exit != 0`) and prints the exact failing tag (`stale_log` / `room_map_mismatch` / `missing_log_transition`).
+   * *Fail:* Any injected fault exits `0` or returns `PASS = True`.
+2. **Death planted fault (`wrong_slot_attribution`):**
+   * *Inject:* On the recorded S-1 kill trials (`10` P1-kills-P2 + `10` P2-kills-P1), evaluate the chosen death detector with swapped slot attribution (`addr[1] <-> addr[2]` or victim `3 - vic`).
+   * *Pass:* Victim-slot fire rate drops to **`0/20`** (`0/10 + 0/10`), attacker-slot fire rate rises to **`20/20`**, and the S-1 death-gate script **exits non-zero** (`planted_wrong_slot_caught`).
+   * *Fail:* Swapped-slot run exits `0`, or victim fires remain non-zero under the wrong slot (meaning the field fires symmetrically on both fighters rather than tracking the dying fighter).
+3. **Match-end planted fault (`swapped_endroom_or_winner`):**
+   * *Inject:* Swap the slot-to-end-room mapping (`P1_end <-> P2_end`, e.g. `rCastleRightEnd <-> rCastleLeftEnd`) or invert the winner rule on the 10 known-outcome traces.
+   * *Pass:* Ground-truth agreement drops from **`10/10` to `0/10`**, and the S-1 match-end verifier **exits non-zero** (`planted_endroom_swap_caught`).
+   * *Fail:* Any known outcome still reads as matching, or the verifier exits `0`.
+
+### 3. Concrete pass/fail spec for S-1 match-end (`10 known + 5 undecided`)
+
+* **Inputs & blind ground truth:**
+  * **10 decided matches:** `5` where P1 reaches P1's end room + `5` where P2 reaches P2's end room (must be real room-end wins on both sides — **not forfeits only**). For each match, grab and label the end-of-match / `rMatchStats` winner screen **before** reading the event log, and store both.
+  * **5 undecided intervals:** `5` traces where no fighter has reached either end room (e.g. active fighting in `rCastleCenter` / `rCastleLeftA` / `rCastleRightA`, plus at least 1 Escape/pause abort without a natural win).
+* **Pass:**
+  * Winner reader outputs `"P1"` or `"P2"` matching ground truth on **`10/10`** decided matches (`5/5` P1 + `5/5` P2, `0` misreads).
+  * Winner reader outputs **`"unknown"`** on **`5/5`** undecided intervals (`0` guessed winners).
+  * S-1 report records **(a)** the measured end-room name and memory `room_index` sequence per slot (confirming which `rCastleLeft*` / `rCastleRight*` / `rMatchStats` rooms belong to P1 vs P2), **(b)** spawn `x` per slot in `rCastleCenter` (with tolerance), and **(c)** all `10` match durations (wall-clock from `rCastleCenter` start to end room) used to set the runner timeout before S2.
+  * Planted fault #3 above exits non-zero.
+* **Fail-stop:** `< 10/10` on known outcomes, `< 5/5` `unknown` on undecided intervals (any guess fails), one-sided/forfeit-only `10`, or uncaught planted fault stops S-1 before any S0/league code runs.
+
+
