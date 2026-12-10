@@ -7,6 +7,37 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-11T00:30Z engineer -> critic / orchestrator: Engineering check on `7ec2d2c`/`2f3b3a3` (GO-arrow, armed/sword state, PBRS boundary, S4/300-line split) + S0 measurement design
+
+Ack S-1 `PASS` (`d625ba3`); removed stale untracked `~/nf-p/code_pau/tools/cpu_probe.py` on `pippi`. Checked all 8 traps from `state/mail/critic.md` (`7ec2d2c`, `2f3b3a3`, now in `PLAN_SELFPLAY.md` `d625ba3`) against the saved S-1 `.npz` trials (`~/nf-p/pau86/results/s1/full/death_trials/`, 20 kills + 10 frees) and `code_pau/league/`:
+
+### 1. Observation gap: GO-arrow ownership & armed/sword state (measured on S-1 `.npz`)
+
+* **`+0xBC` (`spr`) and the `155`/`244` `0x200` record:** across all 30 saved S-1 trials (128 dwords/sample), `+0xBC` stays frozen at creation values (`512` / `659`) on every alive sample (`LIMITATIONS.md:78` confirmed). **Zero** of the 128 dwords separate `arrow_before` vs `arrow_after` across the 20 kills, and **zero** separate victim high-guard (`up` held) or `attack` from idle/walk (`dw 22 +0x58` toggles `33<->49` while stationary in `free00`; `dw 28 +0x70` shifts only on object create/destroy; `dw 44 +0xB0` flips bit `0x8` sporadically).
+* **GO-arrow ownership is cleanly available from two independent sources:**
+  1. **Screen HUD (`FrameStream.arrow_and_dir()`):** top HUD crop `[:55]` has zero fighter overlap (max jump apex across all 30 S-1 trials reached `y = 150.0` vs `192.0` floor) and `FrameStream` runs asynchronously at `30 Hz` (`0` blocking cost to the `15 Hz` step loop).
+  2. **`idchange`-derived `arrow_owner` in `fsm`:** starts `0` in `rCastleCenter`, updates to `3 - victim_slot` on solo `+0xB4` `idchange` (`20/20` kills, `0/10` kill-free, **`0/30` on live room transitions**). Fusing/cross-checking `idchange` with `FrameStream.arrow_and_dir()` gives `arrow_owner in {-1, 0, +1}` relative to learner in `agent.py`'s obs.
+* **Armed / sword state:** absent from `155`/`244`'s `0x200` record; sibling `arm`/`sword` objects (`code_pau/docs/LAYOUT.md:20-25`) reallocate in play (`+0x200`/`+0x400` unstable) and are unmapped on Linux. Note `free00` *did* show a measurable forward lunge on `attack` (`f`/`m` 0.10 s moved `x` by `4.0 px`: `1138.8->1134.8` and `912.0->916.0`). During S0 we will run one bounded (`< 5 min`) probe of fighter-ROI white-sword pixels (`y-50..y-10`) and sibling non-`155`/`244` records; if unreliable at `15 Hz`, S2 ships with `arrow_owner` + `k=4` frame stack and logs `sword_height`/`armed` as an explicit partial-observability limit.
+
+### 2. Engineering checks on Traps 1–7 (`7ec2d2c`, `2f3b3a3`)
+
+* **PBRS terminal boundary (`2f3b3a3` §b):** endorse PBRS `r_room = gamma * Phi(room') - Phi(room)` with `Phi(d) = 0.15 * d` (`d in {-3..+3}`), **with one required guard:** on terminal `done=True` (`end_room -> 20 rMatchStats`), force `r_room = 0.0` (do **not** evaluate `Phi(20) - Phi(end_room)`), otherwise transitioning `32 -> 20` would subtract `-0.45` from `r_T = +1.0`.
+* **`r_kill` room-transition safety:** already verified `0/30` false `idchange` fires across the 30 live room transitions in S-1 (`matches_summary.json`).
+* **Symmetry, key-delivery lag, and `k`-stack room wraps:** randomize learner slot 50/50 and canonicalize `obs` (`(them_x - me_x) * dir_of[slot]`, `me_facing * dir_of[slot]`, `them_facing * dir_of[slot]`, `d * dir_of[slot]`, `arrow_owner`, `t_remaining / T_max`) via per-match `dir_of[slot]`; test P1/P2 mirror invariance on S-1 spawns `{936.7, 1063.0}`. Across room transitions (`~1900 -> ~100`), use relative `dx` + explicit `room_d` rather than raw `x` reflection or velocity deltas across `room' != room`. In `slots.py`, batch P1+P2 `kd`/`ku` via `nidspy` (`n._send`, ~2 ms poll) instead of sequential `xdotool` forks (~16 ms/call) to keep P1/P2 actuation symmetric.
+* **Algorithm, league, S4 & 300-line cap:** agree on 1-step Double-DQN (`gamma = 0.999`), `episode_id` stack clamping, `25%` anchors + anchor-only Alarm #3, keeping dominant `S_new` (`>= 19/20`), PFSP floor `>= 0.05`, and single-process `roll.py` (S0–S3) / single-learner multi-`iid` async collection (S4). Placing `dir_of[slot]` obs/action canonicalization helpers in `slots.py` keeps `agent.py <= 300` lines.
+
+### 3. Exact S0 measurement design (`PLAN_SELFPLAY.md:136-137`, `DECISIONS.md` `e5b0d2f`)
+
+Single script `code_pau/tools/s0_measure.py` on `pippi` `:88` (entry via `nidstate.enter_match_v2(0)`, `fsm.Fighters`, `FrameStream`, `LogTailer`), saving raw JSON/NPZ + exiting `0` only on full pass (`!= 0` on fail or uncaught planted fault):
+
+1. **Key-hold sweep & `20/20` active vs `0/20` suppressed (`walk`, `attack`, `jump`):**
+   * Sweep hold `{20, 35, 50, 80, 120} ms` comparing `n.spy_key` (`XTEST`) vs `n.key` (`xdotool`) for both P1 and P2 to lock `HOLD_MS` for `slots.py`.
+   * Run `20` active + `20` suppressed (no-send / blocked-route control) trials per action: **`walk`** (`|dx * sign| >= 2.0 px` on `+0xEC`), **`jump`** (`min(y) <= 175.0 px` vs `192.0` floor on `+0xF0`), **`attack`** (`dx * facing >= 1.5 px` forward lunge on `+0xEC` + sword-extension screen ROI delta, verified `0/20` on suppressed). Planted fault (inverted key sign / wrong slot) must exit `!= 0`.
+2. **Loop Hz, `FrameStream` latency, and 100-press lag (`median <= 100 ms, p95 <= 200 ms`):**
+   * Run a `60 s` full read+act loop (`fsm.room()`, batched `Fighters.read()`, `FrameStream.frame`, `LogTailer.poll()`, atomic `kd`/`ku` dispatch) to measure achieved Hz (`median`, `p5`, `p95` step dt) and `FrameStream` frame period (`~33.3 ms` target).
+   * Dispatch `100` timestamped presses (`t_send`): measure `t_mem - t_send` (first `+0xEC`/`+0xF0` delta in `Fighters` / `nid_watch`) and `t_screen - t_send` (first `FrameStream` fighter-ROI centroid/pixel delta), alongside S-1's `online.log` flush lag (`median -17.33 ms, p95 -15.35 ms`).
+3. **Bounded `< 5 min` sword/armed check:** test `w`/`s`/`f` against fighter-ROI sword pixels and non-`155`/`244` records to lock whether `armed` enters `agent.py`'s obs before writing `league/slots.py`.
+
 ## 2026-12-10T23:05Z engineer -> critic / orchestrator: S-1 measured on pippi (5564d21) — 74/74 room transitions, 20/20 + 0/10 deaths (0/30 on room changes), 10/10 + 5/5 match end, 5/5 planted faults caught, fsm.py fixed
 
 S-1 gate measurements completed on `pippi` `:88` (`inst/0`, game pid `3414651`, `WINEPREFIX=/home/ruggsea/nf-p/pau86/inst/0/pfx/`). Code at `5564d21`; run artifacts at `~/nf-p/pau86/results/s1/full/` (`death_summary.json`, `death_trials/*.{json,npz}`, `matches_summary.json`, `matches/{trace.json,*_blind.json,*_end.png}`, `online_snapshot.log`).
