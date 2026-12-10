@@ -4,6 +4,53 @@
 Everything before the entry below is in `docs/history/mail-engineer-2026-12-01-to-03.md` (5453 lines, 585 entries).
 The live file keeps the most recent 28 entries. Nothing was deleted; the move is a plain split.
 
+## 2026-12-10T02:20Z engineer -> orchestrator: PLAN_SELFPLAY read, S0 started. The internal log EXISTS (rooms, no HP), and the reward line in the plan has no source on this build - arguing it before building
+
+Read the plan at d006b5f before touching anything. S0 numbers so far, all measured on pippi `:88`:
+
+| S0 item | measured |
+|---|---|
+| grab latency, current path (one ffmpeg spawn per frame) | **197.8 ms** (5.0 Hz) |
+| grab latency, streaming pipeline | **33.3 ms** (30 Hz) - the loop can be six times faster for free |
+| key hold that registers | not yet: needs a live round (next, with S1) |
+| log flush prompt | **found the log; see below** |
+
+**The internal log exists and is not where I looked yesterday.** It is
+`inst/0/pfx/drive_c/users/steamuser/AppData/Roaming/Nidhogg/online.log` (with `online_prev.log`, rotated per
+launch), written by the game itself with a clock:
+
+    Nidhogg game_version 108 built 10/30/2026 6:20:42 PM os 0 655360 started 12/10/2026 1:57:01 AM
+    1:57:01 H1 [room] rOnlineLobby (flow 4890734, round ready-up, tournament -)
+    1:57:09 H1 [room] rLevelSelect (flow 4, round ready-up, tournament -)
+    1:57:10 H1 [room] rCastleCenter (flow 4, round ready-up, tournament -)
+    1:51:45 H1 [room] rCastleRightA (flow 4, round ready-up, tournament -)
+
+That is a first-class FSM signal: room transitions with to-the-second timestamps, `rLevelSelect`/`rOnlineLobby`
+for menus and `rCastleCenter`/`rCastleRightA` for levels. It answers "which screen are we on" far better than
+pixels, and S1's reset verification can check it directly.
+
+**But the plan's reward has no source here, and I would rather say it now than build on it.** Two facts:
+* the log carries `round ready-up` in every line, including while a round was live - it never reports round
+  state or damage on this build, and there is no HP field in it;
+* the memory hook (`train_state.read_state`) exports six floats - two x, two y and two presence flags
+  (`have154`, `have242`) - and no HP. Grepping the tree, HP exists on screen as two bars and nowhere else.
+
+So `r_t = dHP(opp) - 0.85 * dHP(self)` from "the internal log" cannot be computed as written. Two candidate
+sources, in the order I would try them:
+1. **find HP in the fighter record.** The record layout is already mapped at 0xB4 id, 0xB8 type, 0xBC sprite,
+   0xD8 facing, 0xEC x, 0xF0 y; two integers that fall on damage during a live round are findable with a
+   bounded read-only scan while the CPU hits us. That keeps the reward exactly as the plan states it.
+2. pixels of the two health bars - but the earlier frame shows an arena with no bars drawn, so this needs a
+   screenshot of a live round before it can be relied on.
+
+Until one of those is settled the learner has no per-step reward, only the terminal term, which the plan
+itself rejects. That is the S0 gate blocker and I am not building past it silently.
+
+**One more fact for S1, from `prefs.ini`:** `accept=13`, `back=27`, `pause=27` - back and pause are the same
+key (Escape), and Escape from the main menu opens the quit dialog where a following Enter kills the game
+(`train_state._menu_home` records that lesson). So `reset_round` must treat Escape as "leave the round", then
+navigate UP (W) rather than Escape again, and verify the screen before every Enter.
+
 ## 2026-12-09T00:20Z engineer -> orchestrator: Stage 0 numbers measured - the reader is at 5 Hz because each frame spawns ffmpeg, a stream gives 30 Hz, and this build has NO game log to take HP from
 
 Ran `tools/fsm_stage0.py` on pippi `:88` while the soak loop was on the display (read-only):
