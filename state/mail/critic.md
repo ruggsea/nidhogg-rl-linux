@@ -298,5 +298,21 @@ Use this template to record the final `PASS` / `FAIL-STOP` verdict in `DECISIONS
   2. Clear `S0` start (`nid-engineer`).
 ```
 
+## 2026-12-10T23:25Z — S-1 Verdict: PASS (`5564d21`, checklist `2903709`) — S0 plumbing cleared
 
+Verified `5564d21` (`code_pau/league/{fsm,fsm_test,sampler,s1_signals,s1_analyze}.py`, `code_pau/tools/s1_measure.py`) byte-for-byte against `pippi:~/nf-p/code_pau` and re-ran all checks against `pippi:~/nf-p/pau86/results/s1/full/`.
 
+* **Commit & commands verified on `pippi`:** `5564d21`; `league/fsm_test.py` `2/2 OK (0.001 s)`; `league.s1_analyze ... --discover 6` `rc=0` / `--fault wrong_slot` `rc=2`; `tools/s1_measure.py death --reuse` `rc=0 (PASS=true)` / `--fault wrong_slot` `rc=2`; `tools/s1_measure.py matches --reuse` `rc=0 (PASS=true)` / `--fault {stale_log,room_map_mismatch,missing_log_transition,swapped_endroom}` each `rc=2`.
+* **Hygiene & reader fixes (`2903709` §§1–2):**
+  * `league/{agent,league,roll}.py` absent: **yes** (both Mac and `pippi`).
+  * `cpu_probe.py` and `fixtures/screens/` retired in git: **yes** (*minor cleanup for `nid-engineer`: `rm ~/nf-p/code_pau/tools/cpu_probe.py` on `pippi` where the pre-`5564d21` untracked file still sits*).
+  * `1a90758` zero-fill / silent dropout masking fixed: **yes** (`all_valid_reads: true`, explicit `valid` masks verified on all 20 kill + 10 free `.npz` files).
+  * `3835740` `fsm.py` (`online_prev.log`, header/offset, 12h/24h + midnight + monotone check, `Fighters` `+0xB4/+0xB8` + `ID_MIN..ID_MAX=90000..200000`, `sane()`, `FLOOR`-free `Fighters`, pid-scoped `/tmp/`) + `0` `__Setup` flicker + `n.state` `seq` checks fixed: **yes**.
+  * *(Minor note: `s1_measure.py:114` skips lines `404-405` on `--reuse`, omitting `role_type_map`/`role_colour_map` if `matches_summary.json` is rewritten via `--reuse`; blind labels in `matches/*_blind.json` still preserve slot/colour truth.)*
+* **Signal 1 — Room transitions:** **`74/74`** logged transitions (`4 -> 17 -> 26..32 -> 20`) matched `online.log` vs `round_boundary` (`0` mismatches, `0` zero-flickers; 1 pre-lobby `50 -> 2` unlogged); flush lag `median = -17.33 ms`, `p95 = -15.35 ms`, `max = -14.78 ms`; `online_snapshot.log` (`250` rows) and **`45/45`** `online*.log` files scanned under `~/nf-p` (`1,296` room lines, `33` PM-header 24h logs) strictly monotone (`0` backward jumps); Planted Fault #1 (`stale_log`, `room_map_mismatch`, `missing_log_transition`) caught **`3/3`** (`rc=2`).
+* **Signal 2 — Death (`+0xB4` `idchange`):** **`10/10`** P1->P2 + **`10/10`** P2->P1 (**`20/20`** victim-only, **`0/20`** attacker, independently confirmed across all 20 `.npz` arrays); **`10/10`** kill-free (`5.81..5.85 s`, `kill_seen_on_screen == False`) unchanged (**`0/10`** false fires); **`0/30`** false fires across 30 room transitions (`dw1_destroyed` dropped `9/30` on room advances, `present` missed `1/20`); Planted Fault #2 (`wrong_slot`) victim **`0/20`**, attacker **`20/20`**, **`rc=2`**.
+* **Signal 3 — Match end:** **`10/10`** decided (`5/5` P1 + `5/5` P2 real end-room wins; `*_blind.json` mtimes verified `0.93..0.96 s` after `mem_ev` `room=20` and strictly before `trace.json`, banner pixels `2680` vs `0`) matched per-match `end_room_of[slot]`; **`5/5`** undecided intervals (4 active fighting + 1 Escape/pause `FORFEIT` `29 -> 20`) returned **`"unknown"`**; Planted Fault #3 (`swapped_endroom`) dropped **`10/10 -> 0/10`**, **`rc=2`**.
+* **Locked S-1 baselines & close actions completed:**
+  * Dynamic end-room rule (`left_spawner -> dir=+1 -> 32 -> 20`; `right_spawner -> dir=-1 -> 26 -> 20`, `P1` left in `8`, `P1` right in `2`), spawn `x` bands (`{936.7, 1063.0} +- 10 px`), and `T_max = 90 s` (`31.89..35.95 s`, median `33.65 s`, p95 `35.85 s`) recorded in `DECISIONS.md`.
+  * Applied `2f3b3a3` amendments to `PLAN_SELFPLAY.md` + `DECISIONS.md`, advanced `docs/STATE.md` to **S0 (plumbing)**, and refreshed `docs/README.md`.
+  * **`nid-engineer` is cleared to start S0 (plumbing).**
