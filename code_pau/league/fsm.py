@@ -1,102 +1,261 @@
-"""league/fsm.py - what is the game doing right now, from the game's own records.
+"""league/fsm.py - read-only game state from online.log, room index, and pinned fighter records.
 
-Three read-only sources, each with a timestamp so they can be compared:
-
-  online_log(iid)     the game's own online.log, parsed: [{"t": seconds since midnight, "room": name,
-                      "line": raw}], plus the file's mtime. One line per room entered.
-  room(iid)           the room index from memory (the number the game's engine is in).
-  Fighters(pid)       the fighter records. A census (1.3 s) finds candidate addresses ONCE; after that
-                      each record is one 0x200 read at its address (~2 ms), and the id at +0xB4 says
-                      whether it is still the same instance.
-
-Nothing here presses a key. Keys are in league/slots.py (later); S-1 uses the small driver in
-league/s1_signals.py.
+Read-only boundary (`PLAN_SELFPLAY.md` 0fb45d9): no key presses, reset logic, reward math, or
+learner code. Resolves `3835740` / `2903709`:
+  * `parse_online_log` + `LogTailer`: handles `online_prev.log` rotation, `Nidhogg ... started`
+    launch headers, `(inode, size, offset)` tailing, cold-launch missing-file guards, 12h/24h
+    header-vs-line checks, midnight rollover, and explicit monotonicity checks.
+  * `room`: reads `ROOM_OFF` via pid-scoped `/tmp/nid_fsm_room_<pid>.bin`, filtering transient `0`
+    (`__Setup`) and `None` flickers.
+  * `Fighters`: pins `(addr, id, type_word)` per slot (never assumes `{1: 155, 2: 244}` or drops
+    jumpers via one-shot `FLOOR`), batches reads with `n.memory_many`, enforces `sane()` with
+    `ID_MIN..ID_MAX = 90000..200000` (matching `tools/identity.py:152`), and checks `+0xB4/+0xB8`
+    and `+0x04` (`0x6FFF` live vs `0` destroyed).
 """
 from __future__ import annotations
 
-import os
-import re
-import struct
-import sys
-import time
+import math, os, re, struct, time
 
-CODE = os.environ.get("CODE_PAU", os.path.expanduser("~/nf-p/code_pau"))
-if CODE not in sys.path:
-    sys.path.insert(0, CODE)
-os.environ.setdefault("NIDFARM", os.path.expanduser("~/nf-p/pau86"))
-os.environ.setdefault("NID_DISPLAY_BASE", "88")
-
-import nidlinux as n          # noqa: E402
-import nidstate as s          # noqa: E402
+import nidlinux as n
+import nidstate as s
 
 REC = 0x200
+ID_MIN, ID_MAX = 90000, 200000
+X_MAX, Y_MAX = 1943.0, 260.0
+LIVE_DW1 = 0x6FFF
+
 LOG_REL = "pfx/drive_c/users/steamuser/AppData/Roaming/Nidhogg/online.log"
-LINE = re.compile(r"^(\d+):(\d+):(\d+) H\d \[room\] (\w+) ")
-FLOOR = (150.0, 230.0)        # fighting height band (ground y = 192); statues sit at 96/128
-ROOM_NAME = {26: "rCastleLeftEnd", 27: "rCastleLeftB", 28: "rCastleLeftA", 29: "rCastleCenter",
-             30: "rCastleRightA", 31: "rCastleRightB", 32: "rCastleRightEnd", 20: "rMatchStats",
-             17: "rLevelSelect"}
+PREV_REL = "pfx/drive_c/users/steamuser/AppData/Roaming/Nidhogg/online_prev.log"
+HEADER_RE = re.compile(r"^Nidhogg .* started (\d+/\d+/\d+) (\d+):(\d+):(\d+) (AM|PM)$")
+LINE_RE = re.compile(r"^(\d+):(\d+):(\d+) H\d \[room\] (\w+) ")
+
+# S-1 measured Castle + menu room indices (1932d0f).
+ROOM_MAP = {
+    2: "rMainMenu", 3: "rMultiMenu", 4: "rOnlineLobby", 17: "rLevelSelect",
+    20: "rMatchStats", 21: "rTutorial", 25: "rPreMatch",
+    26: "rCastleLeftEnd", 27: "rCastleLeftB", 28: "rCastleLeftA", 29: "rCastleCenter",
+    30: "rCastleRightA", 31: "rCastleRightB", 32: "rCastleRightEnd", 33: "rCastleSuddenDeath",
+}
+# Nidhogg writes online.log only from rOnlineLobby (4) onward; rMainMenu (2) is not logged.
+LOGGED_ROOMS = frozenset({4, 17, 20, 26, 27, 28, 29, 30, 31, 32, 33})
+ARENA_ROOMS = frozenset(range(26, 34))
 
 
-def log_file(iid=0):
-    return os.path.join(os.environ["NIDFARM"], "inst", str(iid), LOG_REL)
+def _farm_dir():
+    return os.environ.get("NIDFARM", os.path.expanduser("~/nf-p/pau86"))
 
 
-def online_log(iid=0, path=None):
-    """(rows, mtime). A row is {t: seconds since midnight (game clock), room, line}."""
-    p = path or log_file(iid)
+def log_file(iid=0, prev=False):
+    rel = PREV_REL if prev else LOG_REL
+    return os.path.join(_farm_dir(), "inst", str(iid), rel)
+
+
+def parse_header(line):
+    m = HEADER_RE.match(line.strip())
+    if not m:
+        return None
+    hh = int(m[2]) % 12 + (12 if m[5] == "PM" else 0)
+    return {"raw": line.strip(), "date": m[1], "ampm": m[5],
+            "hms": hh * 3600 + int(m[3]) * 60 + int(m[4])}
+
+
+def parse_online_log(path):
+    """Parse one online*.log file -> {header, rows, mtime, inode, size, monotone, jumps} or None."""
+    try:
+        st = os.stat(path)
+        with open(path, "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return None
+    if not raw or not raw.endswith(b"\n"):
+        return None
+    lines = raw.decode("latin-1").splitlines()
+    hdr = parse_header(lines[0]) if lines else None
+    if hdr is None:
+        return None
+    rows, jumps = [], []
+    day_off, last_t = 0, None
+    for idx, ln in enumerate(lines[1:], 1):
+        m = LINE_RE.match(ln)
+        if not m:
+            continue
+        h, mi, se, rm = int(m[1]), int(m[2]), int(m[3]), m[4]
+        # Header uses 12h AM/PM while [room] lines are 24h; fix if a line ever arrives 12h in PM.
+        if hdr["ampm"] == "PM" and hdr["hms"] >= 43200 and h < 12 and last_t is None and (h * 3600 + mi * 60 + se) + 43200 >= hdr["hms"] - 5:
+            h += 12
+        t = h * 3600 + mi * 60 + se + day_off
+        if last_t is not None and t < last_t:
+            if last_t - day_off >= 23 * 3600 and h < 1:     # midnight rollover (23:59:59 -> 0:00:01)
+                day_off += 86400
+                t += 86400
+            else:
+                jumps.append((idx, last_t, t))
+        last_t = t
+        rows.append({"idx": idx, "t": t, "room": rm, "line": ln.strip()})
+    return {"header": hdr["raw"], "rows": rows, "mtime": st.st_mtime, "inode": st.st_ino,
+            "size": st.st_size, "monotone": len(jumps) == 0, "backward_jumps": jumps}
+
+
+def online_log(iid=0, path=None, include_prev=False):
+    """Return (rows, meta_dict). Handles missing files and optional online_prev.log chronological order."""
+    p = path or log_file(iid, prev=False)
+    cur = parse_online_log(p)
     rows = []
-    with open(p, "rb") as fh:
-        text = fh.read().decode("latin-1")
-    for ln in text.splitlines():
-        m = LINE.match(ln)
-        if m:
-            h, mi, se, room = int(m[1]), int(m[2]), int(m[3]), m[4]
-            rows.append({"t": h * 3600 + mi * 60 + se, "room": room, "line": ln.strip()})
-    return rows, os.path.getmtime(p)
+    monotone = True
+    jumps = []
+    if include_prev and path is None:
+        prev_p = log_file(iid, prev=True)
+        prev = parse_online_log(prev_p)
+        if prev is not None and (cur is None or prev["header"] != cur["header"]):
+            for r in prev["rows"]:
+                rows.append({**r, "gen": 0})
+            monotone = monotone and prev["monotone"]
+            jumps.extend(("prev", j) for j in prev["backward_jumps"])
+    if cur is not None:
+        gen = 1 if rows else 0
+        for r in cur["rows"]:
+            rows.append({**r, "gen": gen})
+        monotone = monotone and cur["monotone"]
+        jumps.extend(("cur", j) for j in cur["backward_jumps"])
+    meta = {"mtime": cur["mtime"] if cur else None, "header": cur["header"] if cur else None,
+            "monotone": monotone, "backward_jumps": jumps}
+    return rows, meta
+
+
+class LogTailer:
+    """Stateful tailer over online.log handling launch rotation, transient empty writes, and order."""
+
+    def __init__(self, iid=0, path=None):
+        self.iid = iid
+        self.path = path or log_file(iid)
+        self.inode = None
+        self.size = -1
+        self.header = None
+        self.seen = 0
+        self.gen = 0
+        self.monotone = True
+        self.backward_jumps = []
+        self.poll(bootstrap=True)
+
+    def poll(self, bootstrap=False):
+        parsed = parse_online_log(self.path)
+        if parsed is None:
+            return []
+        rotated = (self.header is not None and parsed["header"] != self.header) or (
+            self.inode is not None and parsed["inode"] != self.inode and len(parsed["rows"]) < self.seen
+        )
+        if rotated:
+            self.gen += 1
+            self.seen = 0
+        self.inode, self.size, self.header = parsed["inode"], parsed["size"], parsed["header"]
+        self.monotone = self.monotone and parsed["monotone"]
+        if parsed["backward_jumps"]:
+            self.backward_jumps = list(parsed["backward_jumps"])
+        new_rows = [{**r, "gen": self.gen, "header": self.header, "mtime": parsed["mtime"]}
+                    for r in parsed["rows"][self.seen:]]
+        self.seen = len(parsed["rows"])
+        return [] if bootstrap else new_rows
 
 
 def clock_now():
-    """The game clock is the machine's local time (same timezone as time.localtime): seconds since midnight."""
     lt = time.localtime()
     return lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec + (time.time() % 1)
 
 
-def room(iid=0):
-    return s.room_index(iid)
+def room(iid=0, prev=None, filter_zero=True):
+    """Read ROOM_OFF using a pid-scoped /tmp path; filters transient 0 (__Setup) when enabled."""
+    pid = s.pid_of(iid)
+    if not pid:
+        return prev if filter_zero else None
+    try:
+        from nidmem import ROOM_OFF, exe_base
+        raw = n.memory(pid, exe_base(pid) + ROOM_OFF, 4, f"/tmp/nid_fsm_room_{pid}.bin")
+        rm = struct.unpack("<i", raw)[0] if (raw and len(raw) == 4) else None
+    except Exception:
+        return prev if filter_zero else None
+    if rm is None or (filter_zero and rm == 0):
+        return prev
+    return rm
 
 
-def read_record(pid, addr):
-    """One 0x200 read -> {id, type, x, y, facing, spr, addr} or None (unreadable). No sanity filter."""
-    raw = n.memory(pid, addr, REC, "/tmp/s1_%x.bin" % (addr & 0xFFFF))
+def decode_record(raw, addr=0):
     if not raw or len(raw) < REC:
         return None
-    u = struct.unpack("<128I", raw)
+    u = struct.unpack("<128I", raw[:REC])
     x, y = struct.unpack("<ff", raw[0xEC:0xF4])
     face = struct.unpack("<f", raw[0xD8:0xDC])[0]
     return {"id": u[0xB4 // 4], "type": u[0xB8 // 4], "spr": u[0xBC // 4],
-            "x": x, "y": y, "facing": face, "addr": addr}
+            "dw1": u[1], "dw98": u[98], "x": x, "y": y, "facing": face, "addr": addr}
 
 
 def sane(r):
-    return (r is not None and 0.0 <= r["x"] <= 1943.0 and 0.0 <= r["y"] <= 260.0
-            and 90000 <= r["id"] <= 400000)
+    if r is None:
+        return False
+    x, y, rid = r["x"], r["y"], r["id"]
+    if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(r["facing"])):
+        return False
+    return 0.0 <= x <= X_MAX and 0.0 <= y <= Y_MAX and ID_MIN <= rid <= ID_MAX
+
+
+def read_record(pid, addr):
+    raw = n.memory(pid, addr, REC, f"/tmp/nid_fsm_{pid}_{addr:x}.bin")
+    rec = decode_record(raw, addr)
+    return rec if sane(rec) else None
+
+
+def read_spy_state(pid, last_seq=0):
+    """Read /tmp/nid_state_<pid> only if seq strictly advances past `last_seq`."""
+    st = n.state(pid)
+    if st is None or st.seq <= last_seq:
+        return None
+    return st
 
 
 class Fighters:
-    """Candidate fighter records, read at fixed addresses. `refresh()` re-walks the census."""
+    """Pinned slot->(addr, id, type_word) reader batched via memory_many."""
 
-    def __init__(self, pid):
+    def __init__(self, pid, pinned=None):
         self.pid = pid
-        self.addrs = []
-        self.refresh()
+        self.pinned = dict(pinned or {})   # slot -> {"addr": int, "id": int, "type": int}
 
-    def refresh(self):
-        from tools import identity as ident
-        recs = ident.census(self.pid)
-        self.addrs = [r["addr"] for r in recs if FLOOR[0] <= r["y"] <= FLOOR[1]]
-        return recs
+    def pin(self, slot, addr, expected_id, expected_type):
+        self.pinned[slot] = {"addr": int(addr), "id": int(expected_id), "type": int(expected_type)}
 
     def read(self):
-        """{addr: record or None} for every watched address."""
-        return {a: read_record(self.pid, a) for a in self.addrs}
+        if not self.pinned:
+            return {}
+        slots = sorted(self.pinned)
+        reqs = [(self.pinned[sl]["addr"], REC, f"/tmp/nid_fsm_{self.pid}_s{sl}.bin") for sl in slots]
+        blobs = n.memory_many(self.pid, reqs)
+        out = {}
+        for sl, raw in zip(slots, blobs):
+            p = self.pinned[sl]
+            rec = decode_record(raw, p["addr"])
+            if rec is None:
+                out[sl] = {"ok": False, "alive": False, "id_ok": False, "type_ok": False, "rec": None}
+                continue
+            id_ok = rec["id"] == p["id"]
+            type_ok = rec["type"] == p["type"]
+            sane_ok = sane(rec)
+            alive = bool(id_ok and type_ok and sane_ok and rec["dw1"] == LIVE_DW1)
+            out[sl] = {"ok": sane_ok, "alive": alive, "id_ok": id_ok, "type_ok": type_ok,
+                       "rec": rec if (sane_ok and type_ok) else None}
+        return out
+
+
+def which_room(iid=0, prev=None):
+    return room(iid, prev=prev, filter_zero=True)
+
+
+def is_live(room_idx, fighters_state):
+    return (room_idx in ARENA_ROOMS and len(fighters_state) == 2
+            and all(v["alive"] for v in fighters_state.values()))
+
+
+def has_ended(room_seq, end_room_slot):
+    """Return winning slot (1 or 2) on `<end_room> -> 20 (rMatchStats)`, else 'unknown'."""
+    seq = [r for r in room_seq if r not in (None, 0)]
+    for i in range(1, len(seq)):
+        if seq[i] == 20 and seq[i - 1] in end_room_slot:
+            return end_room_slot[seq[i - 1]]
+    return "unknown"

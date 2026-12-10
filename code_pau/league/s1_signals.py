@@ -56,7 +56,7 @@ class Rig:
         self.sm = Sampler(iid)
         self.sm.start()
         self.pid = self.sm.pid
-        self.type_of = {1: 155, 2: 244}
+        self.type_of = {}
         self.addr = {}
 
     def close(self):
@@ -64,6 +64,27 @@ class Rig:
             for k in KEYS[s].values():
                 n.keyup(self.iid, k)
         self.sm.stop()
+
+    def bind_roles(self, pair):
+        """Prove which object type answers P1 ('d'/'a') vs P2 ('Left'/'Right') by live key response."""
+        x0 = {t: fsm.read_record(self.pid, pair[t]["addr"])["x"] for t in (155, 244)}
+        n.key(self.iid, "d", hold=0.14); time.sleep(0.06)
+        xd = {t: fsm.read_record(self.pid, pair[t]["addr"])["x"] for t in (155, 244)}
+        n.key(self.iid, "a", hold=0.14); time.sleep(0.06)
+        xa = {t: fsm.read_record(self.pid, pair[t]["addr"])["x"] for t in (155, 244)}
+        mv1 = {t: abs(xd[t] - x0[t]) + abs(xa[t] - xd[t]) for t in (155, 244)}
+        t1 = max((155, 244), key=lambda t: mv1[t])
+        if mv1[t1] < 2.0:
+            raise RuntimeError(f"P1 key d/a moved neither record: {mv1}")
+        t2 = 244 if t1 == 155 else 155
+        xr0 = fsm.read_record(self.pid, pair[t2]["addr"])["x"]
+        n.key(self.iid, "Left", hold=0.14); time.sleep(0.06)
+        xl = fsm.read_record(self.pid, pair[t2]["addr"])["x"]
+        n.key(self.iid, "Right", hold=0.14); time.sleep(0.06)
+        xr = fsm.read_record(self.pid, pair[t2]["addr"])["x"]
+        if abs(xl - xr0) + abs(xr - xl) < 1.0:
+            raise RuntimeError(f"P2 key Left/Right did not move {t2}: {xr0}->{xl}->{xr}")
+        self.type_of = {1: t1, 2: t2}
 
     def census_pair(self, timeout=15.0):
         """Newest-id floor records per type (y 150..230); waits until both have stopped moving in y."""
@@ -90,10 +111,12 @@ class Rig:
         return None if r is None else r["x"]
 
     def arm(self, timeout=15.0):
-        """Find both fighters and set the sampler on them. {1: rec, 2: rec} or None."""
+        """Find both fighters, bind slot->type by key response if needed, and arm the sampler."""
         pair = self.census_pair(timeout)
         if not pair:
             return None
+        if not self.type_of:
+            self.bind_roles(pair)
         self.addr = {s: pair[self.type_of[s]]["addr"] for s in (1, 2)}
         self.sm.addrs = [self.addr[1], self.addr[2]]
         time.sleep(0.3)
@@ -189,7 +212,10 @@ class Rig:
         for attempt, taps in enumerate((("up",), ("up",), ("down", "down"))):
             if attempt:                           # a failed stab leaves them tangled: stand them up again
                 self.sm.record = False
+                self.sm.rows = []                 # drop prior failed-attempt segment before recording next
                 self.stage()
+                presses.clear()
+                t_start = time.time()
                 self.sm.record = True
             for tp in taps:                       # up: high; down,down: low (the idle victim holds mid)
                 n.key(self.iid, k[tp], hold=0.1)
@@ -208,17 +234,21 @@ class Rig:
         self.sm.record = False
         rows = self.sm.rows
         self.sm.rows = []
+        valid_arr = (np.array([[r["valid"].get(self.addr[s], False) for s in (1, 2)] for r in rows], dtype=bool)
+                     if rows else np.zeros((0, 2), dtype=bool))
+        raw_arr = (np.array([[np.frombuffer(r["raw"].get(self.addr[s], b"\0" * fsm.REC), dtype="<u4")
+                              for s in (1, 2)] for r in rows])
+                   if rows else np.zeros((0, 2, fsm.REC // 4), dtype=np.uint32))
         np.savez_compressed(
             os.path.join(out, tag + ".npz"),
             t=np.array([r["t"] for r in rows]), room=np.array([r["room"] or -1 for r in rows]),
-            raw=np.array([[np.frombuffer(r["raw"].get(self.addr[s], b"\0" * fsm.REC), dtype="<u4")
-                           for s in (1, 2)] for r in rows]))
+            raw=raw_arr, valid=valid_arr)
         res = {"tag": tag, "att": att, "vic": vic, "ids0": ids0, "addr": {s: self.addr[s] for s in (1, 2)},
                "reached": ok, "leveled": leveled, "presses": presses, "gap_at_press": gap, "att_moved": moved,
                "jumps": jumps, "x_at_start": {s_: pair[s_]["x"] for s_ in (1, 2)},
                "y_at_start": {s_: pair[s_]["y"] for s_ in (1, 2)}, "t_start": t_start,
                "arrow_before": before[:2], "arrow_after": after[:2],
-               "colours_after": after[2:], "samples": len(rows)}
+               "colours_after": after[2:], "samples": len(rows), "all_valid": bool(valid_arr.all())}
         res["killer"] = after[0] if after[0] not in (None, before[0]) else None   # the arrow flipped to its colour
         res["killed"] = res["killer"] == att_col
         res["attacker_died"] = res["killer"] == vic_col
@@ -239,7 +269,7 @@ class Rig:
         k = KEYS[1]
         t0 = time.time()
         while time.time() - t0 < seconds:
-            xa, xv = self.sm.latest[self.addr[1]], self.sm.latest[self.addr[2]]
+            xa, xv = self.sm.latest.get(self.addr[1]), self.sm.latest.get(self.addr[2])
             g = abs(xa["x"] - xv["x"]) if xa and xv else 0
             if g > far + 5:
                 n.key(self.iid, k["attack"], hold=0.1)       # whiff at a distance
@@ -249,14 +279,18 @@ class Rig:
         self.sm.record = False
         rows = self.sm.rows
         self.sm.rows = []
+        valid_arr = (np.array([[r["valid"].get(self.addr[s], False) for s in (1, 2)] for r in rows], dtype=bool)
+                     if rows else np.zeros((0, 2), dtype=bool))
+        raw_arr = (np.array([[np.frombuffer(r["raw"].get(self.addr[s], b"\0" * fsm.REC), dtype="<u4")
+                              for s in (1, 2)] for r in rows])
+                   if rows else np.zeros((0, 2, fsm.REC // 4), dtype=np.uint32))
         np.savez_compressed(
             os.path.join(out, tag + ".npz"),
             t=np.array([r["t"] for r in rows]), room=np.array([r["room"] or -1 for r in rows]),
-            raw=np.array([[np.frombuffer(r["raw"].get(self.addr[s], b"\0" * fsm.REC), dtype="<u4")
-                           for s in (1, 2)] for r in rows]))
+            raw=raw_arr, valid=valid_arr)
         res = {"tag": tag, "kind": "free", "addr": {s: self.addr[s] for s in (1, 2)}, "t_start": t_start,
                "arrow_before": before[:2], "arrow_after": after[:2], "samples": len(rows),
-               "kill_seen_on_screen": before[0] != after[0]}
+               "all_valid": bool(valid_arr.all()), "kill_seen_on_screen": before[0] != after[0]}
         json.dump(res, open(os.path.join(out, tag + ".json"), "w"))
         print(json.dumps({k2: v for k2, v in res.items() if k2 != "addr"}), flush=True)
         return res
@@ -266,7 +300,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["trials", "auto", "free"])
     ap.add_argument("--plan", default="1,2")
-    ap.add_argument("--count", type=int, default=3)
+    ap.add_argument("--count", type=int, default=10)
     ap.add_argument("--kills", type=int, default=20)
     ap.add_argument("--max-trials", type=int, default=40)
     ap.add_argument("--out", required=True)
@@ -284,9 +318,9 @@ def main():
             for i in range(a.max_trials):
                 col = grab_label(rig.iid, "auto_now")[0]
                 if col is None:
-                    time.sleep(1.0)
-                    continue
-                att = 2 if col == "yellow" else 1
+                    att = 1 if kills["yellow"] <= kills["orange"] else 2
+                else:
+                    att = 2 if col == "yellow" else 1
                 res = rig.kill_trial(att, 3 - att, "%s%02d_p%d" % (a.prefix, i, att), a.out)
                 if res.get("killer"):
                     kills[res["killer"]] += 1
