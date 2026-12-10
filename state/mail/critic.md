@@ -235,5 +235,35 @@ Reviewed `PLAN_SELFPLAY.md` (`0fb45d9`, 151 lines) against real Nidhogg mechanic
 * **Residual `TRAINING`/CPU wording (`:85`):** *"the game CPU (if this build offers one offline)"* conflicts with `AGENTS.md` (multiplayer 2P versus only, never `TRAINING`-vs-CPU); lock the baseline to a deterministic scripted policy in `slots.py`.
 * **S4 single-file-cap vs multi-instance coordination (`:102-113, 147-148`):** Seven files `<= 300` lines have no actor-learner IPC or atomic replay/checkpoint synchronization for S4 (`Many Xvfb :88+i instances`). Without an explicit single-learner / multi-actor queue (or one-process multi-iid `roll.py`), independent S4 instances will either diverge into separate learners or race on replay/snapshot/metrics files. `agent.py` (obs canonicalizer + frame stack + n-step replay + Double-DQN/SAC) is also tight under 300 lines.
 
+## 2026-12-10T22:08Z — Proposed amendments to `PLAN_SELFPLAY.md` (`0fb45d9`) and `DECISIONS.md` (`e5b0d2f`) to apply as S-1 closes
+
+Drafted from `7ec2d2c` for approval / application alongside the S-1 closing lock entry in `DECISIONS.md`.
+
+### (a) Remove residual "game CPU" wording (`PLAN_SELFPLAY.md:85, 88`)
+
+* **Old (`:85`):** `Pool: the game CPU (if this build offers one offline; else a scripted baseline) plus snapshots.`
+  **Proposed (`:85`):** `Pool: a deterministic scripted baseline in league/slots.py plus snapshots (multiplayer 2P versus only; never TRAINING-vs-CPU per AGENTS.md).`
+* **Old (`:88`):** `10 % anchors - the CPU or scripted baseline and the best-known snapshot - so today's number means the same thing tomorrow.`
+  **Proposed (`:88`):** `25 % anchors - the scripted baseline and the fixed S2 anchor snapshot - so today's number means the same thing tomorrow.`
+* **`DECISIONS.md` (`e5b0d2f`):** keep `anchor` terminology and state explicitly that S2's baseline opponent is the scripted policy in `league/slots.py`.
+
+### (b) Reward, discount, and algorithm parameters (`PLAN_SELFPLAY.md:72-80, 97` + `DECISIONS.md:793, 834`)
+
+* **Algorithm (`PLAN_SELFPLAY.md:97`):** Use **Double-DQN** with **1-step** off-policy TD targets (replacing `Discrete SAC or double-DQN, 5-step returns`). Removes Discrete SAC's `alpha * H(pi)/(1-gamma)` survival bonus and removes un-corrected 5-step off-policy return bias across changing PFSP opponents in the 300k buffer.
+* **Discount & reward scale (`PLAN_SELFPLAY.md:72-74, 97`, `DECISIONS.md:793, 834`):**
+  * Set **`gamma = 0.999`** (half-life `692.8` steps = `46.2 s` at 15 Hz; `0.999^450 = 0.6375` at 30 s, `0.999^900 = 0.4064` at 60 s).
+  * Set **`r_room = +-0.15`** (`3 * 0.15 = 0.45 < 1.0 = r_T`), **`r_kill = +-0.05`** (or `0` if dropped at S-1), and **`r_T = +1.0` (win) / `-1.0` (loss) / `-0.5` (timeout draw)**. At 60 s (`900` steps at 15 Hz), discounted timeout is `-0.5 * 0.999^900 = -0.2032` (now larger in magnitude than any single room/kill term), and a 5 s (`75`-step) room ping-pong shrinks `14.5x` (`+0.157 -> +0.0108`).
+  * **Optional zero-arbitrage alternative for `r_room`:** potential-based shaping `r_room = gamma * Phi(room') - Phi(room)` with `Phi(d) = 0.15 * d` (`d in {-3..+3}` from `rCastleCenter`), which telescopes any closed room loop to **exact `0.0`** in discounted return.
+  * Update `DECISIONS.md:834` (`Timeouts` alarm description) from `timeout -0.2 vs loss -1.0 under gamma = 0.995` to match the locked `r_T = -0.5` and `gamma = 0.999`.
+
+### (c) Eviction, anchor share, buffer masking, `t_remaining`, canonicalization, and S4 coordination
+
+* **Snapshot eviction (`PLAN_SELFPLAY.md:90-91`):** Never evict a new snapshot for *beating* its predecessor. Evaluate each candidate `S_new` over `K = 20` matches against its nearest active predecessor `S_prev`: discard `S_new` if it loses `> 95%` (`<= 1/20` wins); if `S_new` wins `> 95%` (`>= 19/20` wins), **keep `S_new` and evict `S_prev`** (never evict an anchor). Set explicit PFSP probability floor `>= 0.05` (uniform mix floor) over active pool members.
+* **Anchor share & Alarm #3 (`PLAN_SELFPLAY.md:88, 117, 121, 144-145` + `DECISIONS.md:824-836`):** Raise anchor share from `10%` to **`25%`** (`~125` anchor matches in the first 500 matches, filling the 100-anchor-match primary metric inside S3's 500-match no-alarm window, and `~250` in 1,000 matches). Restrict Alarm #3 (`kills or rooms collapse while win rate holds`, `DECISIONS.md:836`) to trailing **anchor matches** (`>= 50` anchor matches) rather than pooling 90% self-play against changing snapshots against the fixed S2 baseline.
+* **Replay `episode_id` stacking mask (`PLAN_SELFPLAY.md:98`):** Store `(episode_id, step_idx, room_id, obs, action, reward, done, slot, opp_id)` per frame; on `k`-frame stack sampling, clamp any `j < idx` with `episode_id[j] != episode_id[idx]` to the first frame of `episode_id[idx]` (never crossing match boundaries or S4 instances), and zero bootstrap at terminal `done`.
+* **Timeout observation (`PLAN_SELFPLAY.md:51, 74, 108`):** Include `t_remaining / T_max` in `[0, 1]` inside `agent.py`'s observation vector so the timeout penalty `r_T = -0.5` is Markovian.
+* **Dynamic slot & attack-direction canonicalization (`PLAN_SELFPLAY.md:84, 92-94`):** Randomize learner slot **50/50** between P1 and P2 across matches (replacing P1-only training at `:84`). Canonicalize `dx`, `facing`, `r_room`, and `advance`/`retreat` keys (`slots.py`) using the **S-1-measured slot attack direction `dir_of[slot] in {+1, -1}`** (not `slot == 1` or reflection around an assumed `X_MAX`), verified by a unit test on live S-1 P1/P2 spawns.
+* **S4 coordination (`PLAN_SELFPLAY.md:102-113, 147-148`):** Specify single-process `roll.py` for S0–S3 and multi-`iid` async collection inside one learner process (or a disk actor-to-learner queue) for S4 before launching `> 1` instance.
+
 
 
