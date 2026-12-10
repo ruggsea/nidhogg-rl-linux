@@ -345,3 +345,17 @@ ssh -o ConnectTimeout=8 pippi 'd=$(ls -t ~/nf-p/pau86/results/runs | head -1); p
 **The watchdog changed (2026-12-07T23:49Z).** The orchestrator-side watchdog now waits for **two consecutive
 missing passes** before it restarts the display, so it no longer interrupts a cycle in progress. A restart
 therefore means two passes saw no viewer, not one.
+
+## 2026-12-10T20:07Z (21:07 CET) — old trainer stopped, inst/0 freed for S-1
+
+Orchestrator 21:12 ruling: the old `train_win.py` trains the deleted design and S-1 needs `inst/0` and its `online.log`.
+Checked first: the trainer's game (pid 3359126) ran with `WINEPREFIX=/home/ruggsea/nf-p/pau86/inst/0/pfx/` and `DISPLAY=:88`, so it did use inst/0.
+
+| item | value |
+|---|---|
+| trainer | pid 3041773, `train_win.py --instances 1 --gens 8 --pop 2 --reps 3 --window 45 --init`, up 2 h 38 m |
+| run dir | `pau86/results/runs/20261210-172758-p3041773` |
+| final rows | **30** `episodes.jsonl`, **13** `arrays.jsonl` (both last written 20:05:52Z; counted before and after the stop, unchanged) |
+| `train_win.py` md5 | `031c8068bda76e2b5800aa18c36ac2dc` (farm file, same before and after) |
+| how it stopped | the loop wrapper (pids 2413947, 2413945) got SIGTERM first so nothing relaunches; trainer 3041773 was already gone when its own SIGTERM went out (`No such process`, ~20:07:00Z; the loop log's last line is cycle 8's acquire at 20:06:33Z), so I do not know whether it exited by itself or died with the cycle; its stall watcher 3041922 was gone too |
+| left running on purpose | game 3359126 + Xvfb :88 (S-1 uses them); nothing from `train_win`/`run_train_loop`/`stall_watch` remains (`ps` after) |
