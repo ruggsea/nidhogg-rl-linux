@@ -155,5 +155,50 @@ Note: `league/{fsm,sampler,s1_signals}.py` do **not** import `fast_state.py` (`s
 4. **Match-end dead code and unrecorded S-1 baselines (`:34, 133-142, 174-208, 255`):**
    * `END_ROOM_SLOT = {32: 1, 26: 2}` (`:34`) is assumed rather than measured, `winner_banner()` (`:133-142`) is uncalibrated and never called, `enter_from_lobby_or_any` returns `spawn` and `:255` discards it (so spawn `x` is unrecorded), and `match_outcome()` (`:174-181`) is unused, breaks if `0` flickers between `32`/`26` and `20` (`[..., 32, 0, 20]`), returns `1`/`2` instead of `"P1"`/`"P2"`, and stops on the first `cur == 20` in `room_seq`.
 
+## 2026-12-10T21:38Z — S-1 Gate Grading Checklist (one-pass PASS/FAIL rubric: `e5b0d2f` + `87084ae` + `1a90758` + `3835740` + `5d72dcb`)
+
+When `nid-engineer` reports S-1 results, grade against every row below in one pass. **PASS** requires every item in §§1–6 to hold on committed code and saved run artifacts; any single miss or uncaught planted fault is **FAIL-STOP** (no S0 or `league/{agent,league,roll}.py` code runs).
+
+### 1. Submission & hygiene prerequisites
+
+* [ ] Exact `pippi` command(s), commit hash, and run directory (`npz` / `json` / PNG screen grabs / `online.log` copy) provided so `nid-critic` can re-run or verify from disk.
+* [ ] No `league/agent.py`, `league/league.py`, or `league/roll.py` exists yet (`DECISIONS.md` `e5b0d2f`).
+* [ ] Untracked `code_pau/tools/cpu_probe.py` retired; `code_pau/tools/fixtures/screens/` retired or explicitly asserted in S1 (`87084ae`).
+* [ ] Grading/measurement scripts exit `0` only on full pass and **`!= 0`** on any failed count, missing sample, or uncaught planted fault (`87084ae`, `5d72dcb`).
+
+### 2. Reader & instrumentation defects resolved (`1a90758` + `3835740` + `c5520e9` + `5d72dcb`)
+
+* [ ] **No `b"\0" * 512` zero-fill or silent dropout masking (`1a90758`, `5d72dcb`):** failed/short `n.memory()` reads carry an explicit `valid` mask or dropout counter rather than zero bytes (`s1_signals.py:231, 273`) or silent skips without accounting (`s1_measure.py:339, 358, 410`), and empty `samples` cannot crash (`raw_arr` `IndexError`).
+* [ ] **`fsm.py` `online_log()` defects resolved (`3835740`):** handles `online_prev.log` rotation, `Nidhogg ... started ...` launch header, `(inode, offset)` tailing, cold-launch missing-file guard, AM/PM + midnight-rollover parsing (`H:MM:SS`), and explicit monotonicity checking (cannot ignore backward jumps like `1:57:10 -> 1:51:45`).
+* [ ] **`Fighters` / record-reader defects resolved (`3835740`, `5d72dcb`):** pins `(addr, initial_id, type_word)` at `+0xB4`/`+0xB8`, enforces `sane()` with reconciled `id` bound (`<= 200000` in `identity.py:152` vs `<= 400000` in `fsm.py:83` / `s1_signals.py` / `s1_measure.py:477`), does not drop jumpers via one-shot `FLOOR` filtering (`fsm.py:94-97`), and proves P1/P2 role-to-type binding by key response (`delta > 0` for both slots, not assumed `{1: 155, 2: 244}` or `max` on zero delta).
+* [ ] **Room flicker & `/tmp` / `n.state` hazards resolved (`3835740`, `c5520e9`, `5d72dcb`):** filters transient `0` (`__Setup`) and `None` before `outcome_events.round_boundary` and `match_outcome` (`TransitionWatcher` `:103`, `sampler.py:53-55`), scopes `/tmp/` dumps by `pid`/`iid` (no `/tmp/s1_%x.bin`, `/tmp/s1_sm_%x.bin`, `/tmp/nid_pyroom.bin` collisions), checks `st.seq` advancing if `n.state(pid)` is ever read (`5d72dcb`, `c5520e9`), and verifies watch tick/seq freshness (`u[1..4]`).
+* [ ] **Signal-driver hygiene (`1a90758`, `5d72dcb`):** GO-arrow / winner-banner pixel thresholds calibrated with pixel margins saved; multi-attempt `rows` cleared on `stage()` before `press_split`; `auto` mode does not deadlock when initial `arrow` is `None`; `--discover` split is stratified balanced across `P1->P2` and `P2->P1`; `free` staging guards `None` return (`s1_measure.py:395-396`).
+
+### 3. Signal 1 — Room transitions (`e5b0d2f` + `87084ae`)
+
+* [ ] `online.log` agrees with memory `room_index` (`outcome_events.round_boundary`, `0`-filtered) on **every transition** across menus and arena rooms (**`0` mismatches**; `TransitionWatcher` `mem_ev` vs `log_ev` actually saved and graded).
+* [ ] Wall-clock flush lag (`online.log` vs memory transition): **median <= 200 ms** and **p95 <= 500 ms**.
+* [ ] `online.log` timestamps are **monotone non-decreasing** across the session (`0` unexplained backward jumps).
+* [ ] **Planted fault #1 (`log_vs_index_mismatch` / `stale_log`) — `3/3` caught (`exit != 0`):** (a) stale `online_prev.log` / pre-`t_start` lines, (b) swapped room map IDs (e.g. `28 <-> 30`), (c) dropped transition line from `online.log`; exact failing tag printed for each.
+
+### 4. Signal 2 — Death (`e5b0d2f` + `87084ae`)
+
+* [ ] **10 P1-kills-P2 + 10 P2-kills-P1 (`20/20` total):** chosen death field (`have154`/`have242` `1 -> 0` or mapped death field, pinned per slot) fires on **victim only** in **`20/20`** (`10/10` + `10/10`).
+* [ ] **10 kill-free intervals (`>= 5.0 s` each with movement, jumps, whiffs):** **`0/10`** false fires on the chosen death field **and** `kill_seen_on_screen == False` verified and graded on **`10/10`**.
+* [ ] **Planted fault #2 (`wrong_slot_attribution`) — caught (`exit != 0`):** re-evaluating the **same** chosen death detector with swapped slot attribution (`addr[1] <-> addr[2]` or `3 - vic`) on the `20` kill trials drops victim fires **`20/20 -> 0/20`** (`0/10 + 0/10`), puts attacker fires at **`20/20`**, and exits non-zero (`planted_wrong_slot_caught`).
+* [ ] *(If no field achieves `20/20 + 0/10 + fault`, S-1 records dropping `r_kill` (`r = r_room + r_T`, `PLAN_SELFPLAY.md:80`) in writing rather than using a proxy.)*
+
+### 5. Signal 3 — Match end (`e5b0d2f` + `87084ae`)
+
+* [ ] **10 decided matches (`5` P1 + `5` P2 reaching end room, real wins, not forfeits only):** blind screen label of the winner (`rMatchStats`) written to disk **before** reading the event record (`online.log` / room index); event-record reader outputs `"P1"` / `"P2"` matching ground truth on **`10/10`** (`5/5` + `5/5`, `0` misreads).
+* [ ] **5 undecided / in-progress intervals (including `>= 1` Escape/pause abort):** event-record reader returns **`"unknown"`** on **`5/5`** (`0` guessed winners).
+* [ ] **Planted fault #3 (`swapped_endroom_or_winner`) — caught (`exit != 0`):** swapping slot-to-end-room mapping (`P1_end <-> P2_end`) or inverting the winner rule on the `10` decided matches drops agreement **`10/10 -> 0/10`** and exits non-zero (`planted_endroom_swap_caught`).
+
+### 6. Baseline measurements recorded on disk (`e5b0d2f` + `87084ae`)
+
+* [ ] **(a) Slot end-room map:** measured `room_index` sequences and room names per slot (`rCastleLeft*` / `rCastleRight*` -> `rMatchStats (20)`).
+* [ ] **(b) Spawn `x` per slot in `rCastleCenter (29)`:** settled spawn `x` values and tolerance for P1 and P2 (saved, not discarded).
+* [ ] **(c) Match durations & runner timeout:** all `10` wall-clock match durations (`rCastleCenter` start -> end room) recorded to set the S2 runner timeout.
+
 
 
