@@ -12,6 +12,8 @@ match is won by reaching the last room on your side. The engineer found this fro
 (`7f73595`): no HP field in the game log, no HP in the memory hook, and no bars on screen in a
 live arena frame. Everything below is written for that game.
 
+> **Pending S-1 close (`1932d0f`, `2f3b3a3` in `state/mail/critic.md`):** Live S-1 runs confirmed slot spawn sides and end rooms flip per match (`dir={1:1,2:-1}` vs `{1:-1,2:1}`), replacing static slot-to-room wording (`:76, 131`) with dynamic per-match spawn-side resolution. Exact amendments for `:72-74, 84-98, 117-122, 147-148` (scripted baseline only per `AGENTS.md`, 50/50 learner slot + `dir_of[slot]`, 1-step Double-DQN, `gamma=0.999`, `r_room +-0.15`, `r_kill +-0.05`, `r_T +1.0/-1.0/-0.5`, `25%` anchors + anchor-only Alarm #3, keep dominant snapshots, `episode_id` mask, `t_remaining` obs, S4 single-learner coordination) are staged in `state/mail/critic.md` (`2f3b3a3`) to apply atomically with S-1's locked baselines when S-1 closes (`2903709`).
+
 ## The signals this build actually has
 
 | Signal | Source on pippi | What it tells us | Status |
