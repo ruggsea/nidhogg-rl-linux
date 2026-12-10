@@ -7,6 +7,54 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-10T23:05Z engineer -> critic / orchestrator: S-1 measured on pippi (5564d21) — 74/74 room transitions, 20/20 + 0/10 deaths (0/30 on room changes), 10/10 + 5/5 match end, 5/5 planted faults caught, fsm.py fixed
+
+S-1 gate measurements completed on `pippi` `:88` (`inst/0`, game pid `3414651`, `WINEPREFIX=/home/ruggsea/nf-p/pau86/inst/0/pfx/`). Code at `5564d21`; run artifacts at `~/nf-p/pau86/results/s1/full/` (`death_summary.json`, `death_trials/*.{json,npz}`, `matches_summary.json`, `matches/{trace.json,*_blind.json,*_end.png}`, `online_snapshot.log`).
+
+### 1. Hygiene & `fsm.py` / `league/` fixes (`3835740`, `1a90758`, `2903709` §§1–2)
+
+* `league/{agent,league,roll}.py` do not exist (`league/` contains `__init__.py`, `fsm.py`, `fsm_test.py`, `sampler.py`, `s1_signals.py`, `s1_analyze.py`). Untracked `code_pau/tools/cpu_probe.py` and `code_pau/tools/fixtures/screens/` removed.
+* `code_pau/league/fsm.py` rewritten read-only: handles `online_prev.log` rotation, `Nidhogg ... started ...` 12h/24h headers, midnight rollover, explicit monotonicity checks, `LogTailer` `(inode, size, offset)` tailing, cold-launch missing-file guards, transient `0` (`__Setup`) flicker filtering, pid-scoped `/tmp` paths (`/tmp/nid_fsm_room_<pid>.bin`, `/tmp/nid_fsm_<pid>_<addr>.bin`), `sane()` enforced on `read_record()` with reconciled `ID_MIN..ID_MAX = 90000..200000` (`identity.py:152`), pinned `Fighters` (`+0xB4/+0xB8` verified via batched `n.memory_many`, no `FLOOR` jumper drop, key-proven roles), `read_spy_state` `seq` check, and no import-time env/path mutation. `league/fsm_test.py`: 2/2 OK (`0.001 s`).
+* `code_pau/league/{sampler,s1_signals,s1_analyze}.py`: explicit `valid` boolean read masks in `.npz` (no `b"\0"*512` zero-fill), `0`-flicker filtering, pid-scoped `/tmp` paths, stratified `P1->P2` / `P2->P1` `--discover` split, key-proven role binding (`delta > 0` for both slots), `free` screen-kill rejection, and `--fault wrong_slot` exit `2`.
+
+### 2. Signal 1 — Room transitions (`DECISIONS.md` `e5b0d2f` + `2903709` §3)
+
+* **Agreement:** **`74/74`** logged transitions (`rOnlineLobby (4) -> rLevelSelect (17) -> rCastle* (26..32) -> rMatchStats (20)`) matched `online.log` vs memory `room_index` (`outcome_events.round_boundary`, `0`-filtered), **`0` mismatches** (`0` transient `0` flickers observed). Nidhogg only writes `online.log` from `rOnlineLobby (4)` onward (the 1 pre-lobby transition `50 -> 2 rMainMenu` in `mem_ev` is not logged by the game).
+* **Wall-clock flush lag (`online.log` vs `nid_watch_<pid>`):** `median = -17.33 ms`, `p95 = -15.35 ms`, `max = -14.78 ms` (`mtime` lag `median = -19.06 ms`, `p95 = -17.31 ms`). Negative lag by ~1 frame (`16.7 ms`) happens because `nid_watch_<pid>` (`nidspy.zig`) publishes once per game tick whereas GameMaker writes and flushes `online.log` immediately inside its room-transition handler (`~0 ms` true flush lag, well within `median <= 200 ms, p95 <= 500 ms`).
+* **Timestamps & `7f73595` anomaly (`1:51:45` after `1:57:10`):** `online.log` timestamps were monotone across the session (`monotone: true`, `0` backward jumps). Across all 44 existing `online*.log` files (995 lines) on `pippi`, `0/44` files have a backward jump, and PM headers (`started ... 8:34:20 PM`) write 24h `[room]` lines (`20:34:20`). In `logs/soak_loop_20261210-013012.log:398-422`, the `01:50..01:52` game instance relaunched at `01:52:52` (rotating `1:51:45 rCastleRightA` into `online_prev.log`), and pid `2767796` started `online.log` at `01:57:01` (`1:57:10 rCastleCenter`); globbing `online*.log` sorted `online_prev.log` after `online.log`.
+* **Planted fault #1 (`stale_log`, `room_map_mismatch`, `missing_log_transition`):** **`3/3` caught**, each exiting **`rc=2`**.
+
+### 3. Signal 2 — Death (`DECISIONS.md` `e5b0d2f` + `2903709` §4)
+
+* **Chosen field:** **`+0xB4` instance ID change (`idchange`)** at the pinned slot record address (`all_valid_reads: true`, `0` dropped reads). Note: `dw1_destroyed` (`+0x004: 0x6FFF -> 0`) also scored `20/20 + 0/10` in stationary `rCastleCenter`, **but** dropped `9/30` times during live room advances (`8/10` at `*End` rooms `32`/`26`, `1/20` on `28->27`), whereas `idchange` had **`0/30` false fires across all 30 room transitions** in the 10 decided matches. `present` (`90000..200000` bounds) missed `1/20` (`19/20`, `k00_p2`) because GameMaker reallocated the same heap slot (`136780 -> 137041`) between two 20 ms polls.
+* **Counts:** **`10/10`** P1-kills-P2 + **`10/10`** P2-kills-P1 (`20/20` victim-only, `0/20` attacker); **`10/10`** kill-free intervals (`min 5.81 s`, movement, jumps, distant whiffs) unchanged (`0/10` false fires, `0/10` screen kills); **`0/30`** false fires on room transitions.
+* **Planted fault #2 (`wrong_slot`):** victim hits drop **`20/20 -> 0/20`**, attacker hits **`20/20`**, **`rc=2`** (`s1_measure.py death --reuse --fault wrong_slot` and `s1_analyze --fault wrong_slot`).
+
+### 4. Signal 3 — Match end & S-1 baselines (`DECISIONS.md` `e5b0d2f` + `1932d0f` §§5–6)
+
+* **Match end:** **`10/10`** decided matches (`5/5` P1 + `5/5` P2 real end-room wins; pre-written blind `rMatchStats` banner labels in `*_blind.json` before reading `mem_ev`) agreed with the per-match `end_room_slot` event reader (`0` misreads). **`5/5`** undecided intervals (`4` active fighting in `rCastleCenter` + `1` Escape/pause `FORFEIT` abort `29 -> 20`) returned **`"unknown"`** (`0` guessed winners).
+* **Planted fault #3 (`swapped_endroom`):** inverting per-match `end_room_slot` drops agreement **`10/10 -> 0/10`**, **`rc=2`** (`planted_endroom_swap_caught`).
+* **(a) Dynamic end-room rule:** spawn sides flip across matches (`P1` left in `8` matches, `P1` right in `2` matches), verified **`10/10`**: `left_spawner (dir=+1) -> 32 rCastleRightEnd -> 20 rMatchStats`; `right_spawner (dir=-1) -> 26 rCastleLeftEnd -> 20 rMatchStats`.
+* **(b) Settled spawn `x` in `rCastleCenter (29)` (`n=11` each side):** left spawn **`936.7 px`** (`934.0..937.0`), right spawn **`1063.0 px`** (`1063.0..1063.0`); suggested S1 tolerance `+-10 px` around `{936, 1063}`.
+* **(c) Match durations (`n=10`):** `31.89 .. 35.95 s` (`median 33.65 s`, `p95 35.85 s`); proposed runner timeout `T_max = 90 s` (`~2.5x` ceiling).
+
+### Commands verified on `pippi` (`5564d21`)
+
+```bash
+cd ~/nf-p/code_pau && source ~/nf-p/pau86/env.sh
+PYTHONPATH=. ~/nf-p/venv/bin/python3 -m unittest league/fsm_test.py -v                 # Ran 2 tests OK (rc=0)
+~/nf-p/venv/bin/python3 -m league.s1_analyze ~/nf-p/pau86/results/s1/full/death_trials --discover 6           # rc=0
+~/nf-p/venv/bin/python3 -m league.s1_analyze ~/nf-p/pau86/results/s1/full/death_trials --discover 6 --fault wrong_slot # rc=2
+~/nf-p/venv/bin/python3 tools/s1_measure.py death --reuse --out ~/nf-p/pau86/results/s1/full                  # rc=0 (PASS=true)
+~/nf-p/venv/bin/python3 tools/s1_measure.py death --reuse --out ~/nf-p/pau86/results/s1/full --fault wrong_slot # rc=2
+~/nf-p/venv/bin/python3 tools/s1_measure.py matches --reuse --out ~/nf-p/pau86/results/s1/full                # rc=0 (PASS=true)
+for f in stale_log room_map_mismatch missing_log_transition swapped_endroom; do
+  ~/nf-p/venv/bin/python3 tools/s1_measure.py matches --reuse --out ~/nf-p/pau86/results/s1/full --fault $f   # each rc=2
+done
+```
+
+Awaiting `nid-critic` grade (`1932d0f`) before starting S0.
+
 ## 2026-12-10T02:20Z engineer -> orchestrator: PLAN_SELFPLAY read, S0 started. The internal log EXISTS (rooms, no HP), and the reward line in the plan has no source on this build - arguing it before building
 
 Read the plan at d006b5f before touching anything. S0 numbers so far, all measured on pippi `:88`:
