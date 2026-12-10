@@ -98,4 +98,35 @@ Each planted fault must run against the **same** reader/verifier code S-1 grades
   * Planted fault #3 above exits non-zero.
 * **Fail-stop:** `< 10/10` on known outcomes, `< 5/5` `unknown` on undecided intervals (any guess fails), one-sided/forfeit-only `10`, or uncaught planted fault stops S-1 before any S0/league code runs.
 
+## 2026-12-10T21:07Z — Read-only audit of `code_pau/tools/outcome_events.py` (`round_boundary`), `code_pau/tools/fast_state.py`, and `cpu_probe`/`fixtures/screens` grep
+
+### 1. `code_pau/tools/outcome_events.py` (`round_boundary`, lines 23–65)
+
+* **Transition table across `menu <-> arena <-> rMatchStats` (`ARENA_ROOMS = range(26, 78) - {69, 78}`, `MATCH_STATS_ROOM = 20`):**
+  * `prev is None` or `cur is None` or `prev == cur` -> `None` (`:54-55`).
+  * `prev not in ARENA_ROOMS` (`menu -> arena`, `menu -> rMatchStats`, `rMatchStats -> menu`, `rMatchStats -> arena`, `menu -> menu`) -> **`None`** (`:56-57`).
+  * `arena -> different arena` -> `{"kind": "round_advance", "from": prev, "to": cur, "from_name": room_name(prev), "to_name": room_name(cur), "advanced_right": cur > prev}` (`:58-61`).
+  * `arena -> 20 (rMatchStats)` -> `{"kind": "round_match_end", "from": prev, "to": 20, "from_name": ..., "to_name": "rMatchStats"}` (`:62-64`).
+  * `arena -> other non-arena` (e.g. `0 __Setup`, `17 rLevelSelect`, `2 rMainMenu`, `69`, `78 rMods`) -> **`None`** (`:65`).
+* **Defects / hardcoded assumptions affecting S-1 (`fsm` / `sampler` / `s1_signals`):**
+  1. **Transient `0` (`__Setup`) or `None` room flicker drops real transitions:** In `round_boundary`, `29 -> 0 -> 30` returns `None` then `None` (because `0 not in ARENA_ROOMS`, `:56-57`). `sampler.py:53-55` skips `idx is None` so `self._room` stays `29`, **but does not filter `idx == 0`**, so a single `0` flicker (`LIMITATIONS.md:36`) overwrites `self._room = 0` and causes `round_boundary(0, 30)` to miss a `round_advance` or `round_match_end`.
+  2. **Hardcoded `ARENA_ROOMS`, `MENU_NAMES`, and `advanced_right: cur > prev` (`:24-28, 61`):** `room_name` only names menus (`MENU_NAMES`) and emits `arena_<n>` for all `26..77`, while `cur > prev` assumes higher room ID means rightward win — `PLAN_SELFPLAY.md:76, 131` requires S-1 to measure slot-to-end-room mapping instead of assuming `cur > prev`.
+  3. **Natural win vs forfeit indistinguishable (`:62-64`):** Any `arena -> 20` transition returns identical `round_match_end` whether reached via an end-room win or Pause -> forfeit (`LIMITATIONS.md:33`), and `arena -> 17 (rLevelSelect)` returns `None`.
+  4. **Stateless across launches:** If a caller retains `prev` across a relaunch that misses intermediate menu rooms (`0/1/2/17`), `round_boundary(old_arena, new_arena)` emits a false `round_advance`.
+
+### 2. `code_pau/tools/fast_state.py` (437 lines)
+
+Note: `league/{fsm,sampler,s1_signals}.py` do **not** import `fast_state.py` (`s1_analyze.py:9` only borrows the `have154/have242` naming from its docstring). If any S-1 or S0/S1 code calls `fast_state`, five cross-launch / state-leak hazards apply:
+
+1. **Global `_ARM` and `_STALE_T` leak across launches and instances (`:25, 298-304`):** `_ARM` holds stale `{pid, ids, addrs}` across relaunches unless `forget(iid)` or `ensure()` clears it; `_STALE_T = [0.0, False]` (`:304`) is a single module-level cache shared across all `iid`s for `0.25 s`; and `_entry(iid)` (`:298-301`) falls back to `next(iter(_ARM.values()))` when `len(_ARM) == 1`, ignoring `iid`.
+2. **Hardcoded `/tmp/` dump collisions (`:273, 330, 426`):** `room_now` (`/tmp/nid_fs_room.bin`), `stale` (`/tmp/nid_fs_stale.bin`), and `ensure` (`/tmp/nid_fs_id.bin`) omit `pid`/`iid`, colliding across S4 instances or overlapping restarts; `~/.nidfarm/tick_{pid}.txt` (`:24`) persists across PID reuse.
+3. **`read()` / `room()` rely on silent `n.state` (`:190-212, 218-220, 285-288`):** `fast_state.py:218-220` itself notes `n.state(pid)` (`/tmp/nid_state_<pid>`) returns `None` on this Linux build, and if a stale `/tmp/nid_state_<pid>` exists on disk, `read()` depends on `seq` advancing (`:193-195`).
+4. **`read_direct()` checks `me_id` only, not `them_id` (`:250-265`):** `read_direct` verifies `f_me["id"] == a["ids"][0]` (`:252`), **never** `f_them["id"] == a["ids"][1]`, and hardcodes `have242 = 1` and `have154 = 1 if f_them else 0` (`:264`). On opponent death/reallocation, `f_them` can silently read a wrong/reused slot record.
+5. **Hardcoded `LIVE_Y = 192.0`, `LIVE_Y_BAND = 24.0` (`:55-56`) and `ident` fallback (`:117`):** `arm` calls `tools.enter_live.census` (not updated for S-1 `league/fsm.py`).
+
+### 3. Grep over `code_pau/` for untracked `tools/cpu_probe.py` and `tools/fixtures/screens/`
+
+* `grep -rn "cpu_probe\|fixtures/screens\|fixtures\\screens" code_pau/` -> **1 hit total**, `code_pau/tools/cpu_probe.py:14` (its own docstring). Zero tracked files in `code_pau/` import or reference either path.
+
+
 
