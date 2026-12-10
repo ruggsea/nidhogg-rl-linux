@@ -1,87 +1,50 @@
-# nidhogg-pau
+# nidhogg-pau (`nid-league`)
 
-Train an agent in **real Nidhogg** (memory reads + key injection — no simulator, no vision).
-**Build only on Pau’s Linux stack:** `nidstate.enter_match_v2` = **MULTIPLAYER / local versus (2P)**,
-not SINGLE PLAYER → TRAINING → CPU partner. **This Mac is a git / state / claims mirror only.**
-Game + probes + training run on the Linux farm.
+Self-play RL on **real Nidhogg** (`pippi` `:88`, Proton/Linux — memory reads + key injection, no
+simulator). **Build only on Pau's multiplayer stack:** `nidstate.enter_match_v2` (local 2P versus,
+never `TRAINING`-vs-CPU) + `nidlinux` spy + `online.log`. **This Mac is a git/state/claims mirror
+only; never launch or train the game here.**
 
 | | |
 |---|---|
-| **Farm** | `pippi`: `~/nf-p/pau86` + `~/nf-p/code_pau` + `~/nf-p/venv` |
-| **Pau map** | `docs/PROVEN.md` + `nidstate.py` / `nidlinux.py` |
-| **Status now** | `state/mail/mission_status.txt` |
-| **Protocol** | `docs/PROTOCOL.md` (ML Experiment Protocol; binding) |
-| **Work list** | newest `## Critic plan` in `state/mail/engineer.md` |
-| **Integrity** | No real training (>1 gen) until I1–I4 on the **versus** path. |
+| **Plan** | [`PLAN_SELFPLAY.md`](PLAN_SELFPLAY.md) (`nid-league`: S-1 passed -> S0 plumbing) |
+| **Start here** | [`docs/README.md`](docs/README.md) (10-minute guide) & [`docs/STATE.md`](docs/STATE.md) |
+| **Stage gates & locks** | [`DECISIONS.md`](DECISIONS.md) (S-1..S4 gates, pathology alarms, S-1 baselines) |
+| **Protocol** | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) (binding ML Experiment Protocol) |
+| **Pau map & rooms** | [`docs/PROVEN.md`](docs/PROVEN.md), [`docs/ROOM_NAMES.md`](docs/ROOM_NAMES.md), [`code_pau/nidstate.py`](code_pau/nidstate.py) |
+| **Farm (`pippi`)** | `~/nf-p/pau86` + `~/nf-p/code_pau` + `~/nf-p/venv` |
+| **Work & reviews** | [`state/mail/engineer.md`](state/mail/engineer.md), [`state/mail/critic.md`](state/mail/critic.md) |
+| **Archives** | [`docs/history/INDEX.md`](docs/history/INDEX.md) (35 superseded pre-league docs/logs verbatim) |
 
-noVNC (Pau): `ssh -L 6088:localhost:6088 pippi` → http://127.0.0.1:6088/vnc.html  
-(x11vnc on `:88` / port 5988; websockify 6088 already on farm)
-
-> **Off-track / do not build on:** Mac Steam `train_win`, TRAINING-menu/`run_entry`/partner_downs
-> I1 probes, PLAN15 as “training works”, `.claude/worktrees/step01-rescope` docs (SUPERSEDED).
-> See `AGENTS.md`, `LIMITATIONS.md`, `docs/REPO_SCORE.md`.
+noVNC (`:88`): `ssh -L 6088:localhost:6088 pippi` -> <http://127.0.0.1:6088/vnc.html>
 
 ---
 
-## The policy network
-
-![policy network](docs/nn_diagram.png)
-
-Mermaid version: [`docs/nn_diagram.md`](docs/nn_diagram.md). Generated from `neuro.py` by
-`tools/nn_diagram.py` (PNG/SVG) and `tools/nn_mermaid.py` (Mermaid).
-
-## How it works (farm)
+## Architecture (`code_pau/league/`)
 
 ```
-┌────────────────────────┐         ┌───────────────────────────┐
-│ Nidhogg (Linux / proot)│         │ Python trainer (code_pau) │
-│  nidlinux + state spy  │──state──▶  train_win.py / neuro.py  │
-│  key injection         │◀─keys────  fitness → GA             │
-└────────────────────────┘  /tmp     └───────────────────────────┘
+┌─────────────────────────────┐         ┌───────────────────────────────────────┐
+│ Nidhogg (pippi :88, Wine)   │         │ code_pau/league/ (single-process S0-3)│
+│  online.log + ROOM_OFF (4B) │──state─▶│  fsm.py (LogTailer + pinned Fighters) │
+│  +0xB4/+0xB8/+0xEC/+0xF0    │         │  slots.py (dir_of[slot] canonical)    │
+│  nidspy XTEST / xdotool     │◀─keys── │  agent.py (Double-DQN 1-step, g=0.999) │
+└─────────────────────────────┘         └───────────────────────────────────────┘
 ```
 
-State and commands are plain files in `/tmp` on the farm (`nid_state_<id>.txt`,
-`nid_keys_<id>.txt`, `nid_insts_<id>.txt`, …). Durable bridge:
-`code_pau/tools/nid_state_bridge.py`.
-
-| File | Role |
-|---|---|
-| `train_state.py` | Launch, enter Training match, read state, send keys |
-| `neuro.py` | 8→32→16→7 network (tanh), GA, seed policies |
-| `train_win.py` | Episode loop, reward, generational training |
-| `evaluate.py` | Win-rate measurement |
-| `NOTES.md` | Lab notebook (incl. 2026-11-26 Linux/integrity) |
-| `docs/REPO_QUALITY.md` / `REPO_SCORE.md` | Critic-owned quality bar |
-
-## Design decisions worth knowing
-
-* **Memory, not vision.** Fighter x/y from process memory; exact, no permissions theatre.
-* **Training menu, not `room_goto`.** Direct room jumps yield an inert CPU; menu path yields a live opponent.
-* **I1 fighter identity is currently red.** PLAN15 p2 logs show me/them swapping and me==them samples — every me_x fitness is suspect until the dose-response claim holds.
-* **Mac rewrite of train_state/train_win is blocked** until stash-or-keep is decided (farm diffs live on pippi).
+* **Signals (S-1 verified, `5564d21`):** `online.log` + `ROOM_OFF` (`74/74` match, lag median `-17.33 ms` / p95 `-15.35 ms`, `45/45` logs monotone), death on `+0xB4` `idchange` (`20/20 + 0/10 + 0/30` on room changes), dynamic per-match spawn-side end rooms (`left->32`, `right->26 -> 20 rMatchStats`), spawn `x` `{936.7, 1063.0} +- 10 px`, `T_max = 90 s`.
+* **Reward & RL:** `r_room = +-0.15` (or PBRS `gamma*Phi(room') - Phi(room)` with `Phi(terminal) = 0`), `r_kill = +-0.05`, `r_T = +1.0 / -1.0 / -0.5`; 50/50 P1/P2 learner slot randomization, `25%` anchors (scripted baseline + S2 anchor), PFSP floor `>= 0.05`, `episode_id`-masked stack, `t_remaining / T_max` observation.
+* **Legacy `train_win.py` / `neuro.py` / `TRAINING`:** stopped (`fb8f31d`); kept only for recorded historical claims (`docs/STATE.md` item 4). Nothing new goes in `train_win.py`.
 
 ## Repo layout
 
 ```
-docs/          STATE, EXPERIMENTS, REPO_QUALITY/SCORE
-state/mail/    mission_status, engineer.md (Critic plan), briefs
-tools/         claim.py, plan.py, doctor, farm helpers
-NOTES.md       chronological notebook
-legacy/        abandoned approaches
+PLAN_SELFPLAY.md     Active nid-league design and S-1..S4 stages
+DECISIONS.md         Stage gates, pathology alarms, locked S-1 numbers
+LIMITATIONS.md       Open and standing measurement limits
+code_pau/league/     Active nid-league modules (fsm, fsm_test, sampler, s1_*)
+code_pau/tools/      S-1/S0 measurement tools (s1_measure.py, identity.py, ...)
+code_pau/docs/       Pau's upstream docs mirror (do not move; PRs target origin/main)
+docs/                Active guides (README, STATE, PROTOCOL, PROVEN, ROOM_NAMES)
+docs/history/        Verbatim pre-league archives indexed in docs/history/INDEX.md
+state/mail/          critic.md & engineer.md coordination channels
 ```
-
-## Historical Mac runbook (do not use)
-
-<details>
-<summary>Old Mac Steam / inject.dylib launch (superseded 2026-11)</summary>
-
-```bash
-# DO NOT RUN ON THIS MAC — farm only
-uv venv .venv && source .venv/bin/activate
-python3 train_win.py --instances 1 --gens 60 --pop 10 --window 60
-```
-
-Requirements that applied to the Mac era: Steam Nidhogg, muted via prefs only, at most two
-game processes, window parking. All of that is farm ops now — see `AGENTS.md`.
-
-</details>

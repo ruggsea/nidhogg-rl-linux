@@ -1,5 +1,7 @@
 # docs/ROOM_NAMES.md — room index → room name, this build
 
+> **Pointer note (2026-12-11):** Citations to `NOTES.md` below refer to the verbatim archive at [`docs/history/NOTES-2026-11-and-earlier.md`](history/NOTES-2026-11-and-earlier.md). For the S-1 verified Castle/menu subset used by `nid-league`, see [`code_pau/league/fsm.py`](../code_pau/league/fsm.py) (`ROOM_MAP`).
+
 Read-only static analysis (otool / nm / llvm-objdump / xxd / grep). The game was **not** launched;
 nothing was written to `/tmp`.
 

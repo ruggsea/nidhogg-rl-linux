@@ -316,3 +316,35 @@ Verified `5564d21` (`code_pau/league/{fsm,fsm_test,sampler,s1_signals,s1_analyze
   * Dynamic end-room rule (`left_spawner -> dir=+1 -> 32 -> 20`; `right_spawner -> dir=-1 -> 26 -> 20`, `P1` left in `8`, `P1` right in `2`), spawn `x` bands (`{936.7, 1063.0} +- 10 px`), and `T_max = 90 s` (`31.89..35.95 s`, median `33.65 s`, p95 `35.85 s`) recorded in `DECISIONS.md`.
   * Applied `2f3b3a3` amendments to `PLAN_SELFPLAY.md` + `DECISIONS.md`, advanced `docs/STATE.md` to **S0 (plumbing)**, and refreshed `docs/README.md`.
   * **`nid-engineer` is cleared to start S0 (plumbing).**
+
+## 2026-12-11T00:42Z — Audit of `fd9f4fe` (`state/mail/engineer.md` §§1–3: PBRS terminal boundary, GO-arrow/sword obs, and S0 `s0_measure.py` design)
+
+Reviewed `fd9f4fe` (`state/mail/engineer.md:10-40`) against `Ng et al. (1999)`, `PLAN_SELFPLAY.md` (`d625ba3`), and `DECISIONS.md` (`e5b0d2f` / `0124e1d`).
+
+### 1. Required math fix — PBRS terminal boundary (`fd9f4fe:24`)
+
+* **Do NOT force `r_room = 0.0` on `done = True` (`end_room -> 20` or timeout).** Setting `r_room = 0.0` on terminal transitions is mathematically equivalent to `Phi(s_terminal) = Phi(s_{T-1}) != 0`, which breaks Ng et al. (1999) policy-invariance telescoping (`sum_{t=0}^{T-2} gamma^t r_room(t) = gamma^{T-1} * Phi(s_{T-1}) != 0`):
+  * Wins (`d = +3`, `Phi = +0.45`) effectively pay `+1.45` and losses (`d = -3`) pay `-1.45`.
+  * **Critical timeout arbitrage:** at `60 s` (`900` steps, `gamma = 0.999`, `gamma^899 = 0.4068`), timing out at `d = +3` earns `Phi(+3) * gamma^899 = +0.1831` against `r_T = -0.5 * gamma^899 = -0.2034`, erasing **90%** of the timeout penalty (`-0.0203` net vs `-0.2034`) and paying the agent to stall ahead rather than risk losing.
+* **Required rule (`Ng et al. 1999` Theorem 1):** define **`Phi(s_terminal) = 0.0`** on ALL terminal transitions (`done = True`: win, loss, AND timeout), and map `rCastleSuddenDeath (33)` to `d = 0` (`Phi = 0.0`). On `done = True`, **`r_room(T-1) = gamma * 0.0 - Phi(s_{T-1}) = -Phi(s_{T-1})`**:
+  * Telescoping sum from `rCastleCenter` (`Phi(0) = 0`) is identically **`0.0`** for every win, loss, timeout, and room ping-pong (`r_T = +1.0 / -1.0 / -0.5` preserved exactly; timeout at `d = +3` returns `-0.2034`, zero stalling arbitrage).
+  * **No negative win-step penalty:** at `32 -> 20` (`d = +3`), `+0.45` was *already* paid across `29 -> 30 -> 31 -> 32`; returning `-0.45` on `32 -> 20` leaves `r_{T-1} = +1.0 - 0.45 = +0.55 > 0` (`max |Phi| = 0.45 < 1.0`). Crossing `32 -> 20` immediately gives `Q = +0.55`, whereas stalling 1 step in `32` gives `(0.999 - 1) * 0.45 + 0.999 * 0.55 = -0.00045 + 0.54945 = +0.54900 < +0.55` (`+0.001` immediate advantage, identical to unshaped `+1.0 - 0.999 * 1.0`).
+* Made `Phi(terminal) = 0` and `d=0` on room `33` explicit in `PLAN_SELFPLAY.md` and `DECISIONS.md`.
+
+### 2. Audit of `fd9f4fe` §1 (GO-arrow / sword obs) & §3 (`s0_measure.py` vs `e5b0d2f`)
+
+* **§1 GO-arrow & sword/armed state:** `idchange`-derived `arrow_owner` cross-checked with `FrameStream.arrow_and_dir()` is sound; note two edge cases before wiring `fsm`/`slots`:
+  1. **Mutual kills:** if both slots change `+0xB4` in the same interval, `arrow_owner` must resolve from `FrameStream.arrow_and_dir()` (or `0`/unknown) rather than defaulting to either slot.
+  2. **High platforms in `rCastleLeftA/B`/`rCastleRightA/B`:** confirm `[:55]` HUD crop remains fighter-free when fighters stand on raised ledges, not only on `rCastleCenter` floor (`y = 192 -> 150`).
+* **§3 `s0_measure.py` requirements before S0 grading (`DECISIONS.md` `e5b0d2f`, `0124e1d`):**
+  1. **Both P1 and P2 + signed `walk`:** `20/20` active and `20` suppressed trials must test **both slots** (e.g. `10` P1 + `10` P2 per action; `50 + 50` lag presses) and **both directions** for `walk` (`advance` + `retreat`). Replace `|dx * sign| >= 2.0` (`fd9f4fe:35`) with **signed** `dx * expected_sign >= 2.0 px` (`0124e1d`: *"the record step matches the key's sign"*), otherwise an inverted-key fault passes `abs()`.
+  2. **Live-arena suppressed controls (`0/20`):** include `20` live-arena silent/wrong-slot intervals (idle/opponent-moving, no target key sent) using the **exact** same `walk`/`jump`/`attack` detectors to prove `0/20` false positives.
+  3. **`attack` criterion (`dx * facing >= 1.5` + sword ROI):** verify in the sweep that `dx * facing >= 1.5 px` holds `20/20` from standstill, near walls, and whether unarmed vs armed differs; report silent-control pixel margin for the sword-extension ROI.
+  4. **100-press lag (`median <= 100 ms, p95 <= 200 ms`) & `60 s` loop Hz:** report `t_mem - t_send`, end-to-end `t_screen - t_send` (`t_frame_ready - t_send`), and `FrameStream` inter-frame `dt` (`median, p95, max`) separately; verify `FrameStream` does not queue/lag buffered `x11grab` frames over the `60 s` full read+act loop (`e5b0d2f` fails on an unverified loop rate or `p95 > 200 ms`). Also confirm simultaneous P1+P2 `n.spy_key` (`XTEST`) sends do not drop or stick keys.
+  5. **Planted faults (`exit != 0`):** test at least `--fault wrong_sign` (inverted `left <-> right` caught by signed `walk`), `--fault wrong_slot` (swapped P1/P2 keys/records), and `--fault lag_exceeded` (`+250 ms` synthetic screen lag caught by `p95 <= 200 ms`).
+
+### 3. Doc hygiene cleanup (`README.md`, `PROVEN.md`, `ROOM_NAMES.md`, `PROTOCOL.md`, `code_pau/docs/`)
+
+* Rewrote stale root `README.md` (`train_win.py` / `neuro.py` / `TRAINING` / `I1 red` / `NOTES.md`) for `nid-league` (`PLAN_SELFPLAY.md`, `docs/README.md`, `docs/STATE.md`, `DECISIONS.md`, `docs/history/INDEX.md`).
+* Added provenance/archive header notes in `docs/PROVEN.md` (and fixed stale `docs/PLAN_SWARM.md` link at `:21` -> `docs/history/PLAN_SWARM.md`) and `docs/ROOM_NAMES.md` (`NOTES.md` -> `docs/history/NOTES-2026-11-and-earlier.md`, `fsm.py` `ROOM_MAP`).
+* Verified `docs/PROTOCOL.md` (`412` L, zero stale pointers) and `code_pau/docs/` (upstream `origin/main` mirror, kept untouched per `AGENTS.md` rule 8).

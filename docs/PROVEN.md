@@ -1,5 +1,7 @@
 # PROVEN.md — Pau's proven memory map & state machine (extracted)
 
+> **Scope note (2026-12-11):** Active reference for `§1 enter_match_v2`, `§2b STATE_FMT`, and `§4` role-swap (`AGENTS.md`, `code_pau/nidstate.py`). Pre-league `§2`/`§3` score-tally/forfeit notes and `artemis` refs are superseded by [`PLAN_SELFPLAY.md`](../PLAN_SELFPLAY.md); archived refs (`docs/MEMORY.md`, `docs/PLAN_SWARM.md`) live in [`docs/history/INDEX.md`](history/INDEX.md).
+
 Reference extracted from Pau's tree at `~/pau-tree/`. Every claim cites **file:line** so the
 other worker can audit against the source. Pau's own summary of what is sure vs guessed lives in
 `docs/LAYOUT.md`; the raw lab provenance is `docs/workers/overnight.json` and `docs/MEMORY.md`.
@@ -18,7 +20,7 @@ Source files (all under `~/pau-tree/`):
 ## GIVENS — quick reference (consume, never re-derive)
 
 Terse form of the proven facts below, for a compacted worker that must recover everything
-without rediscovery. Corrections against `docs/PLAN_SWARM.md` are marked ⚠️.
+without rediscovery. Corrections against [`docs/history/PLAN_SWARM.md`](history/PLAN_SWARM.md) are marked ⚠️.
 
 | fact | value |
 |---|---|

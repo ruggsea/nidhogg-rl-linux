@@ -72,7 +72,7 @@ A timeout is not a special case: it is an episode that ends in a draw, then a re
 Only from game events, nothing else (locked at S-1 close in `DECISIONS.md`):
 
     r_room  = +-0.15 per room advanced toward our end vs lost                  (room index / online.log)
-              (or PBRS gamma * Phi(room') - Phi(room), Phi(d) = 0.15 * d, d in {-3..+3})
+              (or PBRS gamma * Phi(room') - Phi(room), Phi(d) = 0.15 * d for d in {-3..+3}, d=0 on room 33, Phi(terminal) = 0 on done=True)
     r_kill  = +0.05 when the opponent dies, -0.05 when we die                 (+0xB4 idchange)
     r_T     = +1.0 we reach our end | -1.0 the opponent reaches theirs | -0.5 timeout (draw)
 
