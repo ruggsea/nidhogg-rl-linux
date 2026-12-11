@@ -16,16 +16,15 @@ Refreshed against [`docs/REPO_QUALITY.md`](REPO_QUALITY.md) at `a61bff4` + S0 PA
 | Q10 | 2 | 1 | `results/figures/` holds `6` pre-league PNGs; no `nid-league` S1–S3 training figures yet. |
 | Q11 | 2 | 2 | Single entry story (`README.md` + `docs/README.md` + `PLAN_SELFPLAY.md`); `45` superseded docs archived in `docs/history/INDEX.md`. |
 | Q12 | 3 | 1 | S-1 PASS (`5564d21`) & S0 PASS (`a61bff4`); S1 (`reset.py` 50-reset gate) cleared to run; S2/S3 (`roll.py`) pending S1 + pre-S2 `roll.py`/facing fixes. |
-| Q13 | 1 | 1 | `PLAN.md` matches `state/plan.json` (`3/24`), though `tools/plan.py` referenced by `PLAN.md` is absent from root `tools/`. |
+| Q13 | 1 | 2 | `tools/plan.py` (`show`/`next`/`render`/`done`/`block`) restored; `PLAN.md` (`9/25`) rendered directly from `state/plan.json` (keeping `02`/`03` open and `05–07`/`11`/`12` `pending I1-I4`). |
 | Q14 | 1 | 2 | `.gitignore` excludes `.venv/`, `*.pt`/`*.pth`/`ckpt*`, `__pycache__/`, `*.pyc`, `logs/`, `._*`. |
 | Q15 | 2 | 2 | Cold open of `README.md` + `state/mail/mission_status.txt` + `docs/STATE.md` answers goal, `pippi` vs Mac, stage `S1`, and next checks in `< 2 min`. |
 | Q16 | 2 | 2 | Active `nid-league` modules under `code_pau/league/` (`7` files `<= 300` L) and `code_pau/tools/`; `65` dead pre-league scripts moved to `code_pau/tools/archive/`. |
 | Q17 | 1 | 2 | Superseded docs archived in `docs/history/`; `code_pau/docs/` marked upstream `origin/main`. |
 | Q18 | 1 | 2 | `TRIED.md` added (active S-1..S4 + retired/superseded paths with verdicts and evidence) alongside `DECISIONS.md` + `LIMITATIONS.md`; `docs/PROTOCOL_GAPS.md` §1 updated. |
 
-**Weighted sum:** **63 / 72** (weighted mean **1.75**). **Status:** `Q03` (`0 -> 2`) and `Q18` (`1 -> 2`) cleared; **HOLD** on live `pippi` S1–S3 runs (`Q09 = 1`, `Q12 = 1`).
+**Weighted sum:** **64 / 72** (weighted mean **1.78**). **Status:** `Q03` (`0 -> 2`), `Q13` (`1 -> 2`), and `Q18` (`1 -> 2`) cleared; **HOLD** on live `pippi` S1–S3 runs (`Q09 = 1`, `Q12 = 1`).
 
 ## Remaining top fixes
 
 1. **Q09 / Q12 (live `pippi` S1–S3 gates):** run S1 `reset.py` 50-reset suite (`10x5` states + `5/5` planted faults), apply pre-S2 `roll.py`/facing fixes (`type 74 +0xD8`, `TimedFrameStream` 60 Hz flags, `cd6d70d` `LeagueRunner` wiring), run S2 50-match baseline & S3 league, then record `claims.jsonl` rows + `results/figures/` plots (`Q10`).
-2. **Q13 (`PLAN.md` / `state/plan.json`):** reconcile `PLAN.md`'s missing `tools/plan.py` pointer (`6` `done=true` in `state/plan.json` vs `3/24` in `PLAN.md`) when retiring pre-league milestones.

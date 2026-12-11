@@ -513,3 +513,7 @@ Inspected `git show be65ce3` (`10` files, `+383/-170` lines) read-only without e
 
 * Created [`TRIED.md`](../../TRIED.md) indexing active `nid-league` stages (`S-1`..`S4`) and retired/superseded approaches (`TRAINING`, `_P2_MIRROR`, `train_win.py` / `150 px` / proxy rewards, `FLAG_P1/P2` & `dw1_destroyed`, frozen `155/244` `+0xBC/+0xD8`, sibling/sword partial-observability limit, `I1` park-dose, `HP`/SAC, `FrameStream` `30 Hz` lag, archived tools/docs) with verdicts and evidence paths.
 * Updated `docs/PROTOCOL_GAPS.md` §1 (`TRIED.md` landed) and refreshed `docs/REPO_SCORE.md` (`Q18: 1 -> 2`, **`63 / 72`**, weighted mean **`1.75`**). Untouched `code_pau/league/*` while `eng` works on S1.
+## 2026-12-11T19:26Z — Cleanup (`Q13`): added `tools/plan.py`, synced `PLAN.md` to `state/plan.json` (`9/25`), refreshed `docs/REPO_SCORE.md` (`64 / 72`, mean `1.78`)
+
+* Added [`tools/plan.py`](../../tools/plan.py) (`show`, `next`, `render`, `done --evidence`, `block --reason`) and rendered [`PLAN.md`](../../PLAN.md) directly from `state/plan.json` (`9/25` done: `04, 08–10, 13–14, 22–24`; `02/03` remain open `done=false`; `05–07, 11–12` remain `pending I1-I4`), noting that active `nid-league` stage gates live in `PLAN_SELFPLAY.md` + `docs/STATE.md`.
+* Refreshed `docs/REPO_SCORE.md` (`Q13: 1 -> 2`, **`64 / 72`**, weighted mean **`1.78`**). Untouched `code_pau/league/*` and `code_pau/tools/s1_reset_measure*`.
