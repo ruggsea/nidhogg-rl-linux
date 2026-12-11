@@ -8,7 +8,9 @@ Verbatim archives of pre-league, superseded, or rotated records. Nothing was del
 | `DECISIONS-2026-12-05-and-earlier.md` | 4567 | 510879 | `414a4fcd391d86d46660b8937929fd5f70bb1f7d4ad12c8a175006b4b8c9c24e` |
 | `FOLDED_PROBES_20261205.md` | 42 | 2999 | `63cc477c3d8fa5a5b32468394dc2cf4ec6388a4a154e457f8a34ac4b1f009604` |
 | `HARNESS_ISSUES.md` | 300 | 24501 | `baa09a06be1c44a0aa1860b080ce85b47bb47ecef2020a4907df9aa71222bd9e` |
+| `INTERFACE.md` | 84 | 5232 | `b277b4ac42c8360183e5f7fb03480f35e01265539c08929c9555dbaaa8866a50` |
 | `LIMITATIONS-2026-12-05-and-earlier.md` | 714 | 121132 | `29fb0dc10d53ffea03e5af6aaa1b183387dea1045ff13d0fba2f174882267652` |
+| `LINUX.md` | 58 | 3188 | `e8c62d661bfb78bc3a22aa29ad1715f70548847c7192510ba096089e2c2b8d2a` |
 | `MEMORY.md` | 291 | 16055 | `ddfd82130db1d990b81478ef4f02a95a9a93c1ea4cf792e166d8b0df2dbe025b` |
 | `NEXT_STEPS.md` | 188 | 10245 | `56108f98d214c6d50bcb3b373dd9d97cc67fd8081d8e9ac8ca4c3e2480c3a328` |
 | `NOON_R1_PACKAGE.md` | 70 | 8493 | `fcd8c7e6bd9c4f48783eb516c393f634c10e0723cec815525b59013f0f708eb1` |
@@ -17,6 +19,7 @@ Verbatim archives of pre-league, superseded, or rotated records. Nothing was del
 | `OVERVIEW.md` | 199 | 11144 | `84c16ffd5317e8233eda7c2aa3588a827beedac081801d1f59a766d91bc20ae3` |
 | `PATCH_READY_GROUND.md` | 54 | 3475 | `e19ea7378f770cbe7a47910015b514314a451264c80228a3aec56035844e5439` |
 | `PAUSE_NOTE.md` | 45 | 5261 | `709c4524c22abfcabec4a08227487a3997a4154449825744964ca1a0366a6cd9` |
+| `PAU_TRAIN_SETUP.md` | 82 | 7253 | `fce6883aaadd958d2bb623f330e43187e9aba9ccbf78097817ca2f01aaf89b71` |
 | `PLAN_SWARM.md` | 165 | 9756 | `c5a121eb732d6996e0d95b5c8f6173d01d67ad04362b80f9a023f344ef245f15` |
 | `PREREG-INTERIM-REWARD-CHECK.md` | 96 | 6637 | `df20108d0414e60097a2214abb1736280cd490952830e66fdbc882c1da4ca13e` |
 | `PREREG-OPTION2-ADVANCE.md` | 221 | 17442 | `552fa073406080cba1abe03fffadd3b748cd28e91128255b89e32f6d7103b34c` |
@@ -31,6 +34,7 @@ Verbatim archives of pre-league, superseded, or rotated records. Nothing was del
 | `ROOT_TOC_PLAN.md` | 155 | 14763 | `0768889a09e79360001dd2272b60e65189a6809f0dfeab8c67e6857b996d1932` |
 | `ROUTE_B_STATUS.md` | 750 | 72838 | `c96c671597cf17adf9b72cc415e5195db9737cdcd775a9074e08998fd70b2571` |
 | `RUN_DEBRIS_20261205.md` | 36 | 2575 | `7c6605d2ffc00a8ab36e8d76498ec1f96b7bbd34f06b8b5e985de855f1976a55` |
+| `RUN_RECIPE.md` | 46 | 3538 | `f09a8cf858c0a66807ee70e64f0676f51598baf1525fa9576f41fd87379eaec0` |
 | `SESSION_LOG.md` | 101 | 7335 | `d4957ac3e7f9654451ee55adedbbc6d97dd295b261e090dc78f31b2a35657521` |
 | `TOOLS_INVENTORY.md` | 99 | 5485 | `67f1518480c0a09f5f7a5b2376bf7adf79f3daf593f2d9f5afc92d5eb13c18b7` |
 | `code_pau_state_rounds_5rows_until_20261204.jsonl` | 7 | 2108 | `e50f141ee5db368f719de4c48e670620e7830a99e134f76919a49f01a6e6f9f0` |
@@ -43,5 +47,6 @@ Verbatim archives of pre-league, superseded, or rotated records. Nothing was del
 | `mail-engineer-2026-12-05-and-earlier.md` | 2297 | 180255 | `3ec83eaf04cda2b1653ead1fc0071da7705e5d23bca77a954c14b3ff75d8f447` |
 | `mail-engineer-2026-12-06.md` | 1022 | 78252 | `6ee253e09179f1894f63c340f86b9373fc3e64b7b9b68bf0fac11a2dd33cde95` |
 | `mail-engineer-2026-12-07-to-08.md` | 628 | 45989 | `25caac449c3feadbef85de3bbbb77a542389f56467af2999510e8e1f871720bd` |
+| `nn_diagram.md` | 73 | 2683 | `4da93eccd226148c0a500b508742599fa82148ff46e30bdb5db553786c2166e0` |
 
-Total archived files: 39 (23852 lines).
+Total archived files: 44 (24195 lines).

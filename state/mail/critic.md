@@ -374,3 +374,24 @@ Checked `code_pau/tools/s0_measure.py` (`AST OK`) against `1a030a4` (`state/mail
 * **Verified already archived / active-pointer:** `docs/REWARD_DESIGN.md` and `docs/PREREG-ROUND-TALLY*.md` (`5` files) were already 5-line archive stubs; `docs/FINDINGS.md` and `docs/EXPERIMENTS.md` were already 1-line canonical pointers to `code_pau/docs/`.
 * **Kept active:** `docs/PROTOCOL_GAPS.md` (`27` L) stays in `docs/` (referenced by `AGENTS.md:18` and `docs/README.md:51` as the standing `PROTOCOL.md` gap list).
 * **Archived verbatim -> `docs/history/` with 5-line stubs & sha256/count verification:** `OUTCOME_MANIFEST.md` (`68` body L, `7` headings, sha256 `253913641fbef92b140f7e4e47553d16a60678a66e1c69f6f6368467a9aac003`), `PREREG-INTERIM-REWARD-CHECK.md` (`90` body L, `8` headings, sha256 `02ce13adb23605f80b38f8c422947bf8264c8ff433af243103970f669d0e724f`), `PREREG-OPTION2-PRODUCED-WIN.md` (`99` body L, `8` headings, sha256 `6f2ba0159419763e11dd7795b478129d71b11e1353ca3db6f6a489fc19f2b9cd`), `TOOLS_INVENTORY.md` (`93` body L, `6` headings, sha256 `be8626667af6d97d520cc2db60c4fea4c529a4ad2a51e18d6b716aebc4ae9c0e`). Updated `docs/history/INDEX.md` (`39` files, `23,852` lines) and `docs/README.md`.
+
+## 2026-12-11T14:43Z — Cleanup inventory: remaining `docs/` archive + `code_pau/tools/` pre-league audit
+
+### 1. Remaining `docs/` inspection & archival (`docs/history/INDEX.md`)
+
+* **Kept active:** `docs/REPO_QUALITY.md` (`47` L) and `docs/REPO_SCORE.md` (`42` L) stay in `docs/` (linked by `AGENTS.md:61` and `docs/README.md:51` alongside `docs/PROTOCOL_GAPS.md`; `REPO_SCORE.md` dates from `2026-11-26` I1 v3 and awaits a `nid-league` rescore after S0). `docs/nn_diagram.{png,svg}` stay in place per `results/README.md` (`docs/STATE.md` item 6).
+* **Archived verbatim -> `docs/history/` with 5-line stubs & sha256/count verification against `5faffff`:**
+  * `INTERFACE.md` (`78` body L, `4` headings = `1# + 3## + 0###`, body sha256 `69e61dddc5d76f1e44f86465422dfe08b6df435e146683e3d5e6e5070069c2a3`)
+  * `LINUX.md` (`52` body L, `5` headings = `1# + 4## + 0###`, body sha256 `f722b04de1fbe2b7b71552c5716beed253ca14730ce2f2441ce67c157ac1379a`)
+  * `PAU_TRAIN_SETUP.md` (`77` body L, `8` headings = `1# + 7## + 0###`, body sha256 `68d9e833f0545e8c335ad0ec0b638d9e70e791916f302676af4b72d0b0df8e70`)
+  * `RUN_RECIPE.md` (`40` body L, `1` heading = `1# + 0## + 0###`, body sha256 `19cf55a441dc9d38dcc90fa1567a1735c7c3f0359ecf38d43d03aab74fe9a3ab`)
+  * `nn_diagram.md` (`67` body L, `2` headings = `1# + 1## + 0###`, body sha256 `8ad75e0c1d62e38283c700e8956519a0a98402ae9394c9e0960d98798850a7a1`)
+* Updated `docs/history/INDEX.md` (`44` files, `24,195` lines) and `docs/README.md`.
+
+### 2. Read-only `code_pau/tools/` & `code_pau/` pre-league inventory (no code edited/deleted)
+
+* **`code_pau/tools/` (`124` files = `123` tracked + untracked `s0_measure.py`; `22,314` lines total):**
+  * **Upstream Pau (`origin/main:tools/`, `4` files, `489` L):** `check_env.py`, `claim.py`, `export_session.py`, `montage.py` — keep untouched (`AGENTS.md` rule 8).
+  * **Active `nid-league` / core runtime (`5` files, `2,523` L):** `doctor.py`, `identity.py`, `outcome_events.py`, `s0_measure.py` (untracked), `s1_measure.py`.
+  * **Claim-cited pre-league (`17` files, `4,358` L + `11` transitive imports/refs from claim scripts & root `tools/`):** `_check_flags.py`, `enter_live.py`, `entry_health.py`, `entry_health_test.py`, `gml.py`, `outcome_events_test.py`, `parse_names.py`, `plan03_live_fit.py`, `press_map_proof.py`, `produced_win_probe.py`, `rederive_path.py`, `role_probe.py`, `round_outcome_proof.py`, `round_outcome_test.py`, `round_source_proof.py`, `score.py`, `travel.py` (plus transitive `death_detector.py`, `defect_checks.py`, `entry_swap_check.py`, `i1_fighter_identity.py`, `match_present_probe.py`, `p1_impact_probe.py`, `pair_frame_table.py`, `rig_gate.py`, `room_sequence_proof.py`, `round_tally_probe.py`, `smoke20.py`) — keep until recorded claim commands (`state/claims.jsonl`, `state/_claim_*`, root `tools/`) are explicitly retired.
+  * **Remaining dead pre-league probes/scripts (`87` files = `21` record-only non-transitive + `66` unreferenced):** zero callers in `code_pau/league/`, `nidstate.py`, `nidlinux.py`, `state/claims.jsonl` / `state/_claim_*`, or their transitive imports (`train_win.py` `3,973` L, `train_state.py` `1,749` L, and `neuro.py` `216` L remain untouched for provenance and deleted-from-loop per `PLAN_SELFPLAY.md`). Safe future cleanup candidate for `nid-engineer` (`git show` recovers any removed script).
