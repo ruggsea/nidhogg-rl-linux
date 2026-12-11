@@ -100,6 +100,16 @@ class SlotsTest(unittest.TestCase):
         self.assertGreater(picks.count(1), 70)
         self.assertGreater(picks.count(2), 70)
 
+    def test_norm_face_handles_none_nan_and_out_of_range(self):
+        for bad in (None, float("nan"), float("inf"), 2.5, -2.5):
+            obs = slots.canonical_obs(
+                1, -1, {"x": 950.0, "y": 192.0, "facing": bad},
+                {"x": 1050.0, "y": 192.0, "facing": -1.0}, room_idx=29,
+            )
+            self.assertTrue(np.isfinite(obs).all())
+            self.assertEqual(float(obs[4]), 0.0)
+            self.assertEqual(float(obs[5]), 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

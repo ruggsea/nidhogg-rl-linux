@@ -234,6 +234,25 @@ class ResetTest(unittest.TestCase):
             self.assertNotIn("Return", env.keys)
             self.assertFalse(env.entered_training)
 
+    def test_recs_in_bindings_and_waits_for_log_flush_before_return(self):
+        env = MockResetEnv("match_stats")
+        env._log_room = "rCastleCenter"  # simulate online.log flush lagging behind ROOM_OFF=20
+        orig_poll = env.poll_log
+        polls = [0]
+
+        def delayed_poll():
+            polls[0] += 1
+            if polls[0] == 3:
+                env._emit_log("rMatchStats")
+            return orig_poll()
+
+        env.poll_log = delayed_poll
+        sess = reset.ResetSession(env, expected_type_of={1: 155, 2: 244})
+        res = sess.reset_round(timeout_s=15.0)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["recs"], {1: {"addr": 0, "id": 100001, "type": 155},
+                                       2: {"addr": 0, "id": 100002, "type": 244}})
+
 
 if __name__ == "__main__":
     unittest.main()

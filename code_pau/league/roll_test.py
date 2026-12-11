@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import numpy as np
 
-from league import agent, league, metrics, roll, slots
+from league import agent, fsm, league, metrics, roll, slots
 
 
 class _StubResetSess:
@@ -181,6 +181,82 @@ class RollTest(unittest.TestCase):
             s, a, r, ns, d = runner.replay.sample(8, rng=np.random.default_rng(0))
             self.assertEqual(s.shape, (8, agent.OBS_DIM * agent.DEFAULT_K))
             self.assertEqual(ns.shape, (8, agent.OBS_DIM * agent.DEFAULT_K))
+
+    def test_live_match_env_recs_bind_bodies_repin_and_colour_arrow(self):
+        import struct
+
+        def mk_rec(rid, typ, face):
+            b = bytearray(fsm.REC)
+            struct.pack_into("<I", b, 0x04, fsm.LIVE_DW1)
+            struct.pack_into("<III", b, 0xB4, rid, typ, 100)
+            struct.pack_into("<fff", b, 0xD8, face, 0.0, 0.0)
+            struct.pack_into("<ff", b, 0xEC, 937.0, 192.0)
+            return bytes(b)
+
+        blobs = {0x1000: mk_rec(100000, 155, 1.0), 0x2000: mk_rec(100050, 244, 1.0),
+                 0x3000: mk_rec(100001, 74, -1.0), 0x4000: mk_rec(100051, 74, 1.0)}
+        env = roll.LiveMatchEnv.__new__(roll.LiveMatchEnv)
+        env.iid, env.pid = 0, 99
+        env.col_of = {1: "orange", 2: "yellow"}
+        env._slot_by_col = {"orange": 1, "yellow": 2}
+        env.fs = type("FS", (), {"arrow_and_dir": lambda self: ("yellow", 1)})()
+        env.ft = None
+        self.assertEqual(env.read_arrow_owner(), 2)
+
+        orig_regions, orig_mem, orig_many = fsm.s.regions, fsm.n.memory, fsm.n.memory_many
+        fsm.s.regions = lambda _p: [(0x3000, 0x3000 + fsm.REC), (0x4000, 0x4000 + fsm.REC)]
+        fsm.n.memory = lambda _p, a, sz, _t: blobs[a][:sz]
+        fsm.n.memory_many = lambda _p, reqs: [blobs[a] for a, _sz, _t in reqs]
+        try:
+            bindings = {"recs": {1: {"addr": 0x1000, "id": 100000, "type": 155},
+                                 2: {"addr": 0x2000, "id": 100050, "type": 244}},
+                        "type_of": {1: 155, 2: 244}}
+            st = env.read_fighters(bindings)
+            self.assertEqual(st[1]["rec"]["facing"], -1.0)
+            self.assertTrue(st[1]["rec"]["facing_ok"])
+
+            # Simulate slot 1 respawn with id+2 and new body record at 0x5000
+            blobs[0x1000] = mk_rec(100002, 155, 1.0)
+            blobs[0x5000] = mk_rec(100003, 74, 1.0)
+            fsm.s.regions = lambda _p: [(0x5000, 0x5000 + fsm.REC)]
+            env.repin(1, {"addr": 0x1000, "id": 100002, "type": 155})
+            st2 = env.read_fighters(bindings)
+            self.assertEqual(env.ft.pinned[1]["body_addr"], 0x5000)
+            self.assertEqual(st2[1]["rec"]["facing"], 1.0)
+        finally:
+            fsm.s.regions, fsm.n.memory, fsm.n.memory_many = orig_regions, orig_mem, orig_many
+
+    def test_league_runner_resume_persists_alarm_tracker_and_ep_counter(self):
+        script = [{"room": 30}, {"room": 31}, {"room": 32}, {"room": 20}]
+        env = MockMatchEnv(script=script, flip_spawn=False)
+        disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env.sent_batches.append(list(cmds)))
+        with tempfile.TemporaryDirectory() as td:
+            p1 = league.LeaguePool(snapshot_every=200)
+            p1.total_matches = 196
+            r1 = roll.LeagueRunner(
+                env, _StubResetSess(env), disp, td,
+                learner=agent.DoubleDQN(seed=4),
+                pool=p1,
+                replay=agent.ReplayBuffer(capacity=500),
+                alarm_tracker=metrics.AlarmTracker(window=4),
+                seed=4, step_hz=15.0,
+            )
+            r1.run(n_matches=4, batch_size=4)
+            self.assertEqual(r1._ep_counter, 4 + league.EVAL_MATCHES)
+            self.assertEqual(r1._last_alarm_window, 1)
+
+            r2 = roll.LeagueRunner(env, _StubResetSess(env), disp, td, seed=5, step_hz=15.0)
+            self.assertEqual(r2._ep_counter, 4 + league.EVAL_MATCHES)
+            self.assertEqual(r2._last_alarm_window, 1)
+            self.assertEqual(r2.alarm_tracker.window, 4)
+            s2 = r2.run(n_matches=4, batch_size=4)
+            self.assertEqual(r2._last_alarm_window, 2)
+            self.assertIsNotNone(s2["alarms"])
+            rows = metrics.load_match_records(r2.matches_jsonl)
+            erows = metrics.load_match_records(r2.eval_jsonl)
+            ep_ids = [r["episode_id"] for r in rows + erows]
+            self.assertEqual(len(ep_ids), len(set(ep_ids)))
+            self.assertEqual(min(r["episode_id"] for r in rows[4:]), 4 + league.EVAL_MATCHES + 1)
 
 
 if __name__ == "__main__":

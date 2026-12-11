@@ -157,6 +157,20 @@ class MetricsTest(unittest.TestCase):
         restored = metrics.AlarmTracker.from_dict(tracker.to_dict())
         self.assertEqual(restored.state, tracker.state)
 
+    def test_bootstrap_zero_denom_and_alarm_deepcopy(self):
+        no_kt = [_rec(i, is_anchor=True, outcome="win", ko=2, kt=0) for i in range(10)]
+        with self.assertRaises(ValueError):
+            metrics.bootstrap_s3_ci(no_kt, baseline_wr=0.5, baseline_kr=1.0, n_boot=100)
+        tracker = metrics.AlarmTracker(baseline={"win_rate": 0.5, "kills_per_match": 2.0, "rooms_per_match": 3.0})
+        exported = tracker.to_dict()
+        exported["baseline"]["win_rate"] = 0.99
+        exported["state"]["timeouts"]["active"] = True
+        self.assertEqual(tracker.baseline["win_rate"], 0.5)
+        self.assertFalse(tracker.any_active())
+        restored = metrics.AlarmTracker.from_dict(exported)
+        restored.baseline["win_rate"] = 0.11
+        self.assertEqual(exported["baseline"]["win_rate"], 0.99)
+
 
 if __name__ == "__main__":
     unittest.main()

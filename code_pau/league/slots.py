@@ -139,6 +139,14 @@ def action_keys(slot, action_id, dir_val):
     return tuple(out), tuple(imp)
 
 
+def _norm_face(rec, dir_val):
+    f = rec.get("facing") if rec else None
+    if f is None:
+        return 0.0
+    fv = float(f)
+    return fv * dir_val if (math.isfinite(fv) and abs(fv) <= 1.0) else 0.0
+
+
 def canonical_obs(slot, dir_val, me_rec, them_rec, room_idx, arrow_owner=0, t_remaining=90.0, t_max=90.0):
     """Build mirror-invariant float32[OBS_DIM] observation for `slot` with `dir_val`."""
     if dir_val not in (-1, 1):
@@ -149,8 +157,8 @@ def canonical_obs(slot, dir_val, me_rec, them_rec, room_idx, arrow_owner=0, t_re
     me_y = float(me_rec["y"]) if me_rec else 192.0
     them_x = float(them_rec["x"]) if them_rec else me_x
     them_y = float(them_rec["y"]) if them_rec else me_y
-    me_face = float(me_rec["facing"]) * dir_val if me_rec else 0.0
-    them_face = float(them_rec["facing"]) * dir_val if them_rec else 0.0
+    me_face = _norm_face(me_rec, dir_val)
+    them_face = _norm_face(them_rec, dir_val)
     dx = (them_x - me_x) * dir_val / 400.0 if (me_rec and them_rec) else 0.0
     dy = (them_y - me_y) / 200.0 if (me_rec and them_rec) else 0.0
     me_pos = (me_x if dir_val > 0 else (fsm.X_MAX - me_x)) / fsm.X_MAX if me_rec else 0.5

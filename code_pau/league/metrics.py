@@ -12,6 +12,7 @@ Built per PLAN_SELFPLAY.md (d625ba3) and DECISIONS.md (e5b0d2f + d625ba3 + 0124e
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import statistics
@@ -212,11 +213,11 @@ class AlarmTracker:
 
     def to_dict(self):
         return {"window": self.window, "min_anchor_n": self.min_anchor_n,
-                "baseline": self.baseline, "state": self.state}
+                "baseline": copy.deepcopy(self.baseline), "state": copy.deepcopy(self.state)}
 
     @classmethod
     def from_dict(cls, data):
-        obj = cls(baseline=data.get("baseline"), window=data.get("window", 100),
+        obj = cls(baseline=copy.deepcopy(data.get("baseline")), window=data.get("window", 100),
                   min_anchor_n=data.get("min_anchor_n", 50))
-        obj.state = {k: dict(v) for k, v in data["state"].items()}
+        obj.state = copy.deepcopy(data["state"])
         return obj

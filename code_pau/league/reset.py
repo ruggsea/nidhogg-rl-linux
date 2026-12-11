@@ -107,6 +107,7 @@ def verify_reset(reset_t0, log_events, room_idx, fighters_state, expected_type_o
     dir_of, end_room_of, end_room_slot = slots.bind_match_dirs({1: r1["x"], 2: r2["x"]})
     return True, [], {
         "spawn_x": {1: r1["x"], 2: r2["x"]}, "type_of": {1: r1["type"], 2: r2["type"]},
+        "recs": {sl: {"addr": r.get("addr", 0), "id": r["id"], "type": r["type"]} for sl, r in ((1, r1), (2, r2))},
         "dir_of": dir_of, "end_room_of": end_room_of, "end_room_slot": end_room_slot,
         "rCastleCenter_log_t": cc_events[-1].get("t"),
     }
@@ -256,10 +257,15 @@ class ResetSession:
                         self.env.sleep(0.15)
                     elif not (109.0 <= ym <= 118.0):
                         send_checked("Down" if ym < 109.0 else "Up", rm, fr); self.env.sleep(0.25)
-                    else:
+                    elif fault == "wrong_menu_key" or self.env.last_log_room() in {fsm.ROOM_MAP[r] for r in fsm.ARENA_ROOMS if r in fsm.ROOM_MAP}:
                         send_checked("Return", rm, fr, allow_enter_rooms=fsm.ARENA_ROOMS, screen_ok=True); self.env.sleep(0.45)
+                    else:
+                        self.env.sleep(0.05)
             elif rm == 20:
-                send_checked("Return", rm, fr, allow_enter_rooms={20}, screen_ok=(box is None)); self.env.sleep(0.50)
+                if fault == "wrong_menu_key" or (box is None and self.env.last_log_room() == "rMatchStats"):
+                    send_checked("Return", rm, fr, allow_enter_rooms={20}, screen_ok=(box is None)); self.env.sleep(0.50)
+                else:
+                    self.env.sleep(0.05)
             elif rm in (2, 3):
                 if box is not None and box[2] is not None:
                     if box[2] > box[0] + 24:
@@ -270,7 +276,10 @@ class ResetSession:
             elif rm == 4:
                 park_on_ready(fr)
             elif rm == 17:
-                send_checked("Return", rm, fr, allow_enter_rooms={17}, screen_ok=on_stage_select(fr)); self.env.sleep(0.80)
+                if fault == "wrong_menu_key" or (on_stage_select(fr) and self.env.last_log_room() == "rLevelSelect"):
+                    send_checked("Return", rm, fr, allow_enter_rooms={17}, screen_ok=on_stage_select(fr)); self.env.sleep(0.80)
+                else:
+                    self.env.sleep(0.05)
             elif rm == 29 and log_seen:
                 fighters = _inject_fault(fault, self.env.read_fighters(self.expected_type_of))
                 events_eval = [] if fault == "stale_log_line" else log_events

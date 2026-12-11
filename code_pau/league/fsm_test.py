@@ -83,6 +83,45 @@ class FsmTest(unittest.TestCase):
         self.assertEqual(fsm.has_ended([29, 30, 31, 32, 0, 20], {26: 1, 32: 2}), 2)
         self.assertEqual(fsm.has_ended([29, 20], {32: 1, 26: 2}), "unknown")
 
+    def test_type74_body_record_facing_overrides_frozen_controller(self):
+        def mk_rec(rid, typ, spr, face):
+            b = bytearray(fsm.REC)
+            struct.pack_into("<I", b, 0x04, fsm.LIVE_DW1)
+            struct.pack_into("<III", b, 0xB4, rid, typ, spr)
+            struct.pack_into("<fff", b, 0xD8, face, 0.0, 0.0)
+            struct.pack_into("<ff", b, 0xEC, 937.0, 192.0)
+            return bytes(b)
+
+        c1 = mk_rec(140000, 155, 100, 1.0)
+        c2 = mk_rec(140050, 244, 200, 1.0)
+        b1 = mk_rec(140001, 74, 777, -1.0)
+        b2 = mk_rec(140051, 74, 888, 1.0)
+        b2_bad_id = mk_rec(140099, 74, 888, -1.0)
+
+        regs = [(0x1000, 0x1040), (0x2000, 0x2000 + 2 * fsm.REC), (0x3000, 0x3000 + fsm.REC)]
+        mem = {0x1000: b"\x00" * 0x40, 0x2000: bytearray(fsm.REC) + b1, 0x3000: b2}
+        blobs = {0x18e0000: c1, 0x18f0000: c2, 0x2000 + fsm.REC: b1, 0x3000: b2}
+
+        ft = fsm.Fighters(pid=99)
+        ft.pin(1, 0x18e0000, 140000, 155)
+        ft.pin(2, 0x18f0000, 140050, 244)
+        bodies = ft.bind_bodies(regions_fn=lambda _p: regs, mem_fn=lambda _p, a, sz, _t: bytes(mem[a])[:sz])
+        self.assertEqual(bodies, {1: 0x2000 + fsm.REC, 2: 0x3000})
+
+        st = ft.read(mem_many_fn=lambda _p, reqs: [blobs[a] for a, _sz, _t in reqs])
+        self.assertEqual(st[1]["rec"]["facing"], -1.0)
+        self.assertEqual(st[1]["rec"]["body_spr"], 777)
+        self.assertTrue(st[1]["rec"]["facing_ok"])
+        self.assertEqual(st[2]["rec"]["facing"], 1.0)
+        self.assertEqual(st[2]["rec"]["body_spr"], 888)
+        self.assertTrue(st[2]["rec"]["facing_ok"])
+
+        # Mismatched body id must not fall back to frozen controller +0xD8=1.0
+        blobs[0x3000] = b2_bad_id
+        st2 = ft.read(mem_many_fn=lambda _p, reqs: [blobs[a] for a, _sz, _t in reqs])
+        self.assertEqual(st2[2]["rec"]["facing"], 0.0)
+        self.assertFalse(st2[2]["rec"]["facing_ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

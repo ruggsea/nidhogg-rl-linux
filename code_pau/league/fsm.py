@@ -126,15 +126,9 @@ class LogTailer:
     """Stateful tailer over online.log handling launch rotation, transient empty writes, and order."""
 
     def __init__(self, iid=0, path=None):
-        self.iid = iid
-        self.path = path or log_file(iid)
-        self.inode = None
-        self.size = -1
-        self.header = None
-        self.seen = 0
-        self.gen = 0
-        self.monotone = True
-        self.backward_jumps = []
+        self.iid, self.path = iid, path or log_file(iid)
+        self.inode, self.size, self.header, self.seen, self.gen = None, -1, None, 0, 0
+        self.monotone, self.backward_jumps = True, []
         self.poll(bootstrap=True)
 
     def poll(self, bootstrap=False):
@@ -142,11 +136,9 @@ class LogTailer:
         if parsed is None:
             return []
         rotated = (self.header is not None and parsed["header"] != self.header) or (
-            self.inode is not None and parsed["inode"] != self.inode and len(parsed["rows"]) < self.seen
-        )
+            self.inode is not None and parsed["inode"] != self.inode and len(parsed["rows"]) < self.seen)
         if rotated:
-            self.gen += 1
-            self.seen = 0
+            self.gen, self.seen = self.gen + 1, 0
         self.inode, self.size, self.header = parsed["inode"], parsed["size"], parsed["header"]
         self.monotone = self.monotone and parsed["monotone"]
         if parsed["backward_jumps"]:
@@ -165,17 +157,14 @@ def clock_now():
 def room(iid=0, prev=None, filter_zero=True):
     """Read ROOM_OFF using a pid-scoped /tmp path; filters transient 0 (__Setup) when enabled."""
     pid = s.pid_of(iid)
-    if not pid:
-        return prev if filter_zero else None
+    if not pid: return prev if filter_zero else None
     try:
         from nidmem import ROOM_OFF, exe_base
         raw = n.memory(pid, exe_base(pid) + ROOM_OFF, 4, f"/tmp/nid_fsm_room_{pid}.bin")
         rm = struct.unpack("<i", raw)[0] if (raw and len(raw) == 4) else None
     except Exception:
         return prev if filter_zero else None
-    if rm is None or (filter_zero and rm == 0):
-        return prev
-    return rm
+    return prev if (rm is None or (filter_zero and rm == 0)) else rm
 
 
 def decode_record(raw, addr=0):
@@ -211,33 +200,82 @@ def read_spy_state(pid, last_seq=0):
     return st
 
 
+def find_body_records(pid, pinned, regions_fn=None, mem_fn=None):
+    """Map slot -> type 74 body record addr (id == fighter_id + 1) for live facing."""
+    want = {int(v["id"]) + 1: sl for sl, v in pinned.items() if "id" in v}
+    if not want:
+        return {}
+    import numpy as np
+    bodies = {}
+    read_fn = mem_fn or n.memory
+    for a, b in (regions_fn or s.regions)(pid):
+        tmp = f"/tmp/nid_fsm_b74_{pid}_{a:x}.bin"
+        raw = read_fn(pid, a, b - a, tmp)
+        try: os.unlink(tmp)
+        except OSError: pass
+        if not raw:
+            continue
+        u = np.frombuffer(raw[:len(raw) // 4 * 4], "<u4")
+        if len(u) < REC // 4:
+            continue
+        idx = np.arange(0, len(u) - REC // 4 + 1, REC // 4)
+        ids, typs = u[idx + 0xB4 // 4], u[idx + 0xB8 // 4]
+        for j in np.nonzero(typs == 74)[0]:
+            rid = int(ids[j])
+            if rid in want:
+                bodies[want[rid]] = a + int(idx[j]) * 4
+        if len(bodies) == len(want):
+            break
+    return bodies
+
+
 class Fighters:
-    """Pinned slot->(addr, id, type_word) reader batched via memory_many."""
+    """Pinned slot->(addr, id, type_word, body_addr) reader batched via memory_many."""
 
     def __init__(self, pid, pinned=None):
         self.pid = pid
-        self.pinned = dict(pinned or {})   # slot -> {"addr": int, "id": int, "type": int}
+        self.pinned = {sl: dict(v) for sl, v in (pinned or {}).items()}
 
-    def pin(self, slot, addr, expected_id, expected_type):
-        self.pinned[slot] = {"addr": int(addr), "id": int(expected_id), "type": int(expected_type)}
+    def pin(self, slot, addr, expected_id, expected_type, body_addr=None):
+        self.pinned[slot] = {"addr": int(addr), "id": int(expected_id), "type": int(expected_type),
+                             "body_addr": int(body_addr) if body_addr is not None else None}
 
-    def read(self):
+    def bind_bodies(self, regions_fn=None, mem_fn=None):
+        bodies = find_body_records(self.pid, self.pinned, regions_fn=regions_fn, mem_fn=mem_fn)
+        for sl, baddr in bodies.items():
+            self.pinned[sl]["body_addr"] = int(baddr)
+        return bodies
+
+    def read(self, mem_many_fn=None):
         if not self.pinned:
             return {}
         slots = sorted(self.pinned)
-        reqs = [(self.pinned[sl]["addr"], REC, f"/tmp/nid_fsm_{self.pid}_s{sl}.bin") for sl in slots]
-        blobs = n.memory_many(self.pid, reqs)
-        out = {}
-        for sl, raw in zip(slots, blobs):
+        reqs, body_idx = [], {}
+        for sl in slots:
             p = self.pinned[sl]
+            reqs.append((p["addr"], REC, f"/tmp/nid_fsm_{self.pid}_s{sl}.bin"))
+            if p.get("body_addr") is not None:
+                body_idx[sl] = len(reqs)
+                reqs.append((p["body_addr"], REC, f"/tmp/nid_fsm_{self.pid}_b{sl}.bin"))
+        blobs = (mem_many_fn or n.memory_many)(self.pid, reqs)
+        out, pos = {}, 0
+        for sl in slots:
+            p, raw = self.pinned[sl], blobs[pos]
+            pos += 1
+            braw = blobs[pos] if sl in body_idx else None
+            if sl in body_idx:
+                pos += 1
             rec = decode_record(raw, p["addr"])
             if rec is None:
                 out[sl] = {"ok": False, "alive": False, "id_ok": False, "type_ok": False, "rec": None}
                 continue
-            id_ok = rec["id"] == p["id"]
-            type_ok = rec["type"] == p["type"]
-            sane_ok = sane(rec)
+            id_ok, type_ok, sane_ok = rec["id"] == p["id"], rec["type"] == p["type"], sane(rec)
             alive = bool(id_ok and type_ok and sane_ok and rec["dw1"] == LIVE_DW1)
+            brec = decode_record(braw, p["body_addr"]) if braw else None
+            if brec is not None and brec["type"] == 74 and brec["id"] == rec["id"] + 1 and brec["facing"] in (-1.0, 1.0):
+                rec["facing"], rec["body_spr"], rec["facing_ok"] = float(brec["facing"]), int(brec["spr"]), True
+            else:
+                rec["facing"], rec["facing_ok"] = 0.0, False
             out[sl] = {"ok": sane_ok, "alive": alive, "id_ok": id_ok, "type_ok": type_ok,
                        "rec": rec if (sane_ok and type_ok) else None}
         return out
