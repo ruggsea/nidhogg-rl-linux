@@ -14,6 +14,8 @@ import os
 import random
 import time
 
+os.environ.setdefault("NIDFARM", os.path.expanduser("~/nf-p/pau86"))
+os.environ.setdefault("NID_DISPLAY_BASE", "88")
 from league import agent, fsm, league, metrics, reset, slots
 
 R_KILL, R_WIN, R_LOSS, R_TIMEOUT = 0.05, 1.0, -1.0, -0.5

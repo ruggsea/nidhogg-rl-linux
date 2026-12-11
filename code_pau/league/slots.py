@@ -1,7 +1,7 @@
 """league/slots.py - dynamic dir_of[slot], canonical obs/actions, atomic spy_edge dispatch, scripted baseline.
 
 Built per PLAN_SELFPLAY.md (d625ba3) + fd9f4fe + 1a030a4 + S0 HOLD_MS=80:
-  * Dynamic per-match slot binding from spawn_x ({936.7, 1063.0} +- 10 px):
+  * Dynamic per-match slot binding from untouched spawn_x ({897.0, 1023.0} +- 10 px):
       left_spawner (dir=+1) -> end_room=32 (rCastleRightEnd)
       right_spawner (dir=-1) -> end_room=26 (rCastleLeftEnd)
   * Exclusive batched kd/ku (`spy_edge`) actuation via nidspy with HOLD_MS=80 ms tracking
@@ -20,8 +20,8 @@ import numpy as np
 from league import fsm
 
 HOLD_MS = 80
-SPAWN_LEFT_X = 936.7
-SPAWN_RIGHT_X = 1063.0
+SPAWN_LEFT_X = 897.0
+SPAWN_RIGHT_X = 1023.0
 SPAWN_TOL = 10.0
 
 KEYS = {

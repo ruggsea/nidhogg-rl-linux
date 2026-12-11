@@ -138,7 +138,7 @@ class MockResetEnv:
             self._emit_log("rCastleCenter")
 
     def read_fighters(self, expected_type_of=None):
-        x1, x2 = (1063.0, 936.7) if self.flip_spawn else (936.7, 1063.0)
+        x1, x2 = (1023.0, 897.0) if self.flip_spawn else (897.0, 1023.0)
         t_map = expected_type_of or {1: 155, 2: 244}
         return {
             1: {"ok": True, "alive": True, "rec": {"x": x1, "y": 192.0, "type": t_map[1], "facing": 1.0, "id": 100001}},
@@ -252,6 +252,59 @@ class ResetTest(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertEqual(res["recs"], {1: {"addr": 0, "id": 100001, "type": 155},
                                        2: {"addr": 0, "id": 100002, "type": 244}})
+
+    def test_dark_castle_pause_menu_confirm_dialog_and_winner_banner(self):
+        # Dark maroon rCastleCenter background ([34, 3, 3]) + pure black centered pause box [0, 0, 0]
+        fr_pause = np.full((200, 320, 3), [34, 3, 3], dtype=np.uint8)
+        fr_pause[55:144, 80:240, :] = 0
+        fr_pause[62:76:3, 130:190:2, :] = 255
+        fr_pause[90:97, 85:235, :] = 30
+        box = reset.menu_box(fr_pause)
+        self.assertIsNotNone(box)
+        self.assertEqual(box[:2], (55, 143))
+        self.assertAlmostEqual(reset.pause_highlight_y(fr_pause), 93.0, places=1)
+        self.assertFalse(reset.forfeit_confirm_open(fr_pause))
+
+        # Semi-transparent reddish bricks [35, 8, 8] at y=109..120 must NOT fake FORFEIT highlight
+        fr_brick = fr_pause.copy()
+        fr_brick[109:120, 85:112, :] = [35, 8, 8]
+        self.assertAlmostEqual(reset.pause_highlight_y(fr_brick), 93.0, places=1)
+
+        # Confirm dialog ('YELLOW FORFEITS? [Esc] NO / [Enter] YES') has no highlight bar, has YES text
+        fr_confirm = np.full((200, 320, 3), [34, 3, 3], dtype=np.uint8)
+        fr_confirm[50:149, 98:221, :] = 0
+        fr_confirm[125:138, 170:215, :] = 255
+        self.assertIsNotNone(reset.menu_box(fr_confirm))
+        self.assertTrue(reset.forfeit_confirm_open(fr_confirm))
+
+        # Winner banner on black background must NOT false-trigger menu_box or duplicate Escape
+        fr_winner = np.zeros((200, 320, 3), dtype=np.uint8)
+        fr_winner[55:110, 90:230, :] = [245, 160, 40]
+        self.assertIsNone(reset.menu_box(fr_winner))
+        self.assertFalse(reset.forfeit_confirm_open(fr_winner))
+
+        # Unpaused arena with brick wall on left (10..70) and dark background across 102..310 must NOT trigger menu_box
+        fr_pillar = np.zeros((200, 320, 3), dtype=np.uint8)
+        fr_pillar[:, :90, :] = [200, 200, 200]
+        fr_pillar[140:, :, :] = [200, 200, 200]
+        self.assertIsNone(reset.menu_box(fr_pillar))
+        fr_hall = np.full((200, 320, 3), 200, dtype=np.uint8)
+        fr_hall[73:137, 105:, :] = 0
+        self.assertIsNone(reset.menu_box(fr_hall))
+
+    def test_verify_reset_allows_side_linked_type_swap_and_rejects_dup_types(self):
+        f = {
+            1: {"alive": True, "rec": {"x": 897.0, "y": 192.0, "type": 244, "id": 100001}},
+            2: {"alive": True, "rec": {"x": 1023.0, "y": 192.0, "type": 155, "id": 100002}},
+        }
+        evs = [{"room": "rCastleCenter", "wall_t": 10.0, "t": 10}]
+        ok, reasons, bind = reset.verify_reset(5.0, evs, 29, f, expected_type_of={1: 155, 2: 244})
+        self.assertTrue(ok, reasons)
+        self.assertEqual(bind["type_of"], {1: 244, 2: 155})
+        dup = {1: f[1], 2: {"alive": True, "rec": {"x": 1023.0, "y": 192.0, "type": 244, "id": 100002}}}
+        ok2, reasons2, _ = reset.verify_reset(5.0, evs, 29, dup, expected_type_of={1: 155, 2: 244})
+        self.assertFalse(ok2)
+        self.assertIn("type_mismatch", reasons2)
 
 
 if __name__ == "__main__":
