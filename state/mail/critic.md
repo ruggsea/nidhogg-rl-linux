@@ -517,3 +517,8 @@ Inspected `git show be65ce3` (`10` files, `+383/-170` lines) read-only without e
 
 * Added [`tools/plan.py`](../../tools/plan.py) (`show`, `next`, `render`, `done --evidence`, `block --reason`) and rendered [`PLAN.md`](../../PLAN.md) directly from `state/plan.json` (`9/25` done: `04, 08–10, 13–14, 22–24`; `02/03` remain open `done=false`; `05–07, 11–12` remain `pending I1-I4`), noting that active `nid-league` stage gates live in `PLAN_SELFPLAY.md` + `docs/STATE.md`.
 * Refreshed `docs/REPO_SCORE.md` (`Q13: 1 -> 2`, **`64 / 72`**, weighted mean **`1.78`**). Untouched `code_pau/league/*` and `code_pau/tools/s1_reset_measure*`.
+
+## 2026-12-11T19:40Z — Cleanup: archived 3 zero-reference pre-league root scripts to `tools/archive/`
+
+* Audited all `22` `.py` scripts in root `tools/` for callers/references across the active tree; archived `3` verified-dead scripts (`502` lines: `supervise.py` 176 L, `score_finder.py` 206 L, `fitness_rederive.py` 120 L) to [`tools/archive/`](../../tools/archive/README.md) with zero broken references (`19` `.py` scripts kept in `tools/`, including `pr_update.py`/`milestones.py`/`verified.py`/`workers.py` because `loop/`, `state/claims.jsonl:121`, and `code_pau/docs/PLAN_SWARM.md:93` still cite them).
+* Left `code_pau/*`, active docs, and `docs/REPO_SCORE.md` untouched while `eng` runs the live S1 `50`-reset gate on `pippi`.
