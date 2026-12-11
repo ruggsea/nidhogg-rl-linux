@@ -40,25 +40,35 @@ def _release_all(pid):
 def _forfeit_to_stats(env, fs):
     """Drive from an arena room (26..33) to rMatchStats (20) using verified pause detectors."""
     t0 = time.monotonic()
-    while time.monotonic() - t0 < 12.0:
+    escape_sent, confirm_t = False, None
+    while time.monotonic() - t0 < 14.0:
         env.poll_log()
         rm, fr = env.read_room(), fs.frame
         if rm == 20 and env.last_log_room() == "rMatchStats":
             return True
         if rm in fsm.ARENA_ROOMS:
+            if confirm_t is not None:
+                if reset.forfeit_confirm_open(fr) and time.monotonic() - confirm_t > 1.5:
+                    env.press_key("Return", 0.08); confirm_t = time.monotonic(); time.sleep(0.35)
+                else:
+                    time.sleep(0.06)
+                continue
             box = reset.menu_box(fr)
             if box is None:
-                env.press_key("Escape", 0.12); time.sleep(0.30)
+                if not escape_sent:
+                    env.press_key("Escape", 0.08); escape_sent = True; time.sleep(0.28)
+                else:
+                    time.sleep(0.06)
             elif reset.forfeit_confirm_open(fr):
-                env.press_key("Return", 0.12); time.sleep(0.35)
+                env.press_key("Return", 0.08); confirm_t = time.monotonic(); time.sleep(0.35)
             else:
                 ym = reset.pause_highlight_y(fr)
                 if ym is None:
-                    time.sleep(0.10)
+                    time.sleep(0.08)
                 elif 109.0 <= ym <= 118.0:
-                    env.press_key("Return", 0.12); time.sleep(0.30)
+                    env.press_key("Return", 0.08); time.sleep(0.28)
                 else:
-                    env.press_key("Down" if ym < 109.0 else "Up", 0.12); time.sleep(0.14)
+                    env.press_key("Down" if ym < 109.0 else "Up", 0.08); time.sleep(0.14)
         else:
             time.sleep(0.05)
     return False

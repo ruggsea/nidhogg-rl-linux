@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import numpy as np
 
 from league import reset
 from tools import s1_reset_measure as s1r
@@ -61,6 +62,38 @@ class S1ResetMeasureTest(unittest.TestCase):
                 )
                 self.assertEqual(p.returncode, 2, f"fault={flt} rc={p.returncode} out={p.stdout}")
                 self.assertIn("PLANTED FAULT CAUGHT:", p.stdout)
+
+    def test_forfeit_to_stats_does_not_spam_keys_during_winner_banner(self):
+        fr_play = np.full((200, 320, 3), [34, 3, 3], dtype=np.uint8)
+        fr_pause = fr_play.copy(); fr_pause[55:144, 80:240, :] = 0; fr_pause[90:97, 85:235, :] = 30
+        fr_forf = fr_play.copy(); fr_forf[55:144, 80:240, :] = 0; fr_forf[110:117, 85:235, :] = 30
+        fr_conf = fr_play.copy(); fr_conf[50:149, 98:221, :] = 0; fr_conf[125:138, 170:215, :] = 255
+        fr_ban = np.zeros((200, 320, 3), dtype=np.uint8); fr_ban[55:110, 90:230, :] = [245, 160, 40]
+
+        class _FS:
+            frame = fr_play
+
+        class _Env:
+            def __init__(self, fs):
+                self.fs, self.rm, self.log_rm, self.keys, self.banner_polls = fs, 29, "rCastleCenter", [], 0
+            def poll_log(self):
+                if self.fs.frame is fr_ban:
+                    self.banner_polls += 1
+                    if self.banner_polls >= 3:
+                        self.rm, self.log_rm = 20, "rMatchStats"
+            def read_room(self): return self.rm
+            def last_log_room(self): return self.log_rm
+            def press_key(self, k, _dur):
+                self.keys.append(k)
+                if k == "Escape" and self.fs.frame is fr_play: self.fs.frame = fr_pause
+                elif k == "Down" and self.fs.frame is fr_pause: self.fs.frame = fr_forf
+                elif k == "Return" and self.fs.frame is fr_forf: self.fs.frame = fr_conf
+                elif k == "Return" and self.fs.frame is fr_conf: self.fs.frame = fr_ban
+
+        fs = _FS()
+        env = _Env(fs)
+        self.assertTrue(s1r._forfeit_to_stats(env, fs))
+        self.assertEqual(env.keys, ["Escape", "Down", "Return", "Return"])
 
 
 if __name__ == "__main__":
