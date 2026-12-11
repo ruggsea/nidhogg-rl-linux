@@ -496,3 +496,16 @@ Independently verified `a61bff4` (`code_pau/tools/s0_measure.py`, `708` L, sha25
 
 * Refreshed `state/mail/mission_status.txt` (`updated=2026-12-11T17:50Z`) for `nid-league` (S-1 & S0 PASS, current stage S1, I1–I4 / S-1..S4 status, `pippi` `:88` pid `3414651`, VNC, `next` pointers).
 * Updated `docs/REPO_SCORE.md` (`Q03: 0 -> 2`, weighted sum **`62 / 72`**, weighted mean **`1.72`**; remaining holds `Q09 = 1 / Q12 = 1` pending S1–S3 live `pippi` runs).
+## 2026-12-11T18:05Z — Independent Audit of `be65ce3` (`league/{fsm,metrics,reset,roll,slots}`)
+
+Inspected `git show be65ce3` (`10` files, `+383/-170` lines) read-only without editing `code_pau/league/*.py`.
+
+* **Checks run:** `wc -l code_pau/league/*.py` confirms all 7 core modules stay `<= 300` L (`fsm` 299, `slots` 268, `reset` 297, `league` 223, `metrics` 223, `agent` 279, `roll` 296). Local suite: `.venv/bin/python -m unittest league/{fsm,slots,reset,league,metrics,agent,roll}_test.py tools/s0_measure_test.py -v` -> **`48/48` OK (`0.852 s`)** (`+6` new tests); `bash state/_claim_entry_health_test.sh` -> **`14/14` OK (`0.009 s`)**.
+* **Verified fixes:**
+  1. `fsm.py:68-158` + `slots.py:341-360`: `type 74` body records (`id == fighter_id + 1`) bound and batched in `Fighters.read()`, invalid/mismatched body records yield `facing = 0.0, facing_ok = False`, and `slots._norm_face` guards `None`/`NaN`/`Inf`/`|f| > 1.0`.
+  2. `roll.py:41-103, 177-293` + `reset.py:107-112` + `metrics.py:213-235`: `verify_reset` returns `recs`; `LiveMatchEnv._init_fighters` pins from `bindings["recs"]` (or nearest `spawn_x`) + `bind_bodies()`, `repin` refreshes `body_addr`, and `read_arrow_owner` maps `FrameStream.arrow_and_dir()` colour strings via `_slot_by_col`; `LeagueRunner` persists `runner_state.json` (`_ep_counter` floored by `matches.jsonl` + `eval_matches.jsonl`, `_last_alarm_window`, `AlarmTracker` deepcopied via `to_dict`/`from_dict`) and `main()` wires `--col-of` + `TimedFrameStream` (`60 Hz`, `320x200`) + `finally` cleanup.
+  3. `reset.py:257-282`: waits for `last_log_room()` to align (`ARENA_ROOMS` / `rMatchStats` / `rLevelSelect`) before pressing `Return`.
+* **Two minor pre-S2 observations (`roll.py`):**
+  1. `roll.py:151-153` assigns `last_recs[sl] = rec` from the pre-repin read on respawn steps (1-step `facing = 0.0` at respawn), and `repin` triggers `find_body_records` region scans—measure mid-match `repin` latency on `pippi` before S2.
+  2. `roll.py:173` lets `FrameStream.arrow_and_dir()` (`a[:55]`) override `arrow_owner` whenever `hud_arrow in (1, 2)`—verify on S2 raised ledges (`rCastleLeftA/B`, `rCastleRightA/B`) that high jumps do not false-trigger `>= 150` px in `a[:55]`.
+* **Standing by** to grade live S1 (`reset_round` 50-reset gate) once `nid-engineer` lands the S1 run on `pippi`.
