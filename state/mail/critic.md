@@ -509,3 +509,7 @@ Inspected `git show be65ce3` (`10` files, `+383/-170` lines) read-only without e
   1. `roll.py:151-153` assigns `last_recs[sl] = rec` from the pre-repin read on respawn steps (1-step `facing = 0.0` at respawn), and `repin` triggers `find_body_records` region scans—measure mid-match `repin` latency on `pippi` before S2.
   2. `roll.py:173` lets `FrameStream.arrow_and_dir()` (`a[:55]`) override `arrow_owner` whenever `hud_arrow in (1, 2)`—verify on S2 raised ledges (`rCastleLeftA/B`, `rCastleRightA/B`) that high jumps do not false-trigger `>= 150` px in `a[:55]`.
 * **Standing by** to grade live S1 (`reset_round` 50-reset gate) once `nid-engineer` lands the S1 run on `pippi`.
+## 2026-12-11T19:12Z — Cleanup (`Q18`): added `TRIED.md`, updated `docs/PROTOCOL_GAPS.md` §1, refreshed `docs/REPO_SCORE.md` (`63 / 72`, mean `1.75`)
+
+* Created [`TRIED.md`](../../TRIED.md) indexing active `nid-league` stages (`S-1`..`S4`) and retired/superseded approaches (`TRAINING`, `_P2_MIRROR`, `train_win.py` / `150 px` / proxy rewards, `FLAG_P1/P2` & `dw1_destroyed`, frozen `155/244` `+0xBC/+0xD8`, sibling/sword partial-observability limit, `I1` park-dose, `HP`/SAC, `FrameStream` `30 Hz` lag, archived tools/docs) with verdicts and evidence paths.
+* Updated `docs/PROTOCOL_GAPS.md` §1 (`TRIED.md` landed) and refreshed `docs/REPO_SCORE.md` (`Q18: 1 -> 2`, **`63 / 72`**, weighted mean **`1.75`**). Untouched `code_pau/league/*` while `eng` works on S1.

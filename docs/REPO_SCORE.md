@@ -21,11 +21,11 @@ Refreshed against [`docs/REPO_QUALITY.md`](REPO_QUALITY.md) at `a61bff4` + S0 PA
 | Q15 | 2 | 2 | Cold open of `README.md` + `state/mail/mission_status.txt` + `docs/STATE.md` answers goal, `pippi` vs Mac, stage `S1`, and next checks in `< 2 min`. |
 | Q16 | 2 | 2 | Active `nid-league` modules under `code_pau/league/` (`7` files `<= 300` L) and `code_pau/tools/`; `65` dead pre-league scripts moved to `code_pau/tools/archive/`. |
 | Q17 | 1 | 2 | Superseded docs archived in `docs/history/`; `code_pau/docs/` marked upstream `origin/main`. |
-| Q18 | 1 | 1 | Failed/cut approaches greppable in `DECISIONS.md` + `LIMITATIONS.md` + `docs/history/`; `TRIED.md` absent per `docs/PROTOCOL_GAPS.md` §1. |
+| Q18 | 1 | 2 | `TRIED.md` added (active S-1..S4 + retired/superseded paths with verdicts and evidence) alongside `DECISIONS.md` + `LIMITATIONS.md`; `docs/PROTOCOL_GAPS.md` §1 updated. |
 
-**Weighted sum:** **62 / 72** (weighted mean **1.72**). **Status:** `Q03` cleared (`0 -> 2`); **HOLD** on live `pippi` S1–S3 runs (`Q09 = 1`, `Q12 = 1`).
+**Weighted sum:** **63 / 72** (weighted mean **1.75**). **Status:** `Q03` (`0 -> 2`) and `Q18` (`1 -> 2`) cleared; **HOLD** on live `pippi` S1–S3 runs (`Q09 = 1`, `Q12 = 1`).
 
 ## Remaining top fixes
 
 1. **Q09 / Q12 (live `pippi` S1–S3 gates):** run S1 `reset.py` 50-reset suite (`10x5` states + `5/5` planted faults), apply pre-S2 `roll.py`/facing fixes (`type 74 +0xD8`, `TimedFrameStream` 60 Hz flags, `cd6d70d` `LeagueRunner` wiring), run S2 50-match baseline & S3 league, then record `claims.jsonl` rows + `results/figures/` plots (`Q10`).
-2. **Q13 / Q18:** reconcile `PLAN.md`'s `tools/plan.py` pointer and `docs/PROTOCOL_GAPS.md` §1 (`TRIED.md`) when convenient.
+2. **Q13 (`PLAN.md` / `state/plan.json`):** reconcile `PLAN.md`'s missing `tools/plan.py` pointer (`6` `done=true` in `state/plan.json` vs `3/24` in `PLAN.md`) when retiring pre-league milestones.
