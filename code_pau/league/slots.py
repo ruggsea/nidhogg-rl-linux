@@ -55,6 +55,10 @@ ACTION_SEMANTICS = {
     "advance_jump": ("advance", "jump"),
 }
 IMPULSIVE_ROLES = frozenset({"attack", "jump"})
+OPPOSITE_KEY = {
+    "a": "d", "d": "a", "w": "s", "s": "w",
+    "Left": "Right", "Right": "Left", "Up": "Down", "Down": "Up",
+}
 OBS_DIM = 10
 
 
@@ -231,8 +235,10 @@ class SlotDispatcher:
                     self.impulsive_held.discard((sl, k))
                     just_released.add((sl, k))
             for k in sorted(desired[sl]):
-                # Keep an impulsive key released for at least one step so GameMaker sees an edge.
-                if k not in self.held[sl] and (sl, k) not in just_released:
+                opp = OPPOSITE_KEY.get(k)
+                # Keep impulsive keys released >=1 step and never hold opposing directional keys.
+                if (k not in self.held[sl] and (sl, k) not in just_released
+                        and (opp is None or opp not in self.held[sl])):
                     downs.append(f"kd {k}")
                     self.held[sl].add(k)
                     self.hold_until[(sl, k)] = t + self.hold_s

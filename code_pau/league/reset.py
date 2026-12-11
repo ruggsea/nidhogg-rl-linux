@@ -19,62 +19,50 @@ PAD_OFFSET_FRAC = 0.333
 ALLOWED_MENU_KEYS = frozenset({"Escape", "Up", "Down", "Return"})
 
 
-class ResetError(RuntimeError):
-    """Base error for unverified resets or menu-guard violations."""
+class ResetError(RuntimeError): pass
+class ResetViolation(ResetError): pass
+class ResetFailStop(ResetError): pass
 
-class ResetViolation(ResetError):
-    """Raised when a planted fault or unsafe key (duplicate Escape, blind Return) is caught."""
 
-class ResetFailStop(ResetError):
-    """Raised on 2 consecutive unverified resets (DECISIONS.md e5b0d2f)."""
-
+def _require_types(expected_type_of):
+    if expected_type_of is None or set(expected_type_of) != {1, 2}:
+        raise ValueError("key-proven expected_type_of {1: t1, 2: t2} is required")
+    return expected_type_of
 
 def menu_box(frame):
     """Return (top, bot, bar_y) for a dark menu box on a 320x200 RGB frame, or None."""
-    if frame is None:
-        return None
+    if frame is None: return None
     lum = frame.mean(axis=2)
     rows = np.nonzero((lum < 30).mean(axis=1) > 0.55)[0]
-    if len(rows) < 15:
-        return None
-    groups = [g for g in np.split(rows, np.nonzero(np.diff(rows) > 3)[0] + 1) if len(g) >= 15]
-    if not groups:
-        return None
+    if len(rows) < 15: return None
+    groups = [g for g in np.split(rows, np.nonzero(np.diff(rows) > 12)[0] + 1) if len(g) >= 15]
+    if not groups: return None
     g = max(groups, key=len)
     top, bot = int(g.min()), int(g.max())
-    if not (30 <= bot - top <= 90):
-        return None
+    if not (30 <= bot - top <= 90): return None
     cand = np.nonzero(((lum[top:bot + 1] > 55) & (lum[top:bot + 1] < 215)).mean(axis=1) > 0.55)[0]
-    if not len(cand):
-        return top, bot, None
+    if not len(cand): return top, bot, None
     bar = max(np.split(cand, np.nonzero(np.diff(cand) > 2)[0] + 1), key=len)
     return (top, bot, int(top + bar.mean())) if (3 <= len(bar) <= 20) else (top, bot, None)
 
-
 def pause_highlight_y(frame):
     """Return pause-menu highlight y (109..118 = FORFEIT) in rows 85..142, cols 85..120."""
-    if frame is None:
-        return None
+    if frame is None: return None
     ys = np.where((frame[85:142, 85:120].max(axis=2) > 15).sum(axis=1) >= 25)[0]
     return float(85 + ys.mean()) if len(ys) else None
 
-
 def wall_x(frame):
     """Return central READY-screen light-grey wall x, or None."""
-    if frame is None:
-        return None
+    if frame is None: return None
     r, g, b = frame[:, :, 0].astype(int), frame[:, :, 1].astype(int), frame[:, :, 2].astype(int)
     light = (r > 150) & (r < 235) & (np.abs(r - g) < 18) & (np.abs(g - b) < 18)
     cols = np.nonzero(light[int(frame.shape[0] * 0.05):int(frame.shape[0] * 0.55), :].mean(axis=0) > 0.6)[0]
-    if len(cols) < 8:
-        return None
+    if len(cols) < 8: return None
     return float(max(np.split(cols, np.nonzero(np.diff(cols) > 4)[0] + 1), key=len).mean())
-
 
 def fighter_screen_x(frame, colour):
     """Return upper-body x centroid for 'yellow' or 'orange' fighter, or None."""
-    if frame is None:
-        return None
+    if frame is None: return None
     h = int(frame.shape[0] * 0.62)
     r, g, b = frame[:h, :, 0].astype(int), frame[:h, :, 1].astype(int), frame[:h, :, 2].astype(int)
     m = ((r > 220) & (g > 220) & (b < 60)) if colour == "yellow" else (
@@ -175,14 +163,14 @@ class LiveResetEnv:
         fsm.n._wait_idle(self.pid, 1.0); self.sleep(hold_s)
         fsm.n._send(self.pid, f"ku {keysym}"); fsm.n._wait_idle(self.pid, 1.0)
 
-    def read_fighters(self, expected_type_of=None):
+    def read_fighters(self, expected_type_of):
+        t_map = _require_types(expected_type_of)
         from tools import identity as ident
         recs = [r for r in ident.census(self.pid) if 50 <= r["y"] <= 250]
         by_t = {t: max([r for r in recs if r["type"] == t], key=lambda r: r["id"])
-                for t in (155, 244) if any(r["type"] == t for r in recs)}
+                for t in set(t_map.values()) if any(r["type"] == t for r in recs)}
         if len(by_t) < 2:
             return {}
-        t_map = expected_type_of or {1: 155, 2: 244}
         ft = fsm.Fighters(self.pid)
         for sl in (1, 2):
             if t_map[sl] not in by_t: return {}
@@ -194,8 +182,9 @@ class LiveResetEnv:
 class ResetSession:
     """Evidence-driven reset_round() runner with Escape-once guard and 2-failure fail-stop."""
 
-    def __init__(self, env, expected_type_of=None):
-        self.env, self.expected_type_of, self.consecutive_failures = env, expected_type_of, 0
+    def __init__(self, env, expected_type_of, col_of=None):
+        self.env, self.expected_type_of, self.consecutive_failures = env, _require_types(expected_type_of), 0
+        self.col_of = dict(col_of or getattr(env, "col_of", None) or {1: "yellow", 2: "orange"})
 
     def reset_round(self, timeout_s=25.0, fault=None):
         t0, log_events, escape_used, log_seen = self.env.now(), [], False, False
@@ -205,8 +194,7 @@ class ResetSession:
             evs = self.env.poll_log()
             if evs:
                 log_events.extend(evs)
-                if any(e.get("room") == "rCastleCenter" for e in evs):
-                    log_seen = True
+                log_seen = log_seen or any(e.get("room") == "rCastleCenter" for e in evs)
 
         def send_checked(key, room_idx, frame, allow_enter_rooms=None, screen_ok=False):
             nonlocal escape_used
@@ -221,6 +209,10 @@ class ResetSession:
             elif key == "Return":
                 if allow_enter_rooms is None or room_idx not in allow_enter_rooms or not screen_ok:
                     raise ResetViolation(f"refused Return on unverified screen (room={room_idx}, ok={screen_ok})")
+                if room_idx in fsm.ARENA_ROOMS and not (lambda y: y is not None and 109.0 <= y <= 118.0)(pause_highlight_y(frame)):
+                    raise ResetViolation("refused Return in arena pause without FORFEIT highlight")
+                if room_idx in (2, 3) and not (lambda b: b is not None and b[2] is not None and b[2] <= b[0] + 24)(menu_box(frame)):
+                    raise ResetViolation("refused Return on non-VERSUS menu row")
                 if room_idx in fsm.LOGGED_ROOMS:
                     want = {fsm.ROOM_MAP[r] for r in allow_enter_rooms if r in fsm.ROOM_MAP}
                     if self.env.last_log_room() not in want:
@@ -232,12 +224,13 @@ class ResetSession:
                 send_checked("Return", 4, frame, allow_enter_rooms={17}, screen_ok=False)
             wx = wall_x(frame)
             if wx is None: return False
-            off = PAD_OFFSET_FRAC * 320.0
-            for sl, col, tx in ((1, "yellow", wx - off), (2, "orange", wx + off)):
+            pad_x = {"yellow": wx - PAD_OFFSET_FRAC * 320.0, "orange": wx + PAD_OFFSET_FRAC * 320.0}
+            for sl in (1, 2):
+                col = self.col_of[sl]
                 for _ in range(16):
                     fx = fighter_screen_x(self.env.read_frame(), col)
                     if fx is None: return False
-                    diff = tx - fx
+                    diff = pad_x[col] - fx
                     if abs(diff) <= 8.0: break
                     ks = slots.KEYS[sl]["right" if diff > 0 else "left"]
                     self.env.press_key(ks, min(0.28, max(0.05, abs(diff) / 550.0))); self.env.sleep(0.08)
@@ -259,17 +252,20 @@ class ResetSession:
                 else:
                     escape_used = True
                     ym = pause_highlight_y(fr)
-                    if ym is not None and not (109.0 <= ym <= 118.0):
+                    if ym is None:
+                        self.env.sleep(0.15)
+                    elif not (109.0 <= ym <= 118.0):
                         send_checked("Down" if ym < 109.0 else "Up", rm, fr); self.env.sleep(0.25)
                     else:
                         send_checked("Return", rm, fr, allow_enter_rooms=fsm.ARENA_ROOMS, screen_ok=True); self.env.sleep(0.45)
             elif rm == 20:
                 send_checked("Return", rm, fr, allow_enter_rooms={20}, screen_ok=(box is None)); self.env.sleep(0.50)
             elif rm in (2, 3):
-                if box is not None and box[2] is not None and box[2] > box[0] + 24:
-                    send_checked("Up", rm, fr); self.env.sleep(0.25)
-                elif box is not None:
-                    send_checked("Return", rm, fr, allow_enter_rooms={2, 3}, screen_ok=True); self.env.sleep(0.50)
+                if box is not None and box[2] is not None:
+                    if box[2] > box[0] + 24:
+                        send_checked("Up", rm, fr); self.env.sleep(0.25)
+                    else:
+                        send_checked("Return", rm, fr, allow_enter_rooms={2, 3}, screen_ok=True); self.env.sleep(0.50)
                 else: self.env.sleep(0.15)
             elif rm == 4:
                 park_on_ready(fr)

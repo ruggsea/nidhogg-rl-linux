@@ -6,13 +6,18 @@ import numpy as np
 from league import reset
 
 
-def _make_frame(kind, pause_y=92, yellow_x=90, orange_x=230):
+def _make_frame(kind, pause_y=92, yellow_x=90, orange_x=230, bar_y=87):
     fr = np.full((200, 320, 3), 90, dtype=np.uint8)
     if kind == "arena":
         pass
     elif kind == "pause_box":
         fr[75:145, 70:250, :] = 10
-        fr[pause_y - 4:pause_y + 4, 80:240, :] = 140
+        if pause_y is not None:
+            fr[pause_y - 4:pause_y + 4, 80:240, :] = 140
+    elif kind == "menu_box":
+        fr[75:145, 70:250, :] = 10
+        if bar_y is not None:
+            fr[bar_y - 4:bar_y + 4, 80:240, :] = 140
     elif kind == "stats":
         fr[50:120, 65:255, :] = [245, 240, 20]
     elif kind == "ready":
@@ -28,12 +33,16 @@ def _make_frame(kind, pause_y=92, yellow_x=90, orange_x=230):
 class MockResetEnv:
     """Deterministic state-machine mock for all 5 S1 starting states."""
 
-    def __init__(self, start_state, flip_spawn=False, start_stale_log=True):
+    def __init__(self, start_state, flip_spawn=False, start_stale_log=True, col_of=None, menu_bar_y=115, freeze_menu=False):
         self.t = 100.0
         self.keys = []
         self.flip_spawn = flip_spawn
+        self.col_of = col_of or {1: "yellow", 2: "orange"}
         self.pause_y = 92
         self.pause_stage = 0
+        self.menu_bar_y = menu_bar_y
+        self.freeze_menu = freeze_menu
+        self.entered_training = False
         self.yellow_x = 120
         self.orange_x = 200
         self._pending_log = []
@@ -48,6 +57,10 @@ class MockResetEnv:
             self.room, self.screen, self._log_room = 30, "arena", "rCastleRightA"
         elif start_state == "pause_menu":
             self.room, self.screen, self._log_room = 29, "pause_box", "rCastleCenter"
+        elif start_state == "main_menu":
+            self.room, self.screen, self._log_room = 2, "menu_box", None
+        elif start_state == "multi_menu":
+            self.room, self.screen, self._log_room = 3, "menu_box", None
         elif start_state == "lobby":
             self.room, self.screen, self._log_room = 4, "ready", "rOnlineLobby"
         elif start_state == "level_select":
@@ -71,7 +84,8 @@ class MockResetEnv:
         self._pending_log.append({"room": name, "t": int(self.t), "wall_t": self.t})
 
     def read_frame(self):
-        return _make_frame(self.screen, pause_y=self.pause_y, yellow_x=self.yellow_x, orange_x=self.orange_x)
+        return _make_frame(self.screen, pause_y=self.pause_y, yellow_x=self.yellow_x,
+                           orange_x=self.orange_x, bar_y=self.menu_bar_y)
 
     def press_key(self, keysym, hold_s=0.12):
         self.keys.append(keysym)
@@ -79,9 +93,9 @@ class MockResetEnv:
         if self.screen == "arena" and keysym == "Escape":
             self.screen, self.pause_y, self.pause_stage = "pause_box", 92, 0
         elif self.screen == "pause_box":
-            if keysym == "Down":
+            if keysym == "Down" and self.pause_y is not None:
                 self.pause_y = min(132, self.pause_y + 22)
-            elif keysym == "Up":
+            elif keysym == "Up" and self.pause_y is not None:
                 self.pause_y = max(92, self.pause_y - 22)
             elif keysym == "Return":
                 if self.pause_stage == 0:
@@ -89,15 +103,33 @@ class MockResetEnv:
                 else:
                     self.room, self.screen = 20, "stats"
                     self._emit_log("rMatchStats")
+        elif self.room in (2, 3):
+            if keysym == "Up" and not self.freeze_menu and self.menu_bar_y is not None:
+                self.menu_bar_y = 87
+            elif keysym == "Down" and not self.freeze_menu and self.menu_bar_y is not None:
+                self.menu_bar_y = 115
+            elif keysym == "Return":
+                if self.menu_bar_y is None or self.menu_bar_y > 99:
+                    self.entered_training = True
+                    self.room, self.screen = 21, "stage_select"
+                elif self.room == 2:
+                    self.room, self.menu_bar_y = 3, 115
+                else:
+                    self.room, self.screen = 4, "ready"
+                    self._emit_log("rOnlineLobby")
         elif self.room == 20 and keysym == "Return":
             self.room, self.screen = 4, "ready"
             self._emit_log("rOnlineLobby")
         elif self.room == 4:
             step = int(round(hold_s * 120))
-            if keysym == "d": self.yellow_x += step
-            elif keysym == "a": self.yellow_x -= step
-            elif keysym == "Right": self.orange_x += step
-            elif keysym == "Left": self.orange_x -= step
+            if keysym in ("d", "a"):
+                delta = step if keysym == "d" else -step
+                if self.col_of[1] == "yellow": self.yellow_x += delta
+                else: self.orange_x += delta
+            elif keysym in ("Right", "Left"):
+                delta = step if keysym == "Right" else -step
+                if self.col_of[2] == "orange": self.orange_x += delta
+                else: self.yellow_x += delta
             if abs(self.yellow_x - 53) <= 12 and abs(self.orange_x - 266) <= 12:
                 self.room, self.screen = 17, "stage_select"
                 self._emit_log("rLevelSelect")
@@ -162,6 +194,45 @@ class ResetTest(unittest.TestCase):
         with self.assertRaises(reset.ResetFailStop):
             sess.reset_round(timeout_s=2.0, fault="bad_spawn_x")
         self.assertEqual(sess.consecutive_failures, 2)
+
+    def test_pause_highlight_none_never_presses_return(self):
+        env = MockResetEnv("pause_menu")
+        env.pause_y = None
+        sess = reset.ResetSession(env, expected_type_of={1: 155, 2: 244})
+        with self.assertRaises(reset.ResetError):
+            sess.reset_round(timeout_s=1.0)
+        self.assertNotIn("Return", env.keys)
+
+    def test_swapped_col_of_and_required_expected_type_of(self):
+        with self.assertRaises(ValueError):
+            reset.ResetSession(MockResetEnv("lobby"), expected_type_of=None)
+        with self.assertRaises(ValueError):
+            reset.LiveResetEnv.read_fighters(object(), None)
+        swapped = {1: "orange", 2: "yellow"}
+        env = MockResetEnv("lobby", col_of=swapped)
+        sess = reset.ResetSession(env, expected_type_of={1: 244, 2: 155}, col_of=swapped)
+        res = sess.reset_round(timeout_s=15.0)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["type_of"], {1: 244, 2: 155})
+
+    def test_main_and_multi_menu_local_versus_vs_training(self):
+        type_of = {1: 155, 2: 244}
+        for start in ("main_menu", "multi_menu"):
+            env = MockResetEnv(start, menu_bar_y=115)
+            sess = reset.ResetSession(env, expected_type_of=type_of)
+            res = sess.reset_round(timeout_s=20.0)
+            self.assertTrue(res["ok"], start)
+            self.assertFalse(env.entered_training, start)
+            self.assertEqual(env.keys.count("Escape"), 0)
+
+        # Stuck on TRAINING / bar=None must never press Return in rMainMenu/rMultiMenu.
+        for bar_y in (115, None):
+            env = MockResetEnv("main_menu", menu_bar_y=bar_y, freeze_menu=True)
+            sess = reset.ResetSession(env, expected_type_of=type_of)
+            with self.assertRaises(reset.ResetError):
+                sess.reset_round(timeout_s=1.0)
+            self.assertNotIn("Return", env.keys)
+            self.assertFalse(env.entered_training)
 
 
 if __name__ == "__main__":

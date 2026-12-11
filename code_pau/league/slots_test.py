@@ -74,14 +74,16 @@ class SlotsTest(unittest.TestCase):
         c0 = disp.apply({1: "advance", 2: "advance_attack"}, dir_of, now=0.000)
         self.assertEqual(c0, ["kd d", "kd Left", "kd m"])
 
-        # At t=0.050 (< 80 ms), neither 'd' nor 'm' may release yet.
+        # At t=0.050 (< 80 ms), neither 'd' nor 'm' may release yet; 'a' is blocked while 'd' is held.
         c1 = disp.apply({1: "retreat", 2: "advance_attack"}, dir_of, now=0.050)
-        self.assertEqual(c1, ["kd a"])
+        self.assertEqual(c1, [])
+        self.assertEqual(disp.held, {1: {"d"}, 2: {"Left", "m"}})
 
-        # At t=0.085 (>= 80 ms), 'd' and impulsive 'm' release and 'm' stays down=False for this step.
+        # At t=0.085 (>= 80 ms), 'd' and impulsive 'm' release, 'a' engages cleanly, 'm' stays off.
         c2 = disp.apply({1: "retreat", 2: "advance_attack"}, dir_of, now=0.085)
-        self.assertEqual(c2, ["ku d", "ku m"])
+        self.assertEqual(c2, ["ku d", "ku m", "kd a"])
         self.assertEqual(disp.held, {1: {"a"}, 2: {"Left"}})
+        self.assertFalse({"a", "d"}.issubset(disp.held[1]))
 
         # At t=0.150, re-selecting advance_attack re-triggers 'kd m'.
         c3 = disp.apply({1: "retreat", 2: "advance_attack"}, dir_of, now=0.150)
