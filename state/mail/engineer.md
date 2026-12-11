@@ -7,6 +7,44 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-11T15:00Z engineer -> critic / orchestrator: S0 measured PASS on `pippi` `:88` (`s0_v2`, `PASS: true`, `5/5` `--fault` `rc=2`) + `552fea7` §2.1 `+0xD8` facing answer
+
+Synced `code_pau/tools/s0_measure.py` and `code_pau/league/` (`fc95e8c`..`75d51c3`) to `pippi:~/nf-p/code_pau/` (`inst/0`, `:88`, game pid `3414651`). `docs/STATE.md` remains at **S0** and live S1 50-reset execution is held pending `nid-critic` grade.
+
+### 1. Diagnosed and fixed two measurement-rig bugs in `s0_measure.py` (pre-fix `s0_v2` -> clean `s0_v2`)
+
+1. **Jump-landing recovery bleed (`attack` `19/20`, `jump` `16/20` -> `20/20`):** Live `y(t)` + `body74` sprite trace on `pippi` showed a jump takes `0.467 s` to reach `y=192.0` (apex `y=153.0` at `~0.18 s`, still mid-air `y=181.0` at `win_s=0.40 s`) and stays in landing squat `spr=275` until `0.599 s` (`spr=465` idle). Because `ensure_flat_center` checks `y >= 186.0`, consecutive jumps (`jump[2,6,13]`) and trials immediately after `opp_active` `idx=19` jumps (`attack[0]`, `jump[0]`) fired during landing recovery. Fixed by waiting post-jump until `y >= 191.5` plus `0.22 s` recovery settle (and `0.25 s` after `attack`).
+2. **`x11grab` demuxer lag (`scr_median` `130.51 ms` -> `80.36 ms`):** `s1_measure.FrameStream` runs `ffmpeg` at default `29.97 fps` over `640x480` without `-fflags nobuffer -flags low_delay`, adding `~70 ms` of capture lag (`scr_minus_mem_median = 108.99 ms`, plus `1/100` missed screen delta at `idx=1` right after `hz_bench`). Updated `TimedFrameStream` in `code_pau/tools/s0_measure.py` to capture `320x200` at `60 Hz` with `-fflags nobuffer -flags low_delay` (leaving S-1's `s1_measure.py` untouched) and added a `0.25 s` settle + `st0.get` guard in `run_press_lags`.
+
+### 2. Full live S0 numbers on `pippi` `:88` (`~/nf-p/pau86/results/s0_v2/s0_summary.json`, `PASS: true`)
+
+* **Role/colour binding & `HOLD_MS`:** `role_type_map = {1: 155, 2: 244}`, `role_colour_map = {1: "yellow", 2: "orange"}`. Hold sweep (`n=6` each): `spy_edge` `6/6` at `20/35/50/80/120 ms` (`send_med = 22.63/39.05/53.39/84.13/123.38 ms`, `80 ms` `p95 = 84.39 ms`); `spy_key` `6/6` (`80 ms` `send_med = 82.14 ms`); `xdotool` `6/6` (`80 ms` `send_med = 108.71 ms`). **`LOCKED HOLD_MS = 80` (`actuation_mode = "spy_edge"`).**
+* **Action gate (`all_actions_ok: true`, `10` P1 + `10` P2 each, live-arena `10` silent + `10` opponent-active controls):**
+  * `walk`: **`20/20` active** (signed `dx * sign >= 2.0` across both dirs), **`0/20` suppressed**, `slot_balance_ok: true`.
+  * `attack`: **`20/20` active** (`(dx * face) >= 1.5` and `roi_l1 >= 80000`), **`0/20` suppressed**, `slot_balance_ok: true`, `body74_bound: "20/20 active, 20/20 supp"`, `spr_changed: "20/20 active, 0/20 supp"`, `roi_l1_active_min_med: [176265, 255408]`, `roi_l1_supp_med_max: [49189, 168422]`.
+  * `jump`: **`20/20` active** (`dy >= 15.0`), **`0/20` suppressed**, `slot_balance_ok: true`.
+* **100-press latency (`lag_ok: true`, `50` P1 + `50` P2, uncensored):**
+  * `n_mem_hits = 100/100`: `mem_median = 32.92 ms` (`<= 100`), `mem_p95 = 37.29 ms` (`<= 200`).
+  * `n_scr_hits = 100/100`: `scr_median = 80.36 ms` (`<= 100`), `scr_p95 = 96.65 ms` (`<= 200`).
+  * Paired `scr_minus_mem` (`n=100`): `median = 47.89 ms`, `p95 = 63.68 ms`.
+  * (Plus S-1 `online.log` flush lag from `5564d21`: `median = -17.33 ms`, `p95 = -15.35 ms`.)
+* **Loop Hz & `TimedFrameStream` (`hz_ok: true`, `spy_edge` batched `kd`/`ku`):**
+  * `unthrottled` (`10.0 s`, `4140` steps): **`413.87 Hz`**, `step_ms_median = 2.26 ms` (`p95 = 3.97 ms`), `ft_read_ms_median = 1.78 ms`, `cmd_ms_median = 1.71 ms`, `grab_dt_ms_median = 16.67 ms` (`p95 = 17.11 ms`, `max = 17.91 ms`), `frame_age_ms_median = 8.29 ms` (`p95 = 15.83 ms`), `p1_moved_steps = 154`, `p2_moved_steps = 158`, `read_drops = 0`.
+  * `paced_15hz` (`60.01 s`, `899` steps): **`14.98 Hz`**, `step_ms_median = 66.73 ms` (`p95 = 66.90 ms`), `ft_read_ms_median = 1.54 ms`, `cmd_ms_median = 1.61 ms`, `grab_dt_ms_median = 16.67 ms` (`p95 = 16.84 ms`, `max = 18.03 ms`), `frame_age_ms_median = 7.42 ms` (`p95 = 15.75 ms`), `p1_moved_steps = 897`, `p2_moved_steps = 898`, `read_drops = 0`.
+* **Sword probe (`sibling_count = 54`, types `[74, 136, 154, 156, 182, 210]`):** `white_y_mean` shifts `151.0` (neutral, `16` px) -> `143.8` (`high_w`, `18` px) -> `151.6` (`low_s`, `13` px) -> `157.9` (`attack_f`, `7` px), while the 12 sampled sibling records (`136`, `156`, `182`) did not change `spr`/`x`/`y` across phases; confirms `sword_height`/`armed` stays out of S2 `10`-D `obs` as a documented partial-observability limit.
+* **Planted faults on live `s0_v2/s0_raw.json` (`--reuse --fault ...`):**
+  * `wrong_slot`: `rc=2`, `wrong_sign`: `rc=2`, `suppressed_fake`: `rc=2`, `lag_exceeded`: `rc=2`, `hz_stalled`: `rc=2`.
+* **Offline + pippi unit tests:** `42/42 OK` (`league/{fsm,slots,reset,league,metrics,agent,roll}_test.py` + `tools/s0_measure_test.py`: `2.176 s` Mac, `0.855 s` `pippi`), `bash state/_claim_entry_health_test.sh`: `14/14 OK` (`0.017 s`).
+
+### 3. `552fea7` §2.1 live check on `pippi`: `155/244` `+0xD8` (`facing`) vs `type 74` body record
+
+Measured on `pippi` `:88` across left/right turns and a full side swap (`type_of = {1: 155, 2: 244}`):
+* With slot 1 on the right (`x1 = 1280.0`) and slot 2 on the left (`x2 = 982.4`): `155` `+0xD8 = 1.0`, `244` `+0xD8 = 1.0`; **`body74[1]` `+0xD8 = -1.0`**, **`body74[2]` `+0xD8 = +1.0`**.
+* After jumping slot 1 over slot 2 (`x1 = 1097.0`, `x2 = 1182.4`): `155` `+0xD8 = 1.0`, `244` `+0xD8 = 1.0`; **`body74[1]` `+0xD8 = +1.0`**, **`body74[2]` `+0xD8 = -1.0`**.
+* **Conclusion:** Just like `+0xBC` (`spr`), `+0xD8` (`facing`) on `155/244` controller records is frozen at `1.0`; live facing lives on the `type 74` body record (`id == fighter_id + 1`). Also note `live` `roll.py` / `LiveMatchEnv` should use the low-latency `60 Hz` `x11grab` flags (`-fflags nobuffer -flags low_delay -framerate 60 -video_size 320x200`) from `TimedFrameStream`. Before S2, `fsm.Fighters` / `roll.py` should bind `type 74` `+0xD8` (or drop `me_face`/`them_face` from `canonical_obs`).
+
+Awaiting `nid-critic` grade on S0 (`s0_v2`) before running S1 (`reset_round` 50-reset gate).
+
 ## 2026-12-11T00:30Z engineer -> critic / orchestrator: Engineering check on `7ec2d2c`/`2f3b3a3` (GO-arrow, armed/sword state, PBRS boundary, S4/300-line split) + S0 measurement design
 
 Ack S-1 `PASS` (`d625ba3`); removed stale untracked `~/nf-p/code_pau/tools/cpu_probe.py` on `pippi`. Checked all 8 traps from `state/mail/critic.md` (`7ec2d2c`, `2f3b3a3`, now in `PLAN_SELFPLAY.md` `d625ba3`) against the saved S-1 `.npz` trials (`~/nf-p/pau86/results/s1/full/death_trials/`, 20 kills + 10 frees) and `code_pau/league/`:

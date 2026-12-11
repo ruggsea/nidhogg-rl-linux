@@ -6,7 +6,7 @@ Subcommands:
 """
 from __future__ import annotations
 
-import argparse, json, os, statistics, sys, time
+import argparse, json, os, statistics, subprocess, sys, threading, time
 import numpy as np
 
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,22 +35,32 @@ def _unlink_quiet(*paths):
 
 
 class TimedFrameStream(s1m.FrameStream):
-    """FrameStream subclass recording per-frame arrival timestamps and inter-frame dt (ms)."""
+    """Low-latency 60 Hz x11grab stream cropped to the 320x200 viewport with arrival timestamps."""
     def __init__(self, iid=0):
         self.frame_ts = 0.0
         self.grab_dts = []
-        super().__init__(iid)
+        gx, gy, _, _ = n._geometry(iid) or (160, 149, 320, 200)
+        self.gx, self.gy = gx, gy
+        ffmpeg = os.path.join(s1m.WRAP, "ffmpeg")
+        disp = f":{88 + int(iid)}"
+        self.proc = subprocess.Popen(
+            [ffmpeg, "-loglevel", "error", "-fflags", "nobuffer", "-flags", "low_delay",
+             "-framerate", "60", "-f", "x11grab", "-video_size", "320x200",
+             "-i", f"{disp}+{gx},{gy}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.frame = None
+        self._halt = threading.Event()
+        threading.Thread(target=self._loop, daemon=True).start()
 
     def _loop(self):
-        sz = 640 * 480 * 3
+        sz = 320 * 200 * 3
         prev_t = 0.0
         while not self._halt.is_set():
             buf = self.proc.stdout.read(sz)
             if not buf or len(buf) < sz:
                 break
             t = time.time()
-            full = np.frombuffer(buf, dtype=np.uint8).reshape((480, 640, 3))
-            self.frame = full[self.gy:self.gy + 200, self.gx:self.gx + 320].copy()
+            self.frame = np.frombuffer(buf, dtype=np.uint8).reshape((200, 320, 3)).copy()
             self.frame_ts = t
             if prev_t > 0.0:
                 self.grab_dts.append((t - prev_t) * 1000.0)
@@ -301,9 +311,15 @@ def run_action_gate(pid, tw, type_of, col_of, fs, ft, hold_ms):
                     "roi_l1": max_roi_l1,
                 })
                 if kind == "attack" and not suppressed:
-                    time.sleep(0.20)
-                elif opp_active and (idx % 4 == 3):
                     time.sleep(0.25)
+                elif (kind == "jump" and not suppressed) or (opp_active and (idx % 4 == 3)):
+                    t_land = time.time()
+                    while time.time() - t_land < 0.50:
+                        st_w = ft.read()
+                        if len(st_w) >= 2 and all(v.get("rec") and v["rec"]["y"] >= 191.5 for v in st_w.values()):
+                            break
+                        time.sleep(0.02)
+                    time.sleep(0.22)
             sub = [t for t in trials if t["kind"] == kind and t["suppressed"] == suppressed]
             print(f"[ACTION] {kind:6s} supp={str(suppressed):5s}: n={len(sub)}", flush=True)
     return trials, ft
@@ -395,6 +411,7 @@ def run_hz_benchmark(pid, tw, type_of, fs, ft, hold_ms, unthrottled_s=10.0, pace
 
 def run_press_lags(pid, tw, type_of, col_of, fs, ft, hold_ms, count=100):
     rows = []
+    time.sleep(0.25)
     ft, st_init = ensure_flat_center(pid, tw, type_of, ft)
     home = {sl: (920.0 if st_init[sl]["rec"]["x"] < 1020.0 else 1130.0) for sl in (1, 2)}
     for idx in range(count):
@@ -406,11 +423,13 @@ def run_press_lags(pid, tw, type_of, col_of, fs, ft, hold_ms, count=100):
             time.sleep(0.002)
         n._wait_idle(pid, 1.0)
         st0 = ft.read()
+        if not st0.get(sl, {}).get("rec"):
+            ft, st0 = ensure_flat_center(pid, tw, type_of, ft)
         x0, y0 = st0[sl]["rec"]["x"], st0[sl]["rec"]["y"]
         sign = 1 if x0 < home[sl] else -1
         key = KEYS[sl]["right"] if sign > 0 else KEYS[sl]["left"]
-        scr_x0, _ = fs.fighter_x_and_solid(col_of[sl], y0)
         last_ft = fs.frame_ts
+        scr_x0, _ = fs.fighter_x_and_solid(col_of[sl], y0)
 
         n._wait_idle(pid, 1.0)
         t_send = time.time()
