@@ -1,0 +1,184 @@
+"""Offline unit tests for code_pau/league/roll.py."""
+import os
+import random
+import tempfile
+import unittest
+import numpy as np
+
+from league import agent, league, metrics, roll, slots
+
+
+class _StubResetSess:
+    def __init__(self, env):
+        self.env = env
+
+    def reset_round(self):
+        self.env.reset_episode()
+        flip = self.env.flip_spawn
+        sx = {1: 1063.0, 2: 936.7} if flip else {1: 936.7, 2: 1063.0}
+        dir_of, end_of, end_slot = slots.bind_match_dirs(sx)
+        return {"ok": True, "spawn_x": sx, "type_of": {1: 155, 2: 244},
+                "dir_of": dir_of, "end_room_of": end_of, "end_room_slot": end_slot}
+
+
+class MockMatchEnv:
+    """Deterministic scripted-trajectory mock for roll.run_match and LeagueRunner."""
+
+    def __init__(self, script=None, flip_spawn=False):
+        self.t = 100.0
+        self.script = list(script or [])
+        self.flip_spawn = flip_spawn
+        self.sent_batches = []
+        self.ep_idx = 0
+        self.step = 0
+        self.room = 29
+        self.ids = {1: 100001, 2: 100002}
+        self.hud_arrow = 0
+
+    def reset_episode(self):
+        self.ep_idx += 1
+        self.step = 0
+        self.room = 29
+        self.ids = {1: 100001 + self.ep_idx * 100, 2: 100002 + self.ep_idx * 100}
+        self.hud_arrow = 0
+
+    def now(self):
+        return self.t
+
+    def sleep(self, sec):
+        self.t += sec
+        if self.step < len(self.script):
+            ev = self.script[self.step]
+            self.room = ev.get("room", self.room)
+            for sl in ev.get("kill_slots", ()):
+                self.ids[sl] += 1
+            self.hud_arrow = ev.get("hud_arrow", 0)
+            self.t += ev.get("dt_extra", 0.0)
+        self.step += 1
+
+    def read_room(self, prev=None):
+        return self.room
+
+    def read_arrow_owner(self):
+        return self.hud_arrow
+
+    def repin(self, slot, rec):
+        pass
+
+    def read_fighters(self, bindings=None):
+        x1, x2 = (1063.0, 936.7) if self.flip_spawn else (936.7, 1063.0)
+        return {
+            1: {"ok": True, "alive": True, "rec": {"x": x1, "y": 192.0, "facing": 1.0, "type": 155, "id": self.ids[1], "addr": 0x1000}},
+            2: {"ok": True, "alive": True, "rec": {"x": x2, "y": 192.0, "facing": -1.0, "type": 244, "id": self.ids[2], "addr": 0x2000}},
+        }
+
+
+class RollTest(unittest.TestCase):
+    def test_line_cap(self):
+        p = os.path.join(os.path.dirname(roll.__file__), "roll.py")
+        with open(p) as fh:
+            self.assertLessEqual(len(fh.read().splitlines()), 300)
+
+    def test_pbrs_telescoping_zero_across_win_loss_and_timeout(self):
+        dqn = agent.DoubleDQN(seed=0)
+        opp = league.Opponent(opp_id="scripted_anchor", kind="scripted", is_anchor=True)
+        cases = [
+            # mirror=True -> learner is slot 1, flip_spawn=False -> dir=+1 -> end=32
+            ("win", False, [{"room": 30}, {"room": 31}, {"room": 32}, {"room": 20}], 3, 1.0),
+            # flip_spawn=True -> learner slot 1 has dir=-1 -> end=26
+            ("win", True, [{"room": 28}, {"room": 27}, {"room": 26}, {"room": 20}], 3, 1.0),
+            # loss for slot 1 (dir=+1) reaching room 26 -> 20
+            ("loss", False, [{"room": 28}, {"room": 27}, {"room": 26}, {"room": 20}], -3, -1.0),
+            # timeout after room ping-pong (never reaches 20)
+            ("timeout", False, [{"room": 30}, {"room": 31}, {"room": 30}, {"room": 29, "dt_extra": 5.0}], 0, -0.5),
+        ]
+        for want_out, flip, script, want_net_r, want_rt in cases:
+            env = MockMatchEnv(script=script, flip_spawn=flip)
+            disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env.sent_batches.append(list(cmds)))
+            rec = roll.run_match(
+                env, _StubResetSess(env), disp, episode_id=1, learner=dqn, opp=opp,
+                rng=random.Random(1), mirror=True, train=False, t_max=1.0, step_hz=15.0,
+            )
+            self.assertEqual(rec["outcome"], want_out, cases)
+            self.assertEqual(rec["net_rooms"], want_net_r)
+            self.assertAlmostEqual(rec["disc_room_sum"], 0.0, places=8)
+            self.assertGreater(len(env.sent_batches), 0)
+            self.assertEqual(disp.held, {1: set(), 2: set()})
+            if want_out == "timeout":
+                self.assertLess(rec["return_total"], 0.0)
+            elif want_rt > 0:
+                self.assertGreater(rec["return_total"], 0.0)
+
+    def test_idchange_kill_attribution_and_mutual_kill_arrow(self):
+        # Learner=slot 1 (mirror=True), opp=slot 2.
+        script = [
+            {"room": 29, "kill_slots": (2,)},                  # opp died -> +0.05, arrow=1
+            {"room": 30, "kill_slots": (1,)},                  # learner died -> -0.05, arrow=2
+            {"room": 30, "kill_slots": (1, 2), "hud_arrow": 2},  # mutual kill -> 0.0, HUD arrow=2
+            {"room": 31},
+            {"room": 32},
+            {"room": 20},
+        ]
+        env = MockMatchEnv(script=script, flip_spawn=False)
+        disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env.sent_batches.append(list(cmds)))
+        dqn = agent.DoubleDQN(seed=2)
+        opp = league.Opponent(opp_id="scripted_anchor", kind="scripted", is_anchor=True)
+        buf = agent.ReplayBuffer(capacity=100)
+        rec = roll.run_match(
+            env, _StubResetSess(env), disp, episode_id=7, learner=dqn, opp=opp,
+            replay=buf, rng=random.Random(2), mirror=True, train=True, eps=0.0, step_hz=15.0,
+        )
+        self.assertEqual(rec["outcome"], "win")
+        self.assertEqual(rec["kills_ours"], 2)
+        self.assertEqual(rec["kills_theirs"], 2)
+        self.assertEqual(rec["room_transitions"], 3)
+        self.assertAlmostEqual(rec["disc_room_sum"], 0.0, places=8)
+        self.assertEqual(len(buf), rec["steps"])
+        # Check step 1 saw arrow_owner == 1 (+1.0 at obs[7]) and step 2 saw arrow_owner == 2 (-1.0)
+        self.assertEqual(float(buf.obs[1, 7]), 1.0)
+        self.assertEqual(float(buf.obs[2, 7]), -1.0)
+        self.assertEqual(float(buf.obs[3, 7]), -1.0)  # mutual kill resolved from hud_arrow=2
+
+    def test_aborted_forfeit_never_trains_or_counts_as_win(self):
+        # Room jumps 29 -> 20 directly (forfeit/abort, never entered end_room 26/32).
+        env = MockMatchEnv(script=[{"room": 29}, {"room": 20}])
+        disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env.sent_batches.append(list(cmds)))
+        dqn = agent.DoubleDQN(seed=0)
+        opp = league.Opponent(opp_id="scripted_anchor", kind="scripted", is_anchor=True)
+        buf = agent.ReplayBuffer(capacity=50)
+        rec = roll.run_match(
+            env, _StubResetSess(env), disp, episode_id=9, learner=dqn, opp=opp,
+            replay=buf, rng=random.Random(0), mirror=True, train=True, step_hz=15.0,
+        )
+        self.assertEqual(rec["outcome"], "aborted")
+        self.assertEqual(len(buf), 0)
+
+    def test_mock_league_runner_rollout_streaming_and_training(self):
+        script = [{"room": 30}, {"room": 31}, {"room": 32}, {"room": 20}]
+        env = MockMatchEnv(script=script, flip_spawn=False)
+        disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env.sent_batches.append(list(cmds)))
+        with tempfile.TemporaryDirectory() as td:
+            runner = roll.LeagueRunner(
+                env, _StubResetSess(env), disp, td,
+                learner=agent.DoubleDQN(seed=4),
+                pool=league.LeaguePool(snapshot_every=200),
+                replay=agent.ReplayBuffer(capacity=500),
+                seed=4, step_hz=15.0,
+            )
+            summary = runner.run(n_matches=8, batch_size=4)
+            rows = metrics.load_match_records(runner.matches_jsonl)
+            self.assertEqual(len(rows), 8)
+            slots_seen = {r["learner_slot"] for r in rows}
+            self.assertEqual(slots_seen, {1, 2})  # 50/50 slot randomization exercises both P1 & P2
+            self.assertGreater(runner.learner.train_steps, 0)
+            self.assertIsNotNone(summary["metrics"]["primary_anchor_win_rate"])
+            self.assertTrue(os.path.exists(runner.pool_path))
+            self.assertTrue(os.path.exists(os.path.join(td, "checkpoints", "latest.npz")))
+            # Sample from replay spanning all 8 episodes: no cross-episode stack errors.
+            s, a, r, ns, d = runner.replay.sample(8, rng=np.random.default_rng(0))
+            self.assertEqual(s.shape, (8, agent.OBS_DIM * agent.DEFAULT_K))
+            self.assertEqual(ns.shape, (8, agent.OBS_DIM * agent.DEFAULT_K))
+
+
+if __name__ == "__main__":
+    unittest.main()
