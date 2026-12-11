@@ -30,6 +30,7 @@ Verbatim archives of pre-league, superseded, or rotated records. Nothing was del
 | `PREREG-ROUND-TALLY-R1e.md` | 171 | 12386 | `19754106e3c3d1cb0c235ff0bfc254750055913be6ff3fef775c5820636ebd34` |
 | `PREREG-ROUND-TALLY.md` | 135 | 8712 | `4b0b4fc7ebcde7c28755dff1982c272c3b2c485ce41c5bd36ba962c1cf7747eb` |
 | `R2_VERDICT.md` | 224 | 16983 | `d731623fe1bc9f92800866178f8a34732e121637f6cca124fae6302283da2fcf` |
+| `REPO_SCORE-2026-11-26.md` | 33 | 2421 | `4651d0d7cd9c73f81c3aab8c8d9070aad4df08a2e7516a863979bda10def526d` |
 | `REWARD_DESIGN.md` | 172 | 10219 | `2e058d6106ac9710b58ffc324c451d1d852f5df03563ef548285cdcdb8909117` |
 | `ROOT_TOC_PLAN.md` | 155 | 14763 | `0768889a09e79360001dd2272b60e65189a6809f0dfeab8c67e6857b996d1932` |
 | `ROUTE_B_STATUS.md` | 750 | 72838 | `c96c671597cf17adf9b72cc415e5195db9737cdcd775a9074e08998fd70b2571` |
@@ -49,4 +50,4 @@ Verbatim archives of pre-league, superseded, or rotated records. Nothing was del
 | `mail-engineer-2026-12-07-to-08.md` | 628 | 45989 | `25caac449c3feadbef85de3bbbb77a542389f56467af2999510e8e1f871720bd` |
 | `nn_diagram.md` | 73 | 2683 | `4da93eccd226148c0a500b508742599fa82148ff46e30bdb5db553786c2166e0` |
 
-Total archived files: 44 (24195 lines).
+Total archived files: 45 (24228 lines).
