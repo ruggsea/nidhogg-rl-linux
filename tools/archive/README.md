@@ -26,6 +26,9 @@
 | `milestones.py` | 197 | `bf7789ab0f8710e2cffd448872499003f161f331a2cc74cab556c44702738a4c` | 2026-11-10 (`441c69b`) `artemis` milestone mailer; zero active callers or `--cmd`/`--falsifier` citations (`loop/check_progress*.sh`, `legacy/superseded_by_pau/MANIFEST.md`, prose `state/claims.jsonl:121`) |
 | `workers.py` | 290 | `81f138f0440631e2e4527ceab43b1c4993a1f06a974277b34b6181470f501659` | 2026-11-10 (`17d8e72`) `artemis` tmux pi-pool scaler; zero active callers (`legacy/superseded_by_pau/MANIFEST.md`, preserved `code_pau/docs/PLAN_SWARM.md:93`) |
 
-Kept in `tools/` (`13` `.py` files): upstream/core (`check_env.py`, `claim.py`, `doctor.py`, `export_session.py`, `plan.py`) and `code_pau/`/`claims.jsonl`/active-doc cited (`round_reward.py`, `drawn_reads_guard.py`, `cycle_report.py`, `game_linux.py`, `game_rounds_forfeit.py`, `nidmem_room.py`, `plan02_room_watch.py`, `plan03_live_fit.py`).
+Kept in `tools/` (`13` `.py` files, all verified with active/protected/claim/doc references across `code_pau/`, `docs/`, `state/`, `code_pau/scripts/`, `results/README.md`, `DECISIONS.md`, `LIMITATIONS.md`):
+* Upstream/core (`5`): `check_env.py`, `claim.py`, `doctor.py`, `export_session.py`, `plan.py`.
+* Claim-cited (`2`): `round_reward.py` (`state/claims.jsonl:140`), `plan03_live_fit.py` (`state/_claim_plan03_live_fit.sh`, `docs/STATE.md:24`).
+* Active docs / `state/` / transitive callers (`6`): `game_rounds_forfeit.py` (`docs/STATE.md:24,72,166`), `game_linux.py` (imported by `tools/game_rounds_forfeit.py`), `nidmem_room.py` (imported by `tools/game_{linux,rounds_forfeit}.py`, `tools/plan02_room_watch.py`, `tools/plan03_live_fit.py`, `state/_patch_bind_fix.py`, `state/i1_ready_nav.py`, cited `LIMITATIONS.md`), `plan02_room_watch.py` (`docs/STATE.md:166`, `LIMITATIONS.md:103`), `cycle_report.py` (`results/README.md:52`), `drawn_reads_guard.py` (`DECISIONS.md:705`, `LIMITATIONS.md:305`).
 
 Nothing was deleted; recover any file with `git mv`.

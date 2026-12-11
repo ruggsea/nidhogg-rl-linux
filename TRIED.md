@@ -8,8 +8,8 @@ Greppable log of tried approaches with verdict (`valid` / `invalid` / `supersede
 |---|---|---|
 | **S-1 Signals** (`online.log` + `ROOM_OFF`, `+0xB4` `idchange`, dynamic `dir_of[slot]` end rooms) | **valid (PASS)** | `5564d21`, `DECISIONS.md` (`2026-12-10T23:25Z`), `pippi:~/nf-p/pau86/results/s1/full/`: `74/74` room transitions (`0` mismatches, lag `-17.33/-15.35 ms`, `45/45` logs monotone), `20/20 + 0/10 + 0/30` deaths, `10/10 + 5/5` match end, `5/5` faults `rc=2`. |
 | **S0 Plumbing** (`spy_edge` `HOLD_MS=80`, `60 Hz` `TimedFrameStream`, `walk/attack/jump`) | **valid (PASS)** | `a61bff4`, `DECISIONS.md` (`2026-12-11T17:50Z`), `pippi:~/nf-p/pau86/results/s0_v2/`: `20/20 + 0/20` each (`10` P1 + `10` P2), `100/100` lag (`mem` `32.92/37.29 ms`, `scr` `80.36/96.65 ms`), `14.98 Hz` (`0` drops), `5/5` faults `rc=2`. |
-| **S1 Reset** (`league/reset.py`, `50/50` across `10x5` starting states) | **in-progress** | `be65ce3` audited (`48/48` offline unit tests OK); live 50-reset run pending on `pippi`. |
-| **S2 Two slots** (`league/roll.py` `50/50` unattended matches, blind labels) | **not-run** | Waiting on S1 PASS (`docs/STATE.md`). |
+| **S1 Reset** (`league/reset.py`, `50/50` across `10x5` starting states) | **valid (PASS)** | `ea6c605` / `641dcca`, `DECISIONS.md` (`2026-12-11T20:28Z`), `pippi:~/nf-p/pau86/results/s1_reset/`: `50/50` (`10x5`), `med 9.322 s`, `p90 13.860 s`, `0` manual, `50/50` `{897.0, 1023.0}` spawns, `5/5` + `7/7` `--reuse --fault` `rc=2`. |
+| **S2 Two slots** (`league/roll.py` `50/50` unattended matches, blind labels) | **not-run (cleared)** | S1 PASS cleared S2 (`docs/STATE.md`); includes pre-S2 `roll.py` `repin` latency (`:151-153`) and `a[:55]` ledge (`:173`) checks. |
 | **S3 Self-play league** (`DoubleDQN`, `25%` anchors, PFSP floor `0.05`, `<=1000` matches) | **not-run** | Waiting on S2 PASS + anchor baseline (`DECISIONS.md` `e5b0d2f`). |
 | **S4 Multi-instance scale** (`4` instances x `50` matches on `pippi`) | **not-run** | Waiting on S3 PASS (`PLAN_SELFPLAY.md`). |
 

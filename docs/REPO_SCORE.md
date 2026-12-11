@@ -1,30 +1,30 @@
-# Repo score — 2026-12-11T17:50Z (`nid-league`)
+# Repo score — 2026-12-11T20:28Z (`nid-league`)
 
-Refreshed against [`docs/REPO_QUALITY.md`](REPO_QUALITY.md) at `a61bff4` + S0 PASS (S-1 passed `5564d21`; S0 passed `a61bff4`; `Q03` cleared via `state/mail/mission_status.txt`; all 7 `code_pau/league/*.py` modules `<= 300` lines; `42/42` offline tests pass on `pippi` and Mac; S1 `reset_round` 50-reset gate cleared to run). Prior pre-league snapshot (`2026-11-26T19:04Z`) archived verbatim at [`docs/history/REPO_SCORE-2026-11-26.md`](history/REPO_SCORE-2026-11-26.md).
+Refreshed against [`docs/REPO_QUALITY.md`](REPO_QUALITY.md) at `641dcca` / `ea6c605` + S1 PASS (S-1 passed `5564d21`; S0 passed `a61bff4`; S1 passed `ea6c605`; `Q03`/`Q13`/`Q18` cleared; all 7 `code_pau/league/*.py` modules `<= 300` lines; `52/52` offline tests pass on `pippi` and Mac; S2 `roll.py` 50-match gate cleared to run). Prior pre-league snapshot (`2026-11-26T19:04Z`) archived verbatim at [`docs/history/REPO_SCORE-2026-11-26.md`](history/REPO_SCORE-2026-11-26.md).
 
 | id | weight | score | evidence |
 |---|---:|---:|---|
 | Q01 | 3 | 2 | Root `README.md` (`nid-league`): goal, Mac = mirror only, `pippi` `~/nf-p/{pau86,code_pau,venv}`, points to `PLAN_SELFPLAY.md`, `docs/STATE.md`, `state/mail/`. |
 | Q02 | 3 | 2 | `AGENTS.md`: farm ops, no Mac train, I1–I4 hold, `docs/PROTOCOL.md`, VNC tunnel. |
-| Q03 | 2 | 2 | `state/mail/mission_status.txt` `updated=2026-12-11T17:50Z`: current `nid-league` stage `S1`, S-1/S0 PASS, I1–I4/S-1..S4 status, `pippi` `:88` pid `3414651`, VNC tunnel. |
+| Q03 | 2 | 2 | `state/mail/mission_status.txt` `updated=2026-12-11T20:28Z`: current `nid-league` stage `S2`, S-1/S0/S1 PASS, I1–I4/S-1..S4 status, `pippi` `:88` pid `1018708`, VNC tunnel. |
 | Q04 | 3 | 2 | `state/plan.json` and `PLAN.md` keep `02`/`03` open (`done=false`); no false wins claimed on `05–07`/`11`/`12`. |
 | Q05 | 2 | 2 | `docs/STATE.md`, `docs/PROVEN.md`, and `docs/ROOM_NAMES.md` record current Linux/S-1/S0 measurements (`NOTES.md` archived in `docs/history/`). |
 | Q06 | 2 | 2 | Root `DECISIONS.md`: dated forks, pre-registered `e5b0d2f` S-1..S4 gates, S-1 PASS (`5564d21`), S0 PASS (`a61bff4`). |
 | Q07 | 1 | 2 | Root `LIMITATIONS.md`: accepted standing + open limits (pre-Dec-6 resolved archived). |
 | Q08 | 2 | 2 | `find . -name '._*' \| wc -l` = `0`; `.gitignore` excludes `._*` and `**/._*`. |
-| Q09 | 3 | 1 | `state/claims.jsonl` (`197` rows) + `28` `state/_claim_*.sh`; S-1 (`5564d21`) & S0 (`a61bff4`) each pass `5/5` `--reuse --fault` `rc=2` re-run by critic, while S1–S3 live runs and `claims.jsonl` rows are pending. |
+| Q09 | 3 | 1 | `state/claims.jsonl` (`197` rows) + `28` `state/_claim_*.sh`; S-1 (`5564d21` `5/5`), S0 (`a61bff4` `5/5`), & S1 (`ea6c605` `7/7`) all pass `--reuse --fault` `rc=2` re-run by critic, while S2–S3 live runs and `nid-league` `claims.jsonl` rows remain pending. |
 | Q10 | 2 | 1 | `results/figures/` holds `6` pre-league PNGs; no `nid-league` S1–S3 training figures yet. |
 | Q11 | 2 | 2 | Single entry story (`README.md` + `docs/README.md` + `PLAN_SELFPLAY.md`); `45` superseded docs archived in `docs/history/INDEX.md`. |
-| Q12 | 3 | 1 | S-1 PASS (`5564d21`) & S0 PASS (`a61bff4`); S1 (`reset.py` 50-reset gate) cleared to run; S2/S3 (`roll.py`) pending S1 + pre-S2 `roll.py`/facing fixes. |
+| Q12 | 3 | 1 | S-1 PASS (`5564d21`), S0 PASS (`a61bff4`), & S1 PASS (`ea6c605`); S2 (`roll.py` 50-match baseline + 2 pre-S2 `roll.py` checks) cleared to run; S3 league pending S2. |
 | Q13 | 1 | 2 | `tools/plan.py` (`show`/`next`/`render`/`done`/`block`) restored; `PLAN.md` (`9/25`) rendered directly from `state/plan.json` (keeping `02`/`03` open and `05–07`/`11`/`12` `pending I1-I4`). |
 | Q14 | 1 | 2 | `.gitignore` excludes `.venv/`, `*.pt`/`*.pth`/`ckpt*`, `__pycache__/`, `*.pyc`, `logs/`, `._*`. |
-| Q15 | 2 | 2 | Cold open of `README.md` + `state/mail/mission_status.txt` + `docs/STATE.md` answers goal, `pippi` vs Mac, stage `S1`, and next checks in `< 2 min`. |
-| Q16 | 2 | 2 | Active `nid-league` modules under `code_pau/league/` (`7` files `<= 300` L) and `code_pau/tools/`; `65` dead pre-league scripts moved to `code_pau/tools/archive/`. |
+| Q15 | 2 | 2 | Cold open of `README.md` + `state/mail/mission_status.txt` + `docs/STATE.md` answers goal, `pippi` vs Mac, stage `S2`, and next checks in `< 2 min`. |
+| Q16 | 2 | 2 | Active `nid-league` modules under `code_pau/league/` (`7` files `<= 300` L) and `code_pau/tools/`; `65` dead scripts moved to `code_pau/tools/archive/` and `9` dead root scripts moved to `tools/archive/`. |
 | Q17 | 1 | 2 | Superseded docs archived in `docs/history/`; `code_pau/docs/` marked upstream `origin/main`. |
 | Q18 | 1 | 2 | `TRIED.md` added (active S-1..S4 + retired/superseded paths with verdicts and evidence) alongside `DECISIONS.md` + `LIMITATIONS.md`; `docs/PROTOCOL_GAPS.md` §1 updated. |
 
-**Weighted sum:** **64 / 72** (weighted mean **1.78**). **Status:** `Q03` (`0 -> 2`), `Q13` (`1 -> 2`), and `Q18` (`1 -> 2`) cleared; **HOLD** on live `pippi` S1–S3 runs (`Q09 = 1`, `Q12 = 1`).
+**Weighted sum:** **64 / 72** (weighted mean **1.78**). **Status:** `Q03`, `Q13`, `Q18` cleared; S-1, S0, and S1 passed; **HOLD** on live `pippi` S2–S3 runs and `nid-league` `claims.jsonl` rows (`Q09 = 1`, `Q12 = 1`).
 
 ## Remaining top fixes
 
-1. **Q09 / Q12 (live `pippi` S1–S3 gates):** run S1 `reset.py` 50-reset suite (`10x5` states + `5/5` planted faults), apply pre-S2 `roll.py`/facing fixes (`type 74 +0xD8`, `TimedFrameStream` 60 Hz flags, `cd6d70d` `LeagueRunner` wiring), run S2 50-match baseline & S3 league, then record `claims.jsonl` rows + `results/figures/` plots (`Q10`).
+1. **Q09 / Q12 (live `pippi` S2–S3 gates):** verify the two pre-S2 `roll.py` checks (`repin` latency/step at `:151-153`; `a[:55]` raised-ledge arrow crop at `:173`), run S2 50-match baseline & S3 league, then record `nid-league` `claims.jsonl` rows + `results/figures/` plots (`Q10`).
