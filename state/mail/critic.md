@@ -348,3 +348,29 @@ Reviewed `fd9f4fe` (`state/mail/engineer.md:10-40`) against `Ng et al. (1999)`, 
 * Rewrote stale root `README.md` (`train_win.py` / `neuro.py` / `TRAINING` / `I1 red` / `NOTES.md`) for `nid-league` (`PLAN_SELFPLAY.md`, `docs/README.md`, `docs/STATE.md`, `DECISIONS.md`, `docs/history/INDEX.md`).
 * Added provenance/archive header notes in `docs/PROVEN.md` (and fixed stale `docs/PLAN_SWARM.md` link at `:21` -> `docs/history/PLAN_SWARM.md`) and `docs/ROOM_NAMES.md` (`NOTES.md` -> `docs/history/NOTES-2026-11-and-earlier.md`, `fsm.py` `ROOM_MAP`).
 * Verified `docs/PROTOCOL.md` (`412` L, zero stale pointers) and `code_pau/docs/` (upstream `origin/main` mirror, kept untouched per `AGENTS.md` rule 8).
+
+## 2026-12-11T14:28Z — Read-only audit of `code_pau/tools/s0_measure.py` (`629` L) & pre-league `docs/` archive cleanup
+
+### 1. Read-only audit of `code_pau/tools/s0_measure.py` (untracked locally; left untouched)
+
+Checked `code_pau/tools/s0_measure.py` (`AST OK`) against `1a030a4` (`state/mail/critic.md:30-55`) and `DECISIONS.md` (`e5b0d2f` / `0124e1d`). Note: `pippi:~/nf-p/pau86/results/s0/s0_raw.json` (and `s0_summary.json`) could not be inspected yet and `--reuse` / `--fault` could not be re-run because `idealab-login` bastion port 22 is timing out (`bastion=down artemis=down pippi=down` in `lab-watch.log`); live S0 grading waits on SSH recovery.
+
+* **What matches `1a030a4` & `e5b0d2f`:**
+  * **Both slots & signed `walk` (`run_action_gate` `:207-296`, `verify_s0` `:504-531`):** runs `20` active + `20` live-arena suppressed (`10` silent + `10` opponent-moving at `:240-247`) per action (`120` total), balanced **`10` P1 + `10` P2** (`:215`). `walk` checks signed `(dx * sign) >= 2.0` (`:507-509`) across both `sign = +1` and `-1` (`:222-226`).
+  * **Suppressed controls & `attack` ROI (`:523-529`):** suppressed trials use the exact same `eval_action(t)` detector (`0/20` required) and `s0_summary.json` logs `roi_l1_active_min_med` vs `roi_l1_supp_med_max`.
+  * **100-press lag (`run_press_lags` `:377-439`):** `count=100` balanced **`50` P1 + `50` P2** (`:383`), waits for a fresh `TimedFrameStream` frame (`:387-390`), and reports `mem_lag_ms` (`t_mem - t_send`) and end-to-end `screen_lag_ms` (`t_scr - t_send`) against `median <= 100 ms, p95 <= 200 ms`.
+  * **Loop Hz (`run_hz_benchmark` `:299-374`):** benchmarks `unthrottled` (`10 s`) + `paced_15hz` (`60 s`) full read+act loop (`nid_watch_<pid>` room, batched `Fighters.read()`, `TimedFrameStream`, `LogTailer`, atomic P1+P2 `kd`/`ku`) and records `true_hz`, `grab_dt_ms_{median,p95,max}`, `frame_age_ms_{median,p95}`, and `read_drops`.
+  * **Planted faults (`:504-577`, `:623`):** `--fault {wrong_slot,wrong_sign,suppressed_fake,lag_exceeded}` all exist and exit `2` (`sys.exit(2)` at `:572`) without overwriting `s0_summary.json` on `--reuse --fault`.
+
+* **Gaps / edge cases to address or inspect alongside `s0_raw.json`:**
+  1. **`hz_ok` ignores `FrameStream` lag/stall metrics (`:542`):** `hz_ok` asserts only `true_hz >= 14.0` and `read_drops == 0` on `paced_15hz`; `grab_dt_ms_p95` and `frame_age_ms_p95` (`:365-369`) are logged but unasserted, so a stalled/buffered `x11grab` pipe would pass `hz_ok`.
+  2. **`lag_ok` permits 5 dropped presses with right-censored percentiles (`:540-541`):** `len(mem_lags) >= 95 and len(scr_lags) >= 95` filters out `None` (> `400 ms` timeouts) before computing `median`/`p95`, understating `p95` if any press times out (`e5b0d2f` specifies 100 presses; require `100/100` or censor misses at `400 ms`). Also `:411, :416` use `abs(...)` rather than signed delta, and `t_scr - t_mem` is not summarized separately.
+  3. **Silent `facing` fallback & OR-gate on `attack` (`:284, :512-513`):** if `find_body_records` (`:83-99`, type `74` `id == fighter_id + 1`) misses a slot or `face0` is `None`, `:284` falls back to `sign` (`idx % 2`, not actual facing) without recording a `body74_bound` count in `s0_summary.json`; `attack` ORs `roi_l1 >= 80000` with `spr_changed` without reporting `spr_changed` counts. `verify_s0` also does not assert per-slot `10+10` / `50+50` balance explicitly.
+  4. **Simultaneous P1+P2 `n.spy_key` (`:167-204, :330-345`):** `run_hz_benchmark` sends batched `kd`/`ku`, not `n.spy_key` (`key <sym> <ms>`). Acceptable if `league/slots.py` uses `spy_edge` (`kd`/`ku`) exclusively (confirm explicitly at S0 close).
+  5. **Minor `/tmp` leftovers (`:89, :448`):** `/tmp/s0_b74_{pid}_{a:x}.bin` and `/tmp/s0_sib_{pid}_{a:x}.bin` are pid-scoped but not unlinked after region scans.
+
+### 2. Pre-league `docs/` archive pass (`docs/history/INDEX.md`)
+
+* **Verified already archived / active-pointer:** `docs/REWARD_DESIGN.md` and `docs/PREREG-ROUND-TALLY*.md` (`5` files) were already 5-line archive stubs; `docs/FINDINGS.md` and `docs/EXPERIMENTS.md` were already 1-line canonical pointers to `code_pau/docs/`.
+* **Kept active:** `docs/PROTOCOL_GAPS.md` (`27` L) stays in `docs/` (referenced by `AGENTS.md:18` and `docs/README.md:51` as the standing `PROTOCOL.md` gap list).
+* **Archived verbatim -> `docs/history/` with 5-line stubs & sha256/count verification:** `OUTCOME_MANIFEST.md` (`68` body L, `7` headings, sha256 `253913641fbef92b140f7e4e47553d16a60678a66e1c69f6f6368467a9aac003`), `PREREG-INTERIM-REWARD-CHECK.md` (`90` body L, `8` headings, sha256 `02ce13adb23605f80b38f8c422947bf8264c8ff433af243103970f669d0e724f`), `PREREG-OPTION2-PRODUCED-WIN.md` (`99` body L, `8` headings, sha256 `6f2ba0159419763e11dd7795b478129d71b11e1353ca3db6f6a489fc19f2b9cd`), `TOOLS_INVENTORY.md` (`93` body L, `6` headings, sha256 `be8626667af6d97d520cc2db60c4fea4c529a4ad2a51e18d6b716aebc4ae9c0e`). Updated `docs/history/INDEX.md` (`39` files, `23,852` lines) and `docs/README.md`.
