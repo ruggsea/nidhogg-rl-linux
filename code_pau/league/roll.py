@@ -27,12 +27,10 @@ class LiveMatchEnv:
     """Live pippi match environment wrapping reset.LiveResetEnv, fsm.Fighters, and SlotDispatcher."""
 
     def __init__(self, iid=0, frame_stream=None, col_of=None):
-        self.iid = int(iid)
-        self.pid = fsm.s.pid_of(self.iid)
+        self.iid, self.pid = int(iid), fsm.s.pid_of(int(iid))
         self.reset_env = reset.LiveResetEnv(self.iid, frame_stream=frame_stream, col_of=col_of)
         self.dispatcher = slots.SlotDispatcher(self.pid, hold_ms=slots.HOLD_MS)
-        self.fs = frame_stream
-        self.ft = None
+        self.fs, self.ft = frame_stream, None
 
     def now(self): return time.monotonic()
     def sleep(self, sec): time.sleep(sec)
@@ -156,12 +154,10 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
             if train and replay is not None and outcome != "aborted":
                 ep_trans.append((episode_id, prev["step_idx"], prev["room"], prev["obs"],
                                  prev["action"], reward, obs_me, done, learner_slot, opp.opp_id))
-
         if done:
             dispatcher.release_all()
             if train and replay is not None and outcome != "aborted":
-                for tr in ep_trans:
-                    replay.push(*tr)
+                for tr in ep_trans: replay.push(*tr)
             break
 
         me_hist.append(obs_me)
@@ -248,10 +244,10 @@ class LeagueRunner:
 
     def run(self, n_matches, eps_start=0.20, eps_end=0.05, batch_size=64, mirror=False):
         records = metrics.load_match_records(self.matches_jsonl)
+        valid_n = sum(1 for r in records if r.get("outcome") in metrics.VALID_OUTCOMES)
         alarm_status = None
         for idx in range(int(n_matches)):
-            frac = idx / max(1, int(n_matches) - 1)
-            eps = eps_start + (eps_end - eps_start) * frac
+            eps = eps_start + (eps_end - eps_start) * (idx / max(1, int(n_matches) - 1))
             opp = self.pool.sample_opponent(rng=self.rng)
             self._ep_counter += 1
             rec = run_match(
@@ -263,10 +259,12 @@ class LeagueRunner:
             metrics.append_match_record(self.matches_jsonl, rec)
             records.append(rec)
             if rec["outcome"] in metrics.VALID_OUTCOMES:
-                self.pool.record_match(opp.opp_id, "draw" if rec["outcome"] == "timeout" else rec["outcome"])
-                alarm_status = self.alarm_tracker.update(self._ep_counter, records)
-                if alarm_status["pool_collapse"]["active"]:
-                    self.pool.anchor_share = 0.50
+                valid_n += 1
+                self.pool.record_match(opp.opp_id, rec["outcome"])
+                if valid_n % self.alarm_tracker.window == 0:
+                    alarm_status = self.alarm_tracker.update(valid_n // self.alarm_tracker.window, records)
+                    if alarm_status["pool_collapse"]["active"]:
+                        self.pool.anchor_share = 0.50
                 if self.pool.should_snapshot():
                     cid = f"snap_m{self.pool.total_matches}"
                     cpath = os.path.join(self.ckpt_dir, f"{cid}.npz")

@@ -16,6 +16,11 @@ class LeagueTest(unittest.TestCase):
             league.LeaguePool(snapshot_every=150)
         with self.assertRaises(ValueError):
             league.LeaguePool(snapshot_every=450)
+        with self.assertRaises(ValueError):
+            league.LeaguePool(anchor_share=1.5)
+        pool = league.LeaguePool()
+        pool.record_match("scripted_anchor", "timeout")
+        self.assertEqual(pool.members["scripted_anchor"].win_rate, 0.0)
 
     def test_anchor_share_and_uniform_below_five(self):
         pool = league.LeaguePool(anchor_share=0.25, snapshot_every=200)

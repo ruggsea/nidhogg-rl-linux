@@ -66,6 +66,11 @@ class MetricsTest(unittest.TestCase):
         ci_flat = metrics.bootstrap_s3_ci(flat, baseline_wr=0.55, baseline_kr=1.0, n_boot=2000, seed=1)
         self.assertFalse(ci_flat["pass_s3"])
 
+        # Sparse opponent kills (1 kill in 50 matches) must not crash when a resample draws kt_sum == 0.
+        sparse = [_rec(i, is_anchor=True, outcome="win", ko=3, kt=(1 if i == 0 else 0)) for i in range(50)]
+        ci_sparse = metrics.bootstrap_s3_ci(sparse, baseline_wr=0.50, baseline_kr=1.0, n_boot=500, seed=2)
+        self.assertTrue(ci_sparse["pass_s3"])
+
     def test_alarm1_timeouts_and_alarm2_mutual_pacifism(self):
         # 30 timeouts out of 100 -> timeouts alarm FALSE (must be > 30%), all active -> pacifism FALSE
         recs_ok = [
@@ -149,6 +154,8 @@ class MetricsTest(unittest.TestCase):
         fires = tracker.state["pool_collapse"]["fires"]
         self.assertEqual(len(fires), 1)
         self.assertEqual([w["window_id"] for w in fires[0]["cleared_by"]], ["w4", "w5"])
+        restored = metrics.AlarmTracker.from_dict(tracker.to_dict())
+        self.assertEqual(restored.state, tracker.state)
 
 
 if __name__ == "__main__":

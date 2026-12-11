@@ -163,11 +163,14 @@ class RollTest(unittest.TestCase):
                 learner=agent.DoubleDQN(seed=4),
                 pool=league.LeaguePool(snapshot_every=200),
                 replay=agent.ReplayBuffer(capacity=500),
+                alarm_tracker=metrics.AlarmTracker(window=4),
                 seed=4, step_hz=15.0,
             )
             summary = runner.run(n_matches=8, batch_size=4)
             rows = metrics.load_match_records(runner.matches_jsonl)
             self.assertEqual(len(rows), 8)
+            self.assertIsNotNone(summary["alarms"])
+            self.assertEqual(summary["alarms"]["timeouts"]["window_n"], 4)
             slots_seen = {r["learner_slot"] for r in rows}
             self.assertEqual(slots_seen, {1, 2})  # 50/50 slot randomization exercises both P1 & P2
             self.assertGreater(runner.learner.train_steps, 0)

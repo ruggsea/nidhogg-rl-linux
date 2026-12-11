@@ -60,6 +60,8 @@ class LeaguePool:
     """Self-play opponent pool with anchors, PFSP sampling, and dominant-snapshot eviction."""
 
     def __init__(self, anchor_share=DEFAULT_ANCHOR_SHARE, snapshot_every=250, ema_alpha=0.10):
+        if not (0.0 <= float(anchor_share) <= 1.0):
+            raise ValueError(f"anchor_share must be in [0.0, 1.0], got {anchor_share}")
         if not (200 <= snapshot_every <= 400):
             raise ValueError(f"snapshot_every must be in [200, 400], got {snapshot_every}")
         self.anchor_share = float(anchor_share)
@@ -129,8 +131,8 @@ class LeaguePool:
         return r.choices(opps, weights=probs, k=1)[0]
 
     def record_match(self, opp_id, outcome):
-        """Update total_matches and opponent win/loss/draw stats (learner perspective)."""
-        if outcome not in ("win", "loss", "draw"):
+        """Update total_matches and opponent win/loss/timeout stats (learner perspective)."""
+        if outcome not in ("win", "loss", "draw", "timeout"):
             raise ValueError(f"invalid outcome: {outcome}")
         self.total_matches += 1
         opp = self.members[opp_id]
@@ -139,6 +141,9 @@ class LeaguePool:
             score = 1.0
         elif outcome == "loss":
             opp.losses += 1
+            score = 0.0
+        elif outcome == "timeout":
+            opp.draws += 1
             score = 0.0
         else:
             opp.draws += 1

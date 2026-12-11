@@ -103,12 +103,17 @@ def bootstrap_s3_ci(anchor_records, baseline_wr, baseline_kr, n_boot=10000, seed
     idx = rng.integers(0, n, size=(int(n_boot), n))
     wr_diff = wins[idx].mean(axis=1) - float(baseline_wr)
     kt_sum = kt[idx].sum(axis=1)
-    ok_kr = kt_sum > 0
-    if not ok_kr.all():
-        raise ValueError("bootstrap resample had zero opponent kills; cannot bound kill_ratio")
-    kr_diff = (ko[idx].sum(axis=1) / kt_sum) - float(baseline_kr)
+    ko_sum = ko[idx].sum(axis=1)
+    if kt.sum() == 0:
+        raise ValueError("sample has zero opponent kills; cannot compute kill_ratio")
+    kr_boot = np.where(kt_sum > 0, ko_sum / np.maximum(kt_sum, 1.0), np.where(ko_sum > 0, np.inf, 0.0))
+    kr_diff = np.sort(kr_boot - float(baseline_kr))
     wr_ci = (round(float(np.percentile(wr_diff, 2.5)), 4), round(float(np.percentile(wr_diff, 97.5)), 4))
-    kr_ci = (round(float(np.percentile(kr_diff, 2.5)), 4), round(float(np.percentile(kr_diff, 97.5)), 4))
+    if np.isfinite(kr_diff).all():
+        kr_ci = (round(float(np.percentile(kr_diff, 2.5)), 4), round(float(np.percentile(kr_diff, 97.5)), 4))
+    else:
+        lo_i, hi_i = int(0.025 * (len(kr_diff) - 1)), int(0.975 * (len(kr_diff) - 1))
+        kr_ci = (round(float(kr_diff[lo_i]), 4), round(float(kr_diff[hi_i]), 4))
     return {
         "n": n, "n_boot": int(n_boot),
         "wr_diff_ci95": wr_ci, "kr_diff_ci95": kr_ci,
@@ -204,3 +209,14 @@ class AlarmTracker:
 
     def any_active(self):
         return any(self.state[name]["active"] for name in ALARM_NAMES)
+
+    def to_dict(self):
+        return {"window": self.window, "min_anchor_n": self.min_anchor_n,
+                "baseline": self.baseline, "state": self.state}
+
+    @classmethod
+    def from_dict(cls, data):
+        obj = cls(baseline=data.get("baseline"), window=data.get("window", 100),
+                  min_anchor_n=data.get("min_anchor_n", 50))
+        obj.state = {k: dict(v) for k, v in data["state"].items()}
+        return obj
