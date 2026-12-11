@@ -1,0 +1,280 @@
+"""league/agent.py - canonical obs (t_remaining, arrow_owner), episode_id-clamped stack, 1-step Double-DQN.
+
+Built per PLAN_SELFPLAY.md (d625ba3) and DECISIONS.md (e5b0d2f + d625ba3):
+  * Observation vector: delegates to slots.canonical_obs (10-D, incl. t_remaining / T_max
+    in [0, 1] and arrow_owner in {-1, 0, +1}, mirror-invariant under dir_of[slot]).
+  * ReplayBuffer (~300k single frames): stores (episode_id, step_idx, room_id, obs, action,
+    reward, next_obs, done, slot, opp_id); k-frame stacking clamps j < idx across
+    episode_id boundaries to frame 0 of episode_id[idx] without crossing ring wrap seams.
+  * DoubleDQN: pure-NumPy 1-step Double-DQN at gamma=0.999 with Huber loss, Adam, hard
+    target network sync, and atomic .npz save/load.
+"""
+from __future__ import annotations
+
+import os
+import random
+import numpy as np
+
+from league import slots
+
+OBS_DIM = slots.OBS_DIM
+N_ACTIONS = len(slots.ACTIONS)
+T_MAX = 90.0
+DEFAULT_GAMMA = 0.999
+DEFAULT_K = 4
+
+
+def obs_vector(slot, dir_val, me_rec, them_rec, room_idx, arrow_owner=0, t_remaining=T_MAX, t_max=T_MAX):
+    """Canonical mirror-invariant float32[OBS_DIM] observation incl. t_remaining/T_max & arrow_owner."""
+    return slots.canonical_obs(
+        slot, dir_val, me_rec, them_rec, room_idx,
+        arrow_owner=arrow_owner, t_remaining=t_remaining, t_max=t_max,
+    )
+
+
+def stack_obs(ep_frames, k=DEFAULT_K, obs_dim=OBS_DIM):
+    """Stack last k frames within one episode, clamping prefixes < k to ep_frames[0]."""
+    if not ep_frames:
+        return np.zeros(k * obs_dim, dtype=np.float32)
+    n = len(ep_frames)
+    out = [np.asarray(ep_frames[max(0, n - k + i)], dtype=np.float32) for i in range(k)]
+    return np.concatenate(out, axis=0)
+
+
+class ReplayBuffer:
+    """Fixed-capacity ring buffer of single frames with episode_id-clamped k-frame stacking."""
+
+    def __init__(self, capacity=300_000, obs_dim=OBS_DIM, k=DEFAULT_K):
+        self.capacity = int(capacity)
+        self.obs_dim = int(obs_dim)
+        self.k = int(k)
+        self.episode_id = np.full(self.capacity, -1, dtype=np.int64)
+        self.step_idx = np.zeros(self.capacity, dtype=np.int32)
+        self.room_id = np.zeros(self.capacity, dtype=np.int16)
+        self.obs = np.zeros((self.capacity, self.obs_dim), dtype=np.float32)
+        self.next_obs = np.zeros((self.capacity, self.obs_dim), dtype=np.float32)
+        self.action = np.zeros(self.capacity, dtype=np.int64)
+        self.reward = np.zeros(self.capacity, dtype=np.float32)
+        self.done = np.zeros(self.capacity, dtype=np.float32)
+        self.slot = np.zeros(self.capacity, dtype=np.int8)
+        self.opp_id = [""] * self.capacity
+        self._ptr = 0
+        self._size = 0
+
+    def __len__(self):
+        return self._size
+
+    def push(self, episode_id, step_idx, room_id, obs, action, reward, next_obs, done, slot, opp_id):
+        i = self._ptr
+        self.episode_id[i] = int(episode_id)
+        self.step_idx[i] = int(step_idx)
+        self.room_id[i] = int(room_id)
+        self.obs[i] = np.asarray(obs, dtype=np.float32)
+        self.next_obs[i] = np.asarray(next_obs, dtype=np.float32)
+        self.action[i] = int(action)
+        self.reward[i] = float(reward)
+        self.done[i] = 1.0 if done else 0.0
+        self.slot[i] = int(slot)
+        self.opp_id[i] = str(opp_id)
+        self._ptr = (i + 1) % self.capacity
+        if self._size < self.capacity:
+            self._size += 1
+
+    def stack_at(self, idx):
+        """Return (s_stack, ns_stack) at ring index `idx`, clamped at episode_id boundaries."""
+        ep = int(self.episode_id[idx])
+        s0 = int(self.step_idx[idx])
+        full = self._size == self.capacity
+        max_back = ((idx - self._ptr) % self.capacity) if full else idx
+        frames = [None] * self.k
+        frames[-1] = self.obs[idx]
+        clamp_idx = idx
+        broken = False
+        for off in range(1, self.k):
+            if not broken and off <= max_back:
+                j = (idx - off) % self.capacity if full else (idx - off)
+                if self.episode_id[j] == ep and self.step_idx[j] == s0 - off:
+                    clamp_idx = j
+                    frames[self.k - 1 - off] = self.obs[j]
+                    continue
+                broken = True
+            frames[self.k - 1 - off] = self.obs[clamp_idx]
+        s_stack = np.concatenate(frames, axis=0)
+        ns_stack = np.concatenate(frames[1:] + [self.next_obs[idx]], axis=0)
+        return s_stack, ns_stack
+
+    def sample(self, batch_size, rng=None):
+        """Sample a batch of (states, actions, rewards, next_states, dones)."""
+        if self._size == 0:
+            raise ValueError("cannot sample from empty ReplayBuffer")
+        r = rng if rng is not None else np.random.default_rng()
+        if isinstance(r, random.Random):
+            idxs = [r.randrange(self._size) for _ in range(int(batch_size))]
+        else:
+            idxs = r.integers(0, self._size, size=int(batch_size)).tolist()
+        s_list, ns_list = [], []
+        for idx in idxs:
+            s, ns = self.stack_at(idx)
+            s_list.append(s)
+            ns_list.append(ns)
+        return (
+            np.stack(s_list, axis=0).astype(np.float32),
+            self.action[idxs],
+            self.reward[idxs],
+            np.stack(ns_list, axis=0).astype(np.float32),
+            self.done[idxs],
+        )
+
+
+def _init_mlp(dims, rng):
+    params = []
+    for li in range(len(dims) - 1):
+        fan_in, fan_out = dims[li], dims[li + 1]
+        std = np.sqrt(2.0 / fan_in) if li < len(dims) - 2 else 0.01
+        w = rng.normal(0.0, std, size=(fan_in, fan_out)).astype(np.float64)
+        b = np.zeros(fan_out, dtype=np.float64)
+        params.append([w, b])
+    return params
+
+
+def _forward_mlp(params, x, cache=False):
+    h = np.asarray(x, dtype=np.float64)
+    acts = [h]
+    zs = []
+    with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        for li, (w, b) in enumerate(params):
+            z = h @ w + b
+            zs.append(z)
+            h = np.maximum(z, 0.0) if li < len(params) - 1 else z
+            acts.append(h)
+    return (h, acts, zs) if cache else h
+
+
+class DoubleDQN:
+    """Pure-NumPy 1-step Double-DQN agent with target network sync and atomic save/load."""
+
+    def __init__(self, obs_dim=OBS_DIM, k=DEFAULT_K, n_actions=N_ACTIONS, hidden=(128, 128),
+                 gamma=DEFAULT_GAMMA, lr=3e-4, target_sync_every=500, grad_clip=10.0, seed=0):
+        self.obs_dim = int(obs_dim)
+        self.k = int(k)
+        self.n_actions = int(n_actions)
+        self.hidden = tuple(int(h) for h in hidden)
+        self.gamma = float(gamma)
+        self.lr = float(lr)
+        self.target_sync_every = int(target_sync_every)
+        self.grad_clip = float(grad_clip)
+        self.train_steps = 0
+
+        dims = [self.obs_dim * self.k, *self.hidden, self.n_actions]
+        rng = np.random.default_rng(seed)
+        self.params = _init_mlp(dims, rng)
+        self.target_params = [[w.copy(), b.copy()] for w, b in self.params]
+        self._m = [[np.zeros_like(w), np.zeros_like(b)] for w, b in self.params]
+        self._v = [[np.zeros_like(w), np.zeros_like(b)] for w, b in self.params]
+
+    def sync_target(self):
+        for (tw, tb), (w, b) in zip(self.target_params, self.params):
+            np.copyto(tw, w)
+            np.copyto(tb, b)
+
+    def q_values(self, stacked_obs, target=False):
+        x = np.asarray(stacked_obs, dtype=np.float64)
+        single = x.ndim == 1
+        if single:
+            x = x[None, :]
+        q = _forward_mlp(self.target_params if target else self.params, x, cache=False)
+        return q[0] if single else q
+
+    def act(self, stacked_obs, eps=0.0, rng=None):
+        r = rng if rng is not None else random
+        if eps > 0.0 and (r.random() if hasattr(r, "random") else float(r.uniform())) < eps:
+            return int(r.randrange(self.n_actions) if hasattr(r, "randrange") else r.integers(0, self.n_actions))
+        return int(np.argmax(self.q_values(stacked_obs)))
+
+    def compute_loss_and_grads(self, states, actions, rewards, next_states, dones):
+        """1-step Double-DQN Huber loss and exact parameter gradients."""
+        s = np.asarray(states, dtype=np.float64)
+        ns = np.asarray(next_states, dtype=np.float64)
+        act = np.asarray(actions, dtype=np.int64)
+        rew = np.asarray(rewards, dtype=np.float64)
+        dn = np.asarray(dones, dtype=np.float64)
+        bsz = len(act)
+        ar = np.arange(bsz)
+
+        best_next = np.argmax(_forward_mlp(self.params, ns), axis=1)
+        q_next_tgt = _forward_mlp(self.target_params, ns)[ar, best_next]
+        target = rew + (1.0 - dn) * self.gamma * q_next_tgt
+
+        q_pred_all, acts, zs = _forward_mlp(self.params, s, cache=True)
+        err = q_pred_all[ar, act] - target
+        abs_e = np.abs(err)
+        loss = float(np.mean(np.where(abs_e <= 1.0, 0.5 * err * err, abs_e - 0.5)))
+
+        dz = np.zeros_like(q_pred_all)
+        dz[ar, act] = np.where(abs_e <= 1.0, err, np.sign(err)) / bsz
+        grads = [None] * len(self.params)
+        with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+            for li in range(len(self.params) - 1, -1, -1):
+                w, _ = self.params[li]
+                grads[li] = [acts[li].T @ dz, dz.sum(axis=0)]
+                if li > 0:
+                    dz = (dz @ w.T) * (zs[li - 1] > 0.0)
+        return loss, grads, float(q_pred_all[ar, act].mean())
+
+    def update_batch(self, states, actions, rewards, next_states, dones):
+        loss, grads, mean_q = self.compute_loss_and_grads(states, actions, rewards, next_states, dones)
+        if not np.isfinite(loss):
+            raise FloatingPointError(f"non-finite DQN loss: {loss}")
+        sq = sum(float(np.sum(gw * gw) + np.sum(gb * gb)) for gw, gb in grads)
+        norm = np.sqrt(sq)
+        scale = min(1.0, self.grad_clip / max(norm, 1e-12)) if self.grad_clip > 0 else 1.0
+
+        self.train_steps += 1
+        b1, b2, eps = 0.9, 0.999, 1e-8
+        lr_t = self.lr * np.sqrt(1.0 - b2 ** self.train_steps) / (1.0 - b1 ** self.train_steps)
+        for li in range(len(self.params)):
+            for idx_p in (0, 1):
+                g = grads[li][idx_p] * scale
+                self._m[li][idx_p] = b1 * self._m[li][idx_p] + (1.0 - b1) * g
+                self._v[li][idx_p] = b2 * self._v[li][idx_p] + (1.0 - b2) * (g * g)
+                self.params[li][idx_p] -= lr_t * self._m[li][idx_p] / (np.sqrt(self._v[li][idx_p]) + eps)
+
+        if self.target_sync_every > 0 and self.train_steps % self.target_sync_every == 0:
+            self.sync_target()
+        return {"loss": loss, "mean_q": mean_q, "grad_norm": float(norm), "train_steps": self.train_steps}
+
+    def train_step(self, replay: ReplayBuffer, batch_size=64, rng=None):
+        batch = replay.sample(batch_size, rng=rng)
+        return self.update_batch(*batch)
+
+    def save(self, path):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        payload = {
+            "meta": np.array([self.obs_dim, self.k, self.n_actions, self.target_sync_every, self.train_steps], dtype=np.int64),
+            "hidden": np.array(self.hidden, dtype=np.int64),
+            "fmeta": np.array([self.gamma, self.lr, self.grad_clip], dtype=np.float64),
+        }
+        for li, ((w, b), (tw, tb), (mw, mb), (vw, vb)) in enumerate(zip(self.params, self.target_params, self._m, self._v)):
+            payload[f"w{li}"], payload[f"b{li}"] = w, b
+            payload[f"tw{li}"], payload[f"tb{li}"] = tw, tb
+            payload[f"mw{li}"], payload[f"mb{li}"] = mw, mb
+            payload[f"vw{li}"], payload[f"vb{li}"] = vw, vb
+        tmp = f"{path}.tmp.{os.getpid()}.npz"
+        np.savez(tmp, **payload)
+        os.replace(tmp, path)
+
+    @classmethod
+    def load(cls, path):
+        with np.load(path) as z:
+            obs_dim, k, n_actions, sync_every, train_steps = [int(v) for v in z["meta"]]
+            hidden = tuple(int(v) for v in z["hidden"])
+            gamma, lr, grad_clip = [float(v) for v in z["fmeta"]]
+            obj = cls(obs_dim=obs_dim, k=k, n_actions=n_actions, hidden=hidden,
+                      gamma=gamma, lr=lr, target_sync_every=sync_every, grad_clip=grad_clip)
+            obj.train_steps = train_steps
+            for li in range(len(obj.params)):
+                obj.params[li] = [z[f"w{li}"].copy(), z[f"b{li}"].copy()]
+                obj.target_params[li] = [z[f"tw{li}"].copy(), z[f"tb{li}"].copy()]
+                obj._m[li] = [z[f"mw{li}"].copy(), z[f"mb{li}"].copy()]
+                obj._v[li] = [z[f"vw{li}"].copy(), z[f"vb{li}"].copy()]
+        return obj
