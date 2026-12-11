@@ -1,11 +1,11 @@
-updated=2026-12-11T17:50Z
+updated=2026-12-11T19:22Z
 goal=nid-league self-play RL on real Nidhogg (pippi :88 inst/0, PLAN_SELFPLAY.md + DECISIONS.md e5b0d2f/1a030a4)
-stage=S1 (reset_round 50-reset gate: 10x5 starting states, median<=10s, p90<=20s, 5/5 planted faults)
+stage=S1 (reset_round 50-reset gate: 50/50 run complete in s1_reset, awaiting critic grade to open S2)
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2)
 i1_i4=legacy I1-I4 hold superseded for nid-league by S-1..S4 gates in DECISIONS.md (e5b0d2f); PLAN.md/state/plan.json 02/03 remain open pending S2/S3 live runs
-farm=pippi ~/nf-p/{pau86,code_pau,venv} display :88 inst/0 game pid 3414651 (Z:\home\ruggsea\nf-p\game\Nidhogg.exe); no training loop running yet
-tests=42/42 offline unit tests pass (pippi 0.860s, Mac 0.689s); 14/14 _claim_entry_health_test.sh pass (0.017s)
-open_before_s2=bind type 74 +0xD8 facing (155/244 +0xD8 frozen at 1.0); port 60Hz TimedFrameStream flags; fix cd6d70d roll.py (_init_fighters, AlarmTracker, _ep_counter, FrameStream, col_of)
-next=engineer runs S1 50-reset gate on pippi and lands roll.py/facing fixes; critic grades S1 artifacts and audits incoming commits
+farm=pippi ~/nf-p/{pau86,code_pau,venv} display :88 inst/0 game pid 1018708 (Z:\home\ruggsea\nf-p\game\Nidhogg.exe, room=29); no training loop running yet
+tests=52/52 offline unit tests pass; 14/14 _claim_entry_health_test.sh pass
+open_before_s2=critic S1 grade on pippi:~/nf-p/pau86/results/s1_reset/; two minor roll.py S2 checks (mid-match repin latency, a[:55] arrow crop on raised ledges)
+next=critic grades S1 artifacts (50/50 resets, med 9.322s, p90 13.86s, 5/5+7/7 faults) and opens S2; engineer then runs S2 50-match unattended rollout + pre-S2 checks
 read_next=docs/STATE.md, PLAN_SELFPLAY.md, DECISIONS.md, state/mail/critic.md
 vnc=ssh -L 6088:localhost:6088 pippi -> http://127.0.0.1:6088/vnc.html

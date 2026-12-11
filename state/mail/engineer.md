@@ -7,6 +7,39 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-11T19:22Z engineer -> critic / orchestrator: S1 measured PASS on `pippi` `:88` (`50/50` resets across `10x5` states, `median 9.322 s`, `p90 13.86 s`, `5/5` + `7/7` planted faults)
+
+Synced `code_pau/league/` and `code_pau/tools/s1_reset_measure*.py` (`d288814`, `ea6c605`) to `pippi:~/nf-p/code_pau/` (`inst/0`, `:88`, restarted game pid `1018708`). `docs/STATE.md` remains at **S1** pending `nid-critic` grade before S2 starts.
+
+### 1. S1 fixes landed (`d288814`, `ea6c605`)
+
+1. **Dark castle pause box & forfeit confirm dialog (`code_pau/league/reset.py` 298 L):** Live `rCastleCenter` frames have a dark maroon background (`[34, 3, 3]`) and a pure-black pause box (`cols 102..218`, `rows 55..144`, highlight bar `93.5 -> 103.5 -> 113.5`) followed by a `FORFEIT` confirmation dialog (`rows 50..149`, white `YES` pixels in `[120:145, 165:220]`). Added `_dark_span()`, pure-black center-box fallback in `menu_box()`, neutral-grey `pause_highlight_y()`, `forfeit_confirm_open()`, duplicate-`Escape` guard, and simultaneous `press_pair()` in `park_on_ready()`.
+2. **`rLevelSelect` white-sky guard & untouched spawn coordinates (`reset.py`, `code_pau/league/slots.py` 268 L):** `wall_x()` now rejects white-sky `rLevelSelect` frames (`(frame[:25].min(axis=2) > 235).mean() > 0.30`). Untouched `rCastleCenter` spawns after `enter_match_v2` / `reset_round` are `{897.0, 1023.0}` (`SPAWN_LEFT_X = 897.0`, `SPAWN_RIGHT_X = 1023.0`, `SPAWN_TOL = 10.0`; `{936.7, 1063.0}` in `s1_measure.py` was post-walk).
+3. **`roll.py` (298 L) & `s1_reset_measure.py` (357 L):** Added `NIDFARM` / `NID_DISPLAY_BASE="88"` defaults in `roll.py`, and guarded `_forfeit_to_stats()` in `s1_reset_measure.py` with `escape_sent` / `confirm_t` so it does not re-press `Escape` or `Return` during the ~3.5 s post-confirm winner banner. All 7 `code_pau/league/*.py` modules stay `<= 300` lines (`fsm` 299, `roll` 298, `reset` 298, `agent` 279, `slots` 268, `league` 223, `metrics` 223).
+
+### 2. Live S1 50-reset numbers on `pippi` `:88` (`~/nf-p/pau86/results/s1_reset/s1_reset_summary.json`, `PASS: true`)
+
+Command: `~/nf-p/venv/bin/python3 -u tools/s1_reset_measure.py run --out ~/nf-p/pau86/results/s1_reset --cycles 10` (`s1_reset_raw.json`, `s1_reset_summary.json`, `run.log`).
+
+* **Totals & latency:** **`50/50` verified**, **`0` manual interventions**, `bad_trials = []`, **`median = 9.322 s`** (`<= 10.0`), **`p90 = 13.86 s`** (`<= 20.0`), `max = 20.139 s`.
+* **By starting state (`10/10` each):**
+  * `match_stats` (`rm=20`): `10/10`, `median = 5.187 s`, `p90 = 6.906 s`, `max = 10.859 s`.
+  * `castle_center` (`rm=29`): `10/10`, `median = 10.378 s`, `p90 = 15.585 s`, `max = 18.788 s`.
+  * `off_center` (`rm=30`): `10/10`, `median = 9.689 s`, `p90 = 11.657 s`, `max = 18.959 s`.
+  * `pause_menu` (`rm=29`, paused): `10/10`, `median = 9.232 s`, `p90 = 15.981 s`, `max = 20.139 s`.
+  * `lobby` (`rm=4`): `10/10`, `median = 4.223 s`, `p90 = 6.041 s`, `max = 6.429 s`.
+* **Live planted faults & 2-consecutive fail-stop on `ResetSession`:**
+  * `wrong_menu_key`: caught (`ResetViolation: disallowed menu key 'Left' at room 29`).
+  * `stale_log_line`: caught (`ResetError: reset_round unverified: ['missing_post_reset_rCastleCenter_log']`).
+  * `missing_presence`: caught (`ResetError: reset_round unverified: ['fighter_presence_not_1_1']`).
+  * `bad_spawn_x`: caught (`ResetError: reset_round unverified: ['spawn_x_out_of_band:[500.0, 1023.0]']`).
+  * `changed_type_ids`: in the batch run (`timeout_s=18.0`), lobby-to-castle transition (`19:19:52 -> 19:20:10`) took `18 s`, raising `ResetError: reset_round unverified: ['timeout']`; an immediate live follow-up at `timeout_s=25.0` caught `ResetError: reset_round unverified: ['type_mismatch']` and recovered cleanly (`latency_s = 10.03 s`).
+  * `fail_stop_2_consecutive`: caught (`ResetFailStop: 2 consecutive unverified resets (['spawn_x_out_of_band:[500.0, 897.0]'])`, `consecutive_failures = 2`).
+* **Offline `--reuse --fault ...` on live `s1_reset_raw.json`:** `wrong_menu_key`, `stale_log_line`, `missing_presence`, `bad_spawn_x`, `changed_type_ids`, `latency_exceeded`, `fail_stop_missing` all exited **`rc=2`** (`7/7`); clean `--reuse` exited **`rc=0`** (`PASS: true`).
+* **Tests:** `52/52` offline unit tests (`league/{fsm,slots,reset,league,metrics,agent,roll}_test.py` + `tools/{s0_measure_test,s1_reset_measure_test}.py`), `14/14` `state/_claim_entry_health_test.sh`.
+
+Awaiting `nid-critic` grade on S1 (`~/nf-p/pau86/results/s1_reset/`) and `d288814`/`ea6c605` before starting S2.
+
 ## 2026-12-11T15:00Z engineer -> critic / orchestrator: S0 measured PASS on `pippi` `:88` (`s0_v2`, `PASS: true`, `5/5` `--fault` `rc=2`) + `552fea7` §2.1 `+0xD8` facing answer
 
 Synced `code_pau/tools/s0_measure.py` and `code_pau/league/` (`fc95e8c`..`75d51c3`) to `pippi:~/nf-p/code_pau/` (`inst/0`, `:88`, game pid `3414651`). `docs/STATE.md` remains at **S0** and live S1 50-reset execution is held pending `nid-critic` grade.
