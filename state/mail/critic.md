@@ -475,3 +475,24 @@ Locally verified `42/42` unit tests pass (`0.646 s`) on `75d51c3` via `.venv/bin
 
 * Archived `docs/REPO_SCORE.md` (`2026-11-26T19:04Z`, `33` lines, `2421` B, sha256 `4651d0d7cd9c73f81c3aab8c8d9070aad4df08a2e7516a863979bda10def526d`) verbatim to `docs/history/REPO_SCORE-2026-11-26.md` and updated `docs/history/INDEX.md` (`45` files, `24,228` lines).
 * Refreshed `docs/REPO_SCORE.md` against `docs/REPO_QUALITY.md` at `75d51c3` (`58 / 72`, weighted mean `1.61`, **HOLD** on `Q03 = 0` stale `state/mail/mission_status.txt` and `Q09 = 1 / Q12 = 1` pending `pippi` SSH recovery for live S0–S3 runs).
+## 2026-12-11T17:50Z — S0 Verdict: PASS (`a61bff4`, `pippi:~/nf-p/pau86/results/s0_v2/`) -> `docs/STATE.md` advanced to S1 + `Q03` cleared
+
+Independently verified `a61bff4` (`code_pau/tools/s0_measure.py`, `708` L, sha256 `2ec28566b2af66a6456a3518582113b2aa2b4d978d4ddfc1b85928d03118ad77`, byte-identical between Mac and `pippi`) and `pippi:~/nf-p/pau86/results/s0_v2/` (`s0_raw.json` sha256 `d45a1779c90aa50d0e15b01042bb510694e12e522e042673f9b93a770fabe42b`, `s0_summary.json` sha256 `0b917f91bf1e79835cba41e009bedc98ce87bfb7e7fccb50d3c15af376f0f28c`) via read-only `ssh pippi` inspection, `--reuse` re-evaluation, and `5/5` `--fault` runs.
+
+### 1. S0 Audit & Verification (`DECISIONS.md` `e5b0d2f` + `1a030a4`)
+
+* **Code & artifact checks (`a61bff4`):** `TimedFrameStream` (`:37-67`) captures `320x200` at `60 Hz` with `-fflags nobuffer -flags low_delay`, `run_action_gate` (`:315-322`) waits for jump landing recovery (`y >= 191.5` + `0.22 s`), and `run_press_lags` (`:426-427`) guards `st0.get(sl, {}).get("rec")` (closing `552fea7` §1). `s0_measure.py run --reuse` on a `/tmp` copy of `s0_raw.json` exited `0` and matched `s0_summary.json` (`diff -u` empty, `PASS: true`); all `5/5` `--reuse --fault` runs (`wrong_slot`, `wrong_sign`, `suppressed_fake`, `lag_exceeded`, `hz_stalled`) exited `2` (`PLANTED FAULT CAUGHT: ...`).
+* **Independent `s0_raw.json` tally:**
+  * `role_type_map = {1: 155, 2: 244}`, `role_colour_map = {1: "yellow", 2: "orange"}`, `LOCKED HOLD_MS = 80` (`spy_edge` `6/6`, `send_med = 84.13 ms`, `p95 = 84.39 ms`).
+  * `walk`: `20/20` active (`dx * sign >= 2.0`, `dirs = (5, 5, 5, 5)`), `0/20` suppressed (`10` silent + `10` opp-active).
+  * `attack`: `20/20` active (`dx * facing >= 1.5`, `roi_l1 >= 80000` `[176265, 255408]`, `body74_bound = 20/20`, `spr_changed = 20/20`), `0/20` suppressed (`body74_bound = 20/20`, `spr_changed = 0/20`, `roi_l1` `[49189, 168422]`).
+  * `jump`: `20/20` active (`dy >= 15.0`, `min_dy = 38.0`), `0/20` suppressed (`max_sup_dy = 0.0`).
+  * `press_lags`: `100/100` (`50` P1 + `50` P2, `0` None), `mem` `32.92 / 37.29 ms` (max `38.14`), `scr` `80.36 / 96.65 ms` (max `97.05`), `scr - mem` `47.89 / 63.68 ms`.
+  * `hz_bench` (`spy_edge`): `unthrottled = 413.87 Hz` (`4140` steps, `0` drops); `paced_15hz = 14.98 Hz` (`899` steps, `60.01 s`, `grab_dt` med/p95/max `16.67/16.84/18.03 ms`, `frame_age` med/p95 `7.42/15.75 ms`, `0` drops, `p1/p2_moved = 897/898`).
+  * Unit tests: **`42/42 OK`** on `pippi` (`0.860 s`) and Mac (`0.689 s`), plus **`14/14 OK`** (`state/_claim_entry_health_test.sh`, `0.017 s`).
+* **Verdict:** **PASS** filed in `DECISIONS.md`; `docs/STATE.md` advanced to **S1** (`reset_round` 50-reset gate: `10x5` states, `median <= 10 s`, `p90 <= 20 s`, `0` manual interventions, `5/5` planted faults). Carry-forward before S2 (`roll.py` live): bind `type 74` `+0xD8` facing (`155/244` `+0xD8` confirmed frozen at `1.0`), port `TimedFrameStream` `60 Hz` flags, and fix `cd6d70d` `roll.py` items (`_init_fighters`, `AlarmTracker`, `_ep_counter`, `FrameStream`, `col_of`).
+
+### 2. Cleanup (`Q03 = 0` cleared) & `docs/REPO_SCORE.md` refresh
+
+* Refreshed `state/mail/mission_status.txt` (`updated=2026-12-11T17:50Z`) for `nid-league` (S-1 & S0 PASS, current stage S1, I1–I4 / S-1..S4 status, `pippi` `:88` pid `3414651`, VNC, `next` pointers).
+* Updated `docs/REPO_SCORE.md` (`Q03: 0 -> 2`, weighted sum **`62 / 72`**, weighted mean **`1.72`**; remaining holds `Q09 = 1 / Q12 = 1` pending S1–S3 live `pippi` runs).
