@@ -522,3 +522,8 @@ Inspected `git show be65ce3` (`10` files, `+383/-170` lines) read-only without e
 
 * Audited all `22` `.py` scripts in root `tools/` for callers/references across the active tree; archived `3` verified-dead scripts (`502` lines: `supervise.py` 176 L, `score_finder.py` 206 L, `fitness_rederive.py` 120 L) to [`tools/archive/`](../../tools/archive/README.md) with zero broken references (`19` `.py` scripts kept in `tools/`, including `pr_update.py`/`milestones.py`/`verified.py`/`workers.py` because `loop/`, `state/claims.jsonl:121`, and `code_pau/docs/PLAN_SWARM.md:93` still cite them).
 * Left `code_pau/*`, active docs, and `docs/REPO_SCORE.md` untouched while `eng` runs the live S1 `50`-reset gate on `pippi`.
+
+## 2026-12-11T19:55Z — Cleanup (Batch 2): archived `dead_runs.py` and `critic_judge.py` to `tools/archive/`
+
+* Audited the remaining `19` `.py` scripts in root `tools/`; archived `2` verified-dead scripts (`238` lines: `dead_runs.py` 49 L, `critic_judge.py` 189 L — zero callers, zero `code_pau/`/`claims.jsonl`/`loop/`/active-doc references, only historical notes in `state/CLEANUP_DEAD_RUNS.md:3` and `docs/reviews/R2-attempt3b-audit-20261201.md:24`) to [`tools/archive/`](../../tools/archive/README.md) (`5` archived total, `740` L; `17` `.py` kept in `tools/`).
+* Kept `milestones.py` (`loop/check_progress*.sh`, `claims.jsonl:121`), `export_session.py` (upstream Pau), `nidmem_room.py`/`game_rounds_forfeit.py`/`game_linux.py`/`plan03_live_fit.py` (`code_pau/` imports + `docs/STATE.md`), `round_reward.py` (`claims.jsonl:140`), `plan02_room_watch.py` (`docs/STATE.md:166`), and `drawn_reads_guard.py` (`DECISIONS.md:705`, `LIMITATIONS.md:305`); untouched `code_pau/*` while `eng` finishes S1 on `pippi`.
