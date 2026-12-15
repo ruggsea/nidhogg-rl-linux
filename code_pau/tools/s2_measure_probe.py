@@ -46,12 +46,42 @@ def top55_pixels(frame):
     return int(ym.sum()), int(om.sum())
 
 
+ARROW_BASELINE_PX = 745
+ARROW_THRESHOLD_PX = 150
+JUMP_PROOF_Y = 150.0
+
+
+def update_owner(prev_ids, ids, owner, owner_src):
+    """Update idchange-only arrow owner and provenance from sample-to-sample slot ids."""
+    changed = []
+    for sl in (1, 2):
+        v, p = ids.get(sl), prev_ids.get(sl)
+        if v is not None and p is not None and v != p:
+            changed.append(sl)
+    for sl in (1, 2):
+        if ids.get(sl) is not None:
+            prev_ids[sl] = ids[sl]
+    if len(changed) == 1:
+        return 3 - changed[0], "idchange"
+    if len(changed) >= 2:
+        return 0, "ambiguous"
+    return owner, owner_src
+
+
 def summarize_room(rm, samples):
-    ys, max_arrow, max_non, ff, owner_n, owner_mm = [], 0, 0, 0, 0, 0
+    ys, min_by_slot, jump_n = [], {"1": None, "2": None}, {"1": 0, "2": 0}
+    max_arrow = max_non = max_extra = ff = owner_n = owner_mm = same_n = same_ge = 0
+    src_n = {"idchange": 0, "ambiguous": 0, "unknown": 0}
     for s in samples:
-        for v in s["y"].values():
-            if v is not None:
-                ys.append(float(v))
+        for slk, v in (s.get("y") or {}).items():
+            if v is None:
+                continue
+            fv = float(v)
+            ys.append(fv)
+            cur = min_by_slot.get(slk)
+            min_by_slot[slk] = fv if cur is None else min(cur, fv)
+            if fv < JUMP_PROOF_Y:
+                jump_n[slk] = jump_n.get(slk, 0) + 1
         ac = s.get("arr_col")
         if ac == "yellow":
             arrow_px, non_px = s["px"]["yellow"], s["px"]["orange"]
@@ -60,17 +90,30 @@ def summarize_room(rm, samples):
         else:
             arrow_px, non_px = 0, max(s["px"]["yellow"], s["px"]["orange"])
         max_arrow, max_non = max(max_arrow, arrow_px), max(max_non, non_px)
-        if non_px >= 150:
+        extra = max(0, arrow_px - ARROW_BASELINE_PX)
+        max_extra = max(max_extra, extra)
+        if extra > 0:
+            same_n += 1
+        if extra >= ARROW_THRESHOLD_PX:
+            same_ge += 1
+        if non_px >= ARROW_THRESHOLD_PX:
             ff += 1
         own = s.get("arrow_owner")
-        if own in (1, 2) and ac in ("yellow", "orange"):
+        src = s.get("arrow_owner_src", "unknown")
+        src_n[src] = src_n.get(src, 0) + 1
+        if src == "idchange" and own in (1, 2) and ac in ("yellow", "orange"):
             owner_n += 1
             if ac != COL_OF[own]:
                 owner_mm += 1
     return {"room": int(rm), "reached": bool(samples), "samples_n": len(samples),
             "min_y": round(min(ys), 2) if ys else None,
+            "min_y_by_slot": {k: (round(v, 2) if v is not None else None) for k, v in min_by_slot.items()},
+            "jump_samples_by_slot": jump_n,
             "max_arrow_top55": max_arrow, "max_non_arrow_top55": max_non,
-            "owner_known_n": owner_n, "false_flips": ff, "owner_mismatch_n": owner_mm, "samples": samples}
+            "max_arrow_extra_top55": max_extra, "arrow_baseline_px": ARROW_BASELINE_PX,
+            "same_colour_intrusion_n": same_n, "same_colour_intrusion_ge150_n": same_ge,
+            "owner_known_n": owner_n, "owner_source_n": src_n,
+            "false_flips": ff, "owner_mismatch_n": owner_mm, "samples": samples}
 
 
 def _wait_frame(fs, sec=3.0):
@@ -191,7 +234,7 @@ def _drive_side(fs, env, rs, side, budget_s=70.0):
     wk, lk = slots.KEYS[win_sl], slots.KEYS[lose_sl]
     stop = (32, 20) if side == "right" else (26, 20)
     samples = {rm: [] for rm in TARGET_ROOMS}
-    owner, prev_ids, held, holds = 0, {}, set(), {}
+    owner, owner_src, prev_ids, held, holds = 0, "unknown", {}, set(), {}
 
     def press_hold(k, dur):
         if k not in held:
@@ -231,7 +274,7 @@ def _drive_side(fs, env, rs, side, budget_s=70.0):
             rw = fsm.read_record(pid, p_win["addr"]) if p_win else None
             rl = fsm.read_record(pid, p_lose["addr"]) if p_lose else None
             if rm != last_rm:
-                last_rm, owner, prev_ids, p_win, p_lose = rm, 0, {}, None, None
+                last_rm, owner, owner_src, prev_ids, p_win, p_lose = rm, 0, "unknown", {}, None, None
             if (p_win is None or p_lose is None or rm != armed_rm
                     or (not rw or rw["id"] != p_win["id"] or not rl or rl["id"] != p_lose["id"]
                         or not (0 <= rw["x"] <= 1943))):
@@ -244,21 +287,13 @@ def _drive_side(fs, env, rs, side, budget_s=70.0):
                     armed_rm, last_census = rm, now
             ids = {win_sl: rw["id"] if rw else None, lose_sl: rl["id"] if rl else None}
             if rm in samples and now - last_sample >= 0.05:
-                if prev_ids:
-                    w_ch = ids[win_sl] is not None and prev_ids.get(win_sl) != ids[win_sl]
-                    l_ch = ids[lose_sl] is not None and prev_ids.get(lose_sl) != ids[lose_sl]
-                    if w_ch and not l_ch:
-                        owner = lose_sl
-                    elif l_ch and not w_ch:
-                        owner = win_sl
-                prev_ids.update({k: v for k, v in ids.items() if v is not None})
+                owner, owner_src = update_owner(prev_ids, ids, owner, owner_src)
                 arr_col, arr_dir = fs.arrow_and_dir()
-                if arr_col in ("yellow", "orange") and owner not in (1, 2):
-                    owner = 1 if arr_col == "yellow" else 2
                 ym, om = top55_pixels(fs.frame)
                 samples[rm].append({
                     "t": round(now - t0, 3), "rm": rm, "arr_col": arr_col, "arr_dir": arr_dir,
-                    "arrow_owner": owner, "ids": {str(win_sl): ids[win_sl], str(lose_sl): ids[lose_sl]},
+                    "arrow_owner": owner, "arrow_owner_src": owner_src,
+                    "ids": {str(win_sl): ids[win_sl], str(lose_sl): ids[lose_sl]},
                     "y": {str(win_sl): round(rw["y"], 2) if rw else None,
                           str(lose_sl): round(rl["y"], 2) if rl else None},
                     "facing": {str(win_sl): round(rw["facing"], 2) if rw else None,
@@ -321,6 +356,13 @@ def _drive_side(fs, env, rs, side, budget_s=70.0):
                     elif (abs(dx) > 90 and rm in samples and now - last_jump > 1.2):
                         press_hold(wk["jump"], 0.25)
                         last_jump = now
+            if rm in samples:
+                if now - last_jump > 0.85 and now - last_stab > 0.25:
+                    press_hold(wk["jump"], 0.25)
+                    last_jump = now
+                if now - last_ljump > 0.85 and now - last_stab > 0.25:
+                    press_hold(lk["jump"], 0.25)
+                    last_ljump = now
             if move_dir != 0 and solid is not None:
                 pit = False
                 if wx_scr is not None:
