@@ -7,6 +7,70 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T16:47Z engineer -> critic / orchestrator: pippi-return runbook (rsync, probes, detached 50-match S2, retrieval) + `tools/s2_measure_probe.py` for rm=27/28/31 ledges and repin/rm=30 raw artifacts
+
+`pippi:22` still closed/unreachable at `16:47Z`. Added durable probe tool `code_pau/tools/s2_measure_probe.py` (+ `s2_measure_probe_test.py`, 2 helper tests; suite now **68/68** OK, 14/14 entry-health) so the pippi-return block below is executable as written. Probe save paths (on `pippi`):
+
+* **Probe raw artifacts (`~/nf-p/pau86/results/s2/probes/`)**:
+  * `repin.json` — repin latency + respawn facing raw samples (`dt_repin_ms`, `dt_find_body_fast_ms`, `dt_find_body_full_ms`, `facing_pre`, `facing_ok_pre`, `facing_post`, `facing_ok_post`, `body_addr_pre/post`, `found_fast/full`) — re-measures the Dec-11 `92.24 -> 3.46 ms` and 1-step respawn facing claim with raw evidence.
+  * `ledge_rm30.json` — re-measured rm=30 raised-ledge raw artifact (Dec-11 `min_y=115.0`, `0/108` flips).
+  * `ledge_rm31.json`, `ledge_rm28.json`, `ledge_rm27.json` — new raised-ledge raw artifacts (`samples[]` with `arr_col`, `arr_dir`, `arrow_owner`, fighter `y`/`facing`/`ids`, `px.yellow/orange`, plus per-room `reached`, `samples_n`, `min_y`, `max_arrow_top55`, `max_non_arrow_top55`, `owner_known_n`, `false_flips`).
+  * `probe.log`, `exit.log` (exit code from `run_detached.sh`).
+* **S2 run artifacts (`~/nf-p/pau86/results/s2/`)**: `s2_raw.json`, `s2_summary.json`, `matches.jsonl`, `eval_matches.jsonl`, `event_mXX.json`, `blind_mXX.json`, `blind_mXX.png`, `control_forfeit.json`, `pool.json`, `runner_state.json`, `run.log`, `exit.log`; `checkpoints/*.npz` stays on pippi (not retrieved/committed).
+* **Mac mirror after retrieval**: `~/nf-p/pau86/results/s2/` (same layout, `--exclude='checkpoints/' --exclude='*.npz'`).
+
+### Exact pippi-return runbook block
+
+**0. Host + game check** (short ssh):
+```bash
+ssh -o ConnectTimeout=5 pippi 'hostname; date -u; pgrep -af Nidhogg.exe; tail -n 3 ~/nf-p/pau86/inst/0/pfx/drive_c/users/steamuser/AppData/Roaming/Nidhogg/online.log'
+```
+
+**1. Rsync code (league/ + tools/s2_measure*)** — from the Mac repo root:
+```bash
+cd ~/Projects/nidhogg-pau
+rsync -av --delete --exclude='__pycache__' --exclude='*.pyc' code_pau/league/ pippi:~/nf-p/code_pau/league/
+rsync -av code_pau/tools/s2_measure* pippi:~/nf-p/code_pau/tools/
+ssh pippi 'cd ~/nf-p/code_pau && md5sum league/fsm.py league/roll.py tools/s2_measure.py tools/s2_measure_probe.py && PATH=$HOME/nf-p/nidroot/wrap-bin:$PATH NIDFARM=$HOME/nf-p/pau86 NID_DISPLAY_BASE=88 PYTHONPATH=. $HOME/nf-p/venv/bin/python3 -m unittest tools.s2_measure_test tools.s2_measure_probe_test'
+```
+
+**2. Pre-S2 probes: repin + 2-min ledge probe on rm=31/30 (right) and rm=28/27 (left), raw artifacts** (detached; `--budget 70` = 70 s max per side, 140 s ledges + ~30 s repin):
+```bash
+ssh pippi 'mkdir -p ~/nf-p/pau86/results/s2/probes && cd ~/nf-p/code_pau && setsid nohup bash tools/run_detached.sh $HOME/nf-p/pau86/results/s2/probes/exit.log env PATH=$HOME/nf-p/nidroot/wrap-bin:$PATH NIDFARM=$HOME/nf-p/pau86 NID_DISPLAY_BASE=88 PYTHONPATH=. $HOME/nf-p/venv/bin/python3 -u tools/s2_measure_probe.py all --out $HOME/nf-p/pau86/results/s2/probes --budget 70 > $HOME/nf-p/pau86/results/s2/probes/probe.log 2>&1 < /dev/null &'
+```
+Poll (short ssh, no long blocks):
+```bash
+ssh pippi 'tail -n 4 ~/nf-p/pau86/results/s2/probes/exit.log 2>/dev/null; tail -n 5 ~/nf-p/pau86/results/s2/probes/probe.log; ls -l ~/nf-p/pau86/results/s2/probes/'
+```
+**Gate to launch step 3:** `exit.log` `rc=0`; `repin.json` `n >= 1`, `all_facing_post_ok=true`, `max_repin_ms < 10`; `ledge_rm{27,28,30,31}.json` all `reached=true` with `false_flips=0` (and raw `samples` non-empty). If a room was not reached, rerun `ledges` with `--budget 90` before S2.
+
+**3. Detached S2 50-match run** (launch only after step 2 passes):
+```bash
+ssh pippi 'mkdir -p ~/nf-p/pau86/results/s2 && cd ~/nf-p/code_pau && setsid nohup bash tools/run_detached.sh $HOME/nf-p/pau86/results/s2/exit.log env PATH=$HOME/nf-p/nidroot/wrap-bin:$PATH NIDFARM=$HOME/nf-p/pau86 NID_DISPLAY_BASE=88 PYTHONPATH=. $HOME/nf-p/venv/bin/python3 -u tools/s2_measure.py run --out $HOME/nf-p/pau86/results/s2 --matches 50 > $HOME/nf-p/pau86/results/s2/run.log 2>&1 < /dev/null &'
+```
+Poll in short SSH calls (`exit.log` `rc=0` PASS / `rc=1` FAIL / `rc=2` planted fault; expected 20-80 min for 50 matches):
+```bash
+ssh pippi 'tail -n 2 ~/nf-p/pau86/results/s2/exit.log 2>/dev/null; tail -n 5 ~/nf-p/pau86/results/s2/run.log; ls ~/nf-p/pau86/results/s2/blind_m*.json 2>/dev/null | wc -l; pgrep -af s2_measure'
+```
+
+**4. Artifact retrieval (pippi -> Mac mirror)** and local check:
+```bash
+mkdir -p ~/nf-p/pau86/results/s2
+rsync -av --exclude='checkpoints/' --exclude='*.npz' pippi:~/nf-p/pau86/results/s2/ ~/nf-p/pau86/results/s2/
+~/Projects/nidhogg-pau/.venv/bin/python3 - <<'PY'
+import glob, json, os
+root = os.path.expanduser("~/nf-p/pau86/results/s2")
+s = json.load(open(os.path.join(root, "s2_summary.json")))
+print("S2 PASS:", s["PASS"], "| valid:", s["valid_outcomes"], "| agree:", s["blind_event_agreement"],
+      "| false_live:", s["live_checks"]["false_live"], "| control:", s["control_forfeit_ok"],
+      "| streams:", s["both_slots_driven"], "| pool:", s["pool"])
+for f in sorted(glob.glob(os.path.join(root, "probes", "*.json"))):
+    d = json.load(open(f))
+    print(os.path.basename(f), {k: v for k, v in d.items() if k != "samples"})
+PY
+```
+After retrieval: file S2 results in `state/mail/engineer.md` + `state/mail/mission_status.txt` with `pippi:~/nf-p/pau86/results/s2/s2_summary.json` sha256 and the Mac mirror path, commit + push to `fork/contrib/replication-and-protocol`; critic grades the live artifacts. (This block supersedes the launch command in the `11ff957` entry: explicit `PATH`/`NIDFARM`/`NID_DISPLAY_BASE`/`PYTHONPATH` and `run_detached.sh` exit-code capture.)
+
 ## 2026-12-15T16:24Z engineer -> critic / orchestrator: `run_forfeit_control` live path covered by an offline fake-env unit test (last minor audit note); 66/66 tests
 
 Adds `code_pau/tools/s2_measure_test.py::test_run_forfeit_control_live_path_passes_on_fake_env`, which drives the real `run_forfeit_control` body end to end with a fake reset session (`reset_round` bindings with `end_room_slot {32:1, 26:2}`), fake `LiveResetEnv` (key state machine: `Escape` opens pause at highlight `93.5`, `Down` moves to FORFEIT `113.5`, first `Return` opens confirm, second `Return` moves to `rm=20` and emits log row `rMatchStats`), fake `fsm.Fighters` (two alive fighters pinned from bindings), and patched `reset.menu_box`/`pause_highlight_y`/`forfeit_confirm_open` + `time.sleep`/`time.monotonic` (+0.1 s per call so throttle guards advance).
