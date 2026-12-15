@@ -1,0 +1,139 @@
+"""Offline unit tests for tools/s2_measure.py."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+import numpy as np
+
+from tools import s2_measure as s2m
+
+
+def _synthetic_raw(force_timeout_one=False):
+    matches, details = [], []
+    for i in range(50):
+        ls = 1 if i % 2 == 0 else 2
+        timeout = force_timeout_one and i == 0
+        ev_slot = "none" if timeout else (ls if i % 3 else 3 - ls)
+        outcome = "timeout" if timeout else ("win" if ev_slot == ls else "loss")
+        matches.append({
+            "episode_id": i + 1, "opp_id": "scripted_anchor" if i % 4 == 0 else ("s2_anchor" if i % 8 == 1 else "s2_frozen"),
+            "is_anchor": i % 4 == 0 or i % 8 == 1, "learner_slot": ls, "outcome": outcome,
+            "kills_ours": 0 if timeout else 1, "kills_theirs": 0, "room_transitions": 0 if timeout else 3,
+            "net_rooms": 0 if timeout else 3, "duration_s": 35.0 if not timeout else 90.0,
+            "steps": 500, "read_drops": 0, "return_total": 1.0, "disc_room_sum": 0.0,
+            "mean_loss": None, "room_seq": [29] if timeout else [29, 30, 31, 32],
+        })
+        details.append({
+            "match_idx": i, "blind_file": f"blind_m{i:02d}.json", "blind_winner_slot": ev_slot,
+            "event_source": "online.log", "log_rooms": ["rCastleCenter"] if timeout else ["rCastleCenter", "rCastleRightA", "rCastleRightB", "rCastleRightEnd", "rMatchStats"],
+            "log_winner_slot": ev_slot, "mem_rooms": [29] if timeout else [29, 30, 31, 32, 20],
+            "mem_winner_slot": ev_slot, "last_rm": 29 if timeout else 20, "agreed": True,
+            "streams": {"1": 500, "2": 500}, "streams_non_empty": True, "streams_identical": False,
+            "end_room_slot": {"32": 1, "26": 2},
+        })
+    return {
+        "pid": 1, "n_matches": 50, "matches": matches, "details": details,
+        "checks": {"start_live_ok": 50, "start_live_n": 50, "end_live_ok": 50 if not force_timeout_one else 49,
+                   "end_live_n": 50 if not force_timeout_one else 49, "steps_audited": 25000,
+                   "false_live": 0, "paused_steps": 0, "non_arena_steps": 50},
+        "false_live_examples": [],
+        "control": {"start_live": True, "paused": True, "live_paused_plain": True, "live_paused": False,
+                    "rm_pause": 29, "rm_end": 20, "live_end": False,
+                    "log_rooms": ["rCastleCenter", "rMatchStats"], "mem_rooms": [29, 20],
+                    "event_winner": "none", "mem_winner": "none", "outcome": "aborted", "passed": True},
+        "pool": {"anchor_share": 0.25, "members": ["scripted_anchor", "s2_anchor", "s2_frozen"],
+                 "opp_counts": {"scripted_anchor": 13, "s2_anchor": 6, "s2_frozen": 31}},
+    }
+
+
+class S2MeasureTest(unittest.TestCase):
+    def test_clean_passes_and_all_planted_faults_exit_2_via_cli(self):
+        raw = _synthetic_raw()
+        summary = s2m.verify_s2(raw)
+        self.assertTrue(summary["PASS"])
+        self.assertEqual(summary["total_matches"], 50)
+        self.assertEqual(summary["blind_event_agreement"], "50/50")
+        self.assertEqual(summary["both_slots_driven"], "50/50")
+        self.assertTrue(summary["control_forfeit_ok"])
+
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "s2_raw.json"), "w") as fh:
+                json.dump(raw, fh)
+            script = os.path.join(os.path.dirname(s2m.__file__), "s2_measure.py")
+            ok_proc = subprocess.run([sys.executable, script, "run", "--out", td, "--reuse"],
+                                     capture_output=True, text=True)
+            self.assertEqual(ok_proc.returncode, 0, ok_proc.stderr)
+            for flt in s2m.REQUIRED_FAULTS:
+                p = subprocess.run([sys.executable, script, "run", "--out", td, "--reuse", "--fault", flt],
+                                   capture_output=True, text=True)
+                self.assertEqual(p.returncode, 2, f"fault={flt} rc={p.returncode} out={p.stdout}")
+                self.assertIn("PLANTED FAULT CAUGHT:", p.stdout)
+
+    def test_one_timeout_with_no_banner_agrees_when_decided_matches_remain(self):
+        raw = _synthetic_raw(force_timeout_one=True)
+        summary = s2m.verify_s2(raw)
+        self.assertTrue(summary["PASS"])
+        self.assertEqual(summary["decided_n"], 49)
+        self.assertEqual(summary["timeout_n"], 1)
+
+    def test_timeout_only_run_fails_s2(self):
+        raw = _synthetic_raw()
+        for r in raw["matches"]:
+            r["outcome"] = "timeout"
+        for d in raw["details"]:
+            d["blind_winner_slot"] = d["log_winner_slot"] = d["mem_winner_slot"] = "none"
+            d["last_rm"] = 29
+        raw["checks"]["end_live_ok"] = raw["checks"]["end_live_n"] = 0
+        with self.assertRaises(SystemExit) as cm:
+            s2m.verify_s2(raw)
+        self.assertEqual(cm.exception.code, 1)
+
+    def test_env_blind_label_written_before_event_record_and_agrees(self):
+        class _FS:
+            def __init__(self):
+                self.frame = np.zeros((200, 320, 3), dtype=np.uint8)
+                self.frame[60:90, 80:150] = [245, 240, 30]
+            def winner_banner(self):
+                return "yellow", 240, 0
+        class _RE:
+            def __init__(self): self.polls = 0
+            def poll_log(self):
+                self.polls += 1
+                return [{"room": "rCastleRightA"}, {"room": "rCastleRightB"},
+                        {"room": "rCastleRightEnd"}, {"room": "rMatchStats"}]
+        with tempfile.TemporaryDirectory() as td:
+            env = s2m.S2Env.__new__(s2m.S2Env)
+            env.iid, env.pid, env.out_dir, env.fs = 0, 99, td, _FS()
+            env.col_of, env._slot_by_col = {1: "yellow", 2: "orange"}, {"yellow": 1, "orange": 2}
+            env.reset_env, env.ft, env.dispatcher = _RE(), None, None
+            env.match_idx, env.match_active = 0, True
+            env.bindings = {"end_room_slot": {32: 1, 26: 2}, "type_of": {1: 155, 2: 244}}
+            env.cur_room, env.rooms, env.last_rm = 32, [29, 30, 31, 32], 20
+            env.blind, env.blind_path, env.details = None, None, []
+            env.false_live_examples = []
+            env.checks = {"start_live_ok": 0, "start_live_n": 0, "end_live_ok": 0, "end_live_n": 0,
+                          "steps_audited": 0, "false_live": 0, "paused_steps": 0, "non_arena_steps": 0}
+            with mock.patch("tools.s2_measure.time.sleep", lambda _s: None):
+                env._capture_blind("rm20")
+            self.assertTrue(os.path.exists(os.path.join(td, "blind_m00.json")))
+            self.assertTrue(os.path.exists(os.path.join(td, "blind_m00.png")))
+            self.assertEqual(env.blind["blind_winner_slot"], 1)
+            self.assertEqual(env.reset_env.polls, 0)  # event log NOT read before blind JSON is flushed
+            env.finish_match({1: [0, 1, 2], 2: [2, 1, 0]})
+            with open(os.path.join(td, "event_m00.json")) as fh:
+                ev = json.load(fh)
+            self.assertEqual(ev["log_winner_slot"], 1)
+            self.assertEqual(ev["mem_winner_slot"], 1)
+            self.assertTrue(ev["agreed"])
+            self.assertTrue(ev["streams_non_empty"])
+            self.assertFalse(ev["streams_identical"])
+            self.assertEqual(env.match_idx, 1)
+            self.assertFalse(env.match_active)
+            self.assertGreaterEqual(env.reset_env.polls, 1)  # event record read AFTER blind flush
+
+
+if __name__ == "__main__":
+    unittest.main()

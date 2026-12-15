@@ -1,18 +1,11 @@
 """league/roll.py - single-process S0-S3 self-play runner tying fsm+slots+reset+league+agent+metrics.
 
-Built per PLAN_SELFPLAY.md (d625ba3) and DECISIONS.md (e5b0d2f + d625ba3):
-  * 50/50 P1/P2 learner slot randomization (or mirror debug), dynamic per-match dir_of[slot].
-  * PBRS r_room = gamma * Phi(room') - Phi(room) with Phi(terminal)=0 on done=True (telescoping=0).
-  * r_kill = +-0.05 on +0xB4 idchange (victim-only), r_T = +1.0 (win) / -1.0 (loss) / -0.5 (timeout).
-  * Streams matches to JSONL; persists pool, learner, AlarmTracker, and _ep_counter across resumes.
+PLAN_SELFPLAY.md (d625ba3) + DECISIONS.md (e5b0d2f + d625ba3): 50/50 P1/P2 learner slot, PBRS r_room
+(Phi(terminal)=0), r_kill=+-0.05, r_T=+1.0/-1.0/-0.5, JSONL streaming, persistent pool/learner/alarms.
 """
 from __future__ import annotations
 
-import argparse
-import json
-import os
-import random
-import time
+import argparse, json, os, random, time
 
 os.environ.setdefault("NIDFARM", os.path.expanduser("~/nf-p/pau86"))
 os.environ.setdefault("NID_DISPLAY_BASE", "88")
@@ -40,12 +33,9 @@ class LiveMatchEnv:
         if self.fs is not None and hasattr(self.fs, "close"): self.fs.close()
 
     def read_arrow_owner(self):
-        if self.fs is not None and hasattr(self.fs, "arrow_and_dir"):
-            res = self.fs.arrow_and_dir()
-            if isinstance(res, (tuple, list)) and res:
-                if res[0] in (1, 2): return int(res[0])
-                if res[0] in self._slot_by_col: return int(self._slot_by_col[res[0]])
-        return 0
+        res = self.fs.arrow_and_dir() if (self.fs is not None and hasattr(self.fs, "arrow_and_dir")) else None
+        if isinstance(res, (tuple, list)) and res and res[0] in self._slot_by_col: return int(self._slot_by_col[res[0]])
+        return int(res[0]) if (isinstance(res, (tuple, list)) and res and res[0] in (1, 2)) else 0
 
     def _init_fighters(self, bindings):
         self.ft = fsm.Fighters(self.pid)
@@ -75,9 +65,24 @@ class LiveMatchEnv:
         if self.ft is not None and rec is not None:
             prev_b = self.ft.pinned.get(slot, {}).get("body_addr")
             self.ft.pin(slot, rec["addr"], rec["id"], rec["type"], body_addr=prev_b)
-            if not ((self.ft.read().get(slot, {}).get("rec") or {}).get("facing_ok")):
+            st1 = self.ft.read().get(slot, {}).get("rec")
+            if not (st1 and st1.get("facing_ok")):
                 self.ft.pinned[slot]["body_addr"] = None
-                self.ft.bind_bodies()
+                self.ft.bind_bodies(slots=(slot,))
+                st1 = self.ft.read().get(slot, {}).get("rec")
+            return st1
+        return rec
+
+    def rebind(self, slot, bindings):
+        from tools import identity as ident
+        t = (bindings.get("type_of") or {}).get(slot)
+        cands = [r for r in ident.census(self.pid) if r["type"] == t]
+        if not cands: return None
+        r = max(cands, key=lambda x: x["id"])
+        if self.ft is None: self.ft = fsm.Fighters(self.pid)
+        self.ft.pin(slot, r["addr"], r["id"], r["type"])
+        self.ft.bind_bodies(slots=(slot,))
+        return (self.ft.read().get(slot) or {}).get("rec")
 
 
 def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=None,
@@ -101,6 +106,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
     last_recs = {sl: f0[sl]["rec"] for sl in (1, 2)}
     t0, step_dt, cur_room, room_seq, arrow_owner = env.now(), 1.0 / float(step_hz), 29, [29], 0
     kills_ours = kills_theirs = room_transitions = read_drops = step_idx = 0
+    misses = {1: 0, 2: 0}
     me_hist, opp_hist, ep_trans, losses, prev, return_total, disc_room_sum = [], [], [], [], None, 0.0, 0.0
 
     while True:
@@ -110,18 +116,24 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         died = {1: False, 2: False}
         for sl in (1, 2):
             rec = fighters.get(sl, {}).get("rec")
-            if rec is None: read_drops += 1
-            else:
+            if rec is None:
+                read_drops += 1
+                misses[sl] += 1
+                if misses[sl] in (2, 15, 45) and hasattr(env, "rebind"):
+                    rec = env.rebind(sl, bindings)
+                    if rec is not None: misses[sl] = 0
+            else: misses[sl] = 0
+            if rec is not None:
                 if rec["id"] != last_ids[sl]:
                     died[sl], last_ids[sl] = True, rec["id"]
-                    env.repin(sl, rec)
+                    rec = env.repin(sl, rec) or rec
                 last_recs[sl] = rec
         d_ours, d_theirs = int(died[opp_slot]), int(died[learner_slot])
         kills_ours, kills_theirs = kills_ours + d_ours, kills_theirs + d_theirs
         hud_arrow = env.read_arrow_owner()
         if died[opp_slot] and not died[learner_slot]: arrow_owner = learner_slot
         elif died[learner_slot] and not died[opp_slot]: arrow_owner = opp_slot
-        elif (died[learner_slot] and died[opp_slot]) or hud_arrow in (1, 2): arrow_owner = hud_arrow
+        elif (died[learner_slot] and died[opp_slot]) or (arrow_owner == 0 and hud_arrow in (1, 2)): arrow_owner = hud_arrow
         if rm != cur_room and rm in fsm.ARENA_ROOMS:
             room_transitions += 1
             cur_room = rm
@@ -166,12 +178,12 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         if rem > 0.0: env.sleep(rem)
 
     return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor),
-            "learner_slot": int(learner_slot), "dir_of": {str(k): int(v) for k, v in dir_of.items()},
-            "outcome": outcome, "kills_ours": int(kills_ours), "kills_theirs": int(kills_theirs),
-            "room_transitions": int(room_transitions), "net_rooms": int(slots.arena_d(room_seq[-1], dir_of[learner_slot])),
-            "duration_s": round(float(env.now() - t0), 3), "steps": int(step_idx), "read_drops": int(read_drops),
-            "return_total": round(float(return_total), 6), "disc_room_sum": round(float(disc_room_sum), 9),
-            "mean_loss": round(float(sum(losses) / len(losses)), 6) if losses else None, "room_seq": list(room_seq)}
+            "learner_slot": int(learner_slot), "dir_of": {str(k): int(v) for k, v in dir_of.items()}, "outcome": outcome,
+            "kills_ours": int(kills_ours), "kills_theirs": int(kills_theirs), "room_transitions": int(room_transitions),
+            "net_rooms": int(slots.arena_d(room_seq[-1], dir_of[learner_slot])), "duration_s": round(float(env.now() - t0), 3),
+            "steps": int(step_idx), "read_drops": int(read_drops), "return_total": round(float(return_total), 6),
+            "disc_room_sum": round(float(disc_room_sum), 9), "mean_loss": round(float(sum(losses) / len(losses)), 6) if losses else None,
+            "room_seq": list(room_seq)}
 
 
 class LeagueRunner:
@@ -180,20 +192,16 @@ class LeagueRunner:
     def __init__(self, env, reset_sess, dispatcher, out_dir, learner=None, pool=None,
                  replay=None, alarm_tracker=None, seed=0, t_max=T_MAX, step_hz=STEP_HZ):
         self.env, self.reset_sess, self.dispatcher, self.out_dir = env, reset_sess, dispatcher, out_dir
-        self.matches_jsonl = os.path.join(out_dir, "matches.jsonl")
-        self.eval_jsonl = os.path.join(out_dir, "eval_matches.jsonl")
-        self.pool_path = os.path.join(out_dir, "pool.json")
-        self.runner_state_path = os.path.join(out_dir, "runner_state.json")
-        self.ckpt_dir = os.path.join(out_dir, "checkpoints")
-        os.makedirs(self.ckpt_dir, exist_ok=True)
+        self.matches_jsonl, self.eval_jsonl = os.path.join(out_dir, "matches.jsonl"), os.path.join(out_dir, "eval_matches.jsonl")
+        self.pool_path, self.runner_state_path = os.path.join(out_dir, "pool.json"), os.path.join(out_dir, "runner_state.json")
+        self.ckpt_dir = os.path.join(out_dir, "checkpoints"); os.makedirs(self.ckpt_dir, exist_ok=True)
         latest = os.path.join(self.ckpt_dir, "latest.npz")
         self.learner = learner or (agent.DoubleDQN.load(latest) if os.path.exists(latest) else agent.DoubleDQN(seed=seed))
         self.pool = pool or (league.LeaguePool.load(self.pool_path) if os.path.exists(self.pool_path) else league.LeaguePool())
         self.replay = replay or agent.ReplayBuffer()
         saved = None
         if os.path.exists(self.runner_state_path):
-            with open(self.runner_state_path) as fh:
-                saved = json.load(fh)
+            with open(self.runner_state_path) as fh: saved = json.load(fh)
         self.alarm_tracker = alarm_tracker or (metrics.AlarmTracker.from_dict(saved["alarm_tracker"]) if saved and "alarm_tracker" in saved else metrics.AlarmTracker())
         self._last_alarm_window = int(saved.get("last_alarm_window", 0)) if (saved and alarm_tracker is None) else 0
         self.rng, self.t_max, self.step_hz, self._policy_cache = random.Random(seed), float(t_max), float(step_hz), {}
@@ -263,23 +271,17 @@ class LeagueRunner:
         self.learner.save(os.path.join(self.ckpt_dir, "latest.npz"))
         self.pool.save(self.pool_path)
         self._save_state()
-        return {"metrics": metrics.compute_metrics(records), "alarms": alarm_status,
-                "pool_active": [m.opp_id for m in self.pool.active_members()]}
+        return {"metrics": metrics.compute_metrics(records), "alarms": alarm_status, "pool_active": [m.opp_id for m in self.pool.active_members()]}
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--iid", type=int, default=0)
-    ap.add_argument("--matches", type=int, default=50)
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--t-types", required=True, help="Key-proven types 't1,t2' e.g. '155,244'")
+    ap.add_argument("--iid", type=int, default=0); ap.add_argument("--matches", type=int, default=50)
+    ap.add_argument("--out", required=True); ap.add_argument("--t-types", required=True, help="Key-proven types 't1,t2' e.g. '155,244'")
     ap.add_argument("--col-of", default="yellow,orange", help="Colour map 'c1,c2' e.g. 'yellow,orange'")
-    ap.add_argument("--mirror", action="store_true")
-    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--mirror", action="store_true"); ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
-    t1, t2 = [int(x) for x in a.t_types.split(",")]
-    c1, c2 = [x.strip() for x in a.col_of.split(",")]
-    col_of = {1: c1, 2: c2}
+    t1, t2 = [int(x) for x in a.t_types.split(",")]; c1, c2 = [x.strip() for x in a.col_of.split(",")]; col_of = {1: c1, 2: c2}
     from tools.s0_measure import TimedFrameStream
     fs = TimedFrameStream(a.iid)
     t_wait = time.monotonic()

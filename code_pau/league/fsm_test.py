@@ -122,6 +122,39 @@ class FsmTest(unittest.TestCase):
         self.assertEqual(st2[2]["rec"]["facing"], 0.0)
         self.assertFalse(st2[2]["rec"]["facing_ok"])
 
+    def test_find_body_records_local_window_fast_path_and_slots_filter(self):
+        b1 = bytearray(fsm.REC)
+        struct.pack_into("<I", b1, 0x04, fsm.LIVE_DW1)
+        struct.pack_into("<III", b1, 0xB4, 140001, 74, 777)
+        struct.pack_into("<fff", b1, 0xD8, -1.0, 0.0, 0.0)
+        struct.pack_into("<ff", b1, 0xEC, 937.0, 192.0)
+        # Large (>4MB) region at 0x1000000..0x2000000; pinned addr at 0x1800000 -> fast window starts at 0x1600000
+        seen_reads = []
+        def mem_fn(_p, a, sz, _t):
+            seen_reads.append((a, sz))
+            if a == 0x1600000:
+                buf = bytearray(sz)
+                buf[0x10000:0x10000 + fsm.REC] = b1
+                return bytes(buf)
+            return b"\x00" * sz
+        ft = fsm.Fighters(pid=99)
+        ft.pin(1, 0x1800000, 140000, 155)
+        ft.pin(2, 0x1810000, 140050, 244)
+        bodies = ft.bind_bodies(slots=(1,), regions_fn=lambda _p: [(0x1000000, 0x2000000)], mem_fn=mem_fn)
+        self.assertEqual(bodies, {1: 0x1610000})
+        self.assertEqual(len(seen_reads), 1)
+        self.assertEqual(seen_reads[0][0], 0x1600000)
+
+    def test_is_live_requires_arena_both_alive_and_not_paused(self):
+        alive = {1: {"alive": True}, 2: {"alive": True}}
+        self.assertTrue(fsm.is_live(29, alive))
+        self.assertTrue(fsm.is_live(30, alive))
+        self.assertFalse(fsm.is_live(20, alive))
+        self.assertFalse(fsm.is_live(4, alive))
+        self.assertFalse(fsm.is_live(29, {1: {"alive": True}, 2: {"alive": False}}))
+        self.assertFalse(fsm.is_live(29, {1: {"alive": True}}))
+        self.assertFalse(fsm.is_live(29, alive, paused=True))
+
 
 if __name__ == "__main__":
     unittest.main()

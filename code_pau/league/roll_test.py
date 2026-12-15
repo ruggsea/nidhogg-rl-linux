@@ -139,6 +139,102 @@ class RollTest(unittest.TestCase):
         self.assertEqual(float(buf.obs[2, 7]), -1.0)
         self.assertEqual(float(buf.obs[3, 7]), -1.0)  # mutual kill resolved from hud_arrow=2
 
+    def test_hud_arrow_does_not_overwrite_idchange_owner_without_mutual_kill(self):
+        script = [
+            {"room": 29, "kill_slots": (2,)},                  # arrow_owner -> 1
+            {"room": 30, "hud_arrow": 2},                      # spurious HUD pixel flip must NOT overwrite 1 -> 2
+            {"room": 31},
+            {"room": 32},
+            {"room": 20},
+        ]
+        env = MockMatchEnv(script=script, flip_spawn=False)
+        disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env.sent_batches.append(list(cmds)))
+        buf = agent.ReplayBuffer(capacity=50)
+        rec = roll.run_match(
+            env, _StubResetSess(env), disp, episode_id=8, learner=agent.DoubleDQN(seed=2),
+            opp=league.Opponent(opp_id="scripted_anchor", kind="scripted", is_anchor=True),
+            replay=buf, rng=random.Random(2), mirror=True, train=True, eps=0.0, step_hz=15.0,
+        )
+        self.assertEqual(rec["outcome"], "win")
+        self.assertEqual(float(buf.obs[2, 7]), 1.0)
+
+    def test_repin_returns_live_facing_on_respawn_step(self):
+        class _RespawnEnv(MockMatchEnv):
+            def read_fighters(self, bindings=None):
+                st = super().read_fighters(bindings)
+                if self.step >= 1 and self.ids[2] == 203:
+                    st[2]["rec"]["facing"], st[2]["rec"]["facing_ok"] = 0.0, False
+                return st
+            def repin(self, slot, rec):
+                return {**rec, "facing": -1.0, "facing_ok": True}
+        env = _RespawnEnv(script=[{"room": 29, "kill_slots": (2,)}, {"room": 30}, {"room": 31}, {"room": 32}, {"room": 20}])
+        disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env.sent_batches.append(list(cmds)))
+        buf = agent.ReplayBuffer(capacity=50)
+        roll.run_match(
+            env, _StubResetSess(env), disp, episode_id=11, learner=agent.DoubleDQN(seed=2),
+            opp=league.Opponent(opp_id="scripted_anchor", kind="scripted", is_anchor=True),
+            replay=buf, rng=random.Random(2), mirror=True, train=True, eps=0.0, step_hz=15.0,
+        )
+        # Step 1 is the respawn step: them_face (obs[5]) must be refreshed (-1.0 * dir(+1) = -1.0), never 0.0
+        self.assertEqual(float(buf.obs[1, 5]), -1.0)
+
+    def test_run_match_rebinds_after_two_dropped_reads_and_counts_kill(self):
+        class _DropEnv(MockMatchEnv):
+            def __init__(self, *a, **kw):
+                super().__init__(*a, **kw)
+                self.rebind_calls = []
+            def read_fighters(self, bindings=None):
+                st = super().read_fighters(bindings)
+                if self.step in (1, 2) and self.ids[2] == 100102:
+                    st[2]["rec"] = None
+                return st
+            def rebind(self, slot, bindings):
+                self.rebind_calls.append(slot)
+                self.ids[slot] += 1
+                return super().read_fighters(bindings)[slot]["rec"]
+        env = _DropEnv(script=[{"room": 29}, {"room": 30}, {"room": 31}, {"room": 32}, {"room": 20}])
+        disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env.sent_batches.append(list(cmds)))
+        rec = roll.run_match(
+            env, _StubResetSess(env), disp, episode_id=12, learner=agent.DoubleDQN(seed=2),
+            opp=league.Opponent(opp_id="scripted_anchor", kind="scripted", is_anchor=True),
+            rng=random.Random(2), mirror=True, train=False, step_hz=15.0,
+        )
+        self.assertEqual(env.rebind_calls, [2])
+        self.assertEqual(rec["kills_ours"], 1)
+        self.assertEqual(rec["read_drops"], 2)
+
+    def test_live_match_env_rebind_recovers_invalid_pinned_record(self):
+        import struct
+        from tools import identity as ident
+        def mk_rec(rid, typ, face):
+            b = bytearray(fsm.REC)
+            struct.pack_into("<I", b, 0x04, fsm.LIVE_DW1)
+            struct.pack_into("<III", b, 0xB4, rid, typ, 100)
+            struct.pack_into("<fff", b, 0xD8, face, 0.0, 0.0)
+            struct.pack_into("<ff", b, 0xEC, 937.0, 192.0)
+            return bytes(b)
+        blobs = {0x1000: mk_rec(100000, 155, 1.0), 0x2000: mk_rec(100050, 244, 1.0),
+                 0x3000: mk_rec(100001, 74, -1.0), 0x4000: mk_rec(100051, 74, 1.0),
+                 0x6000: mk_rec(100010, 155, 1.0), 0x7000: mk_rec(100011, 74, -1.0)}
+        env = roll.LiveMatchEnv.__new__(roll.LiveMatchEnv)
+        env.iid, env.pid, env.col_of, env._slot_by_col, env.fs, env.ft, env.dispatcher = 0, 99, {1: "yellow", 2: "orange"}, {"yellow": 1, "orange": 2}, None, None, None
+        orig_reg, orig_mm, orig_mem, orig_census = fsm.s.regions, fsm.n.memory_many, fsm.n.memory, ident.census
+        fsm.s.regions = lambda _p: [(0x3000, 0x3000 + fsm.REC), (0x4000, 0x4000 + fsm.REC), (0x7000, 0x7000 + fsm.REC)]
+        fsm.n.memory_many = lambda _p, reqs: [blobs.get(a, b"\x00" * sz) for a, sz, _t in reqs]
+        fsm.n.memory = lambda _p, a, sz, _t: blobs.get(a, b"\x00" * sz)[:sz]
+        ident.census = lambda _p, **kw: [{"id": 100010, "type": 155, "spr": 100, "x": 937.0, "y": 192.0, "addr": 0x6000}]
+        try:
+            bindings = {"recs": {1: {"addr": 0x1000, "id": 100000, "type": 155}, 2: {"addr": 0x2000, "id": 100050, "type": 244}},
+                        "type_of": {1: 155, 2: 244}, "spawn_x": {1: 937.0, 2: 1063.0}}
+            self.assertEqual(env.read_fighters(bindings)[1]["rec"]["id"], 100000)
+            rec = env.rebind(1, bindings)
+            self.assertEqual(rec["id"], 100010)
+            self.assertEqual(env.ft.pinned[1]["addr"], 0x6000)
+            self.assertEqual(env.ft.pinned[1]["body_addr"], 0x7000)
+            self.assertEqual(rec["facing"], -1.0)
+        finally:
+            fsm.s.regions, fsm.n.memory_many, fsm.n.memory, ident.census = orig_reg, orig_mm, orig_mem, orig_census
+
     def test_aborted_forfeit_never_trains_or_counts_as_win(self):
         # Room jumps 29 -> 20 directly (forfeit/abort, never entered end_room 26/32).
         env = MockMatchEnv(script=[{"room": 29}, {"room": 20}])

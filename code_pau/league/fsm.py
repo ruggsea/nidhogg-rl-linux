@@ -168,21 +168,17 @@ def room(iid=0, prev=None, filter_zero=True):
 
 
 def decode_record(raw, addr=0):
-    if not raw or len(raw) < REC:
-        return None
+    if not raw or len(raw) < REC: return None
     u = struct.unpack("<128I", raw[:REC])
     x, y = struct.unpack("<ff", raw[0xEC:0xF4])
-    face = struct.unpack("<f", raw[0xD8:0xDC])[0]
-    return {"id": u[0xB4 // 4], "type": u[0xB8 // 4], "spr": u[0xBC // 4],
-            "dw1": u[1], "dw98": u[98], "x": x, "y": y, "facing": face, "addr": addr}
+    return {"id": u[0xB4 // 4], "type": u[0xB8 // 4], "spr": u[0xBC // 4], "dw1": u[1], "dw98": u[98],
+            "x": x, "y": y, "facing": struct.unpack("<f", raw[0xD8:0xDC])[0], "addr": addr}
 
 
 def sane(r):
-    if r is None:
-        return False
+    if r is None: return False
     x, y, rid = r["x"], r["y"], r["id"]
-    if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(r["facing"])):
-        return False
+    if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(r["facing"])): return False
     return 0.0 <= x <= X_MAX and 0.0 <= y <= Y_MAX and ID_MIN <= rid <= ID_MAX
 
 
@@ -203,29 +199,32 @@ def read_spy_state(pid, last_seq=0):
 def find_body_records(pid, pinned, regions_fn=None, mem_fn=None):
     """Map slot -> type 74 body record addr (id == fighter_id + 1) for live facing."""
     want = {int(v["id"]) + 1: sl for sl, v in pinned.items() if "id" in v}
-    if not want:
-        return {}
+    if not want: return {}
     import numpy as np
-    bodies = {}
-    read_fn = mem_fn or n.memory
-    for a, b in (regions_fn or s.regions)(pid):
-        tmp = f"/tmp/nid_fsm_b74_{pid}_{a:x}.bin"
+    bodies, read_fn, regs = {}, (mem_fn or n.memory), list((regions_fn or s.regions)(pid))
+    def scan(a, b):
+        tmp = f"/tmp/nid_fsm_b74_{pid}.bin"
         raw = read_fn(pid, a, b - a, tmp)
         try: os.unlink(tmp)
         except OSError: pass
-        if not raw:
-            continue
+        if not raw: return
         u = np.frombuffer(raw[:len(raw) // 4 * 4], "<u4")
-        if len(u) < REC // 4:
-            continue
+        if len(u) < REC // 4: return
         idx = np.arange(0, len(u) - REC // 4 + 1, REC // 4)
         ids, typs = u[idx + 0xB4 // 4], u[idx + 0xB8 // 4]
         for j in np.nonzero(typs == 74)[0]:
             rid = int(ids[j])
-            if rid in want:
-                bodies[want[rid]] = a + int(idx[j]) * 4
-        if len(bodies) == len(want):
-            break
+            if rid in want: bodies[want[rid]] = a + int(idx[j]) * 4
+    fast = []
+    for v in pinned.values():
+        ap = int(v.get("addr", 0) or 0)
+        for ra, rb in regs:
+            if ra <= ap < rb and (rb - ra) > 0x400000:
+                w = (max(ra, (ap - 0x200000) & ~0xFFF), min(rb, (ap + 0x200000 + 0xFFF) & ~0xFFF))
+                if w not in fast: fast.append(w)
+    for a, b in fast + regs:
+        scan(a, b)
+        if len(bodies) == len(want): break
     return bodies
 
 
@@ -240,10 +239,10 @@ class Fighters:
         self.pinned[slot] = {"addr": int(addr), "id": int(expected_id), "type": int(expected_type),
                              "body_addr": int(body_addr) if body_addr is not None else None}
 
-    def bind_bodies(self, regions_fn=None, mem_fn=None):
-        bodies = find_body_records(self.pid, self.pinned, regions_fn=regions_fn, mem_fn=mem_fn)
-        for sl, baddr in bodies.items():
-            self.pinned[sl]["body_addr"] = int(baddr)
+    def bind_bodies(self, slots=None, regions_fn=None, mem_fn=None):
+        sub = self.pinned if slots is None else {sl: self.pinned[sl] for sl in slots if sl in self.pinned}
+        bodies = find_body_records(self.pid, sub, regions_fn=regions_fn, mem_fn=mem_fn)
+        for sl, baddr in bodies.items(): self.pinned[sl]["body_addr"] = int(baddr)
         return bodies
 
     def read(self, mem_many_fn=None):
@@ -285,9 +284,8 @@ def which_room(iid=0, prev=None):
     return room(iid, prev=prev, filter_zero=True)
 
 
-def is_live(room_idx, fighters_state):
-    return (room_idx in ARENA_ROOMS and len(fighters_state) == 2
-            and all(v["alive"] for v in fighters_state.values()))
+def is_live(room_idx, fighters_state, paused=False):
+    return (not paused) and room_idx in ARENA_ROOMS and len(fighters_state) == 2 and all(v["alive"] for v in fighters_state.values())
 
 
 def has_ended(room_seq, end_room_slot):
