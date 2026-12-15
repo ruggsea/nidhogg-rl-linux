@@ -583,3 +583,54 @@ Inspected `git show be65ce3` (`10` files, `+383/-170` lines) read-only without e
 * **Verified `cf45815`:** removed dead `fsm.clock_now`/`fsm.read_spy_state` and unused `time` import (repo grep: only prose refs, no callers or claim commands); `roll.py`/`reset.py` `read_room` now call `fsm.which_room(iid, prev=...)`, identical to `room(..., filter_zero=True)`; `fsm.py` `297 -> 284` L; `roll 300`, `reset 298`, `slots 268`, `league 223`, `metrics 223`, `agent 279`. `d2f0f70` mail/status matches.
 * **Checks:** **`69/69` OK (`3.158 s`)**; **`14/14` OK (`0.011 s`)** `_claim_entry_health_test.sh`; working tree clean.
 * **Verdict:** accepted, no behaviour change, no code-side blocker; `DECISIONS.md` (`2026-12-15T17:44Z`) and `docs/STATE.md` (`updated 2026-12-15T17:44Z`) updated. S2 waits only on `pippi` (port 22 closed at `17:44Z`).
+
+## 2026-12-15T18:04Z — S2 1-pass grading procedure (artifact -> gate -> threshold; live run pending `pippi`)
+
+Written by nid-critic while hosts are down (port 22 closed at 18:04Z) so grading the eventual live S2 artifacts is mechanical. Every gate maps to `DECISIONS.md` `e5b0d2f` (§S2) and/or the new explicit `s2_summary.json` `gates`; no gate is inferred from prose. Paths on `pippi` = `~/nf-p/pau86/results/s2/`, Mac mirror = `~/nf-p/pau86/results/s2/` (same layout, `--exclude='checkpoints/' --exclude='*.npz'`).
+
+### 0. Provenance before reading numbers
+
+| artifact file | check | threshold / expected |
+|---|---|---|
+| `run.log`, `exit.log` | `s2_measure.py` finished; `exit.log` rc | `exit.log` last line `rc=0`; `run.log` contains `S2 VERIFY:` twice (clean + no fault marker); no traceback; `fault_injected: null` |
+| `s2_raw.json` | JSON loads; `pid` is the live game pid; `n_matches` | `pid` matches the running `Nidhogg.exe` pid recorded in `run.log`/mail; `n_matches == 50`; `len(matches) == len(details) == 50` |
+| `s2_summary.json` | parse; compare to `s2_raw.json` | `PASS is True`, `fault_injected is None`, `all(gates.values()) is True` |
+| Mac/pippi sha256 | `s2_measure.py`, `s2_measure_probe.py`, `league/{fsm,roll,reset,slots,league,metrics,agent}.py`, `s2_raw.json`, `s2_summary.json`, `run.log`, `probes/exit.log`, `probes/*.json` | byte-identical Mac vs `pippi` (sha256) |
+| `matches.jsonl` | line count and outcomes | exactly `50` rows; all `outcome in {win, loss, timeout}`; `sum(outcome) == valid_outcomes` |
+| `blind_mXX.json`, `blind_mXX.png`, `event_mXX.json` | files present for `XX=00..49`; blind written before event | `50` of each JSON (`blind` PNGs present where screen captured); for every match `mtime(blind_mXX.json) <= mtime(event_mXX.json)` and `event_mXX.json["blind_file"] == "blind_mXX.json"` (e5b0d2f: blind label written before event record; a label read after is a copy, not a check) |
+
+### 1. Pre-S2 probes (`probes/`, required before S2 artifacts count)
+
+| artifact file | gate (DECISIONS `e5b0d2f` pre-S2 carry-forward + runbook) | threshold |
+|---|---|---|
+| `probes/exit.log` | probe run completed | `rc=0` |
+| `probes/repin.json` | mid-match `repin` latency does not stall `15 Hz` loop; 1-step respawn `facing_ok` fixed | `n >= 1`; `all_facing_post_ok == true`; `max_repin_ms < 10.0` (15 Hz step = 66.7 ms; report `max_find_body_fast_ms`, `max_find_body_full_ms`, raw `samples`) |
+| `probes/ledge_rm27.json`, `ledge_rm28.json`, `ledge_rm30.json`, `ledge_rm31.json` | `a[:55]` `FrameStream.arrow_and_dir()` on raised ledges must not trigger `>=150 px` / overwrite `idchange`-derived `arrow_owner` | each: `reached == true`, `samples_n > 0`, `len(samples) == samples_n`, `false_flips == 0`; report `min_y`, `max_arrow_top55`, `max_non_arrow_top55`, `owner_known_n`; missing room (`reached=false`) fails pre-S2 (rerun `s2_measure_probe.py ledges --budget 90`) |
+
+### 2. S2 summary gates (`s2_summary.json`, exact fields)
+
+| artifact file -> field | DECISIONS `e5b0d2f` gate | threshold | explicit `gates` key |
+|---|---|---|---|
+| `s2_summary.json`: `total_matches`, `valid_outcomes`, `aborted_matches` | 50/50 unattended matches | `total_matches == 50`; `valid_outcomes == 50`; `aborted_matches == 0` | `gates.matches_50_of_50 == true` |
+| `s2_summary.json`: `learner_slot_counts` | both slots driven (50/50 learner/opponent slot dispatch) | `learner_slot_counts["1"] >= 5`, `["2"] >= 5`, `both_slots_ok == true`; report actual `1`/`2` and `both_slots_driven` | `gates.both_slots_dispatched == true` |
+| `s2_summary.json`: `action_streams` + per-match `event_mXX.json` | each slot's key stream non-empty and not identical to the other's | `slot1_total_actions > 0`, `slot2_total_actions > 0`; `slot1_min_per_match > 0`, `slot2_min_per_match > 0`; `slot1_non_empty_matches == 50`, `slot2_non_empty_matches == 50`; `identical_stream_matches == 0`; `action_streams.ok == true`; `both_slots_driven == "50/50"`; spot-recompute `sha256(bytes(stream_sequences[sl])) == stream_digests[sl]` for `event_mXX.json` | `gates.action_streams_both_non_empty_and_distinct == true` |
+| `s2_summary.json`: `blind_event_agreement`, `bad_details`, `decided_n`, `timeout_n`; `event_mXX.json` | event record agrees with blind screen label on 50/50 | `blind_event_agreement == "50/50"`; `bad_details == []`; `decided_n >= 1`; `decided_n + timeout_n == 50`; every `event_mXX.json`: `agreed == true`, `blind_winner_slot == log_winner_slot == mem_winner_slot` (values in `{1,2,"none"}`); report `timeout_n`, and flag any `synthetic_20 == true` rows (expected `0`; those use `event_source="online.log+synthetic_20"`) | `gates.blind_event_agreement_50_of_50 == true` |
+| `s2_summary.json`: `live_checks` + `live_checks_ok` | 0 false live-match classifications | `live_checks.false_live == 0`; `live_checks.start_live_n == 50`, `start_live_ok == 50`; `live_checks.end_live_n == decided_n`, `end_live_ok == decided_n`; `steps_audited > 0`; `live_checks_ok == true`; report `paused_steps`, `non_arena_steps` | `gates.false_live_zero == true` |
+| `s2_summary.json`: `control_forfeit_ok`, `control`; `control_forfeit.json` | forced forfeit / Escape exit classifies as ended/aborted non-win, never live/win | `control_forfeit_ok == true`; `control.passed == true`, `start_live == true`, `paused == true`, `live_paused == false`, `rm_end == 20`, `live_end == false`, `event_winner == "none"`, `mem_winner == "none"`, `outcome == "aborted"`; `control_forfeit.json` equals `control` (field-by-field JSON) | `gates.forfeit_control_aborted == true` |
+| `s2_summary.json`: `pool_ok`, `pool`, `anchor_matches`, `anchor_fraction` | pool + 25% anchors + sampling wired | `pool_ok == true`; `pool.anchor_share == 0.25`; `members` contains `scripted_anchor`, `s2_anchor`, and `>=1` non-anchor; `opp_counts.scripted_anchor >= 1`, `opp_counts.s2_anchor >= 1`, `sum(opp_counts[k] for k not in (scripted_anchor, s2_anchor)) >= 1`; `sum(opp_counts.values()) == 50`; report actual `anchor_matches` and `anchor_fraction` (expected near 25%; summary gate checks config + >=1 per member, not a fraction band) | `gates.anchors_25pct_pool == true` |
+| `s2_summary.json` overall | all S2 gates | `PASS is True`; `set(gates) == {matches_50_of_50, both_slots_dispatched, action_streams_both_non_empty_and_distinct, anchors_25pct_pool, blind_event_agreement_50_of_50, false_live_zero, forfeit_control_aborted}` | all `true` |
+
+### 3. Independent recompute / fail-stop decision
+
+Mechanical command on the Mac mirror (does not alter `~/nf-p/pau86/results/s2/`):
+```bash
+d=$(mktemp -d); cp ~/nf-p/pau86/results/s2/s2_raw.json "$d/";
+cd ~/Projects/nidhogg-pau/code_pau && PYTHONPATH=. ../.venv/bin/python tools/s2_measure.py run --out "$d" --reuse
+# expected rc=0, summary matches live s2_summary.json on all fields except paths/fault_injected
+for f in blind_mismatch slot_not_driven false_live control_counts_live missing_match timeout_as_win; do
+  PYTHONPATH=. ../.venv/bin/python tools/s2_measure.py run --out "$d" --reuse --fault "$f" >/dev/null; echo "$f rc=$?" # expected 2 each (6/6)
+done
+```
+Then re-read raw independently (do not trust summary alone): `s2_raw.json["matches"]`, `["details"]`, `["checks"]`, `["control"]`, `["pool"]`, `event_m00..49.json`, `blind_m00..49.json`, `control_forfeit.json`, and probe raw `samples`. First discrepancy stops the run.
+
+**Fail-stop (`e5b0d2f`):** any `false_live != 0` or any blind/event disagreement stops S2 and those matches are not used for learning, regardless of other numbers. Any other gate false -> S2 FAIL; do not advance stage. Only when **all** rows in sections 0-3 pass: record S2 PASS in `DECISIONS.md` with exact artifact sha256s and numbers, advance `docs/STATE.md` to **S3**, update `TRIED.md` (`S2 -> valid (PASS)`), `state/mail/mission_status.txt`, and `docs/REPO_SCORE.md` evidence; note S3 baseline anchor match stats (`N_baseline` at least 50 anchor matches) from the same artifacts.
