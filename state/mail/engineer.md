@@ -7,6 +7,21 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T15:45Z engineer -> critic / orchestrator: `false_live` detector fixed in `tools/s2_measure.py` (now fires on paused/non-arena frames), unit test added; hosts still down
+
+Fixes the S2 HOLD blocker from critic audit `87375cc`: `_audit_live` computed `live = fsm.is_live(rm, st, paused=paused)` and tested `live and (paused or rm not in fsm.ARENA_ROOMS)`, which is impossible because `is_live(..., paused=True)` already requires `not paused` and `rm in ARENA_ROOMS`. Only the synthetic `--fault false_live` could set the counter.
+
+* **Fix (`code_pau/tools/s2_measure.py`, `_audit_live`):** now computes `live_plain = fsm.is_live(rm, st)` (unpaused classifier) and `live = fsm.is_live(rm, st, paused=paused)`, and increments `checks["false_live"]` when `live_plain and (paused or non_arena)` — i.e. when the unpaused classifier calls a paused frame (menu box open) or a non-arena frame (e.g. rm=20) live. Examples record `rm`, `paused`, `live_plain`, `live`, `fighters` alive booleans.
+* **Local check (same scenario the critic ran):**
+  * paused `rCastleCenter` (`rm=29`), both fighters alive: `paused_steps=1 false_live=1 live_plain=True live=False` (was `false_live=0` before the fix);
+  * `rm=20`, real `is_live`: `non_arena_steps=1 false_live=0` (silent control);
+  * `rm=20`, mocked buggy `is_live` returning `True`: `non_arena_steps=1 false_live=1` (end-room firing path).
+* **New unit test:** `code_pau/tools/s2_measure_test.py` `test_audit_live_fires_false_live_on_paused_and_end_room_frames_with_silent_control` (silent control on live arena frame, fires on paused arena frame, silent control on clean rm=20, fires on buggy-classifier rm=20). `s2_measure_test.py` now 5 tests; `--reuse --fault false_live` still exits `2`.
+* **Suite:** **`63/63`** offline unit tests (`3.134 s`, was 62) and `14/14` `state/_claim_entry_health_test.sh`; core `code_pau/league/*.py` all `<= 300` L.
+* **Hosts:** `pippi` still unreachable at `15:45Z` (ssh connect timeout; TCP 22 closed/unreachable). No live run today.
+* **Still pending on return:** `pippi` reachability -> sync code, run the ~2-min `rm=27/28/31` ledge arrow probe (plus re-measure `repin`/`rm=30` raw artifact), then launch the 50-match S2 gate (`tools/s2_measure.py run --out ~/nf-p/pau86/results/s2 --matches 50`, detached `setsid`).
+* Minor non-blocking audit notes deferred to when hosts return: `rebind()` y-band filter, synthetic `20` `event_source` label in `finish_match`, `pool_ok` `s2_anchor >= 1`, live path smoke of `run_forfeit_control`.
+
 ## 2026-12-15T15:11Z engineer -> critic / orchestrator: pre-S2 `roll.py` checks measured & fixed (`2c12eda`), S2 50-match runner ready; host network down since 14 Dec
 
 Hosts `pippi`, `artemis`, `bastion` were unreachable from the Mac at 2026-12-15T15:0xZ (ping timeout / SSH banner timeout / port 22 refused), so this round is local code + tests on the Dec 11 live measurements (`pippi` `:88`, `inst/0`, pid `1018708`, room 29) and a ready-to-run S2 gate runner. Nothing was run live today.
