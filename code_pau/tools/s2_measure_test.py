@@ -386,8 +386,8 @@ class S2MeasureTest(unittest.TestCase):
             env = type("E", (), {"pid": 99, "reset_env": re})()
             with mock.patch("tools.s2_measure.time.sleep", lambda _s: None), \
                  mock.patch("tools.s2_measure.time.monotonic", side_effect=itertools.count(0.0, 0.1)), \
-                 mock.patch.object(s2m.reset, "menu_box", lambda fr: (50, 100, fr["ym"]) if fr["paused"] else None), \
-                 mock.patch.object(s2m.reset, "pause_highlight_y", lambda fr: fr["ym"]), \
+                 mock.patch.object(s2m.reset, "menu_box", lambda fr: (50, 148, None if fr["confirm"] else fr["ym"]) if fr["paused"] else None), \
+                 mock.patch.object(s2m.reset, "pause_highlight_y", lambda fr: None if fr["confirm"] else fr["ym"]), \
                  mock.patch.object(s2m.reset, "forfeit_confirm_open", lambda fr: fr["confirm"]), \
                  mock.patch.object(s2m.fsm, "Fighters", _FT):
                 rec = s2m.run_forfeit_control(env, _RS(), td)
