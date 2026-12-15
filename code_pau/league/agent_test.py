@@ -5,13 +5,12 @@ import unittest
 import numpy as np
 
 from league import agent
+from league.testkit import assert_line_cap
 
 
 class AgentTest(unittest.TestCase):
     def test_line_cap_and_obs_vector(self):
-        p = os.path.join(os.path.dirname(agent.__file__), "agent.py")
-        with open(p) as fh:
-            self.assertLessEqual(len(fh.read().splitlines()), 300)
+        assert_line_cap(self, agent)
 
         p1 = {"x": 936.7, "y": 192.0, "facing": 1.0}
         p2 = {"x": 1063.0, "y": 192.0, "facing": -1.0}

@@ -5,13 +5,12 @@ import tempfile
 import unittest
 
 from league import league
+from league.testkit import assert_line_cap
 
 
 class LeagueTest(unittest.TestCase):
     def test_line_cap_and_cadence_bounds(self):
-        p = os.path.join(os.path.dirname(league.__file__), "league.py")
-        with open(p) as fh:
-            self.assertLessEqual(len(fh.read().splitlines()), 300)
+        assert_line_cap(self, league)
         with self.assertRaises(ValueError):
             league.LeaguePool(snapshot_every=150)
         with self.assertRaises(ValueError):

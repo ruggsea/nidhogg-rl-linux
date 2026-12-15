@@ -6,6 +6,7 @@ import unittest
 import numpy as np
 
 from league import agent, fsm, league, metrics, roll, slots
+from league.testkit import assert_line_cap, make_rec
 
 
 class _StubResetSess:
@@ -75,9 +76,7 @@ class MockMatchEnv:
 
 class RollTest(unittest.TestCase):
     def test_line_cap(self):
-        p = os.path.join(os.path.dirname(roll.__file__), "roll.py")
-        with open(p) as fh:
-            self.assertLessEqual(len(fh.read().splitlines()), 300)
+        assert_line_cap(self, roll)
 
     def test_pbrs_telescoping_zero_across_win_loss_and_timeout(self):
         dqn = agent.DoubleDQN(seed=0)
@@ -204,18 +203,10 @@ class RollTest(unittest.TestCase):
         self.assertEqual(rec["read_drops"], 2)
 
     def test_live_match_env_rebind_recovers_invalid_pinned_record(self):
-        import struct
         from tools import identity as ident
-        def mk_rec(rid, typ, face):
-            b = bytearray(fsm.REC)
-            struct.pack_into("<I", b, 0x04, fsm.LIVE_DW1)
-            struct.pack_into("<III", b, 0xB4, rid, typ, 100)
-            struct.pack_into("<fff", b, 0xD8, face, 0.0, 0.0)
-            struct.pack_into("<ff", b, 0xEC, 937.0, 192.0)
-            return bytes(b)
-        blobs = {0x1000: mk_rec(100000, 155, 1.0), 0x2000: mk_rec(100050, 244, 1.0),
-                 0x3000: mk_rec(100001, 74, -1.0), 0x4000: mk_rec(100051, 74, 1.0),
-                 0x6000: mk_rec(100010, 155, 1.0), 0x7000: mk_rec(100011, 74, -1.0)}
+        blobs = {0x1000: make_rec(100000, 155, 100, 1.0), 0x2000: make_rec(100050, 244, 100, 1.0),
+                 0x3000: make_rec(100001, 74, 100, -1.0), 0x4000: make_rec(100051, 74, 100, 1.0),
+                 0x6000: make_rec(100010, 155, 100, 1.0), 0x7000: make_rec(100011, 74, 100, -1.0)}
         env = roll.LiveMatchEnv.__new__(roll.LiveMatchEnv)
         env.iid, env.pid, env.col_of, env._slot_by_col, env.fs, env.ft, env.dispatcher = 0, 99, {1: "yellow", 2: "orange"}, {"yellow": 1, "orange": 2}, None, None, None
         orig_reg, orig_mm, orig_mem, orig_census = fsm.s.regions, fsm.n.memory_many, fsm.n.memory, ident.census
@@ -277,23 +268,13 @@ class RollTest(unittest.TestCase):
             self.assertTrue(os.path.exists(runner.pool_path))
             self.assertTrue(os.path.exists(os.path.join(td, "checkpoints", "latest.npz")))
             # Sample from replay spanning all 8 episodes: no cross-episode stack errors.
-            s, a, r, ns, d = runner.replay.sample(8, rng=np.random.default_rng(0))
+            s, _, r, ns, _ = runner.replay.sample(8, rng=np.random.default_rng(0))
             self.assertEqual(s.shape, (8, agent.OBS_DIM * agent.DEFAULT_K))
             self.assertEqual(ns.shape, (8, agent.OBS_DIM * agent.DEFAULT_K))
 
     def test_live_match_env_recs_bind_bodies_repin_and_colour_arrow(self):
-        import struct
-
-        def mk_rec(rid, typ, face):
-            b = bytearray(fsm.REC)
-            struct.pack_into("<I", b, 0x04, fsm.LIVE_DW1)
-            struct.pack_into("<III", b, 0xB4, rid, typ, 100)
-            struct.pack_into("<fff", b, 0xD8, face, 0.0, 0.0)
-            struct.pack_into("<ff", b, 0xEC, 937.0, 192.0)
-            return bytes(b)
-
-        blobs = {0x1000: mk_rec(100000, 155, 1.0), 0x2000: mk_rec(100050, 244, 1.0),
-                 0x3000: mk_rec(100001, 74, -1.0), 0x4000: mk_rec(100051, 74, 1.0)}
+        blobs = {0x1000: make_rec(100000, 155, 100, 1.0), 0x2000: make_rec(100050, 244, 100, 1.0),
+                 0x3000: make_rec(100001, 74, 100, -1.0), 0x4000: make_rec(100051, 74, 100, 1.0)}
         env = roll.LiveMatchEnv.__new__(roll.LiveMatchEnv)
         env.iid, env.pid = 0, 99
         env.col_of = {1: "orange", 2: "yellow"}
@@ -315,8 +296,8 @@ class RollTest(unittest.TestCase):
             self.assertTrue(st[1]["rec"]["facing_ok"])
 
             # Simulate slot 1 respawn with id+2 and new body record at 0x5000
-            blobs[0x1000] = mk_rec(100002, 155, 1.0)
-            blobs[0x5000] = mk_rec(100003, 74, 1.0)
+            blobs[0x1000] = make_rec(100002, 155, 100, 1.0)
+            blobs[0x5000] = make_rec(100003, 74, 100, 1.0)
             fsm.s.regions = lambda _p: [(0x5000, 0x5000 + fsm.REC)]
             env.repin(1, {"addr": 0x1000, "id": 100002, "type": 155})
             st2 = env.read_fighters(bindings)

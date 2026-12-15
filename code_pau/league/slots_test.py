@@ -1,19 +1,16 @@
 """Offline unit tests for code_pau/league/slots.py."""
-import os
 import random
 import unittest
 
 import numpy as np
 
 from league import fsm, slots
+from league.testkit import assert_line_cap
 
 
 class SlotsTest(unittest.TestCase):
     def test_line_cap_and_constants(self):
-        p = os.path.join(os.path.dirname(slots.__file__), "slots.py")
-        with open(p) as fh:
-            lines = len(fh.read().splitlines())
-        self.assertLessEqual(lines, 300)
+        assert_line_cap(self, slots)
         self.assertEqual(slots.HOLD_MS, 80)
 
     def test_dynamic_dir_of_slot_both_sides(self):

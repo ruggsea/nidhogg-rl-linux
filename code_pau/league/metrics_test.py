@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from league import metrics
+from league.testkit import assert_line_cap
 
 
 def _rec(i, opp="snap_1", is_anchor=False, outcome="win", ko=3, kt=2, rooms=4, net_r=2, dur=33.0):
@@ -22,9 +23,7 @@ def _rec(i, opp="snap_1", is_anchor=False, outcome="win", ko=3, kt=2, rooms=4, n
 
 class MetricsTest(unittest.TestCase):
     def test_line_cap_and_streaming_jsonl(self):
-        p = os.path.join(os.path.dirname(metrics.__file__), "metrics.py")
-        with open(p) as fh:
-            self.assertLessEqual(len(fh.read().splitlines()), 300)
+        assert_line_cap(self, metrics)
         with tempfile.TemporaryDirectory() as d:
             jp = os.path.join(d, "matches.jsonl")
             r1 = _rec(1, opp="scripted_anchor", is_anchor=True, outcome="win")

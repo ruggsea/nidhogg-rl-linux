@@ -1,9 +1,9 @@
 """Offline unit tests for code_pau/league/reset.py (5 starting states, guards, 5/5 planted faults)."""
-import os
 import unittest
 import numpy as np
 
 from league import reset
+from league.testkit import assert_line_cap
 
 
 def _make_frame(kind, pause_y=92, yellow_x=90, orange_x=230, bar_y=87):
@@ -148,9 +148,7 @@ class MockResetEnv:
 
 class ResetTest(unittest.TestCase):
     def test_line_cap(self):
-        p = os.path.join(os.path.dirname(reset.__file__), "reset.py")
-        with open(p) as fh:
-            self.assertLessEqual(len(fh.read().splitlines()), 300)
+        assert_line_cap(self, reset)
 
     def test_five_starting_states_and_escape_once_rule(self):
         type_of = {1: 155, 2: 244}

@@ -1,7 +1,8 @@
 """Offline unit tests for league/fsm.py (`3835740` + `2903709` §2)."""
-import math, os, struct, tempfile, unittest
+import os, tempfile, unittest
 
 from league import fsm
+from league.testkit import make_rec
 
 
 class FsmTest(unittest.TestCase):
@@ -64,12 +65,7 @@ class FsmTest(unittest.TestCase):
                     os.environ["NIDFARM"] = old_farm
 
     def test_record_sane_and_has_ended(self):
-        buf = bytearray(fsm.REC)
-        struct.pack_into("<I", buf, 0x04, fsm.LIVE_DW1)
-        struct.pack_into("<III", buf, 0xB4, 140000, 244, 659)
-        struct.pack_into("<fff", buf, 0xD8, 1.0, 0.0, 0.0)
-        struct.pack_into("<ff", buf, 0xEC, 937.0, 192.0)
-        rec = fsm.decode_record(bytes(buf), 0x18e0000)
+        rec = fsm.decode_record(make_rec(140000, 244, spr=659), 0x18e0000)
         self.assertTrue(fsm.sane(rec))
 
         # ID > 200000 (reconciled with identity.py:152) and NaN are rejected
@@ -84,19 +80,11 @@ class FsmTest(unittest.TestCase):
         self.assertEqual(fsm.has_ended([29, 20], {32: 1, 26: 2}), "unknown")
 
     def test_type74_body_record_facing_overrides_frozen_controller(self):
-        def mk_rec(rid, typ, spr, face):
-            b = bytearray(fsm.REC)
-            struct.pack_into("<I", b, 0x04, fsm.LIVE_DW1)
-            struct.pack_into("<III", b, 0xB4, rid, typ, spr)
-            struct.pack_into("<fff", b, 0xD8, face, 0.0, 0.0)
-            struct.pack_into("<ff", b, 0xEC, 937.0, 192.0)
-            return bytes(b)
-
-        c1 = mk_rec(140000, 155, 100, 1.0)
-        c2 = mk_rec(140050, 244, 200, 1.0)
-        b1 = mk_rec(140001, 74, 777, -1.0)
-        b2 = mk_rec(140051, 74, 888, 1.0)
-        b2_bad_id = mk_rec(140099, 74, 888, -1.0)
+        c1 = make_rec(140000, 155, 100, 1.0)
+        c2 = make_rec(140050, 244, 200, 1.0)
+        b1 = make_rec(140001, 74, 777, -1.0)
+        b2 = make_rec(140051, 74, 888, 1.0)
+        b2_bad_id = make_rec(140099, 74, 888, -1.0)
 
         regs = [(0x1000, 0x1040), (0x2000, 0x2000 + 2 * fsm.REC), (0x3000, 0x3000 + fsm.REC)]
         mem = {0x1000: b"\x00" * 0x40, 0x2000: bytearray(fsm.REC) + b1, 0x3000: b2}
@@ -123,11 +111,7 @@ class FsmTest(unittest.TestCase):
         self.assertFalse(st2[2]["rec"]["facing_ok"])
 
     def test_find_body_records_local_window_fast_path_and_slots_filter(self):
-        b1 = bytearray(fsm.REC)
-        struct.pack_into("<I", b1, 0x04, fsm.LIVE_DW1)
-        struct.pack_into("<III", b1, 0xB4, 140001, 74, 777)
-        struct.pack_into("<fff", b1, 0xD8, -1.0, 0.0, 0.0)
-        struct.pack_into("<ff", b1, 0xEC, 937.0, 192.0)
+        b1 = make_rec(140001, 74, 777, -1.0)
         # Large (>4MB) region at 0x1000000..0x2000000; pinned addr at 0x1800000 -> fast window starts at 0x1600000
         seen_reads = []
         def mem_fn(_p, a, sz, _t):
