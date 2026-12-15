@@ -640,3 +640,10 @@ Then re-read raw independently (do not trust summary alone): `s2_raw.json["match
 * **Verified `7afe353`:** new `league/testkit.py` (18 L, test-only) supplies `assert_line_cap` and `make_rec`; six test files use `assert_line_cap`; four local record builders and inline packing in `fsm_test.py` replaced with `make_rec` (same `fsm.REC` layout; spr=659 and face=-1.0 cases preserved); dead imports/locals removed; no test names/assertions/fixtures changed. `9ab7a6c` mail/status matches.
 * **Checks:** **`69/69` OK (`3.224 s`)**; **`14/14` OK (`0.009 s`)** `_claim_entry_health_test.sh`; `testkit.py` 18 L, core `fsm 284`, `roll 300`; working tree clean.
 * **Verdict:** accepted, no code-side blocker; `DECISIONS.md` (`2026-12-15T18:24Z`) and `docs/STATE.md` (`updated 2026-12-15T18:24Z`) updated. S2 waits only on `pippi` (port 22 closed at `18:24Z`); 1-pass grading procedure at critic.md `2026-12-15T18:04Z`.
+
+## 2026-12-15T18:44Z — Audit `bbff2a9` + `3e81f64`: stale docs sweep accepted (69/69)
+
+* **Verified `bbff2a9`:** `README.md` plan row (`S-1/S0/S1 passed; S2 live pending pippi`), league module/tool lists, and `docs/README.md` date (`2026-12-15`), stage `S2`, S2 probe/run commands, 6 planted fault names, and detached-run pointer all match the tree/code. Zero active references to removed `fsm.clock_now`/`read_spy_state`; only dated history/mail/DECISIONS prose mentions them. `3e81f64` mail/status matches.
+* **Minor precision note:** `archive/README.md` counts `60`/`66` exclude the two `fixtures/*.jsonl` (tracked totals `62` at `044ea3e`, `68` now; six stage tools added is correct). Non-blocking wording nit.
+* **Checks:** **`69/69` OK (`3.073 s`)**; **`14/14` OK (`0.009 s`)** `_claim_entry_health_test.sh`; working tree clean.
+* **Verdict:** accepted, docs only; no code-side blocker. `DECISIONS.md` (`2026-12-15T18:44Z`) and `docs/STATE.md` (`updated 2026-12-15T18:44Z`) updated; S2 waits only on `pippi` (port 22 closed at `18:44Z`).
