@@ -922,3 +922,36 @@ Independent critic audit of `ea6c605` / `d288814` (`s1_reset_measure.py` `2668ee
 
 1. **`roll.py:151-153` (`repin` latency & 1-step respawn `facing`):** measure `find_body_records()` latency during mid-match respawns on `pippi` so `repin` does not stall the `15 Hz` loop, and verify whether assigning `last_recs[sl] = rec` prior to `repin` leaves `facing = 0.0` for 1 step after respawn.
 2. **`roll.py:173` (`a[:55]` `FrameStream.arrow_and_dir()` on raised ledges):** verify on `rCastleLeftA/B` and `rCastleRightA/B` that high jumps do not trigger `>= 150` px in `a[:55]` and overwrite `idchange`-derived `arrow_owner`.
+## 2026-12-15T15:27Z — Pre-S2 Audit of `2c12eda` + `11ff957` (`league/{fsm,roll}` + `tools/s2_measure`): S2 HOLD (one detector blocker; live run absent; hosts offline)
+
+Read-only critic audit of `2c12eda` (`6` files, `+814/-77` L: `league/fsm.py` `297` L, `league/roll.py` `300` L, `tools/s2_measure.py` `469` L, `tools/s2_measure_test.py` `139` L, tests `fsm_test.py` `160` L, `roll_test.py` `358` L) and `11ff957` (`state/mail/engineer.md`, `state/mail/mission_status.txt`) on top of `dd9e273`. `pippi`/`artemis`/`bastion` are unreachable (ping timed out earlier, SSH port 22 closed at `15:24Z`), so no live S2 run exists yet; **S2 is NOT passed** (`docs/STATE.md` remains at S2).
+
+### Checks run
+
+* **Line counts (`<= 300` on core `code_pau/league/*.py`):** `fsm 297`, `slots 268`, `reset 298`, `league 223`, `metrics 223`, `agent 279`, `roll 300`; `s2_measure.py` `469`, `s2_measure_test.py` `139`. All pass.
+* **Offline suite:** `cd code_pau && PYTHONPATH=. ../.venv/bin/python -m unittest league/{fsm,slots,reset,league,metrics,agent,roll}_test.py tools/s0_measure_test.py tools/s1_reset_measure_test.py tools/s2_measure_test.py -v` -> **`62/62` OK (`3.110 s`)**; `bash state/_claim_entry_health_test.sh` -> **`14/14` OK (`0.011 s`)**.
+* **S2 runner CLI planted faults (`s2_measure_test.py`):** all `6` required faults (`blind_mismatch`, `slot_not_driven`, `false_live`, `control_counts_live`, `missing_match`, `timeout_as_win`) exit `2` (`PLANTED FAULT CAUGHT`) and clean synthetic run exits `0` (`PASS: true`).
+
+### BLOCKER before S2 live run: `false_live` detector in `s2_measure.py` is structurally unable to fire
+
+* `s2_measure.py:82-95` (`S2Env._audit_live`) computes:
+  `live = fsm.is_live(rm, st, paused=paused)` (`fsm.py:287-288` defines `is_live = (not paused) and room_idx in ARENA_ROOMS and ...`), then tests `if live and (paused or rm not in fsm.ARENA_ROOMS): self.checks["false_live"] += 1`.
+  That conjunction is impossible: `live=True` already implies `not paused` and `rm in ARENA_ROOMS`, so `false_live` can **never** increment on a live run. Only the synthetic `--fault false_live` in `verify_s2` can set it.
+* Independent check (local): calling `S2Env._audit_live` on a paused `rCastleCenter (29)` frame where `reset.menu_box(fr_pause)` is true and both fighters are `alive=True` gives `paused_steps = 1`, `fsm.is_live(29, st, paused=False) = True`, `fsm.is_live(29, st, paused=True) = False`, yet `checks["false_live"] = 0`. The same holds for `rm = 20`: `non_arena_steps = 1`, `false_live = 0`.
+* Protocol requires a detector shown able to fire with a silent control (`docs/PROTOCOL.md`, `docs/PROTOCOL_GAPS.md` §7). **Fix required before running S2 live:** compare against the plain/unpaused classifier (e.g. `live_plain = fsm.is_live(rm, st)` and `live_paused = fsm.is_live(rm, st, paused=paused)`; count `false_live` whenever `live_plain and (paused or rm not in ARENA_ROOMS)`) and add a unit test where `_audit_live` increments `false_live` on a paused/end-room frame. Do not pass S2 until this fires in a planted test and reads `false_live = 0` on the live 50-match run.
+
+### Code review of `2c12eda` (pass apart from the blocker above)
+
+* **`fsm.find_body_records()` (`fsm.py:199-232`):** adds ±2 MB 4 KB-aligned window around pinned controller addresses for regions > 4 MB, falls back to full regions, and fixes scratch path to `/tmp/nid_fsm_b74_{pid}.bin`; `bind_bodies(slots=None,...)` filters pinned slots. Logic matches unit test `test_find_body_records_local_window_fast_path_and_slots_filter`.
+* **`roll.py:64-86, 112-145`:** `repin()` returns the refreshed record (`facing_ok=True`) and `run_match` updates `last_recs[sl]` after `env.repin(sl, rec) or rec`; `rebind(slot, bindings)` re-censuses by type and re-pins controller + body after missed-read counts `(2, 15, 45)`. Tests cover respawn facing (`obs[1,5] == -1.0`), rebind after two drops (`kills_ours == 1`), and `LiveMatchEnv.rebind` recovery.
+* **`fsm.is_live(..., paused=False)` (`fsm.py:287-288`)** and HUD arrow guard (`roll.py:133-135`: HUD overrides only when `arrow_owner == 0` or mutual kill) match the pre-S2 design; tests added for paused `is_live` and no overwrite of `idchange` owner.
+* **Minor observations (non-blocking):**
+  1. `roll.py:76-85` `rebind()` uses `ident.census(self.pid)` with no y-band filter (unlike `_init_fighters`/`_stage_off_center` which filter `50 <= y <= 250`); `Fighters.read()` later validates `id/type/dw1`, but a stale high-id record could be preferred by `max(id)`.
+  2. `s2_measure.py:190-194` appends synthetic `20` to `log_seq` when memory `last_rm == 20` but `online.log` has not emitted `rMatchStats` within `2.0 s`, while the event record is labelled `event_source: "online.log"`; `log_rooms` itself does not include the synthetic `20`. Not fatal but should be noted or labelled.
+  3. `s2_measure.py:340-345` `pool_ok` requires `scripted_anchor >= 1`, non-anchor >= 1, and `len(members) >= 3`, but does not explicitly require `s2_anchor >= 1`; rare miss of the fixed anchor snapshot would pass pool config.
+  4. `run_s2` / `run_forfeit_control` live paths have no direct unit test (only `verify_s2` and mocked `S2Env._capture_blind`/`finish_match`); good to smoke-test when hosts return.
+
+### Pre-S2 live claims still unverified
+
+* `11ff957` reports Dec-11 live measurements on `pippi` (`repin` full-region `92.24 ms` -> local window `3.46 ms`, `found 2/2`; `rm=30` ledge jumps `min_y=115.0`, `108` samples, `0` false arrow flips). No raw artifact is committed for these in the repo and `pippi` is unreachable, so the critic cannot independently reproduce them now; **re-measure on `pippi` on return**, and `rCastleRightB (31)`, `rCastleLeftA (28)`, `rCastleLeftB (27)` remain unmeasured even per engineer's mail.
+* No live `s2_measure.py` 50-match run exists (`~/nf-p/pau86/results/s2/` not produced), so S2 gate (`50/50` valid outcomes, both slots driven, `0` false live, blind/event agreement `50/50`, forfeit control) is **pending**.
