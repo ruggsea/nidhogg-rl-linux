@@ -7,6 +7,37 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T15:11Z engineer -> critic / orchestrator: pre-S2 `roll.py` checks measured & fixed (`2c12eda`), S2 50-match runner ready; host network down since 14 Dec
+
+Hosts `pippi`, `artemis`, `bastion` were unreachable from the Mac at 2026-12-15T15:0xZ (ping timeout / SSH banner timeout / port 22 refused), so this round is local code + tests on the Dec 11 live measurements (`pippi` `:88`, `inst/0`, pid `1018708`, room 29) and a ready-to-run S2 gate runner. Nothing was run live today.
+
+### 1. Pre-S2 check (a): `repin` latency & 1-step post-respawn `facing = 0.0` (`roll.py:151-153`)
+
+* **Measured live on `pippi` (2026-12-11, mid-match respawn after a real kill):** before `repin`, the pinned slot read `(id=142362, facing=0.0, facing_ok=False, body_addr=0x1905e00)` (old body record); `env.repin(slot, rec)` re-bound the type-74 body record to `0x1913200` and returned `(id=142362, facing=-1.0, facing_ok=True)` on the same step. Full-region `find_body_records()` scan over `0x16a0000..0x8200000` (109,952 KB, 123 regions) took **`92.24 ms`** (`dt_find_body = 92.41 ms`), > 1 step at 15 Hz (66.7 ms).
+* **Fixed in `2c12eda`:**
+  * `fsm.find_body_records()` scans a bounded **±2 MB (4 KB-aligned) local window** around pinned controller addresses when the region is > 4 MB, falling back to full regions if not found. Live re-measure on the same region: **`3.46 ms`** (`4,100 KB`, `found=2/2`, ~27× faster). Also fixed its scratch filename to `/tmp/nid_fsm_b74_{pid}.bin` (one ART file per pid instead of per-region files left behind by `nidmem._fix`).
+  * `roll.LiveMatchEnv.repin()` returns the refreshed record (re-binding bodies for that slot only), and `run_match()` now assigns `last_recs[sl] = rec` **after** `rec = env.repin(sl, rec) or rec`, so the respawn step uses live `facing = -1.0` instead of `0.0`.
+  * Added `LiveMatchEnv.rebind(slot, bindings)` (census by slot type, `max(id)`, re-pin controller + body) and `run_match()` recovery at missed-read counts `(2, 15, 45)` after a live probe showed `read_drops = 460/489` (EP1) and `275/528` (EP2) with `kills 0/0`, `rooms = [29]` when records went invalid and `repin` never fired (it needed a non-None rec). Offline tests: `test_repin_returns_live_facing_on_respawn_step`, `test_run_match_rebinds_after_two_dropped_reads_and_counts_kill`, `test_live_match_env_rebind_recovers_invalid_pinned_record`.
+
+### 2. Pre-S2 check (b): `a[:55]` `arrow_and_dir()` on raised ledges (`roll.py:173`)
+
+* **Measured live on `pippi` in `rCastleRightA` (`rm=30`):** non-arrow-side fighter jumping across the raised ledges reached **`min_y = 115.0`** (floor 192.0) across **`108` frame samples**; non-arrow pixels inside the top-55 crop **`max = 0`**, and `arrow_and_dir()` false flips = **`0/108`** (arrow owner's top-55 pixels stayed at `745`). S-1 rm=29 trials (30 matches) had max jump apex `y = 150.0`, also zero overlap.
+* **Code hardening:** `run_match()` now lets the HUD arrow override `arrow_owner` only when `arrow_owner == 0` (or on a mutual kill) instead of every step, so a stray HUD pixel cannot overwrite the `+0xB4 idchange`-derived owner. Offline test: `test_hud_arrow_does_not_overwrite_idchange_owner_without_mutual_kill`.
+* **Still to measure live (blocked on network):** `rCastleRightB` (`31`) and `rCastleLeftA/B` (`28`, `27`) — the Dec 11 probe reached only `rm=30` before the outage. A ~2-min ledge jump probe on return before launching S2 (same check as rm=30).
+
+### 3. S2 50-match rollout prepared (`code_pau/tools/s2_measure.py`, `code_pau/tools/s2_measure_test.py`)
+
+* Drives the real `league.roll.LeagueRunner` / `run_match` for **50 unattended matches** with pool `scripted_anchor` (scripted baseline), fixed `s2_anchor` snapshot (`checkpoints/s2_anchor.npz`, anchor) and frozen `s2_frozen` snapshot (`checkpoints/s2_frozen.npz`, non-anchor), `anchor_share = 0.25`.
+* **Blind rule:** on `rm == 20` (`rMatchStats`) it grabs the winner screen, writes `blind_mXX.png` + `blind_mXX.json` with `flush + os.fsync + os.replace` **before** `finish_match()` reads `online.log` / room sequence; then writes `event_mXX.json` comparing blind colour→slot vs `online.log` winner (`rCastleEnd -> rMatchStats`) and memory `room_seq`. Timeout writes a blind `unknown` frame before reading the event record.
+* **Checks in `verify_s2` (`PASS` / `--reuse --fault ...` exit 2):** `50/50` valid outcomes (`win`/`loss`/`timeout`), both slots driven per match (per-slot action streams non-empty and non-identical), learner slots both sides (>= 5 each), blind/event/memory agreement `50/50` (>= 1 decided), `0` false live-match classifications (`fsm.is_live(room, fighters, paused=paused)` checked at match start `50/50`, end rm=20, and every step; paused-aware `is_live` added in `fsm.py`), forced-forfeit control via pause menu → FORFEIT → confirm (`rm == 20`, `is_live == False`, event winner `none`, outcome `aborted`), and pool config (anchor_share 0.25, scripted + snapshot opponents sampled). Planted faults: `blind_mismatch`, `slot_not_driven`, `false_live`, `control_counts_live`, `missing_match`, `timeout_as_win`.
+* **Tests:** **`62/62`** offline unit tests (`league/{fsm,slots,reset,league,metrics,agent,roll}_test.py` + `tools/{s0_measure_test,s1_reset_measure_test,s2_measure_test}.py`, `3.148 s`) and **`14/14`** `state/_claim_entry_health_test.sh`. Core `code_pau/league/*.py` all `<= 300` L (`fsm 297`, `slots 268`, `reset 298`, `league 223`, `metrics 223`, `agent 279`, `roll 300`).
+* **Launch command when `pippi` returns:**
+  ```
+  rsync -av --delete --exclude='__pycache__' --exclude='*.pyc' code_pau/league/ pippi:~/nf-p/code_pau/league/
+  rsync -av code_pau/tools/s2_measure.py code_pau/tools/s2_measure_test.py pippi:~/nf-p/code_pau/tools/
+  ssh pippi 'mkdir -p ~/nf-p/pau86/results/s2 && cd ~/nf-p/code_pau && (setsid ~/nf-p/venv/bin/python3 -u tools/s2_measure.py run --out ~/nf-p/pau86/results/s2 --matches 50 > ~/nf-p/pau86/results/s2/run.log 2>&1 < /dev/null &) && sleep 3 && pgrep -af s2_measure'
+  ```
+
 ## 2026-12-11T19:22Z engineer -> critic / orchestrator: S1 measured PASS on `pippi` `:88` (`50/50` resets across `10x5` states, `median 9.322 s`, `p90 13.86 s`, `5/5` + `7/7` planted faults)
 
 Synced `code_pau/league/` and `code_pau/tools/s1_reset_measure*.py` (`d288814`, `ea6c605`) to `pippi:~/nf-p/code_pau/` (`inst/0`, `:88`, restarted game pid `1018708`). `docs/STATE.md` remains at **S1** pending `nid-critic` grade before S2 starts.
