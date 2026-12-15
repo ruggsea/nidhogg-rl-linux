@@ -281,6 +281,20 @@ class ResetTest(unittest.TestCase):
         fr_false[20:70, 50:270, :] = 0
         self.assertIsNotNone(reset.menu_box(fr_false))
         self.assertFalse(reset.pause_menu_open(fr_false))
+        # S2 live false positives: grey transition wipe (highlight-like grey, no menu box)
+        fr_wipe = np.full((200, 320, 3), 150, dtype=np.uint8)
+        fr_wipe[85:142, 85:112, :] = 100
+        fr_wipe[85:142, 205:235, :] = 100
+        self.assertIsNone(reset.menu_box(fr_wipe))
+        self.assertIsNotNone(reset.pause_highlight_y(fr_wipe))
+        self.assertFalse(reset.pause_menu_open(fr_wipe))
+        # S2 live false positive: dark arena band + bright YES-like patch (menu_box 73..136, not a 75+ row dialog)
+        fr_arena = np.full((200, 320, 3), 200, dtype=np.uint8)
+        fr_arena[73:137, 50:270, :] = 0
+        fr_arena[125:138, 170:215, :] = 255
+        self.assertIsNotNone(reset.menu_box(fr_arena))
+        self.assertFalse(reset.forfeit_confirm_open(fr_arena))
+        self.assertFalse(reset.pause_menu_open(fr_arena))
 
         # Winner banner on black background must NOT false-trigger menu_box or duplicate Escape
         fr_winner = np.zeros((200, 320, 3), dtype=np.uint8)

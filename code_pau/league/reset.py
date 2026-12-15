@@ -23,7 +23,6 @@ class ResetFailStop(ResetError): pass
 def _require_types(expected_type_of):
     if expected_type_of is None or set(expected_type_of) != {1, 2}: raise ValueError("key-proven expected_type_of {1: t1, 2: t2} is required")
     return expected_type_of
-
 def _dark_span(row_mask, lo_h, hi_h):
     rows = np.nonzero(row_mask > 0.55)[0]
     groups = [g for g in np.split(rows, np.nonzero(np.diff(rows) > 12)[0] + 1) if len(g) >= 15]
@@ -63,9 +62,11 @@ def pause_highlight_y(frame):
     return float(85 + ys.mean()) if len(ys) >= 4 else None
 
 def forfeit_confirm_open(frame):
-    """Return True for the 'PLAYER FORFEITS? [Esc] NO / [Enter] YES' confirmation dialog."""
-    return frame is not None and pause_highlight_y(frame) is None and menu_box(frame) is not None and _confirm_yes(frame)
-def pause_menu_open(frame): return frame is not None and (pause_highlight_y(frame) is not None or forfeit_confirm_open(frame))
+    b = menu_box(frame) if frame is not None else None
+    return bool(b and b[2] is None and b[0] <= 60 and b[1] >= 135 and b[1] - b[0] >= 75 and pause_highlight_y(frame) is None and _confirm_yes(frame))
+def pause_menu_open(frame):
+    b = menu_box(frame) if frame is not None else None
+    return bool(b and b[0] <= 60 and b[1] >= 135 and b[1] - b[0] >= 75 and (pause_highlight_y(frame) is not None or forfeit_confirm_open(frame)))
 
 def wall_x(frame):
     """Return central READY-screen light-grey wall x, or None (rejects white-sky rLevelSelect)."""
