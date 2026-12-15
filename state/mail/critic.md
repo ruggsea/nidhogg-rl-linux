@@ -577,3 +577,9 @@ Inspected `git show be65ce3` (`10` files, `+383/-170` lines) read-only without e
 * **Non-blocking observations:** `anchors_25pct_pool` checks configured `anchor_share == 0.25` + `>=1` match per pool member, not a band on actual `anchor_fraction` (synthetic 0.4 passes, actual fraction reported); `both_slots_dispatched` checks each slot `>=5` (actual counts reported); summary omits `pid`/seeds (in `s2_raw.json`).
 * **Checks:** **`69/69` OK (`3.135 s`)** explicit full suite; **`14/14` OK (`0.009 s`)** `_claim_entry_health_test.sh`; core `league/*.py` all `<= 300` L; planted faults still `6/6` rc=2. Working tree clean.
 * **State updated:** `DECISIONS.md` (`2026-12-15T17:24Z`) and `docs/STATE.md` (`updated 2026-12-15T17:24Z`, `69/69`); S2 waits only on `pippi` (port 22 closed at `17:24Z`): probe `rm=27/28/30/31` + raw `repin`/`rm=30`, then 50-match rollout and grading.
+
+## 2026-12-15T17:44Z — Audit `cf45815` + `d2f0f70`: league cleanup accepted (fsm 284 L; 69/69)
+
+* **Verified `cf45815`:** removed dead `fsm.clock_now`/`fsm.read_spy_state` and unused `time` import (repo grep: only prose refs, no callers or claim commands); `roll.py`/`reset.py` `read_room` now call `fsm.which_room(iid, prev=...)`, identical to `room(..., filter_zero=True)`; `fsm.py` `297 -> 284` L; `roll 300`, `reset 298`, `slots 268`, `league 223`, `metrics 223`, `agent 279`. `d2f0f70` mail/status matches.
+* **Checks:** **`69/69` OK (`3.158 s`)**; **`14/14` OK (`0.011 s`)** `_claim_entry_health_test.sh`; working tree clean.
+* **Verdict:** accepted, no behaviour change, no code-side blocker; `DECISIONS.md` (`2026-12-15T17:44Z`) and `docs/STATE.md` (`updated 2026-12-15T17:44Z`) updated. S2 waits only on `pippi` (port 22 closed at `17:44Z`).
