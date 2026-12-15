@@ -1,6 +1,6 @@
 # nidhogg-pau — the one page to read first
 
-Updated 2026-12-10. Ten minutes here, then you can read the plan or run a stage check.
+Updated 2026-12-15. Ten minutes here, then you can read the plan or run a stage check.
 
 ## What this is
 
@@ -23,12 +23,12 @@ Watch `:88`: `ssh -L 6088:localhost:6088 pippi`, then <http://127.0.0.1:6088/vnc
 | read | for |
 |---|---|
 | [`PLAN_SELFPLAY.md`](../PLAN_SELFPLAY.md) | `nid-league` spec: signals, episode, reward, league, S-1..S4 stages |
-| [`docs/STATE.md`](STATE.md) | active stage (`S0`), what ends it, and the cleanup list |
+| [`docs/STATE.md`](STATE.md) | active stage (`S2`, live work pending `pippi`), what ends it, and the cleanup list |
 | [`DECISIONS.md`](../DECISIONS.md) | pre-registered stage gates, pathology alarms, locked S-1 numbers |
 | [`LIMITATIONS.md`](../LIMITATIONS.md) | open/standing measurement limits |
 | [`state/mail/critic.md`](../state/mail/critic.md), [`state/mail/engineer.md`](../state/mail/engineer.md) | stage grading, reviews, live farm reports |
 
-## Run S-1 verification by hand (on `pippi`)
+## Run a stage check by hand (on `pippi`)
 
 ```bash
 cd ~/nf-p/code_pau && source ~/nf-p/pau86/env.sh
@@ -36,10 +36,17 @@ PYTHONPATH=. ~/nf-p/venv/bin/python3 -m unittest league/fsm_test.py -v
 ~/nf-p/venv/bin/python3 -m league.s1_analyze ~/nf-p/pau86/results/s1/full/death_trials --discover 6
 ~/nf-p/venv/bin/python3 tools/s1_measure.py death --reuse --out ~/nf-p/pau86/results/s1/full
 ~/nf-p/venv/bin/python3 tools/s1_measure.py matches --reuse --out ~/nf-p/pau86/results/s1/full
+# S2 pre-checks (repin latency + raised-ledge arrow crop), then the 50-match gate:
+~/nf-p/venv/bin/python3 tools/s2_measure_probe.py all --out ~/nf-p/pau86/results/s2/probes --budget 70
+~/nf-p/venv/bin/python3 -u tools/s2_measure.py run --out ~/nf-p/pau86/results/s2 --matches 50
 ```
 
 Planted faults (`--fault wrong_slot` on `death`/`s1_analyze`; `stale_log`, `room_map_mismatch`,
-`missing_log_transition`, `swapped_endroom` on `matches`) each exit `2` when caught.
+`missing_log_transition`, `swapped_endroom` on `matches`; `blind_mismatch`, `slot_not_driven`,
+`false_live`, `control_counts_live`, `missing_match`, `timeout_as_win` on `s2_measure.py run --reuse`)
+each exit `2` when caught. On a live `pippi` run, launch the S2 commands detached through
+`tools/run_detached.sh` as in the engineer runbook (`state/mail/engineer.md`, 2026-12-15T16:47Z), because a
+50-match run takes 20-80 min.
 
 ## Active references in `docs/`
 

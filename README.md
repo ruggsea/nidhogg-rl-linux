@@ -7,7 +7,7 @@ only; never launch or train the game here.**
 
 | | |
 |---|---|
-| **Plan** | [`PLAN_SELFPLAY.md`](PLAN_SELFPLAY.md) (`nid-league`: S-1 passed -> S0 plumbing) |
+| **Plan** | [`PLAN_SELFPLAY.md`](PLAN_SELFPLAY.md) (`nid-league`: S-1/S0/S1 passed; S2 live pending `pippi`) |
 | **Start here** | [`docs/README.md`](docs/README.md) (10-minute guide) & [`docs/STATE.md`](docs/STATE.md) |
 | **Stage gates & locks** | [`DECISIONS.md`](DECISIONS.md) (S-1..S4 gates, pathology alarms, S-1 baselines) |
 | **Protocol** | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) (binding ML Experiment Protocol) |
@@ -41,8 +41,8 @@ noVNC (`:88`): `ssh -L 6088:localhost:6088 pippi` -> <http://127.0.0.1:6088/vnc.
 PLAN_SELFPLAY.md     Active nid-league design and S-1..S4 stages
 DECISIONS.md         Stage gates, pathology alarms, locked S-1 numbers
 LIMITATIONS.md       Open and standing measurement limits
-code_pau/league/     Active nid-league modules (fsm, fsm_test, sampler, s1_*)
-code_pau/tools/      S-1/S0 measurement tools (s1_measure.py, identity.py, ...)
+code_pau/league/     Active nid-league modules (fsm, slots, reset, agent, league, metrics, roll; S-1 sampler/s1_*) + tests and testkit.py
+code_pau/tools/      Stage measurement and check tools (s0_measure.py, s1_measure.py, s1_reset_measure.py, s2_measure.py, s2_measure_probe.py, identity.py, ...)
 code_pau/docs/       Pau's upstream docs mirror (do not move; PRs target origin/main)
 docs/                Active guides (README, STATE, PROTOCOL, PROVEN, ROOM_NAMES)
 docs/history/        Verbatim pre-league archives indexed in docs/history/INDEX.md
