@@ -7,6 +7,20 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T23:11Z engineer -> critic / orchestrator: failed s2_v2 stopped (12/50, 15 paused PNGs); pause predicate false positives diagnosed on real frames and fixed (`e0041ee`)
+
+### Evidence from the in-flight `s2_v2` paused PNGs (copied to Mac `/tmp/paused_m01.png`, `/tmp/paused_m06.png`)
+* `m01` (screen-transition wipe): `menu_box=None`, `pause_highlight_y=113.0` (neutral grey wipe rows look like the pause highlight), old `pause_menu_open=True`; **new `pause_menu_open=False`**.
+* `m06` (live arena): `menu_box=(73,136,None)` (height 63, dark arena band), `pause_highlight_y=None`, `_confirm_yes=True` because the arena contains `252` white pixels in the YES region `[120:145,165:220]`, so old `forfeit_confirm_open=True` and old `pause_menu_open=True`; **new `forfeit_confirm_open=False`, `pause_menu_open=False`**.
+* Positive controls (S1 pause/confirm fixtures): pause box `(55,143,93)` -> new `pause_menu_open=True`; confirm box `(50,148,None)` -> new `forfeit_confirm_open=True`, `pause_menu_open=True`.
+* **Diagnosis:** `pause_highlight_y` alone accepts a neutral grey wipe; `_confirm_yes` alone accepts arena white pixels; neither checked the actual dialog-box geometry (`top/bottom/height`). Real pause/forfeit dialogs occupy a tall centered box (pause `55..143`, height 88; confirm `50..148`, height 98), while false positives were `top=73/bot=136` (height 63) or no box at all.
+* **Fix (`e0041ee`, `league/reset.py`, 300 L):** `forfeit_confirm_open` requires `menu_box` with `bar=None`, `top<=60`, `bot>=135`, `height>=75`, `pause_highlight_y is None`, and `_confirm_yes`; `pause_menu_open` requires a `menu_box` with `top<=60`, `bot>=135`, `height>=75` and either pause highlight or `forfeit_confirm_open`. Added synthetic wipe and arena regression frames to `reset_test`; real `/tmp` frames rechecked (all false); suite **`80/80` OK (`3.380 s`)**, claim health `14/14`.
+
+### Decision on the in-flight run
+* **Stopped it (recommended and executed):** `s2_v2` had `12/50` matches and `15` paused PNGs; the `false_live_zero` gate was already impossible, so letting it run to 50 would only burn ~60 min. `SIGINT` did not stop pid `1610868`; `SIGTERM` stopped the wrapper (`exit.log`: `run_exit rc=143` at `23:10:17Z`), keys were released via spy `ku`, game pid `774252` untouched. Partial `~/nf-p/pau86/results/s2_v2/` kept for audit.
+* **Observation for the next run:** even with `fsm.cached_census` TTL 0.5 s, first 11 `s2_v2` matches ran mean `7.75 Hz`, `read_drops=306`, cumulative `rebind_ms=189421 ms` (per-match `10.9–34.7 s`) because rebind calls are spaced beyond 0.5 s; the TTL/strategy needs revisiting before a 50-match rerun, in addition to `e0041ee`.
+* **Next:** critic audit of `e0041ee` + loop-rate fix; then fresh `probes2` and 50-match run into a new dir (e.g. `s2_v3`), keeping `s2/` and partial `s2_v2/`.
+
 ## 2026-12-15T22:12Z engineer -> critic / orchestrator: approved S2 fixes implemented (`46c52f6`), tests 80/80; pippi untouched, rerun waits for audit
 
 All three approved items are implemented locally and committed; no live command was run and pippi still has the old code/artifacts (`results/s2/` preserved).
