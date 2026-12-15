@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import os
 import sys
@@ -160,6 +161,9 @@ class S2Env(roll.LiveMatchEnv):
               "streams": {str(sl): len(streams[sl]) for sl in (1, 2)},
               "streams_non_empty": bool(streams[1] and streams[2]),
               "streams_identical": bool(streams[1] == streams[2]),
+              "stream_sequences": {str(sl): [int(a) for a in streams[sl]] for sl in (1, 2)},
+              "stream_digests": {str(sl): hashlib.sha256(bytes(int(a) for a in streams[sl])).hexdigest()
+                                 for sl in (1, 2)},
               "end_room_slot": {str(k): v for k, v in end_slot.items()}}
         with open(os.path.join(self.out_dir, f"event_m{idx:02d}.json"), "w") as fh:
             json.dump(ev, fh, indent=2)
@@ -367,9 +371,28 @@ def verify_s2(raw, fault=None):
                    and opp_counts.get("s2_anchor", 0) >= 1
                    and sum(v for k, v in opp_counts.items() if k not in ("scripted_anchor", "s2_anchor")) >= 1
                    and len(pool_info.get("members", [])) >= 3)
-    passed = bool(n == 50 and valid_n == 50 and aborted_n == 0 and details_ok and both_slots
-                  and stream_n == len(details) and agree_n == len(details) and not bad_details
-                  and decided_n >= 1 and checks_ok and control_ok and pool_ok)
+    stream_lens = {sl: [int((d.get("streams") or {}).get(str(sl), 0)) for d in details] for sl in (1, 2)}
+    action_streams = {
+        "slot1_total_actions": sum(stream_lens[1]),
+        "slot2_total_actions": sum(stream_lens[2]),
+        "slot1_min_per_match": min(stream_lens[1]) if stream_lens[1] else 0,
+        "slot2_min_per_match": min(stream_lens[2]) if stream_lens[2] else 0,
+        "slot1_non_empty_matches": sum(1 for v in stream_lens[1] if v > 0),
+        "slot2_non_empty_matches": sum(1 for v in stream_lens[2] if v > 0),
+        "identical_stream_matches": sum(1 for d in details if d.get("streams_identical")),
+        "ok": bool(len(details) > 0 and stream_n == len(details)),
+    }
+    anchor_matches = sum(1 for r in matches if r.get("is_anchor"))
+    gates = {
+        "matches_50_of_50": bool(n == 50 and valid_n == 50 and aborted_n == 0 and details_ok),
+        "both_slots_dispatched": bool(both_slots),
+        "action_streams_both_non_empty_and_distinct": bool(action_streams["ok"]),
+        "anchors_25pct_pool": bool(pool_ok),
+        "blind_event_agreement_50_of_50": bool(agree_n == len(details) and not bad_details and decided_n >= 1),
+        "false_live_zero": bool(checks_ok),
+        "forfeit_control_aborted": bool(control_ok),
+    }
+    passed = bool(all(gates.values()))
 
     summary = {
         "total_matches": n,
@@ -377,14 +400,20 @@ def verify_s2(raw, fault=None):
         "aborted_matches": aborted_n,
         "learner_slot_counts": {"1": slot_counts[1], "2": slot_counts[2], "both_slots_ok": both_slots},
         "both_slots_driven": f"{stream_n}/{len(details)}",
+        "action_streams": action_streams,
+        "anchor_matches": anchor_matches,
+        "anchor_fraction": round(anchor_matches / n, 4) if n else 0.0,
         "blind_event_agreement": f"{agree_n}/{len(details)}",
         "decided_n": decided_n,
         "timeout_n": timeout_n,
         "bad_details": bad_details[:10],
         "live_checks": checks,
+        "live_checks_ok": bool(checks_ok),
         "control_forfeit_ok": control_ok,
         "control": control,
         "pool": pool_info,
+        "pool_ok": bool(pool_ok),
+        "gates": gates,
         "fault_injected": fault,
         "PASS": passed if fault is None else False,
     }

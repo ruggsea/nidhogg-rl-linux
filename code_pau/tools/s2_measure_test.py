@@ -72,6 +72,43 @@ class S2MeasureTest(unittest.TestCase):
                                    capture_output=True, text=True)
                 self.assertEqual(p.returncode, 2, f"fault={flt} rc={p.returncode} out={p.stdout}")
                 self.assertIn("PLANTED FAULT CAUGHT:", p.stdout)
+            with open(os.path.join(td, "s2_summary.json")) as fh:
+                disk = json.load(fh)
+            self.assertEqual(disk["gates"], summary["gates"])
+            self.assertTrue(disk["action_streams"]["ok"])
+            self.assertEqual(disk["pool"]["anchor_share"], 0.25)
+            self.assertEqual(disk["live_checks"]["false_live"], 0)
+            self.assertTrue(disk["control_forfeit_ok"])
+
+    def test_summary_carries_all_s2_gate_numbers(self):
+        s = s2m.verify_s2(_synthetic_raw())
+        self.assertEqual(s["total_matches"], 50)
+        self.assertEqual(s["valid_outcomes"], 50)
+        self.assertEqual(s["aborted_matches"], 0)
+        self.assertEqual(s["learner_slot_counts"], {"1": 25, "2": 25, "both_slots_ok": True})
+        self.assertEqual(s["blind_event_agreement"], "50/50")
+        self.assertEqual(s["live_checks"]["false_live"], 0)
+        self.assertTrue(s["live_checks_ok"])
+        self.assertTrue(s["control_forfeit_ok"])
+        self.assertTrue(s["pool_ok"])
+        self.assertEqual(s["pool"]["anchor_share"], 0.25)
+        self.assertEqual(s["anchor_matches"], 20)
+        self.assertEqual(s["anchor_fraction"], 0.4)
+        a = s["action_streams"]
+        self.assertEqual(a["slot1_total_actions"], 25000)
+        self.assertEqual(a["slot2_total_actions"], 25000)
+        self.assertEqual(a["slot1_min_per_match"], 500)
+        self.assertEqual(a["slot2_min_per_match"], 500)
+        self.assertEqual(a["slot1_non_empty_matches"], 50)
+        self.assertEqual(a["slot2_non_empty_matches"], 50)
+        self.assertEqual(a["identical_stream_matches"], 0)
+        self.assertTrue(a["ok"])
+        self.assertEqual(set(s["gates"]), {"matches_50_of_50", "both_slots_dispatched",
+                                           "action_streams_both_non_empty_and_distinct", "anchors_25pct_pool",
+                                           "blind_event_agreement_50_of_50", "false_live_zero",
+                                           "forfeit_control_aborted"})
+        self.assertTrue(all(s["gates"].values()))
+        self.assertTrue(s["PASS"])
 
     def test_one_timeout_with_no_banner_agrees_when_decided_matches_remain(self):
         raw = _synthetic_raw(force_timeout_one=True)
@@ -133,6 +170,11 @@ class S2MeasureTest(unittest.TestCase):
             self.assertEqual(ev["event_source"], "online.log")
             self.assertTrue(ev["streams_non_empty"])
             self.assertFalse(ev["streams_identical"])
+            self.assertEqual(ev["stream_sequences"], {"1": [0, 1, 2], "2": [2, 1, 0]})
+            import hashlib
+            self.assertEqual(ev["stream_digests"]["1"], hashlib.sha256(bytes([0, 1, 2])).hexdigest())
+            self.assertEqual(ev["stream_digests"]["2"], hashlib.sha256(bytes([2, 1, 0])).hexdigest())
+            self.assertNotEqual(ev["stream_digests"]["1"], ev["stream_digests"]["2"])
             self.assertEqual(env.match_idx, 1)
             self.assertFalse(env.match_active)
             self.assertGreaterEqual(env.reset_env.polls, 1)  # event record read AFTER blind flush
