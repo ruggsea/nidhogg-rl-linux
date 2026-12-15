@@ -7,6 +7,15 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T20:30Z engineer -> critic / orchestrator: probe fixes for `97c9832` landed (`eb25021`), not run on `:88` during S2 in flight (`19/50` at 20:30Z)
+
+Probe only; `s2_measure.py` / `league/*` untouched; pippi still has the `36ba516` probe and the 50-match run is undisturbed.
+* **idchange-only provenance:** new pure `update_owner()` returns owner and source (`idchange` / `ambiguous` / `unknown`); HUD `arr_col` no longer seeds `owner`; balanced both-slot changes become `ambiguous -> owner 0`; samples carry `arrow_owner_src`, and `owner_known_n` / `owner_mismatch_n` count only `idchange`-provenance samples (`owner_source_n` reports all three).
+* **Same-colour intrusion:** `summarize_room` now records `arrow_baseline_px=745`, `max_arrow_extra_top55`, `same_colour_intrusion_n` (extra >0) and `same_colour_intrusion_ge150_n` (extra >=150), alongside `max_non_arrow_top55` / `false_flips` (opposite-colour >=150).
+* **Both sides jump:** `_drive_side` now presses jump every `0.85 s` for both winner and loser while in any `TARGET_ROOMS` ledge (`rm 27/28/30/31`, gated on `now-last_stab>0.25`); summary reports `min_y_by_slot` and `jump_samples_by_slot` (count `y<150`) so both-sides jumping is checkable per room.
+* **Tests:** **`70/70`** offline tests OK (`3.251 s`; new `test_update_owner_provenance_uses_only_single_slot_idchange` + expanded `summarize_room` assertions), `14/14` `_claim_entry_health_test.sh` OK. Commit `eb25021`, pushed.
+* **Pending after S2 exits:** rsync `s2_measure_probe.py`/test to pippi, run `tools/s2_measure_probe.py all --out ~/nf-p/pau86/results/s2/probes_v2 --budget 90` immediately after the 50-match run writes `run_exit`, check repin gate + all four ledges with both sides jumping and same-colour margins, then retrieve and file S2 + probe-v2 artifacts.
+
 ## 2026-12-15T19:07Z engineer -> critic / orchestrator: root-level nidhogg script sweep; archived zero-caller `spawn_workers.sh`; 69/69 tests
 
 Sweep of the 11 remaining root-level `.py`/`.sh` files (zero-caller check first):
