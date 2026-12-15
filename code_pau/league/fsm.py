@@ -14,7 +14,7 @@ learner code. Resolves `3835740` / `2903709`:
 """
 from __future__ import annotations
 
-import math, os, re, struct, time
+import math, os, re, struct
 
 import nidlinux as n
 import nidstate as s
@@ -149,11 +149,6 @@ class LogTailer:
         return [] if bootstrap else new_rows
 
 
-def clock_now():
-    lt = time.localtime()
-    return lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec + (time.time() % 1)
-
-
 def room(iid=0, prev=None, filter_zero=True):
     """Read ROOM_OFF using a pid-scoped /tmp path; filters transient 0 (__Setup) when enabled."""
     pid = s.pid_of(iid)
@@ -186,14 +181,6 @@ def read_record(pid, addr):
     raw = n.memory(pid, addr, REC, f"/tmp/nid_fsm_{pid}_{addr:x}.bin")
     rec = decode_record(raw, addr)
     return rec if sane(rec) else None
-
-
-def read_spy_state(pid, last_seq=0):
-    """Read /tmp/nid_state_<pid> only if seq strictly advances past `last_seq`."""
-    st = n.state(pid)
-    if st is None or st.seq <= last_seq:
-        return None
-    return st
 
 
 def find_body_records(pid, pinned, regions_fn=None, mem_fn=None):

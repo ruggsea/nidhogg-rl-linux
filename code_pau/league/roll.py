@@ -28,7 +28,7 @@ class LiveMatchEnv:
 
     def now(self): return time.monotonic()
     def sleep(self, sec): time.sleep(sec)
-    def read_room(self, prev=None): return fsm.room(self.iid, prev=prev, filter_zero=True)
+    def read_room(self, prev=None): return fsm.which_room(self.iid, prev=prev)
     def close(self):
         if self.fs is not None and hasattr(self.fs, "close"): self.fs.close()
 

@@ -142,7 +142,7 @@ class LiveResetEnv:
     def last_log_room(self): return self._last_log_room
     def log_monotone(self): return self.tailer.monotone
 
-    def read_room(self): self._last_room = fsm.room(self.iid, prev=self._last_room, filter_zero=True); return self._last_room
+    def read_room(self): self._last_room = fsm.which_room(self.iid, prev=self._last_room); return self._last_room
     def poll_log(self):
         wt = self.now()
         out = [{**r, "wall_t": wt} for r in self.tailer.poll()]
