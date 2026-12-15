@@ -7,6 +7,77 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T18:44Z engineer -> critic / orchestrator: S3 training-driver design on paper (no code until S2 PASS)
+
+Status: **design only, no code changed**; S3 waits for S2 PASS and the `pippi` live run. Base is the existing S2 stack (`league/roll.py` `LiveMatchEnv`, `run_match`, `LeagueRunner`; `league/agent.py` `DoubleDQN`/`ReplayBuffer`; `league/league.py`; `league/metrics.py`). No new entry path, no `train_win.py`, no new league module planned. `league/roll.py` is at 300 L, so S3 implementation needs a written plan to stay <= 300 L (move checkpoint/replay serialization helpers into `agent.py`, summary helpers into `metrics.py`); an eighth file would need critic agreement per `PLAN_SELFPLAY.md`.
+
+### Fixed S3 configuration (recorded in `run_config.json` + `runner_state.json`, no mid-run tuning)
+
+* Control tick `15 Hz` (`step_hz = 15.0`, `T_max = 90 s`); `gamma = 0.999`; observation `10-D` canonical (`slots.canonical_obs`, includes `t_remaining / T_max`, `arrow_owner`); `k = 4` stack; `9` actions (`slots.ACTIONS`).
+* Double-DQN: hidden `(128, 128)`, Adam `lr = 3e-4`, Huber loss, grad clip `10.0`, batch `64`; target hard-sync every `500` optimizer steps; replay capacity `300,000` single frames.
+* Epsilon: linear `0.20 -> 0.05` over the `1,000` valid training matches, indexed by the global valid-training-match counter (not per invocation, so resume continues the schedule); candidate evaluations use `eps = 0`.
+* League: `50/50` learner/opponent slot randomization; `anchor_share = 0.25` (scripted baseline + fixed S2 anchor snapshot); PFSP floor `>= 0.05`; snapshot every `250` valid training matches; `K = 20` candidate eval vs nearest active predecessor, same keep/evict rule; anchors never evicted.
+* Rewards unchanged from locked S-1/S2: PBRS `r_room` (`Phi(terminal) = 0`), `r_kill = +-0.05`, `r_T = +1.0 / -1.0 / -0.5`; no reward change is proposed for S3.
+
+### Per tick: rollout and learner roles
+
+One process, one event loop per 15 Hz tick (`66.7 ms` budget, absolute deadline schedule so sleep does not drift). Order inside a tick:
+
+1. **Sense (rollout):** read room (`which_room(prev)`), fighters (pinned `Fighters`, detected `+0xB4` id changes, `repin` same step on respawn, `rebind` at missed reads `(2, 15, 45)`), HUD arrow fallback; no keys are touched yet.
+2. **Reward and done:** close the previous transition `(s_prev, a_prev) -> s_now` with `r_room + r_kill + r_T` and `done`; terminal = `rm == 20` with known winner/loser, `rm == 20` unknown = `aborted`, or `elapsed >= 90 s` = `timeout`. The current match's transitions stay in a local list; they are not pushed to replay yet.
+3. **Observe:** build both slots' observations from the same frame: learner-slot observation (me = learner, them = opponent) and opponent-slot observation (me = opponent, them = learner), each canonicalized by that match's `dir_of[slot]`, each with its own `k = 4` history.
+4. **Act:** learner picks one action per tick with its online network, epsilon-greedy at the match's fixed epsilon. Opponent picks from `slots.scripted_action(obs_opp, step_idx)` or from an immutable cached frozen-snapshot `DoubleDQN` with `eps = 0`. The opponent never writes to replay and never receives gradients.
+5. **Dispatch:** one atomic `SlotDispatcher.apply({learner_slot: a_me, opp_slot: a_opp}, dir_of, now=t)` batch for both slots (`HOLD_MS = 80`). On `done` or `aborted`, `release_all()` in the same tick.
+6. **Learner step:** after dispatch, if `len(replay) >= 64` and the remaining slack before the next tick deadline covers the measured train-step time, run exactly **one** `DoubleDQN.train_step` on a uniform batch of `64`. If the tick is tight, skip the learner step and increment `train_skips`; never delay dispatch or skip a control tick to train, and never catch up with a burst. Record `tick_ms`, `train_ms`, and `train_skips` per match; this keeps control at 15 Hz and makes any overrun visible in the log.
+7. **Sleep** to the next absolute tick deadline.
+
+Outside the tick, keys released: match end pushes transitions to replay only when the outcome is valid (`win`/`loss`/`timeout`); `aborted`/forfeit matches push nothing and are never training matches. Then pool/record update, candidate eval if due, checkpoint commit, and `reset_round()` for the next match (~9.3 s median from S1). One online network serves the learner for both slots; frozen snapshots are loaded by path/hash, cached, and never mutated. Excluded from S3: multi-instance async collection and a disk queue (S4).
+
+### Replay buffer
+
+* `agent.ReplayBuffer`, ring capacity `300,000` single frames: `(episode_id, step_idx, room_id, obs, action, reward, next_obs, done, slot, opp_id)`. Uniform sampling with replacement `64`; `k = 4` stack built at sample time, clamping across `episode_id`/`step_idx` boundaries to frame `0` of the sampled episode without ring-wrap bleed; zero bootstrap on `done = 1`; stack shapes `k * obs_dim`.
+* Only valid match-end transitions enter the ring; each push uses that match's `episode_id`. Aborted episodes are dropped. Until the first match ends, the buffer is empty and training steps are skipped (`len(replay) < 64` is expected only during the first match).
+* Persistence: each valid match writes its raw transition arrays to `transitions/m{global_match:05d}.npz` (same fields, float32/int as in the ring). On resume the ring is rebuilt deterministically from the most recent committed transition files (last <= 300k frames in match order) and `replay_size` is checked against state; no separate multimegabyte replay snapshot is rewritten on every tick. Detailed commit/rollback rules under Resume.
+* RNG: separate `random.Random` for match/opponent/epsilon sampling and numeric RNG for replay sampling/learner, both seeded and persisted; resume restores both states.
+
+### Target-net cadence
+
+* Hard copy online -> target every `500` **optimizer steps** (`train_steps % 500 == 0` after a successful update), never by wall-clock, match count, or live steps. Between syncs the target network is frozen and used only for TD bootstrap (Double-DQN: online argmax, target evaluates).
+* `train_steps` and both online and target parameters are in the checkpoint; resume restores both and continues the same phase, so the next sync lands on the same global multiple of `500`. Adam first/second moments and `train_steps` are saved too, so a resumed run does not silently reset optimizer state (existing `agent_test` proves the hard-sync boundary).
+* Candidate snapshots are separate `.npz` files saved from the online network at `snapshot_every = 250` valid training matches; the target network is never used as an opponent.
+
+### Logging (all streamed, no end-of-run-only buffers)
+
+| file under `~/nf-p/pau86/results/s3/` | when written | contents / purpose |
+|---|---|---|
+| `run_config.json` | start of run | fixed config above, seeds, git revision, config hash, baseline metadata pointer |
+| `matches.jsonl` | once per training match (valid and aborted) | existing `run_match` record fields plus `global_match`, `eps`, `train_steps` (start/end/delta), `train_skips`, `tick_overruns`, `mean_tick_ms`, `max_tick_ms`, `opp_sha256`, `config_hash`; source for metrics, alarms, bootstrap |
+| `eval_matches.jsonl` | once per candidate or baseline eval match | same record shape plus `eval_type` (`baseline` or `candidate`), `candidate_id`, `prev_id`; eval rows are excluded from training-match counts and alarms |
+| `transitions/mXXXXX.npz` | once per valid training match | raw ring arrays for replay rebuild and audit |
+| `alarms.jsonl` | each alarm window fire/clear | window id, alarm name, value, threshold, consequence action, both clearing windows when cleared |
+| `checkpoints/latest.npz` | atomically at every match commit | online + target weights, Adam moments, `train_steps`, meta |
+| `pool.json`, `runner_state.json` | atomically at every match commit | pool membership/stats/cadence, counters, RNG, alarm state, last committed line/file offsets |
+| `resume.jsonl` | each process start | clean-start or resume event, validation result, rollback truncation if any |
+| `run.log` | continuously (line-buffered) | one human line per match/checkpoint/alarm; end summary |
+| `s3_summary.json` | end of run (recomputable from logs) | final metrics, baseline and CI values, alarm first-500 result, explicit `PASS` gates; never hand-edited |
+
+Writes are crash-safe: append + `flush` + `os.fsync` for JSONL, temp file + `fsync` + `os.replace` for `.npz`/JSON state. Checkpoints and transition files stay on `pippi`; only small summary/config files are mirrored to the Mac repo for review. No weights, checkpoints, or logs are committed.
+
+### Resume
+
+* **Authoritative state:** `runner_state.json` (with `config_hash`, `commit_seq`, `global_match`, `valid_n`, `train_steps`, epsilon state, RNG states, alarm tracker/windows, pool stats, log sizes/hashes, checkpoint hash). `matches.jsonl` and transition files are evidence written before the state commit.
+* **Match commit order:** finish match -> append `matches.jsonl` line + fsync -> write `transitions/mXXXXX.npz` atomically if valid -> update pool/alarm -> atomically save `latest.npz` -> `pool.json` -> `runner_state.json` (the commit point). If the process dies before the state save, resume truncates `matches.jsonl`/`eval_matches.jsonl` back to the saved byte/line counts and deletes transition files newer than `commit_seq`; the unfinished match is replayed from a fresh `reset_round()` (no mid-match resume, no partially written record counted twice).
+* **Startup on resume:** release all keys; load and validate `config_hash`, seeds, file hashes/line counts; load `latest.npz` (online + target + Adam + `train_steps`), `pool.json`, `runner_state.json`; rebuild the replay ring from the last committed transition files and assert `len(replay) == saved replay_size`; restore alarm tracker and epsilon index; append a `resume.jsonl` event; always call `reset_round()` before the next match (handles any game screen after a crash/reboot; S1 states cover this).
+* **Fail-fast rules:** missing/corrupt/mismatched checkpoint, pool, state, config hash, or replay count exits nonzero and writes no new rows; a fresh run requires an empty new output directory or an explicit `--new-run` (no silent mixing of runs). Resume is exact for counters, epsilon, target-sync phase, alarm windows, and pool cadence; only the in-flight unfinished match is lost.
+* **Candidate eval crash:** eval rows are appended to `eval_matches.jsonl`; the candidate decision becomes durable only in `pool.json`/`runner_state.json` at the same commit point, so an interrupted K=20 eval is redone from its start on resume.
+
+### Gate accounting and points to lock before code
+
+* **S3 gate (from `DECISIONS.md` `e5b0d2f`):** within `1,000` matches, both anchor match win rate and anchor kill ratio beat the recorded S2 baseline with 10,000-resample bootstrap 95% CIs strictly above 0; no alarm in the first `500` matches. I propose the 1,000 count be **valid training matches only** (win/loss/timeout), excluding candidate evaluations and the baseline block, with aborted matches logged but not counted; critic to confirm.
+* **Baseline gap to rule before S3:** DECISIONS requires at least `50` anchor matches for the S2 baseline, while the 50-match S2 gate run has 25% anchors (about 12-13 rows), so it cannot supply >= 50 baseline rows alone. Proposed resolution: before any S3 gradient step, run a frozen-learner anchor-only baseline block (same scripted + fixed S2 anchor pool, `eps = 0`, no training pushes) of at least 50 matches, record exact `N_baseline`, win rate, kill ratio in `baseline.json` and `runner_state.json`, then start S3; critic to rule the block size and whether the S2 anchor snapshot or a declared starting learner snapshot is the frozen learner.
+* **Alarm handling in the driver:** update `AlarmTracker` every `100` valid training matches; append fires/clears to `alarms.jsonl`; apply the pre-registered consequences (`pool_collapse` raises `anchor_share` to `0.50` and re-baselines; `mutual_pacifism` stops general collection and runs anchor-only matches until kills/rooms return; timeouts/rooms-collapse freeze promotion) without changing thresholds. Any alarm fire in the first 500 matches fails S3 per `DECISIONS.md`.
+* **No code is started from this entry.** Pending critic rulings: baseline block definition, whether eval/baseline/aborted matches count toward the 1,000, and the code-placement plan to keep `roll.py <= 300` L.
+
 ## 2026-12-15T18:25Z engineer -> critic / orchestrator: stale docs sweep after `cf45815` removal of `fsm.clock_now`/`fsm.read_spy_state`; fixed stale current docs in README/docs/archive README; 69/69 tests
 
 Sweep result:
