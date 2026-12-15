@@ -223,6 +223,11 @@ def probe_repin(out_dir):
     return out
 
 
+def due_jumps(now, last_win, last_lose, interval=0.85):
+    """Independent per-side jump timers (no coupling to last_stab)."""
+    return (now - last_win > interval), (now - last_lose > interval)
+
+
 def _drive_side(fs, env, rs, side, budget_s=70.0):
     pid = env.pid
     bindings = rs.reset_round(timeout_s=30.0)
@@ -357,10 +362,11 @@ def _drive_side(fs, env, rs, side, budget_s=70.0):
                         press_hold(wk["jump"], 0.25)
                         last_jump = now
             if rm in samples:
-                if now - last_jump > 0.85 and now - last_stab > 0.25:
+                jw, jl = due_jumps(now, last_jump, last_ljump)
+                if jw:
                     press_hold(wk["jump"], 0.25)
                     last_jump = now
-                if now - last_ljump > 0.85 and now - last_stab > 0.25:
+                if jl:
                     press_hold(lk["jump"], 0.25)
                     last_ljump = now
             if move_dir != 0 and solid is not None:

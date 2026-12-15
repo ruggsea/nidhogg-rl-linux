@@ -65,6 +65,7 @@ def pause_highlight_y(frame):
 def forfeit_confirm_open(frame):
     """Return True for the 'PLAYER FORFEITS? [Esc] NO / [Enter] YES' confirmation dialog."""
     return frame is not None and pause_highlight_y(frame) is None and menu_box(frame) is not None and _confirm_yes(frame)
+def pause_menu_open(frame): return frame is not None and (pause_highlight_y(frame) is not None or forfeit_confirm_open(frame))
 
 def wall_x(frame):
     """Return central READY-screen light-grey wall x, or None (rejects white-sky rLevelSelect)."""

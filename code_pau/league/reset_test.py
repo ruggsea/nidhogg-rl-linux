@@ -262,6 +262,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(box[:2], (55, 143))
         self.assertAlmostEqual(reset.pause_highlight_y(fr_pause), 93.0, places=1)
         self.assertFalse(reset.forfeit_confirm_open(fr_pause))
+        self.assertTrue(reset.pause_menu_open(fr_pause))
 
         # Semi-transparent reddish bricks [35, 8, 8] at y=109..120 must NOT fake FORFEIT highlight
         fr_brick = fr_pause.copy()
@@ -274,12 +275,19 @@ class ResetTest(unittest.TestCase):
         fr_confirm[125:138, 170:215, :] = 255
         self.assertIsNotNone(reset.menu_box(fr_confirm))
         self.assertTrue(reset.forfeit_confirm_open(fr_confirm))
+        self.assertTrue(reset.pause_menu_open(fr_confirm))
+        # Dark band with bright sides: menu_box fires, but no highlight/confirm -> not a pause menu
+        fr_false = np.full((200, 320, 3), 200, dtype=np.uint8)
+        fr_false[20:70, 50:270, :] = 0
+        self.assertIsNotNone(reset.menu_box(fr_false))
+        self.assertFalse(reset.pause_menu_open(fr_false))
 
         # Winner banner on black background must NOT false-trigger menu_box or duplicate Escape
         fr_winner = np.zeros((200, 320, 3), dtype=np.uint8)
         fr_winner[55:110, 90:230, :] = [245, 160, 40]
         self.assertIsNone(reset.menu_box(fr_winner))
         self.assertFalse(reset.forfeit_confirm_open(fr_winner))
+        self.assertFalse(reset.pause_menu_open(fr_winner))
 
         # Unpaused arena with brick wall on left (10..70) and dark background across 102..310 must NOT trigger menu_box
         fr_pillar = np.zeros((200, 320, 3), dtype=np.uint8)

@@ -6,6 +6,11 @@ from tools import s2_measure_probe as pr
 
 
 class S2ProbeTest(unittest.TestCase):
+    def test_due_jumps_uses_independent_side_timers(self):
+        self.assertEqual(pr.due_jumps(2.0, 0.0, 1.5, interval=0.85), (True, False))
+        self.assertEqual(pr.due_jumps(2.0, 1.2, 1.2, interval=0.85), (False, False))
+        self.assertEqual(pr.due_jumps(2.0, 1.0, 1.1, interval=0.85), (True, True))
+
     def test_top55_pixels_counts_yellow_and_orange_only_in_rows_0_to_54(self):
         fr = np.zeros((200, 320, 3), dtype=np.uint8)
         fr[0:5, 10:13] = [245, 240, 30]

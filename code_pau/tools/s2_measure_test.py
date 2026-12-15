@@ -129,6 +129,28 @@ class S2MeasureTest(unittest.TestCase):
             s2m.verify_s2(raw)
         self.assertEqual(cm.exception.code, 1)
 
+    def test_failed_reuse_writes_summary_to_disk(self):
+        raw = _synthetic_raw()
+        for r in raw["matches"]:
+            r["outcome"] = "timeout"
+        for d in raw["details"]:
+            d["blind_winner_slot"] = d["log_winner_slot"] = d["mem_winner_slot"] = "none"
+            d["last_rm"] = 29
+        raw["checks"]["end_live_ok"] = raw["checks"]["end_live_n"] = 0
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "s2_raw.json"), "w") as fh:
+                json.dump(raw, fh)
+            script = os.path.join(os.path.dirname(s2m.__file__), "s2_measure.py")
+            proc = subprocess.run([sys.executable, script, "run", "--out", td, "--reuse"],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            sp = os.path.join(td, "s2_summary.json")
+            self.assertTrue(os.path.exists(sp))
+            with open(sp) as fh:
+                disk = json.load(fh)
+            self.assertFalse(disk["PASS"])
+            self.assertFalse(disk["gates"]["blind_event_agreement_50_of_50"])
+
     def test_env_blind_label_written_before_event_record_and_agrees(self):
         class _FS:
             def __init__(self):
@@ -189,26 +211,45 @@ class S2MeasureTest(unittest.TestCase):
                           "steps_audited": 0, "false_live": 0, "paused_steps": 0, "non_arena_steps": 0}
             alive = {1: {"alive": True, "rec": {"id": 1}}, 2: {"alive": True, "rec": {"id": 2}}}
             # silent control: live arena frame, menu closed -> no false_live
-            with mock.patch.object(s2m.reset, "menu_box", lambda _fr: None):
+            with mock.patch.object(s2m.reset, "pause_menu_open", lambda _fr: False):
                 env._audit_live(29, alive)
             self.assertEqual((env.checks["false_live"], env.checks["paused_steps"], env.checks["steps_audited"]), (0, 0, 1))
-            # paused arena frame with both fighters alive: plain classifier calls it live -> fires
-            with mock.patch.object(s2m.reset, "menu_box", lambda _fr: (50, 100, 93.5)):
+            # paused arena frame with both fighters alive: plain classifier calls it live -> fires, PNG saved
+            with mock.patch.object(s2m.reset, "pause_menu_open", lambda _fr: True):
                 env._audit_live(29, alive)
             self.assertEqual((env.checks["false_live"], env.checks["paused_steps"]), (1, 1))
+            self.assertTrue(os.path.exists(os.path.join(td, "paused_m00.png")))
             self.assertEqual(env.false_live_examples[-1]["rm"], 29)
             self.assertTrue(env.false_live_examples[-1]["live_plain"])
             self.assertFalse(env.false_live_examples[-1]["live"])
             # silent control: end-room frame rm=20 with real is_live -> no fire
-            with mock.patch.object(s2m.reset, "menu_box", lambda _fr: None):
+            with mock.patch.object(s2m.reset, "pause_menu_open", lambda _fr: False):
                 env._audit_live(20, alive)
             self.assertEqual((env.checks["false_live"], env.checks["non_arena_steps"]), (1, 1))
             # planted classifier regression: is_live wrongly True at rm=20 -> fires
-            with mock.patch.object(s2m.reset, "menu_box", lambda _fr: None), \
+            with mock.patch.object(s2m.reset, "pause_menu_open", lambda _fr: False), \
                  mock.patch.object(s2m.fsm, "is_live", lambda *_a, **_k: True):
                 env._audit_live(20, alive)
             self.assertEqual(env.checks["false_live"], 2)
             self.assertEqual(env.false_live_examples[-1]["rm"], 20)
+
+    def test_audit_live_ignores_menu_box_without_pause_highlight(self):
+        class _FS:
+            def __init__(self):
+                self.frame = np.full((200, 320, 3), 200, dtype=np.uint8)
+                self.frame[20:70, 50:270, :] = 0   # dark band, bright sides: menu_box fires, not pause_menu_open
+        with tempfile.TemporaryDirectory() as td:
+            env = s2m.S2Env.__new__(s2m.S2Env)
+            env.out_dir, env.match_idx, env.fs = td, 0, _FS()
+            env.false_live_examples = []
+            env.checks = {"steps_audited": 0, "false_live": 0, "paused_steps": 0, "non_arena_steps": 0}
+            alive = {1: {"alive": True}, 2: {"alive": True}}
+            self.assertIsNotNone(s2m.reset.menu_box(env.fs.frame))
+            self.assertFalse(s2m.reset.pause_menu_open(env.fs.frame))
+            env._audit_live(29, alive)
+            self.assertEqual((env.checks["false_live"], env.checks["paused_steps"]), (0, 0))
+            self.assertEqual(env.checks.get("menu_box_frames"), 1)
+            self.assertFalse(os.path.exists(os.path.join(td, "paused_m00.png")))
     def test_env_finish_match_labels_synthetic_20_honestly(self):
         class _FS:
             def __init__(self): self.frame = np.zeros((200, 320, 3), dtype=np.uint8)

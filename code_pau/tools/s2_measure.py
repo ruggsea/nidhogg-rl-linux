@@ -20,6 +20,7 @@ import os
 import sys
 import time
 from PIL import Image
+import numpy as np
 
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if CODE not in sys.path:
@@ -47,9 +48,10 @@ class S2Env(roll.LiveMatchEnv):
         self.bindings = None
         self.cur_room, self.rooms, self.last_rm = 29, [29], 29
         self.blind, self.blind_path = None, None
-        self.details, self.false_live_examples = [], []
+        self.details, self.false_live_examples, self.paused_saved = [], [], set()
         self.checks = {"start_live_ok": 0, "start_live_n": 0, "end_live_ok": 0, "end_live_n": 0,
-                       "steps_audited": 0, "false_live": 0, "paused_steps": 0, "non_arena_steps": 0}
+                       "steps_audited": 0, "false_live": 0, "paused_steps": 0, "menu_box_frames": 0,
+                       "non_arena_steps": 0}
 
     def _capture_blind(self, trigger):
         """Capture winner screen label and flush blind JSON+PNG to disk BEFORE any event-record read."""
@@ -83,7 +85,9 @@ class S2Env(roll.LiveMatchEnv):
     def _audit_live(self, rm, st):
         self.checks["steps_audited"] += 1
         fr = self.fs.frame if self.fs is not None else None
-        paused = (fr is not None) and (reset.menu_box(fr) is not None)
+        paused = (fr is not None) and reset.pause_menu_open(fr)
+        if fr is not None and reset.menu_box(fr) is not None and not paused:
+            self.checks["menu_box_frames"] = self.checks.get("menu_box_frames", 0) + 1
         non_arena = rm is not None and rm not in fsm.ARENA_ROOMS
         if paused:
             self.checks["paused_steps"] += 1
@@ -93,10 +97,24 @@ class S2Env(roll.LiveMatchEnv):
         live = fsm.is_live(rm, st, paused=paused)
         if live_plain and (paused or non_arena):
             self.checks["false_live"] += 1
+            png = None
+            if paused and fr is not None:
+                if not hasattr(self, "paused_saved"):
+                    self.paused_saved = set()
+                if self.match_idx not in self.paused_saved:
+                    png = os.path.join(self.out_dir, f"paused_m{self.match_idx:02d}.png")
+                    try:
+                        Image.fromarray(np.asarray(fr, dtype=np.uint8)).save(png)
+                        self.paused_saved.add(self.match_idx)
+                    except Exception:
+                        png = None
             if len(self.false_live_examples) < 20:
-                self.false_live_examples.append({"match_idx": self.match_idx, "rm": rm, "paused": paused,
-                                                 "live_plain": bool(live_plain), "live": bool(live),
-                                                 "fighters": {str(sl): bool((st.get(sl) or {}).get("alive")) for sl in (1, 2)}})
+                ex = {"match_idx": self.match_idx, "rm": rm, "paused": paused,
+                      "live_plain": bool(live_plain), "live": bool(live),
+                      "fighters": {str(sl): bool((st.get(sl) or {}).get("alive")) for sl in (1, 2)}}
+                if png:
+                    ex["paused_png"] = os.path.basename(png)
+                self.false_live_examples.append(ex)
 
     def read_room(self, prev=None):
         rm = super().read_room(prev=prev)
@@ -209,7 +227,7 @@ def run_forfeit_control(env, rs, out_dir):
     t_p, fr, paused = time.monotonic(), None, False
     while time.monotonic() - t_p < 1.5:
         fr = re.read_frame()
-        paused = reset.menu_box(fr) is not None
+        paused = reset.pause_menu_open(fr)
         if paused: break
         time.sleep(0.05)
     st_p = ft.read()
@@ -286,7 +304,7 @@ def run_forfeit_control(env, rs, out_dir):
     return rec
 
 
-def verify_s2(raw, fault=None):
+def verify_s2(raw, fault=None, summary_path=None):
     """Verify 50/50 S2 two-slot gate, blind agreement, live-classification checks, and forfeit control."""
     data = copy.deepcopy(raw)
     matches = data.get("matches", [])
@@ -418,6 +436,9 @@ def verify_s2(raw, fault=None):
         "PASS": passed if fault is None else False,
     }
     print("S2 VERIFY:", json.dumps(summary, indent=2), flush=True)
+    if summary_path is not None and fault is None:
+        with open(summary_path, "w") as fh:
+            json.dump(summary, fh, indent=2)
     if fault is not None:
         if not passed:
             print(f"PLANTED FAULT CAUGHT: {fault}", flush=True)
@@ -436,10 +457,7 @@ def run_s2(out_dir, n_matches=50, reuse=False, fault=None, seed=0):
     if reuse:
         with open(raw_path) as fh:
             raw = json.load(fh)
-        summary = verify_s2(raw, fault=fault)
-        with open(sum_path, "w") as fh:
-            json.dump(summary, fh, indent=2)
-        return summary
+        return verify_s2(raw, fault=fault, summary_path=sum_path if fault is None else None)
     if os.path.exists(raw_path) or os.path.exists(os.path.join(out_dir, "matches.jsonl")):
         raise SystemExit(f"out dir {out_dir} is not empty; pass a fresh --out or --reuse")
 
@@ -479,10 +497,7 @@ def run_s2(out_dir, n_matches=50, reuse=False, fault=None, seed=0):
         }
         with open(raw_path, "w") as fh:
             json.dump(raw, fh, indent=2)
-        summary = verify_s2(raw, fault=fault)
-        with open(sum_path, "w") as fh:
-            json.dump(summary, fh, indent=2)
-        return summary
+        return verify_s2(raw, fault=fault, summary_path=sum_path if fault is None else None)
     finally:
         disp.release_all()
         env.close()
