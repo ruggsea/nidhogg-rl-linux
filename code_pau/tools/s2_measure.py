@@ -83,15 +83,18 @@ class S2Env(roll.LiveMatchEnv):
         self.checks["steps_audited"] += 1
         fr = self.fs.frame if self.fs is not None else None
         paused = (fr is not None) and (reset.menu_box(fr) is not None)
+        non_arena = rm is not None and rm not in fsm.ARENA_ROOMS
         if paused:
             self.checks["paused_steps"] += 1
-        if rm is not None and rm not in fsm.ARENA_ROOMS:
+        if non_arena:
             self.checks["non_arena_steps"] += 1
+        live_plain = fsm.is_live(rm, st)
         live = fsm.is_live(rm, st, paused=paused)
-        if live and (paused or rm not in fsm.ARENA_ROOMS):
+        if live_plain and (paused or non_arena):
             self.checks["false_live"] += 1
             if len(self.false_live_examples) < 20:
                 self.false_live_examples.append({"match_idx": self.match_idx, "rm": rm, "paused": paused,
+                                                 "live_plain": bool(live_plain), "live": bool(live),
                                                  "fighters": {str(sl): bool((st.get(sl) or {}).get("alive")) for sl in (1, 2)}})
 
     def read_room(self, prev=None):

@@ -133,6 +133,37 @@ class S2MeasureTest(unittest.TestCase):
             self.assertEqual(env.match_idx, 1)
             self.assertFalse(env.match_active)
             self.assertGreaterEqual(env.reset_env.polls, 1)  # event record read AFTER blind flush
+    def test_audit_live_fires_false_live_on_paused_and_end_room_frames_with_silent_control(self):
+        class _FS:
+            def __init__(self): self.frame = np.zeros((200, 320, 3), dtype=np.uint8)
+        with tempfile.TemporaryDirectory() as td:
+            env = s2m.S2Env.__new__(s2m.S2Env)
+            env.out_dir, env.match_idx = td, 0
+            env.fs, env.false_live_examples = _FS(), []
+            env.checks = {"start_live_ok": 0, "start_live_n": 0, "end_live_ok": 0, "end_live_n": 0,
+                          "steps_audited": 0, "false_live": 0, "paused_steps": 0, "non_arena_steps": 0}
+            alive = {1: {"alive": True, "rec": {"id": 1}}, 2: {"alive": True, "rec": {"id": 2}}}
+            # silent control: live arena frame, menu closed -> no false_live
+            with mock.patch.object(s2m.reset, "menu_box", lambda _fr: None):
+                env._audit_live(29, alive)
+            self.assertEqual((env.checks["false_live"], env.checks["paused_steps"], env.checks["steps_audited"]), (0, 0, 1))
+            # paused arena frame with both fighters alive: plain classifier calls it live -> fires
+            with mock.patch.object(s2m.reset, "menu_box", lambda _fr: (50, 100, 93.5)):
+                env._audit_live(29, alive)
+            self.assertEqual((env.checks["false_live"], env.checks["paused_steps"]), (1, 1))
+            self.assertEqual(env.false_live_examples[-1]["rm"], 29)
+            self.assertTrue(env.false_live_examples[-1]["live_plain"])
+            self.assertFalse(env.false_live_examples[-1]["live"])
+            # silent control: end-room frame rm=20 with real is_live -> no fire
+            with mock.patch.object(s2m.reset, "menu_box", lambda _fr: None):
+                env._audit_live(20, alive)
+            self.assertEqual((env.checks["false_live"], env.checks["non_arena_steps"]), (1, 1))
+            # planted classifier regression: is_live wrongly True at rm=20 -> fires
+            with mock.patch.object(s2m.reset, "menu_box", lambda _fr: None), \
+                 mock.patch.object(s2m.fsm, "is_live", lambda *_a, **_k: True):
+                env._audit_live(20, alive)
+            self.assertEqual(env.checks["false_live"], 2)
+            self.assertEqual(env.false_live_examples[-1]["rm"], 20)
 
 
 if __name__ == "__main__":
