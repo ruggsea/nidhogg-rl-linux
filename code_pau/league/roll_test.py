@@ -222,7 +222,10 @@ class RollTest(unittest.TestCase):
         fsm.s.regions = lambda _p: [(0x3000, 0x3000 + fsm.REC), (0x4000, 0x4000 + fsm.REC), (0x7000, 0x7000 + fsm.REC)]
         fsm.n.memory_many = lambda _p, reqs: [blobs.get(a, b"\x00" * sz) for a, sz, _t in reqs]
         fsm.n.memory = lambda _p, a, sz, _t: blobs.get(a, b"\x00" * sz)[:sz]
-        ident.census = lambda _p, **kw: [{"id": 100010, "type": 155, "spr": 100, "x": 937.0, "y": 192.0, "addr": 0x6000}]
+        ident.census = lambda _p, **kw: [
+            {"id": 100010, "type": 155, "spr": 100, "x": 937.0, "y": 192.0, "addr": 0x6000},
+            {"id": 100099, "type": 155, "spr": 100, "x": 937.0, "y": 260.0, "addr": 0x8000},
+            {"id": 100098, "type": 155, "spr": 100, "x": 937.0, "y": 40.0, "addr": 0x9000}]
         try:
             bindings = {"recs": {1: {"addr": 0x1000, "id": 100000, "type": 155}, 2: {"addr": 0x2000, "id": 100050, "type": 244}},
                         "type_of": {1: 155, 2: 244}, "spawn_x": {1: 937.0, 2: 1063.0}}

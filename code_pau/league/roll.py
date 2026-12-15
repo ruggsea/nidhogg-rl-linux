@@ -76,7 +76,7 @@ class LiveMatchEnv:
     def rebind(self, slot, bindings):
         from tools import identity as ident
         t = (bindings.get("type_of") or {}).get(slot)
-        cands = [r for r in ident.census(self.pid) if r["type"] == t]
+        cands = [r for r in ident.census(self.pid) if r["type"] == t and 50 <= r["y"] <= 250]
         if not cands: return None
         r = max(cands, key=lambda x: x["id"])
         if self.ft is None: self.ft = fsm.Fighters(self.pid)

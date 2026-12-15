@@ -128,6 +128,8 @@ class S2MeasureTest(unittest.TestCase):
             self.assertEqual(ev["log_winner_slot"], 1)
             self.assertEqual(ev["mem_winner_slot"], 1)
             self.assertTrue(ev["agreed"])
+            self.assertFalse(ev["synthetic_20"])
+            self.assertEqual(ev["event_source"], "online.log")
             self.assertTrue(ev["streams_non_empty"])
             self.assertFalse(ev["streams_identical"])
             self.assertEqual(env.match_idx, 1)
@@ -164,6 +166,45 @@ class S2MeasureTest(unittest.TestCase):
                 env._audit_live(20, alive)
             self.assertEqual(env.checks["false_live"], 2)
             self.assertEqual(env.false_live_examples[-1]["rm"], 20)
+    def test_env_finish_match_labels_synthetic_20_honestly(self):
+        class _FS:
+            def __init__(self): self.frame = np.zeros((200, 320, 3), dtype=np.uint8)
+        class _RE:
+            def __init__(self): self.calls = 0
+            def poll_log(self):
+                self.calls += 1
+                return [{"room": "rCastleRightEnd"}] if self.calls == 1 else []
+        with tempfile.TemporaryDirectory() as td:
+            env = s2m.S2Env.__new__(s2m.S2Env)
+            env.iid, env.pid, env.out_dir, env.fs = 0, 99, td, _FS()
+            env.col_of, env._slot_by_col = {1: "yellow", 2: "orange"}, {"yellow": 1, "orange": 2}
+            env.reset_env, env.ft, env.dispatcher = _RE(), None, None
+            env.match_idx, env.match_active = 0, True
+            env.bindings = {"end_room_slot": {32: 1, 26: 2}, "type_of": {1: 155, 2: 244}}
+            env.cur_room, env.rooms, env.last_rm = 32, [29, 30, 31, 32], 20
+            env.blind, env.blind_path = {"blind_winner_slot": 1, "trigger": "rm20"}, os.path.join(td, "blind_m00.json")
+            env.details, env.false_live_examples = [], []
+            env.checks = {"start_live_ok": 0, "start_live_n": 0, "end_live_ok": 0, "end_live_n": 0,
+                          "steps_audited": 0, "false_live": 0, "paused_steps": 0, "non_arena_steps": 0}
+            with mock.patch("tools.s2_measure.time.sleep", lambda _s: None), \
+                 mock.patch("tools.s2_measure.time.monotonic", side_effect=[10.0, 10.1, 12.5]):
+                env.finish_match({1: [0, 1], 2: [1, 0]})
+            with open(os.path.join(td, "event_m00.json")) as fh:
+                ev = json.load(fh)
+            self.assertTrue(ev["synthetic_20"])
+            self.assertEqual(ev["event_source"], "online.log+synthetic_20")
+            self.assertEqual(ev["log_rooms"], ["rCastleCenter", "rCastleRightEnd"])
+            self.assertNotIn("rMatchStats", ev["log_rooms"])
+            self.assertEqual(ev["log_winner_slot"], 1)
+            self.assertEqual(ev["mem_winner_slot"], 1)
+            self.assertTrue(ev["agreed"])
+
+    def test_pool_requires_s2_anchor_sample(self):
+        raw = _synthetic_raw()
+        raw["pool"]["opp_counts"]["s2_anchor"] = 0
+        with self.assertRaises(SystemExit) as cm:
+            s2m.verify_s2(raw)
+        self.assertEqual(cm.exception.code, 1)
 
 
 if __name__ == "__main__":

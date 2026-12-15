@@ -142,7 +142,8 @@ class S2Env(roll.LiveMatchEnv):
         n2i = {v: k for k, v in fsm.ROOM_MAP.items()}
         log_seq = [n2i[n] for n in names if n in n2i]
         end_slot = {int(k): int(v) for k, v in self.bindings["end_room_slot"].items()}
-        if self.last_rm == 20 and (not log_seq or log_seq[-1] != 20):
+        synthetic_20 = bool(self.last_rm == 20 and (not log_seq or log_seq[-1] != 20))
+        if synthetic_20:
             log_seq.append(20)
         ev_w = fsm.has_ended(log_seq, end_slot)
         ev_slot = ev_w if ev_w in (1, 2) else "none"
@@ -151,7 +152,9 @@ class S2Env(roll.LiveMatchEnv):
         mem_slot = mem_w if mem_w in (1, 2) else "none"
         blind_slot = self.blind["blind_winner_slot"]
         ev = {"match_idx": idx, "blind_file": os.path.basename(self.blind_path),
-              "blind_winner_slot": blind_slot, "event_source": "online.log", "log_rooms": names,
+              "blind_winner_slot": blind_slot,
+              "event_source": "online.log" if not synthetic_20 else "online.log+synthetic_20",
+              "synthetic_20": synthetic_20, "log_rooms": names,
               "log_winner_slot": ev_slot, "mem_rooms": mem_seq, "mem_winner_slot": mem_slot,
               "last_rm": self.last_rm, "agreed": bool(blind_slot == ev_slot and mem_slot == ev_slot),
               "streams": {str(sl): len(streams[sl]) for sl in (1, 2)},
@@ -361,6 +364,7 @@ def verify_s2(raw, fault=None):
     opp_counts = pool_info.get("opp_counts", {})
     pool_ok = bool(float(pool_info.get("anchor_share", 0.0)) == 0.25
                    and opp_counts.get("scripted_anchor", 0) >= 1
+                   and opp_counts.get("s2_anchor", 0) >= 1
                    and sum(v for k, v in opp_counts.items() if k not in ("scripted_anchor", "s2_anchor")) >= 1
                    and len(pool_info.get("members", [])) >= 3)
     passed = bool(n == 50 and valid_n == 50 and aborted_n == 0 and details_ok and both_slots
