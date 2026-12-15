@@ -22,15 +22,18 @@ class S2ProbeTest(unittest.TestCase):
              "y": {"1": 140.0, "2": 115.0}, "px": {"yellow": 0, "orange": 50}},
             {"arr_col": None, "arr_dir": None, "arrow_owner": 0,
              "y": {"1": None, "2": 150.0}, "px": {"yellow": 3, "orange": 4}},
+            {"arr_col": "yellow", "arr_dir": 1, "arrow_owner": 1,
+             "y": {"1": 192.0, "2": 192.0}, "px": {"yellow": 700, "orange": 160}},
         ]
         s = pr.summarize_room(30, samples)
         self.assertTrue(s["reached"])
-        self.assertEqual(s["samples_n"], 3)
+        self.assertEqual(s["samples_n"], 4)
         self.assertEqual(s["min_y"], 115.0)
         self.assertEqual(s["max_arrow_top55"], 700)
-        self.assertEqual(s["max_non_arrow_top55"], 4)
-        self.assertEqual(s["owner_known_n"], 2)
+        self.assertEqual(s["max_non_arrow_top55"], 160)
+        self.assertEqual(s["owner_known_n"], 3)
         self.assertEqual(s["false_flips"], 1)
+        self.assertEqual(s["owner_mismatch_n"], 1)
         empty = pr.summarize_room(27, [])
         self.assertFalse(empty["reached"])
         self.assertIsNone(empty["min_y"])

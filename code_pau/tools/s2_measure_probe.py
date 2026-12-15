@@ -47,7 +47,7 @@ def top55_pixels(frame):
 
 
 def summarize_room(rm, samples):
-    ys, max_arrow, max_non, ff, owner_n = [], 0, 0, 0, 0
+    ys, max_arrow, max_non, ff, owner_n, owner_mm = [], 0, 0, 0, 0, 0
     for s in samples:
         for v in s["y"].values():
             if v is not None:
@@ -60,15 +60,17 @@ def summarize_room(rm, samples):
         else:
             arrow_px, non_px = 0, max(s["px"]["yellow"], s["px"]["orange"])
         max_arrow, max_non = max(max_arrow, arrow_px), max(max_non, non_px)
+        if non_px >= 150:
+            ff += 1
         own = s.get("arrow_owner")
         if own in (1, 2) and ac in ("yellow", "orange"):
             owner_n += 1
             if ac != COL_OF[own]:
-                ff += 1
+                owner_mm += 1
     return {"room": int(rm), "reached": bool(samples), "samples_n": len(samples),
             "min_y": round(min(ys), 2) if ys else None,
             "max_arrow_top55": max_arrow, "max_non_arrow_top55": max_non,
-            "owner_known_n": owner_n, "false_flips": ff, "samples": samples}
+            "owner_known_n": owner_n, "false_flips": ff, "owner_mismatch_n": owner_mm, "samples": samples}
 
 
 def _wait_frame(fs, sec=3.0):
@@ -101,10 +103,9 @@ def probe_repin(out_dir):
                 r = staged[sl]
                 ft.pin(sl, r["addr"], r["id"], r["type"])
             ft.bind_bodies()
-            att, vic = 1, 2
+            att = 2 if fs.arrow() == COL_OF[1] else 1
+            vic = 3 - att
             ids0 = {sl: staged[sl]["id"] for sl in (1, 2)}
-            if fs.arrow() == COL_OF[att]:
-                continue
             n.keydown(0, slots.KEYS[vic]["up"])
             wkey = slots.KEYS[att]["right"] if staged[vic]["x"] >= staged[att]["x"] else slots.KEYS[att]["left"]
             n.keydown(0, wkey)
@@ -118,17 +119,26 @@ def probe_repin(out_dir):
             n.keyup(0, wkey)
             n.key(0, slots.KEYS[att]["attack"], hold=0.14)
             tp, released, got = time.time(), False, None
-            while time.time() - tp < 6.0:
+            while time.time() - tp < 7.0:
                 if not released and time.time() - tp > 0.35:
                     n.keyup(0, slots.KEYS[vic]["up"])
                     released = True
                 st = ft.read()
                 rv = (st.get(vic) or {}).get("rec")
+                if rv is None or rv["id"] == ids0[vic]:
+                    # A kill can invalidate the pinned controller record; census for the respawn.
+                    if fs.arrow() == COL_OF[att] or rv is None:
+                        cand = s1m.newest_by_type(pid).get(staged[vic]["type"])
+                        if cand and cand["id"] != ids0[vic]:
+                            rv = fsm.read_record(pid, cand["addr"])
                 if rv is not None and rv["id"] != ids0[vic]:
-                    pre = {"facing": float(rv["facing"]), "facing_ok": bool(rv["facing_ok"]),
-                           "body_addr": int(ft.pinned[vic].get("body_addr") or 0)}
+                    prev_b = int(ft.pinned[vic].get("body_addr") or 0)
+                    ft.pin(vic, rv["addr"], rv["id"], rv["type"], body_addr=prev_b)
+                    pre_st = (ft.read().get(vic) or {}).get("rec") or rv
+                    pre = {"facing": float(pre_st["facing"]), "facing_ok": bool(pre_st["facing_ok"]),
+                           "body_addr": prev_b}
                     t_r = time.perf_counter()
-                    post = env.repin(vic, rv)
+                    post = env.repin(vic, pre_st)
                     dt_ms = (time.perf_counter() - t_r) * 1000.0
                     t_f = time.perf_counter()
                     fast = fsm.find_body_records(pid, {vic: {"id": rv["id"], "addr": rv["addr"]}})
@@ -198,12 +208,14 @@ def _drive_side(fs, env, rs, side, budget_s=70.0):
             n.keyup(0, k)
             held.discard(k)
 
-    last_rm = 29
+    last_rm, last_sample = 29, 0.0
     pair = s1m.newest_by_type(pid)
     p_win = pair.get(type_of[win_sl])
     p_lose = pair.get(type_of[lose_sl])
-    last_census = last_sample = last_jump = last_stab = last_move = 0.0
-    last_wx = None
+    armed_rm, last_census = last_rm, time.time()
+    last_jump = last_stab = 0.0
+    last_wx, last_move = None, time.time()
+    last_ljump, last_lx, last_lmove = 0.0, None, time.time()
     t0 = time.time()
     try:
         while time.time() - t0 < budget_s:
@@ -216,17 +228,20 @@ def _drive_side(fs, env, rs, side, budget_s=70.0):
             rm = env.read_room(prev=last_rm)
             if rm in stop:
                 break
-            if rm != last_rm:
-                last_rm, owner, prev_ids, p_win, p_lose, last_census = rm, 0, {}, None, None, 0.0
-            if p_win is None or p_lose is None or now - last_census > 0.8:
-                pair = s1m.newest_by_type(pid)
-                if len(pair) == 2:
-                    p_win, p_lose = pair.get(type_of[win_sl]), pair.get(type_of[lose_sl])
-                last_census = now
             rw = fsm.read_record(pid, p_win["addr"]) if p_win else None
             rl = fsm.read_record(pid, p_lose["addr"]) if p_lose else None
-            if (p_win and rw and rw["id"] != p_win["id"]) or (p_lose and rl and rl["id"] != p_lose["id"]):
-                last_census = 0.0
+            if rm != last_rm:
+                last_rm, owner, prev_ids, p_win, p_lose = rm, 0, {}, None, None
+            if (p_win is None or p_lose is None or rm != armed_rm
+                    or (not rw or rw["id"] != p_win["id"] or not rl or rl["id"] != p_lose["id"]
+                        or not (0 <= rw["x"] <= 1943))):
+                if now - last_census > 0.25:
+                    pair = s1m.newest_by_type(pid)
+                    if len(pair) == 2:
+                        p_win, p_lose = pair.get(type_of[win_sl]), pair.get(type_of[lose_sl])
+                        rw = fsm.read_record(pid, p_win["addr"]) if p_win else None
+                        rl = fsm.read_record(pid, p_lose["addr"]) if p_lose else None
+                    armed_rm, last_census = rm, now
             ids = {win_sl: rw["id"] if rw else None, lose_sl: rl["id"] if rl else None}
             if rm in samples and now - last_sample >= 0.05:
                 if prev_ids:
@@ -250,6 +265,8 @@ def _drive_side(fs, env, rs, side, budget_s=70.0):
                                str(lose_sl): round(rl["facing"], 2) if rl else None},
                     "px": {"yellow": ym, "orange": om}})
                 last_sample = now
+            yw = rw["y"] if (rw and 60 <= rw["y"] <= 200) else 192.0
+            wx_scr, solid = fs.fighter_x_and_solid(COL_OF[win_sl], yw)
             arrow, arrow_dir = fs.arrow_and_dir()
             if arrow == COL_OF[win_sl] and arrow_dir is not None and arrow_dir != dir_sign:
                 dir_sign = int(arrow_dir)
@@ -260,34 +277,66 @@ def _drive_side(fs, env, rs, side, budget_s=70.0):
             back = wk["left"] if dir_sign > 0 else wk["right"]
             lk_fwd = lk["right"] if dir_sign > 0 else lk["left"]
             behind = (rw["x"] - rl["x"]) * dir_sign if (rw and rl) else 0.0
-            set_cont(lk_fwd, behind > 160.0)
-            set_cont(lk["up"], behind <= 160.0)
-            if arrow == COL_OF[win_sl]:
-                set_cont(fwd, True)
-                set_cont(back, False)
-            elif rw and rl:
-                dx = (rl["x"] - rw["x"]) * dir_sign
-                if abs(dx) > 16:
-                    set_cont(fwd, dx > 0)
-                    set_cont(back, dx < 0)
-                else:
-                    set_cont(fwd, False)
-                    set_cont(back, False)
-                if abs(dx) < 56 and now - last_stab > 0.28:
-                    press_hold(wk["attack"], 0.12)
-                    last_stab = now
+            if behind > 160.0:
+                set_cont(lk["up"], False)
+                set_cont(lk_fwd, True)
+                if last_lx is None or abs(rl["x"] - last_lx) > 3.0:
+                    last_lx, last_lmove = rl["x"], now
+                elif now - last_lmove > 0.40 and now - last_ljump > 0.50:
+                    press_hold(lk["jump"], 0.25)
+                    last_ljump, last_lmove = now, now
             else:
-                set_cont(fwd, True)
+                set_cont(lk_fwd, False)
+                set_cont(lk["up"], True)
+            move_dir = dir_sign
+            if arrow != COL_OF[win_sl]:
+                if rw and rl:
+                    dx = (rl["x"] - rw["x"]) * dir_sign
+                    if dx > 0:
+                        move_dir = dir_sign
+                        set_cont(back, False)
+                        set_cont(fwd, True)
+                    elif dx < 0:
+                        move_dir = -dir_sign
+                        set_cont(fwd, False)
+                        set_cont(back, True)
+                    else:
+                        move_dir = 0
+                        set_cont(fwd, False)
+                        set_cont(back, False)
+                    if abs(dx) < 56 and now - last_stab > 0.28:
+                        press_hold(wk["attack"], 0.12)
+                        last_stab = now
+                else:
+                    set_cont(back, False)
+                    set_cont(fwd, True)
+            else:
                 set_cont(back, False)
-            if rm in samples and now - last_jump > 0.55:
-                press_hold(wk["jump"], 0.25)
-                last_jump = now
-            elif rw and now - last_jump > 0.55:
-                if last_wx is None or abs(rw["x"] - last_wx) > 3.0:
-                    last_wx, last_move = rw["x"], now
-                elif now - last_move > 0.35:
-                    press_hold(wk["jump"], 0.25)
-                    last_jump = last_move = now
+                set_cont(fwd, True)
+                if rw and rl:
+                    dx = (rl["x"] - rw["x"]) * dir_sign
+                    if -10 < dx < 58 and now - last_stab > 0.28:
+                        press_hold(wk["attack"], 0.12)
+                        last_stab = now
+                    elif (abs(dx) > 90 and rm in samples and now - last_jump > 1.2):
+                        press_hold(wk["jump"], 0.25)
+                        last_jump = now
+            if move_dir != 0 and solid is not None:
+                pit = False
+                if wx_scr is not None:
+                    c0 = min(319, int(wx_scr) + 8) if move_dir > 0 else max(0, int(wx_scr) - 46)
+                    c1 = min(320, int(wx_scr) + 46) if move_dir > 0 else max(0, int(wx_scr) - 8)
+                    pit = (c1 > c0) and bool((~solid[c0:c1]).any())
+                stalled = False
+                if rw:
+                    if last_wx is None or abs(rw["x"] - last_wx) > 3.0:
+                        last_wx, last_move = rw["x"], now
+                    elif now - last_move > 0.35:
+                        stalled = True
+                if (pit or stalled) and now - last_jump > 0.35:
+                    press_hold(wk["jump"], 0.28)
+                    last_jump = now
+                    last_move = now
             time.sleep(0.015)
     finally:
         for k in list(held):
@@ -304,7 +353,8 @@ def probe_ledges(out_dir, budget_s=70.0):
     try:
         for side in ("right", "left"):
             for row in _drive_side(fs, env, rs, side, budget_s):
-                all_rows[row["room"]] = row
+                if row["samples_n"] > 0:
+                    all_rows[row["room"]] = row
     finally:
         for sl in (1, 2):
             for k in slots.KEYS[sl].values():
