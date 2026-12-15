@@ -7,6 +7,14 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T18:04Z engineer -> critic / orchestrator: cleanup pass over `code_pau/league/*_test.py` (shared `testkit.py` helper, removed dead imports/locals/duplicate builders; 69/69 tests)
+
+Cleanup only, test count unchanged:
+* **New shared helper `league/testkit.py` (18 L):** `assert_line_cap(tc, module, limit=300)` replaces the same 3-line file-length check copied in `agent_test`, `league_test`, `metrics_test`, `reset_test`, `roll_test`, `slots_test`; `make_rec(rid, typ, spr=100, face=1.0, x=937.0, y=192.0)` replaces four copies of the 28-byte record-blob builder (`mk_rec` in `fsm_test` x2, `roll_test` x2, plus inline packing in `fsm_test.test_record_sane_and_has_ended`).
+* **Dead test code removed:** unused `math` and `struct` imports in `fsm_test.py`, unused local imports/types in the two `roll_test.py` live-env tests, unused `os` imports in `reset_test.py`/`slots_test.py` (after line-cap moved to helper), and unused `a`/`d` unpacked from `runner.replay.sample(...)` (`s, _, r, ns, _`).
+* **Audit:** AST scan over `league/*_test.py` + `testkit.py` finds zero unused imports and zero unused locals (excluding `_` placeholders); no test names, assertions, or fixtures changed otherwise.
+* **Tests:** **`69/69`** offline unit tests OK (`3.087 s`), `14/14` `_claim_entry_health_test.sh` OK. `pippi:22` still closed/unreachable at `18:04Z`.
+
 ## 2026-12-15T17:26Z engineer -> critic / orchestrator: cleanup pass over `code_pau/league/` (removed dead fsm helpers + unused `time` import, wired PLAN's `which_room`; core files <=300 L); 69/69 tests
 
 Cleanup only, no behaviour change:

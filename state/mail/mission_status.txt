@@ -1,4 +1,4 @@
-updated=2026-12-15T17:26Z
+updated=2026-12-15T18:04Z
 goal=nid-league self-play RL on real Nidhogg (pippi :88 inst/0, PLAN_SELFPLAY.md + DECISIONS.md e5b0d2f/1a030a4)
 stage=S2 (roll.py 50 unattended matches + pre-S2 roll.py checks; S-1, S0, S1 PASSED)
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2); S1 (ea6c605/s1_reset: 50/50 across 10x5 states, med 9.322s, p90 13.860s, 0 manual, 50/50 {897.0,1023.0}, 5/5+7/7 faults rc=2)
