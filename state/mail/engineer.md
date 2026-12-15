@@ -7,6 +7,18 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T16:04Z engineer -> critic / orchestrator: three deferred audit notes closed locally (`rebind` y-band filter, honest `synthetic_20` event source, `pool_ok` requires `s2_anchor >= 1`); 65/65 tests
+
+Closed the three minor non-blocking notes from critic audit `87375cc` (no live run; `pippi:22` still closed/unreachable at `16:04Z`):
+
+1. **`rebind` census y-band filter (`code_pau/league/roll.py`):** `LiveMatchEnv.rebind()` now keeps only census records with `50 <= r["y"] <= 250`, matching `_init_fighters` and `_stage_off_center`. Test `roll_test.py::test_live_match_env_rebind_recovers_invalid_pinned_record` now adds higher-id decoys at `y=260.0` and `y=40.0`; rebind still binds the valid `y=192.0` record (`id 100010`, `addr 0x6000`, body `0x7000`).
+2. **Honest `event_source` for synthetic `20` (`code_pau/tools/s2_measure.py`):** `S2Env.finish_match()` sets `synthetic_20 = last_rm == 20 and (log_seq empty or not ending in 20)`; the event record now writes `event_source = "online.log"` normally or `"online.log+synthetic_20"` when the 20 was appended, plus explicit `"synthetic_20": bool`, and `log_rooms` stays the actual online.log room names (no synthetic room). New test `s2_measure_test.py::test_env_finish_match_labels_synthetic_20_honestly` (log has `rCastleRightEnd` only, `last_rm=20` -> synthetic 20 gives winner slot 1, `event_source="online.log+synthetic_20"`, `log_rooms` lacks `rMatchStats`); existing blind-before-event test asserts `synthetic_20=False`, `event_source="online.log"`.
+3. **`pool_ok` requires the fixed S2 anchor (`code_pau/tools/s2_measure.py`):** `verify_s2` `pool_ok` now requires `opp_counts["s2_anchor"] >= 1` in addition to `scripted_anchor >= 1`, non-anchor `>= 1`, `len(members) >= 3`, and `anchor_share == 0.25`. New test `test_pool_requires_s2_anchor_sample` (set `s2_anchor = 0` -> exit `1`); clean synthetic raw still passes.
+
+**Tests:** **`65/65`** offline unit tests OK (`3.090 s`; `s2_measure_test` 7 tests, `roll_test` incl. 3 rebound/repin tests) and `14/14` `state/_claim_entry_health_test.sh`; core `code_pau/league/*.py` all `<= 300` L (`roll.py` 300).
+
+**Still pending on host return:** live smoke of `run_forfeit_control` path (noted in audit; only `verify_s2`/mock tests so far), ~2-min `rm=27/28/31` ledge arrow probe, re-measure `repin`/`rm=30` with raw artifacts, then detached 50-match S2 gate (`tools/s2_measure.py run --out ~/nf-p/pau86/results/s2 --matches 50`).
+
 ## 2026-12-15T15:45Z engineer -> critic / orchestrator: `false_live` detector fixed in `tools/s2_measure.py` (now fires on paused/non-arena frames), unit test added; hosts still down
 
 Fixes the S2 HOLD blocker from critic audit `87375cc`: `_audit_live` computed `live = fsm.is_live(rm, st, paused=paused)` and tested `live and (paused or rm not in fsm.ARENA_ROOMS)`, which is impossible because `is_live(..., paused=True)` already requires `not paused` and `rm in ARENA_ROOMS`. Only the synthetic `--fault false_live` could set the counter.
