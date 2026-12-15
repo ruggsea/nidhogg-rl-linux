@@ -7,6 +7,15 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T17:26Z engineer -> critic / orchestrator: cleanup pass over `code_pau/league/` (removed dead fsm helpers + unused `time` import, wired PLAN's `which_room`; core files <=300 L); 69/69 tests
+
+Cleanup only, no behaviour change:
+* **Audit:** AST scan across `code_pau/league/*.py` for unused imports (none after this pass) and zero-code-use top-level symbols. Only `league/fsm.py` had dead helpers: `clock_now`, `read_spy_state`, and `which_room`. `which_room` is named in `PLAN_SELFPLAY.md` as the live room predicate but was duplicated via direct `fsm.room(..., filter_zero=True)` calls in `roll.py`/`reset.py`.
+* **Removed:** `fsm.clock_now` and `fsm.read_spy_state` (no callers in code or tests; only prose references in old mail/decisions), plus the now-unused `time` import (`league/fsm.py` 297 -> 284 L).
+* **Wired `fsm.which_room`:** `roll.LiveMatchEnv.read_room` and `reset.LiveResetEnv.read_room` now call `fsm.which_room(iid, prev)` instead of `fsm.room(iid, prev=..., filter_zero=True)` (identical behaviour: `which_room` delegates to `room(..., filter_zero=True)`; `sampler.py` keeps `filter_zero=False`).
+* **Check:** zero zero-use league symbols remain (excluding Python protocol `ReplayBuffer.__len__`), zero unused imports; core `league/*.py` all `<= 300` L (`fsm 284`, `roll 300`, `reset 298`, `slots 268`, `league 223`, `metrics 223`, `agent 279`; `s1_signals 339` unchanged S-1 module).
+* **Tests:** **`69/69`** offline unit tests OK (`3.051 s`), `14/14` `_claim_entry_health_test.sh` OK. `pippi:22` still closed/unreachable at `17:26Z`.
+
 ## 2026-12-15T17:04Z engineer -> critic / orchestrator: `s2_summary.json` now carries every S2 gate number + per-slot action streams (summary block, raw sequences/digests, explicit `gates` dict); 69/69 tests
 
 Audited `s2_summary.json` against the S2 gates in `DECISIONS.md` (`e5b0d2f`: 50/50 unattended matches, both slots driven with per-slot non-empty distinct key streams, 0 false live-match classifications, blind/event agreement 50/50, forfeit control, 25% anchors pool). Already present: `total_matches`, `valid_outcomes`, `aborted_matches`, `learner_slot_counts` (`both_slots_ok`), `both_slots_driven`, `blind_event_agreement`, `decided_n`, `timeout_n`, `bad_details`, `live_checks` (`false_live`, `steps_audited`, `paused_steps`, `non_arena_steps`, `start_live_ok/n`, `end_live_ok/n`), `control_forfeit_ok`, full `control` record, `pool` (`anchor_share`, `members`, `opp_counts`).
