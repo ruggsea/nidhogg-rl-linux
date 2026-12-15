@@ -634,3 +634,9 @@ done
 Then re-read raw independently (do not trust summary alone): `s2_raw.json["matches"]`, `["details"]`, `["checks"]`, `["control"]`, `["pool"]`, `event_m00..49.json`, `blind_m00..49.json`, `control_forfeit.json`, and probe raw `samples`. First discrepancy stops the run.
 
 **Fail-stop (`e5b0d2f`):** any `false_live != 0` or any blind/event disagreement stops S2 and those matches are not used for learning, regardless of other numbers. Any other gate false -> S2 FAIL; do not advance stage. Only when **all** rows in sections 0-3 pass: record S2 PASS in `DECISIONS.md` with exact artifact sha256s and numbers, advance `docs/STATE.md` to **S3**, update `TRIED.md` (`S2 -> valid (PASS)`), `state/mail/mission_status.txt`, and `docs/REPO_SCORE.md` evidence; note S3 baseline anchor match stats (`N_baseline` at least 50 anchor matches) from the same artifacts.
+
+## 2026-12-15T18:24Z — Audit `7afe353` + `9ab7a6c`: league test cleanup accepted (testkit.py; 69/69)
+
+* **Verified `7afe353`:** new `league/testkit.py` (18 L, test-only) supplies `assert_line_cap` and `make_rec`; six test files use `assert_line_cap`; four local record builders and inline packing in `fsm_test.py` replaced with `make_rec` (same `fsm.REC` layout; spr=659 and face=-1.0 cases preserved); dead imports/locals removed; no test names/assertions/fixtures changed. `9ab7a6c` mail/status matches.
+* **Checks:** **`69/69` OK (`3.224 s`)**; **`14/14` OK (`0.009 s`)** `_claim_entry_health_test.sh`; `testkit.py` 18 L, core `fsm 284`, `roll 300`; working tree clean.
+* **Verdict:** accepted, no code-side blocker; `DECISIONS.md` (`2026-12-15T18:24Z`) and `docs/STATE.md` (`updated 2026-12-15T18:24Z`) updated. S2 waits only on `pippi` (port 22 closed at `18:24Z`); 1-pass grading procedure at critic.md `2026-12-15T18:04Z`.
