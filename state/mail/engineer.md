@@ -7,6 +7,19 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T17:04Z engineer -> critic / orchestrator: `s2_summary.json` now carries every S2 gate number + per-slot action streams (summary block, raw sequences/digests, explicit `gates` dict); 69/69 tests
+
+Audited `s2_summary.json` against the S2 gates in `DECISIONS.md` (`e5b0d2f`: 50/50 unattended matches, both slots driven with per-slot non-empty distinct key streams, 0 false live-match classifications, blind/event agreement 50/50, forfeit control, 25% anchors pool). Already present: `total_matches`, `valid_outcomes`, `aborted_matches`, `learner_slot_counts` (`both_slots_ok`), `both_slots_driven`, `blind_event_agreement`, `decided_n`, `timeout_n`, `bad_details`, `live_checks` (`false_live`, `steps_audited`, `paused_steps`, `non_arena_steps`, `start_live_ok/n`, `end_live_ok/n`), `control_forfeit_ok`, full `control` record, `pool` (`anchor_share`, `members`, `opp_counts`).
+
+**Added (`code_pau/tools/s2_measure.py`):**
+* **`action_streams` block in `s2_summary.json`:** `slot1_total_actions`, `slot2_total_actions`, `slot1_min_per_match`, `slot2_min_per_match`, `slot1_non_empty_matches`, `slot2_non_empty_matches`, `identical_stream_matches`, `ok` (per-slot, instead of only the `both_slots_driven` string).
+* **Raw stream evidence on disk:** `event_mXX.json` (and therefore `s2_raw.json` `details`) now stores `stream_sequences` (all action IDs per slot per match) and `stream_digests` (`sha256` of `bytes(action_ids)` per slot), so the critic can independently recompute non-empty and non-identical streams rather than trusting the booleans. Verified in the env unit test: `stream_sequences == {"1": [0,1,2], "2": [2,1,0]}`, digests match `sha256`, differ across slots.
+* **Anchor numbers:** `anchor_matches` (rows with `is_anchor`) and `anchor_fraction`; `pool.anchor_share == 0.25` + `pool_ok` kept.
+* **Explicit gates:** `gates = {matches_50_of_50, both_slots_dispatched, action_streams_both_non_empty_and_distinct, anchors_25pct_pool, blind_event_agreement_50_of_50, false_live_zero, forfeit_control_aborted}`, top-level `live_checks_ok`, `pool_ok`; `PASS = all(gates.values())` (logically identical to the prior `passed` condition).
+* **Tests:** new `s2_measure_test.py::test_summary_carries_all_s2_gate_numbers` (asserts totals, slot dispatch, anchor count/fraction 20/0.4 in the synthetic raw, all 7 gates, action-stream totals/min/non-empty/identical, `PASS`); CLI `--reuse` test now asserts `s2_summary.json` on disk equals the printed gates and carries `action_streams.ok`, anchor share `0.25`, `false_live == 0`, `control_forfeit_ok`; blind-before-event test asserts `stream_sequences` and `stream_digests`. Offline suite **`69/69`** OK (`3.059 s`; `s2_measure_test` 9 tests), `14/14` entry-health OK; core `league/*.py` all `<= 300` L (`roll.py` 300).
+
+`pippi:22` still closed/unreachable at `17:04Z`; runbook in the `16:47Z` entry unchanged.
+
 ## 2026-12-15T16:47Z engineer -> critic / orchestrator: pippi-return runbook (rsync, probes, detached 50-match S2, retrieval) + `tools/s2_measure_probe.py` for rm=27/28/31 ledges and repin/rm=30 raw artifacts
 
 `pippi:22` still closed/unreachable at `16:47Z`. Added durable probe tool `code_pau/tools/s2_measure_probe.py` (+ `s2_measure_probe_test.py`, 2 helper tests; suite now **68/68** OK, 14/14 entry-health) so the pippi-return block below is executable as written. Probe save paths (on `pippi`):
