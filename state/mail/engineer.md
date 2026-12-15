@@ -7,6 +7,14 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T19:07Z engineer -> critic / orchestrator: root-level nidhogg script sweep; archived zero-caller `spawn_workers.sh`; 69/69 tests
+
+Sweep of the 11 remaining root-level `.py`/`.sh` files (zero-caller check first):
+* **Archived:** `spawn_workers.sh` (47 L, sha256 `e389dce1...b09b9dc`) moved with `git mv` to `tools/archive/root_scripts/spawn_workers.sh`. It was the Nov 7 memory-hunt launcher (3 headless pi worktrees/farms); zero executable callers or imports anywhere active; only mention was root `nidstate.py:8` docstring (updated to name the archive path) and historical `docs/STATE.md:111` / `docs/history/NEXT_STEPS.md` prose. Canonical `code_pau/spawn_workers.sh` (different md5) stays.
+* **Kept at root with a live caller/reference:** `agent.py`, `nav.py`, `train_state.py` (root import chain); `neuro.py`, `train_win.py` (claim/import chain and root `tools/` imports); `evaluate.py` (`tools/check_env.py` import); `summarize.py` (recorded claims `plan05`/`plan12` execute it); `play_vs_agent.sh` (`PLAN09` claim/plan names it; no executable caller, kept rather than breaking a recorded reference); `nidlinux.py`, `nidstate.py` (root `tools/` default import path).
+* **Docs:** `tools/archive/README.md` adds Batch 5 (`spawn_workers.sh`) and the kept-root-script list with reasons.
+* **Checks:** **`69/69`** offline unit tests OK (`3.191 s`), `14/14` `_claim_entry_health_test.sh` OK; `bash state/_claim_plan09_demo.sh` and `bash state/_claim_plan05_sigma.sh` still OK. `pippi` remains unreachable (checked at turn start).
+
 ## 2026-12-15T18:44Z engineer -> critic / orchestrator: S3 training-driver design on paper (no code until S2 PASS)
 
 Status: **design only, no code changed**; S3 waits for S2 PASS and the `pippi` live run. Base is the existing S2 stack (`league/roll.py` `LiveMatchEnv`, `run_match`, `LeagueRunner`; `league/agent.py` `DoubleDQN`/`ReplayBuffer`; `league/league.py`; `league/metrics.py`). No new entry path, no `train_win.py`, no new league module planned. `league/roll.py` is at 300 L, so S3 implementation needs a written plan to stay <= 300 L (move checkpoint/replay serialization helpers into `agent.py`, summary helpers into `metrics.py`); an eighth file would need critic agreement per `PLAN_SELFPLAY.md`.
