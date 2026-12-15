@@ -5,7 +5,7 @@ Every experiment in this project ends up needing the same five things, so they l
 here once and both workers run *identical* measurement code — only their strategy
 differs, which is what makes their results comparable.
 
-Environment (set by spawn_workers.sh):
+Environment (legacy memory-hunt workers; spawner archived at `tools/archive/root_scripts/spawn_workers.sh`):
   NIDFARM            farm root for this worker (own prefixes, procs.json, logs)
   NID_DISPLAY_BASE   Xvfb display base for this worker (:10 for A, :20 for B)
   NIDTAG             worker tag, namespaces artifact files

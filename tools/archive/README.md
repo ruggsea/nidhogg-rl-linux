@@ -59,3 +59,11 @@ Verified zero active callers/imports across `code_pau/`, `docs/`, `state/`, `scr
 | `state_scripts/tally_read_pau86.py` | 136 | `f83f6d3e3a6bdb2e9ecacb3b213ada3cc580ebe09e88621843df894d189e785c` | Nov 26 tally reader; zero callers |
 
 Kept in root `tools/` (`12` `.py` files): upstream/core (`check_env.py`, `claim.py`, `doctor.py`, `plan.py`), claim-cited (`round_reward.py`, `plan03_live_fit.py`), and active-doc/`state/`/import-chain referenced (`game_rounds_forfeit.py`, `game_linux.py`, `nidmem_room.py`, `plan02_room_watch.py`, `cycle_report.py`, `drawn_reads_guard.py`).
+
+## Batch 5 (`1` file, `47` lines) — 2026-12-15 root-level script sweep
+
+| file | lines | sha256 | why retired |
+|---|---:|---|---|
+| `root_scripts/spawn_workers.sh` | 47 | `e389dce1dc1ad2613bc7fc9f2728fbda86d73952fae25362e2b700770b09b9dc` | Nov 7 memory-hunt worker launcher (3 headless pi worktrees/farms); zero executable callers or imports anywhere active (only `nidstate.py:8` docstring, updated, and historical `docs/STATE.md` / `docs/history/NEXT_STEPS.md` prose); `code_pau/spawn_workers.sh` (canonical, different md5) stays. |
+
+Kept at root on 2026-12-15 after the same sweep, each with a live caller/reference: `agent.py`, `nav.py`, `train_state.py` (import chain); `neuro.py`, `train_win.py` (claim/import chain and root `tools/` imports); `evaluate.py` (`tools/check_env.py` import); `summarize.py` (recorded claims `plan05`/`plan12` execute it); `play_vs_agent.sh` (`PLAN09` claim/plan names it); `nidlinux.py`, `nidstate.py` (root `tools/` import default).
