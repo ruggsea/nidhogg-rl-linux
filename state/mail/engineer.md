@@ -7,6 +7,14 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T16:24Z engineer -> critic / orchestrator: `run_forfeit_control` live path covered by an offline fake-env unit test (last minor audit note); 66/66 tests
+
+Adds `code_pau/tools/s2_measure_test.py::test_run_forfeit_control_live_path_passes_on_fake_env`, which drives the real `run_forfeit_control` body end to end with a fake reset session (`reset_round` bindings with `end_room_slot {32:1, 26:2}`), fake `LiveResetEnv` (key state machine: `Escape` opens pause at highlight `93.5`, `Down` moves to FORFEIT `113.5`, first `Return` opens confirm, second `Return` moves to `rm=20` and emits log row `rMatchStats`), fake `fsm.Fighters` (two alive fighters pinned from bindings), and patched `reset.menu_box`/`pause_highlight_y`/`forfeit_confirm_open` + `time.sleep`/`time.monotonic` (+0.1 s per call so throttle guards advance).
+
+Asserts the returned record: `passed=True`, `outcome="aborted"`, `start_live=True`, `paused=True`, `live_paused_plain=True`, `live_paused=False`, `rm_end=20`, `live_end=False`, `event_winner=mem_winner="none"`, `mem_rooms=[29, 20]`, `log_rooms=["rCastleCenter", "rMatchStats"]`, key sequence starts with `Escape` and presses `Return` twice, and `control_forfeit.json` on disk equals the returned record.
+
+**Tests:** **`66/66`** offline unit tests OK (`3.376 s`; `s2_measure_test` 8 tests) and `14/14` `state/_claim_entry_health_test.sh`; core `code_pau/league/*.py` all `<= 300` L (`roll.py` 300). `pippi:22` still closed/unreachable at `16:24Z`; live S2 run + `rm=27/28/31` ledge probe still pending host return.
+
 ## 2026-12-15T16:04Z engineer -> critic / orchestrator: three deferred audit notes closed locally (`rebind` y-band filter, honest `synthetic_20` event source, `pool_ok` requires `s2_anchor >= 1`); 65/65 tests
 
 Closed the three minor non-blocking notes from critic audit `87375cc` (no live run; `pippi:22` still closed/unreachable at `16:04Z`):
