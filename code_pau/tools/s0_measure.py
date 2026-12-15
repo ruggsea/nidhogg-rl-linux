@@ -24,6 +24,7 @@ LAG_TIMEOUT_MS = 400.0
 MAX_GRAB_DT_P95_MS = 60.0
 MAX_FRAME_AGE_P95_MS = 80.0
 ATTACK_ROI_L1_MIN = 80000
+ARROW_MIN_PX = 400  # live detector: S1 arrow ~745 px vs raised-ledge body <=165 px
 
 
 def _unlink_quiet(*paths):
@@ -32,6 +33,22 @@ def _unlink_quiet(*paths):
             os.unlink(p)
         except OSError:
             pass
+
+
+def arrow_and_dir_frame(frame, min_px=ARROW_MIN_PX):
+    """(colour, dir) from GO-arrow pixels in rows 0..54, with live shape/area threshold min_px."""
+    if frame is None:
+        return None, None
+    a = frame[:55]
+    r, g, b = a[:, :, 0].astype(int), a[:, :, 1].astype(int), a[:, :, 2].astype(int)
+    ym = (r > 230) & (g > 230) & (b < 60)
+    om = (r > 230) & (g > 135) & (g < 175) & (b > 40) & (b < 90)
+    cy, co = int(ym.sum()), int(om.sum())
+    if max(cy, co) < int(min_px):
+        return None, None
+    m, name = (ym, "yellow") if cy >= co else (om, "orange")
+    xs = np.nonzero(m)[1]
+    return name, (-1 if float(xs.mean()) < 160.0 else 1)
 
 
 class TimedFrameStream(s1m.FrameStream):
@@ -51,6 +68,9 @@ class TimedFrameStream(s1m.FrameStream):
         self.frame = None
         self._halt = threading.Event()
         threading.Thread(target=self._loop, daemon=True).start()
+
+    def arrow_and_dir(self):
+        return arrow_and_dir_frame(self.frame, ARROW_MIN_PX)
 
     def _loop(self):
         sz = 320 * 200 * 3

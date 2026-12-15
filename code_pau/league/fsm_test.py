@@ -140,5 +140,27 @@ class FsmTest(unittest.TestCase):
         self.assertFalse(fsm.is_live(29, alive, paused=True))
 
 
+    def test_cached_census_ttl_and_refresh(self):
+        from tools import identity as ident
+        calls = []
+        def fake(pid, **kw):
+            calls.append(pid)
+            return [{"type": 155, "y": 192.0, "x": 1.0, "id": 100001}]
+        orig = ident.census
+        try:
+            ident.census = fake
+            r1, ms1 = fsm.cached_census(424242, ttl=10.0)
+            r2, ms2 = fsm.cached_census(424242, ttl=10.0)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(r1, r2)
+            self.assertGreaterEqual(ms1, 0.0)
+            self.assertEqual(ms2, ms1)
+            r3, _ms3 = fsm.cached_census(424242, ttl=-1.0)
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(r3, r1)
+        finally:
+            ident.census = orig
+            fsm._CENSUS_CACHE.clear()
+
 if __name__ == "__main__":
     unittest.main()

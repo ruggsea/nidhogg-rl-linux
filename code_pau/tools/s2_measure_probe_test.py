@@ -64,6 +64,25 @@ class S2ProbeTest(unittest.TestCase):
         self.assertEqual(s["owner_source_n"], {"idchange": 4, "ambiguous": 0, "unknown": 2})
         self.assertEqual(s["owner_mismatch_n"], 1)
         self.assertEqual(s["false_flips"], 1)
+        self.assertEqual(s["false_flips_new_ge400"], 0)
+        self.assertEqual(s["old_threshold_px"], 150)
+        self.assertEqual(s["new_threshold_px"], 400)
+        self.assertEqual(s["old_arrow_detected_n"], 4)
+        self.assertEqual(s["new_arrow_detected_n"], 5)
+        self.assertEqual(s["max_non_arrow_new_top55"], 160)
+
+    def test_summarize_reports_old_150_and_new_400_counts_side_by_side(self):
+        samples = [
+            {"arr_col": "yellow", "arrow_owner": 0, "arrow_owner_src": "unknown",
+             "y": {"1": 192.0, "2": 192.0}, "px": {"yellow": 745, "orange": 450}},
+            {"arr_col": "yellow", "arrow_owner": 0, "arrow_owner_src": "unknown",
+             "y": {"1": 192.0, "2": 192.0}, "px": {"yellow": 745, "orange": 200}},
+        ]
+        s = pr.summarize_room(27, samples)
+        self.assertEqual(s["false_flips"], 2)       # old >=150: both non-arrow 450 and 200
+        self.assertEqual(s["false_flips_new_ge400"], 1)  # new >=400: only 450
+        self.assertEqual(s["max_arrow_top55"], 745)
+        self.assertEqual(s["max_non_arrow_top55"], 450)
         empty = pr.summarize_room(27, [])
         self.assertFalse(empty["reached"])
         self.assertIsNone(empty["min_y"])

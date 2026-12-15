@@ -74,9 +74,9 @@ class LiveMatchEnv:
         return rec
 
     def rebind(self, slot, bindings):
-        from tools import identity as ident
         t = (bindings.get("type_of") or {}).get(slot)
-        cands = [r for r in ident.census(self.pid) if r["type"] == t and 50 <= r["y"] <= 250]
+        rows, _ms = fsm.cached_census(self.pid)
+        cands = [r for r in rows if r["type"] == t and 50 <= r["y"] <= 250]
         if not cands: return None
         r = max(cands, key=lambda x: x["id"])
         if self.ft is None: self.ft = fsm.Fighters(self.pid)
@@ -100,12 +100,12 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor),
                 "learner_slot": int(learner_slot), "outcome": "aborted", "kills_ours": 0,
                 "kills_theirs": 0, "room_transitions": 0, "net_rooms": 0, "duration_s": 0.0,
-                "steps": 0, "read_drops": 1, "return_total": 0.0, "disc_room_sum": 0.0, "mean_loss": None, "room_seq": []}
+                "steps": 0, "read_drops": 1, "rebind_ms": 0.0, "return_total": 0.0, "disc_room_sum": 0.0, "mean_loss": None, "room_seq": []}
 
     last_ids = {sl: f0[sl]["rec"]["id"] for sl in (1, 2)}
     last_recs = {sl: f0[sl]["rec"] for sl in (1, 2)}
     t0, step_dt, cur_room, room_seq, arrow_owner = env.now(), 1.0 / float(step_hz), 29, [29], 0
-    kills_ours = kills_theirs = room_transitions = read_drops = step_idx = 0
+    kills_ours = kills_theirs = room_transitions = read_drops = step_idx = 0; rebind_ms = 0.0
     misses = {1: 0, 2: 0}
     me_hist, opp_hist, ep_trans, losses, prev, return_total, disc_room_sum = [], [], [], [], None, 0.0, 0.0
 
@@ -120,7 +120,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
                 read_drops += 1
                 misses[sl] += 1
                 if misses[sl] in (2, 15, 45) and hasattr(env, "rebind"):
-                    rec = env.rebind(sl, bindings)
+                    t_rb = time.perf_counter(); rec = env.rebind(sl, bindings); rebind_ms += (time.perf_counter() - t_rb) * 1000.0
                     if rec is not None: misses[sl] = 0
             else: misses[sl] = 0
             if rec is not None:
@@ -181,7 +181,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
             "learner_slot": int(learner_slot), "dir_of": {str(k): int(v) for k, v in dir_of.items()}, "outcome": outcome,
             "kills_ours": int(kills_ours), "kills_theirs": int(kills_theirs), "room_transitions": int(room_transitions),
             "net_rooms": int(slots.arena_d(room_seq[-1], dir_of[learner_slot])), "duration_s": round(float(env.now() - t0), 3),
-            "steps": int(step_idx), "read_drops": int(read_drops), "return_total": round(float(return_total), 6),
+            "steps": int(step_idx), "read_drops": int(read_drops), "rebind_ms": round(float(rebind_ms), 3), "return_total": round(float(return_total), 6),
             "disc_room_sum": round(float(disc_room_sum), 9), "mean_loss": round(float(sum(losses) / len(losses)), 6) if losses else None,
             "room_seq": list(room_seq)}
 

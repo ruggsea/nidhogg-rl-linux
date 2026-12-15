@@ -48,6 +48,7 @@ def top55_pixels(frame):
 
 ARROW_BASELINE_PX = 745
 ARROW_THRESHOLD_PX = 150
+ARROW_NEW_PX = s0m.ARROW_MIN_PX
 JUMP_PROOF_Y = 150.0
 
 
@@ -70,7 +71,8 @@ def update_owner(prev_ids, ids, owner, owner_src):
 
 def summarize_room(rm, samples):
     ys, min_by_slot, jump_n = [], {"1": None, "2": None}, {"1": 0, "2": 0}
-    max_arrow = max_non = max_extra = ff = owner_n = owner_mm = same_n = same_ge = 0
+    max_arrow = max_non = max_non_new = max_extra = ff = ff_new = owner_n = owner_mm = same_n = same_ge = 0
+    old_det_n = new_det_n = 0
     src_n = {"idchange": 0, "ambiguous": 0, "unknown": 0}
     for s in samples:
         for slk, v in (s.get("y") or {}).items():
@@ -82,13 +84,19 @@ def summarize_room(rm, samples):
             min_by_slot[slk] = fv if cur is None else min(cur, fv)
             if fv < JUMP_PROOF_Y:
                 jump_n[slk] = jump_n.get(slk, 0) + 1
-        ac = s.get("arr_col")
-        if ac == "yellow":
-            arrow_px, non_px = s["px"]["yellow"], s["px"]["orange"]
-        elif ac == "orange":
-            arrow_px, non_px = s["px"]["orange"], s["px"]["yellow"]
+        yp, op = s["px"]["yellow"], s["px"]["orange"]
+        old_col = ("yellow" if (yp >= ARROW_THRESHOLD_PX and yp >= op)
+                   else "orange" if op >= ARROW_THRESHOLD_PX else None)
+        if old_col == "yellow":
+            arrow_px, non_px = yp, op
+        elif old_col == "orange":
+            arrow_px, non_px = op, yp
         else:
-            arrow_px, non_px = 0, max(s["px"]["yellow"], s["px"]["orange"])
+            arrow_px, non_px = 0, max(yp, op)
+        if old_col:
+            old_det_n += 1
+        if non_px >= ARROW_THRESHOLD_PX:
+            ff += 1
         max_arrow, max_non = max(max_arrow, arrow_px), max(max_non, non_px)
         extra = max(0, arrow_px - ARROW_BASELINE_PX)
         max_extra = max(max_extra, extra)
@@ -96,8 +104,18 @@ def summarize_room(rm, samples):
             same_n += 1
         if extra >= ARROW_THRESHOLD_PX:
             same_ge += 1
-        if non_px >= ARROW_THRESHOLD_PX:
-            ff += 1
+        ac = s.get("arr_col")
+        if ac == "yellow":
+            n_non = op
+        elif ac == "orange":
+            n_non = yp
+        else:
+            n_non = max(yp, op)
+        if ac in ("yellow", "orange"):
+            new_det_n += 1
+        max_non_new = max(max_non_new, n_non)
+        if n_non >= ARROW_NEW_PX:
+            ff_new += 1
         own = s.get("arrow_owner")
         src = s.get("arrow_owner_src", "unknown")
         src_n[src] = src_n.get(src, 0) + 1
@@ -112,8 +130,12 @@ def summarize_room(rm, samples):
             "max_arrow_top55": max_arrow, "max_non_arrow_top55": max_non,
             "max_arrow_extra_top55": max_extra, "arrow_baseline_px": ARROW_BASELINE_PX,
             "same_colour_intrusion_n": same_n, "same_colour_intrusion_ge150_n": same_ge,
+            "old_threshold_px": ARROW_THRESHOLD_PX, "new_threshold_px": ARROW_NEW_PX,
+            "old_arrow_detected_n": old_det_n, "new_arrow_detected_n": new_det_n,
+            "false_flips": ff, "false_flips_new_ge400": ff_new,
+            "max_non_arrow_new_top55": max_non_new,
             "owner_known_n": owner_n, "owner_source_n": src_n,
-            "false_flips": ff, "owner_mismatch_n": owner_mm, "samples": samples}
+            "owner_mismatch_n": owner_mm, "samples": samples}
 
 
 def _wait_frame(fs, sec=3.0):

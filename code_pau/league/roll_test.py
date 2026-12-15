@@ -201,6 +201,8 @@ class RollTest(unittest.TestCase):
         self.assertEqual(env.rebind_calls, [2])
         self.assertEqual(rec["kills_ours"], 1)
         self.assertEqual(rec["read_drops"], 2)
+        self.assertIn("rebind_ms", rec)
+        self.assertGreaterEqual(rec["rebind_ms"], 0.0)
 
     def test_live_match_env_rebind_recovers_invalid_pinned_record(self):
         from tools import identity as ident

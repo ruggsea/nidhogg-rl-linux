@@ -14,7 +14,7 @@ learner code. Resolves `3835740` / `2903709`:
 """
 from __future__ import annotations
 
-import math, os, re, struct
+import math, os, re, struct, time
 
 import nidlinux as n
 import nidstate as s
@@ -282,3 +282,18 @@ def has_ended(room_seq, end_room_slot):
         if seq[i] == 20 and seq[i - 1] in end_room_slot:
             return end_room_slot[seq[i - 1]]
     return "unknown"
+
+
+
+_CENSUS_CACHE = {}
+def cached_census(pid, ttl=0.5):
+    from tools import identity as ident
+    key = (int(pid), id(ident.census))
+    now = time.monotonic()
+    hit = _CENSUS_CACHE.get(key)
+    if hit is None or now - hit[0] > ttl:
+        t0 = time.perf_counter()
+        rows = ident.census(pid)
+        hit = (now, rows, (time.perf_counter() - t0) * 1000.0)
+        _CENSUS_CACHE[key] = hit
+    return hit[1], hit[2]

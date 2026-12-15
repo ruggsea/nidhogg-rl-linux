@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import copy
 import hashlib
+import inspect
 import json
 import os
 import sys
@@ -35,6 +36,34 @@ from league import agent, fsm, league, metrics, reset, roll, slots   # noqa: E40
 from tools import s0_measure as s0m                                    # noqa: E402
 
 REQUIRED_FAULTS = ("blind_mismatch", "slot_not_driven", "false_live", "control_counts_live", "missing_match", "timeout_as_win")
+SCRIPTED_LEARNER_ID = "scripted_learner_v1"
+SCRIPTED_LEARNER_STEP_START = 1  # fixed phase offset vs opponent-per-match step_idx=0; keeps scripts distinct
+
+
+class ScriptedLearner:
+    """Deterministic S2 plumbing learner (registered S2 harness amendment); no learning, no replay writes."""
+    obs_dim = agent.OBS_DIM
+    k = agent.DEFAULT_K
+
+    def __init__(self):
+        self.step = SCRIPTED_LEARNER_STEP_START
+
+    def act(self, stacked_obs, eps=0.0, rng=None):
+        obs = np.asarray(stacked_obs)[-self.obs_dim:]
+        out = slots.scripted_action(obs, self.step)
+        self.step += 1
+        return int(out)
+
+    def train_step(self, *args, **kwargs):
+        return {"loss": 0.0}
+
+    def save(self, path):
+        return None
+
+    def info(self):
+        src = SCRIPTED_LEARNER_ID + "\n" + inspect.getsource(ScriptedLearner)
+        return {"id": SCRIPTED_LEARNER_ID, "sha256": hashlib.sha256(src.encode()).hexdigest(),
+                "step_start": SCRIPTED_LEARNER_STEP_START}
 
 
 class S2Env(roll.LiveMatchEnv):
@@ -99,15 +128,11 @@ class S2Env(roll.LiveMatchEnv):
             self.checks["false_live"] += 1
             png = None
             if paused and fr is not None:
-                if not hasattr(self, "paused_saved"):
-                    self.paused_saved = set()
-                if self.match_idx not in self.paused_saved:
-                    png = os.path.join(self.out_dir, f"paused_m{self.match_idx:02d}.png")
-                    try:
-                        Image.fromarray(np.asarray(fr, dtype=np.uint8)).save(png)
-                        self.paused_saved.add(self.match_idx)
-                    except Exception:
-                        png = None
+                png = os.path.join(self.out_dir, f"paused_m{self.match_idx:02d}_{self.checks['steps_audited']:05d}.png")
+                try:
+                    Image.fromarray(np.asarray(fr, dtype=np.uint8)).save(png)
+                except Exception:
+                    png = None
             if len(self.false_live_examples) < 20:
                 ex = {"match_idx": self.match_idx, "rm": rm, "paused": paused,
                       "live_plain": bool(live_plain), "live": bool(live),
@@ -411,6 +436,20 @@ def verify_s2(raw, fault=None, summary_path=None):
         "forfeit_control_aborted": bool(control_ok),
     }
     passed = bool(all(gates.values()))
+    steps = [int(r.get("steps", 0)) for r in matches]
+    durs = [float(r.get("duration_s", 0.0)) for r in matches]
+    hz = [s / d for s, d in zip(steps, durs) if d > 0.0]
+    rebinds = [float(r.get("rebind_ms", 0.0)) for r in matches]
+    loop_diag = {
+        "steps_total": sum(steps),
+        "steps_mean": round(sum(steps) / len(steps), 2) if steps else 0.0,
+        "steps_min": min(steps) if steps else 0,
+        "steps_max": max(steps) if steps else 0,
+        "hz_mean": round(sum(hz) / len(hz), 3) if hz else 0.0,
+        "read_drops_total": sum(int(r.get("read_drops", 0)) for r in matches),
+        "rebind_ms_total": round(sum(rebinds), 3),
+        "rebind_ms_max": round(max(rebinds), 3) if rebinds else 0.0,
+    }
 
     summary = {
         "total_matches": n,
@@ -431,6 +470,8 @@ def verify_s2(raw, fault=None, summary_path=None):
         "control": control,
         "pool": pool_info,
         "pool_ok": bool(pool_ok),
+        "learner_adapter": data.get("learner_adapter"),
+        "loop_diagnostics": loop_diag,
         "gates": gates,
         "fault_injected": fault,
         "PASS": passed if fault is None else False,
@@ -450,7 +491,7 @@ def verify_s2(raw, fault=None, summary_path=None):
     return summary
 
 
-def run_s2(out_dir, n_matches=50, reuse=False, fault=None, seed=0):
+def run_s2(out_dir, n_matches=50, reuse=False, fault=None, seed=0, learner_kind="scripted"):
     os.makedirs(out_dir, exist_ok=True)
     raw_path = os.path.join(out_dir, "s2_raw.json")
     sum_path = os.path.join(out_dir, "s2_summary.json")
@@ -478,8 +519,10 @@ def run_s2(out_dir, n_matches=50, reuse=False, fault=None, seed=0):
     pool.register_s2_anchor("s2_anchor", anchor_path, created_match=0)
     pool.add_member(league.Opponent(opp_id="s2_frozen", kind="snapshot", path=frozen_path, is_anchor=False, created_match=0))
     rs = reset.ResetSession(env.reset_env, expected_type_of={1: 155, 2: 244}, col_of={1: "yellow", 2: "orange"})
+    learner = ScriptedLearner() if learner_kind == "scripted" else agent.DoubleDQN(seed=seed)
+    adapter = learner.info() if hasattr(learner, "info") else {"id": "double_dqn", "sha256": None}
     try:
-        runner = roll.LeagueRunner(env, rs, disp, out_dir, learner=agent.DoubleDQN(seed=seed), pool=pool,
+        runner = roll.LeagueRunner(env, rs, disp, out_dir, learner=learner, pool=pool,
                                    replay=agent.ReplayBuffer(), alarm_tracker=metrics.AlarmTracker(), seed=seed)
         run_summary = runner.run(n_matches)
         control = run_forfeit_control(env, rs, out_dir)
@@ -493,6 +536,7 @@ def run_s2(out_dir, n_matches=50, reuse=False, fault=None, seed=0):
             "false_live_examples": env.false_live_examples[:20], "control": control,
             "pool": {"anchor_share": pool.anchor_share,
                      "members": [m.opp_id for m in pool.active_members()], "opp_counts": opp_counts},
+            "learner_kind": learner_kind, "learner_adapter": adapter,
             "run_summary": run_summary,
         }
         with open(raw_path, "w") as fh:
@@ -512,8 +556,9 @@ def main():
     r.add_argument("--reuse", action="store_true")
     r.add_argument("--fault", default=None)
     r.add_argument("--seed", type=int, default=0)
+    r.add_argument("--learner", choices=("scripted", "dqn"), default="scripted")
     a = ap.parse_args()
-    run_s2(a.out, n_matches=a.matches, reuse=a.reuse, fault=a.fault, seed=a.seed)
+    run_s2(a.out, n_matches=a.matches, reuse=a.reuse, fault=a.fault, seed=a.seed, learner_kind=a.learner)
 
 
 if __name__ == "__main__":

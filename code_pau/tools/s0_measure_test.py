@@ -5,12 +5,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import numpy as np
 
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if CODE not in sys.path:
     sys.path.insert(0, CODE)
 
-from tools import s0_measure as s0m
+from tools import s0_measure as s0m, s1_measure as s1m
 
 
 def _make_clean_raw():
@@ -188,6 +189,35 @@ class S0MeasureTest(unittest.TestCase):
             s0m.verify_s0(raw3)
         self.assertEqual(cm.exception.code, 1)
 
+
+    def test_arrow_and_dir_live_threshold_400_and_s1_calibration(self):
+        def put(fr, colour, n, row, col):
+            left = int(n)
+            r = row
+            while left > 0:
+                take = min(left, 320 - col)
+                fr[r, col:col + take, :] = colour
+                left -= take
+                r += 1
+        def frame_with(ny, no, y=10, x0=0, w=149):
+            fr = np.zeros((200, 320, 3), dtype=np.uint8)
+            if ny:
+                put(fr, [245, 240, 30], ny, y, x0) if w == 149 else put(fr, [245, 240, 30], ny, y, x0)
+            if no:
+                put(fr, [245, 150, 60], no, y + 20, x0)
+            return fr
+        for n in (150, 151, 165):
+            fr = frame_with(0, n)
+            self.assertEqual(s0m.arrow_and_dir_frame(fr, s0m.ARROW_MIN_PX), (None, None))
+        self.assertEqual(s0m.arrow_and_dir_frame(frame_with(745, 0, x0=0)), ("yellow", -1))
+        self.assertEqual(s0m.arrow_and_dir_frame(frame_with(745, 0, x0=171)), ("yellow", 1))
+        self.assertEqual(s0m.arrow_and_dir_frame(frame_with(745 + 140, 0, x0=0)), ("yellow", -1))
+        # locked S1 base FrameStream keeps the registered >=150 calibration
+        old = s1m.FrameStream.__new__(s1m.FrameStream)
+        old.frame = frame_with(165, 0)
+        self.assertEqual(old.arrow_and_dir()[0], "yellow")
+        old.frame = frame_with(745, 0, x0=0)
+        self.assertEqual(old.arrow_and_dir(), ("yellow", -1))
 
 if __name__ == "__main__":
     unittest.main()

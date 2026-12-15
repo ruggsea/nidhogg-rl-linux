@@ -109,6 +109,11 @@ class S2MeasureTest(unittest.TestCase):
                                            "forfeit_control_aborted"})
         self.assertTrue(all(s["gates"].values()))
         self.assertTrue(s["PASS"])
+        self.assertEqual(s["loop_diagnostics"]["steps_total"], 25000)
+        self.assertEqual(s["loop_diagnostics"]["steps_mean"], 500.0)
+        self.assertEqual(s["loop_diagnostics"]["read_drops_total"], 0)
+        self.assertEqual(s["loop_diagnostics"]["rebind_ms_total"], 0.0)
+        self.assertIn("learner_adapter", s)
 
     def test_one_timeout_with_no_banner_agrees_when_decided_matches_remain(self):
         raw = _synthetic_raw(force_timeout_one=True)
@@ -150,6 +155,54 @@ class S2MeasureTest(unittest.TestCase):
                 disk = json.load(fh)
             self.assertFalse(disk["PASS"])
             self.assertFalse(disk["gates"]["blind_event_agreement_50_of_50"])
+
+    def test_no_s2_action_maps_to_escape(self):
+        for sl in (1, 2):
+            for a in range(len(s2m.slots.ACTIONS)):
+                for d in (-1, 1):
+                    keys, _imp = s2m.slots.action_keys(sl, a, d)
+                    self.assertNotIn("Escape", keys)
+
+    def test_scripted_learner_deterministic_adapter_and_distinct_from_scripted_opponent(self):
+        obs = s2m.slots.canonical_obs(1, 1, {"x": 800.0, "y": 192.0, "facing": 1.0},
+                                      {"x": 1000.0, "y": 192.0, "facing": -1.0}, room_idx=29)
+        stacked = np.tile(obs, s2m.agent.DEFAULT_K).astype(np.float32)
+        a, b = s2m.ScriptedLearner(), s2m.ScriptedLearner()
+        sa = [a.act(stacked) for _ in range(24)]
+        sb = [b.act(stacked) for _ in range(24)]
+        self.assertEqual(sa, sb)
+        self.assertEqual(a.info()["id"], s2m.SCRIPTED_LEARNER_ID)
+        self.assertEqual(len(a.info()["sha256"]), 64)
+        self.assertEqual(a.train_step(), {"loss": 0.0})
+        self.assertIsNone(a.save("/tmp/unused.npz"))
+        opp = [s2m.slots.scripted_action(obs, i) for i in range(24)]
+        self.assertNotEqual(sa, opp)
+
+    def test_audit_live_real_pause_fixture_fires_and_saves_png(self):
+        pause = np.full((200, 320, 3), [34, 3, 3], dtype=np.uint8)
+        pause[55:144, 80:240, :] = 0
+        pause[62:76:3, 130:190:2, :] = 255
+        pause[90:97, 85:235, :] = 30
+        self.assertTrue(s2m.reset.pause_menu_open(pause))
+        class _FS:
+            def __init__(self, fr): self.frame = fr
+        with tempfile.TemporaryDirectory() as td:
+            env = s2m.S2Env.__new__(s2m.S2Env)
+            env.out_dir, env.match_idx, env.fs = td, 4, _FS(pause)
+            env.false_live_examples = []
+            env.checks = {"steps_audited": 0, "false_live": 0, "paused_steps": 0, "non_arena_steps": 0}
+            env._audit_live(29, {1: {"alive": True}, 2: {"alive": True}})
+            self.assertEqual((env.checks["false_live"], env.checks["paused_steps"]), (1, 1))
+            pngs = [f for f in os.listdir(td) if f.startswith("paused_m04_") and f.endswith(".png")]
+            self.assertEqual(len(pngs), 1)
+            self.assertEqual(env.false_live_examples[-1].get("paused_png"), pngs[0])
+
+    def test_summary_records_learner_adapter(self):
+        raw = _synthetic_raw()
+        raw["learner_adapter"] = {"id": s2m.SCRIPTED_LEARNER_ID, "sha256": "a" * 64, "step_start": 1}
+        s = s2m.verify_s2(raw)
+        self.assertEqual(s["learner_adapter"], raw["learner_adapter"])
+        self.assertTrue(s["PASS"])
 
     def test_env_blind_label_written_before_event_record_and_agrees(self):
         class _FS:
@@ -218,7 +271,7 @@ class S2MeasureTest(unittest.TestCase):
             with mock.patch.object(s2m.reset, "pause_menu_open", lambda _fr: True):
                 env._audit_live(29, alive)
             self.assertEqual((env.checks["false_live"], env.checks["paused_steps"]), (1, 1))
-            self.assertTrue(os.path.exists(os.path.join(td, "paused_m00.png")))
+            self.assertEqual(len([f for f in os.listdir(td) if f.startswith("paused_m00_") and f.endswith(".png")]), 1)
             self.assertEqual(env.false_live_examples[-1]["rm"], 29)
             self.assertTrue(env.false_live_examples[-1]["live_plain"])
             self.assertFalse(env.false_live_examples[-1]["live"])
