@@ -231,6 +231,56 @@ class RollTest(unittest.TestCase):
         finally:
             fsm.s.regions, fsm.n.memory_many, fsm.n.memory, ident.census = orig_reg, orig_mm, orig_mem, orig_census
 
+    def test_identity_find_type_near_local_window(self):
+        import struct
+        from tools import identity as ident
+        pid = 5150
+        buf = bytearray(0x1000)
+        def put(off, typ, rid, x, y):
+            struct.pack_into("<I", buf, off + 0xB4, rid)
+            struct.pack_into("<I", buf, off + 0xB8, typ)
+            struct.pack_into("<ff", buf, off + 0xEC, x, y)
+        put(0x0, 155, 100010, 937.0, 192.0)
+        put(0x200, 244, 100020, 1063.0, 192.0)
+        put(0x400, 155, 100030, 937.0, 300.0)   # wrong y band
+        put(0x600, 155, 100040, 950.0, 190.0)
+        orig_reg, orig_mem = ident.s.regions, ident.n.memory
+        ident.s.regions = lambda _p: [(0, 0x1000)]
+        ident.n.memory = lambda _p, a, sz, _t: bytes(buf[a:a + sz])
+        try:
+            out = ident.find_type_near(pid, 0x200, 155)
+            self.assertEqual([r["id"] for r in out], [100010, 100040])
+            self.assertEqual(out[1]["addr"], 0x600)
+        finally:
+            ident.s.regions, ident.n.memory = orig_reg, orig_mem
+
+    def test_live_match_env_rebind_prefers_local_scan_over_census(self):
+        from tools import identity as ident
+        class _FT:
+            def __init__(self):
+                self.pinned = {1: {"addr": 0x1000, "id": 100000, "type": 155, "body_addr": None}}
+                self.bound = []
+            def pin(self, sl, addr, rid, typ):
+                self.pinned[sl] = {"addr": addr, "id": rid, "type": typ, "body_addr": None}
+            def bind_bodies(self, slots=None):
+                self.bound = list(slots or (1, 2))
+                self.pinned[1]["body_addr"] = 0x7000
+                return {1: 0x7000}
+            def read(self):
+                return {1: {"rec": {"addr": 0x6000, "id": 100010, "type": 155, "facing": -1.0}}}
+        env = roll.LiveMatchEnv.__new__(roll.LiveMatchEnv)
+        env.pid, env.ft = 99, _FT()
+        orig_local, orig_census = ident.find_type_near, ident.census
+        ident.find_type_near = lambda _p, old, t: [{"addr": 0x6000, "id": 100010, "type": 155, "x": 937.0, "y": 192.0}]
+        ident.census = lambda *a, **k: (_ for _ in ()).throw(AssertionError("full census called"))
+        try:
+            rec = env.rebind(1, {"type_of": {1: 155, 2: 244}})
+            self.assertEqual(rec["id"], 100010)
+            self.assertEqual(env.ft.pinned[1]["addr"], 0x6000)
+            self.assertEqual(env.ft.bound, [1])
+        finally:
+            ident.find_type_near, ident.census = orig_local, orig_census
+
     def test_aborted_forfeit_never_trains_or_counts_as_win(self):
         # Room jumps 29 -> 20 directly (forfeit/abort, never entered end_room 26/32).
         env = MockMatchEnv(script=[{"room": 29}, {"room": 20}])

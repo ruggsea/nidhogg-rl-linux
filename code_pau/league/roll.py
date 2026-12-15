@@ -74,9 +74,11 @@ class LiveMatchEnv:
         return rec
 
     def rebind(self, slot, bindings):
-        t = (bindings.get("type_of") or {}).get(slot)
-        rows, _ms = fsm.cached_census(self.pid)
-        cands = [r for r in rows if r["type"] == t and 50 <= r["y"] <= 250]
+        from tools import identity as ident; t = (bindings.get("type_of") or {}).get(slot)
+        old = (self.ft.pinned.get(slot) or {}).get("addr") if self.ft is not None else None
+        cands = ident.find_type_near(self.pid, old, t) if old else []
+        if not cands:
+            cands = [r for r in fsm.cached_census(self.pid, ttl=2.0)[0] if r["type"] == t and 50 <= r["y"] <= 250]
         if not cands: return None
         r = max(cands, key=lambda x: x["id"])
         if self.ft is None: self.ft = fsm.Fighters(self.pid)
@@ -97,8 +99,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
     f0 = env.read_fighters(bindings)
     if not all(sl in f0 and f0[sl].get("rec") is not None for sl in (1, 2)):
         dispatcher.release_all()
-        return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor),
-                "learner_slot": int(learner_slot), "outcome": "aborted", "kills_ours": 0,
+        return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor), "learner_slot": int(learner_slot), "outcome": "aborted", "kills_ours": 0,
                 "kills_theirs": 0, "room_transitions": 0, "net_rooms": 0, "duration_s": 0.0,
                 "steps": 0, "read_drops": 1, "rebind_ms": 0.0, "return_total": 0.0, "disc_room_sum": 0.0, "mean_loss": None, "room_seq": []}
 
@@ -154,8 +155,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
             return_total += reward
             disc_room_sum += (gamma ** prev["step_idx"]) * r_room
             if train and replay is not None and outcome != "aborted":
-                ep_trans.append((episode_id, prev["step_idx"], prev["room"], prev["obs"], prev["action"],
-                                 reward, obs_me, done, learner_slot, opp.opp_id))
+                ep_trans.append((episode_id, prev["step_idx"], prev["room"], prev["obs"], prev["action"], reward, obs_me, done, learner_slot, opp.opp_id))
         if done:
             dispatcher.release_all()
             if train and replay is not None and outcome != "aborted":

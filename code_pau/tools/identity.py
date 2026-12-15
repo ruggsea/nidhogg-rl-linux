@@ -19,6 +19,7 @@ exactly two plausible instances (a new process, or a list that changed under us)
 """
 from __future__ import annotations
 
+import os
 import struct
 import time
 
@@ -123,6 +124,39 @@ def plausible(pid, rec):
 def plausible_instances(pid, type_ptr):
     """The instances of one object definition that pass `plausible`."""
     return [i for i in s.instances_of_type(pid, type_ptr) if plausible(pid, i["rec"])]
+
+
+def find_type_near(pid, near_addr, type_word, span=0x200000):
+    """Fast local scan for live records of `type_word` within +-`span` of `near_addr`."""
+    import numpy as np
+    regs = [r for r in s.regions(pid) if r[0] <= int(near_addr) < r[1]]
+    ra, rb = regs[0] if regs else (0, 1 << 40)
+    lo = max(ra, int(near_addr) - span) & ~0xFFF
+    hi = min(rb, int(near_addr) + span + 0xFFF) & ~0xFFF
+    if hi <= lo:
+        return []
+    tmp = f"/tmp/id_near_{pid}.bin"
+    raw = n.memory(pid, lo, hi - lo, tmp)
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    if not raw or len(raw) < REC:
+        return []
+    u = np.frombuffer(raw[:len(raw) // 4 * 4], "<u4")
+    k = 0xB8 // 4 + 2
+    if len(u) < k:
+        return []
+    idx = np.arange(0, len(u) - k, 0x200 // 4)
+    objs, ids = u[idx + 0xB8 // 4], u[idx + 0xB4 // 4]
+    xs = u[idx + 0xEC // 4].view("<f4")
+    ys = u[idx + 0xF0 // 4].view("<f4")
+    out = []
+    for j in np.nonzero(objs == int(type_word))[0]:
+        rid, x, y = int(ids[j]), float(xs[j]), float(ys[j])
+        if 90000 <= rid <= 200000 and 0.0 <= x <= 1943.0 and 50.0 <= y <= 250.0:
+            out.append({"addr": lo + int(idx[j]) * 4, "id": rid, "type": int(type_word), "x": x, "y": y})
+    return out
 
 
 def census(pid, types=(155, 244)):
