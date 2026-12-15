@@ -1,0 +1,41 @@
+"""Offline unit tests for tools/s2_measure_probe.py helpers."""
+import unittest
+import numpy as np
+
+from tools import s2_measure_probe as pr
+
+
+class S2ProbeTest(unittest.TestCase):
+    def test_top55_pixels_counts_yellow_and_orange_only_in_rows_0_to_54(self):
+        fr = np.zeros((200, 320, 3), dtype=np.uint8)
+        fr[0:5, 10:13] = [245, 240, 30]
+        fr[10:12, 20:25] = [240, 150, 60]
+        fr[60:70, 0:320] = [245, 240, 30]
+        self.assertEqual(pr.top55_pixels(fr), (15, 10))
+        self.assertEqual(pr.top55_pixels(None), (0, 0))
+
+    def test_summarize_room_min_y_non_arrow_px_and_false_flips(self):
+        samples = [
+            {"arr_col": "yellow", "arr_dir": 1, "arrow_owner": 1,
+             "y": {"1": 120.0, "2": 192.0}, "px": {"yellow": 700, "orange": 0}},
+            {"arr_col": "orange", "arr_dir": -1, "arrow_owner": 1,
+             "y": {"1": 140.0, "2": 115.0}, "px": {"yellow": 0, "orange": 50}},
+            {"arr_col": None, "arr_dir": None, "arrow_owner": 0,
+             "y": {"1": None, "2": 150.0}, "px": {"yellow": 3, "orange": 4}},
+        ]
+        s = pr.summarize_room(30, samples)
+        self.assertTrue(s["reached"])
+        self.assertEqual(s["samples_n"], 3)
+        self.assertEqual(s["min_y"], 115.0)
+        self.assertEqual(s["max_arrow_top55"], 700)
+        self.assertEqual(s["max_non_arrow_top55"], 4)
+        self.assertEqual(s["owner_known_n"], 2)
+        self.assertEqual(s["false_flips"], 1)
+        empty = pr.summarize_room(27, [])
+        self.assertFalse(empty["reached"])
+        self.assertIsNone(empty["min_y"])
+        self.assertEqual(empty["max_non_arrow_top55"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
