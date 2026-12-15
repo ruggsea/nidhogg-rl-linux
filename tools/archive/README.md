@@ -32,3 +32,30 @@ Kept in `tools/` (`13` `.py` files, all verified with active/protected/claim/doc
 * Active docs / `state/` / transitive callers (`6`): `game_rounds_forfeit.py` (`docs/STATE.md:24,72,166`), `game_linux.py` (imported by `tools/game_rounds_forfeit.py`), `nidmem_room.py` (imported by `tools/game_{linux,rounds_forfeit}.py`, `tools/plan02_room_watch.py`, `tools/plan03_live_fit.py`, `state/_patch_bind_fix.py`, `state/i1_ready_nav.py`, cited `LIMITATIONS.md`), `plan02_room_watch.py` (`docs/STATE.md:166`, `LIMITATIONS.md:103`), `cycle_report.py` (`results/README.md:52`), `drawn_reads_guard.py` (`DECISIONS.md:705`, `LIMITATIONS.md:305`).
 
 Nothing was deleted; recover any file with `git mv`.
+
+## Batch 4 (18 files, `2,675` lines) — zero-caller pre-league root/state scripts & duplicate root tool
+
+Verified zero active callers/imports across `code_pau/`, `docs/`, `state/`, `scripts/`, `tools/`, `bin/`, `loop/`, `*.py`, `*.sh`, `state/claims.jsonl`, `DECISIONS.md`, `LIMITATIONS.md` (excluding `docs/history/`):
+
+| file | lines | sha256 | why retired |
+|---|---:|---|---|
+| `export_session.py` (root `tools/` duplicate) | 89 | `6d9a46b50709c8de413061fdf105cb0c5b9efd371c5f5657f47e3265e2031d91` | byte-identical duplicate of upstream `code_pau/tools/export_session.py`; zero callers |
+| `root_scripts/findstate.py` | 150 | `60c43b27a7690f96066d0c0d9b7c27f4a3e70cf9169f0d7e4c82fbb2dc9bc706` | Mac-era memory hunt; byte-identical copy in `legacy/superseded/findstate.py`; zero active callers |
+| `root_scripts/hunt_live.py` | 159 | `85ed7630b25b81b54ae82b1b76f3f62ea80b2f5854b36740ff823b7dc4c19269` | Mac-era hunt; byte-identical copy in `legacy/superseded/hunt_live.py`; zero active callers |
+| `root_scripts/hunt_paused.py` | 134 | `92a60cc1ecec0f13ca8d8156c40c65ba4928e980522ddfd2d5ef0c24325e3929` | Mac-era hunt; byte-identical copy in `legacy/superseded/hunt_paused.py`; zero active callers |
+| `root_scripts/pokehunt.py` | 147 | `0b922c8ebabf4388bf1545139a5d0a901fb62ec61b8cb4025f48eca19caf4907` | Mac-era hunt helper; byte-identical copy in `legacy/superseded/pokehunt.py`; zero active callers |
+| `root_scripts/plot_progress.py` | 77 | `315d6edd31f6b04353930dc91f76c45a8f690d90f7c0d2f449ad7538e62e5f06` | Mac-era trainer plot; byte-identical copy in `legacy/superseded/plot_progress.py`; zero active callers |
+| `root_scripts/video_build.py` | 313 | `cf32a7410d2d3b5a0762102de41f87392be59662147ad6100e61900d7a75fd35` | Mac-era demo video builder; byte-identical copy in `legacy/macos_era/video_build.py`; zero active callers |
+| `root_scripts/video_tmstyle.py` | 287 | `70284989af78712d5ae8c8727f53a152295fc53d7f4ff3625df41ff680b92a0b` | Mac-era video style helper; byte-identical copy in `legacy/macos_era/video_tmstyle.py`; zero active callers |
+| `root_scripts/agent_play.py` | 140 | `99c8d154751ef44698e26c5943e6444a6a1a061517e108543af58a7d3c1182db` | Mac-era GA demo entry; zero active callers (kept root `agent.py`/`nav.py` for protected `train_state.py:350,816` imports) |
+| `state_scripts/_patch_align_gates.py` | 52 | `33d0bb71c4f8d98e555e55421d5881ea7bbdad09e19c9e419c42720645748874` | Nov 27 one-off patch; zero callers |
+| `state_scripts/_patch_bind_fix.py` | 217 | `a9ae2a9019c7f135558fb61da54e888e689a912d8d77a4d2b561376f64b9f00e` | Nov 27 one-off patch; zero callers |
+| `state_scripts/_patch_dosefix_v5l.py` | 228 | `63f2397abb28d06843b5ce260da8ff05dea8bdb4f3e34e5543ce8dd9031c99bf` | Nov 27 one-off patch (`v5l`); zero callers |
+| `state_scripts/_patch_dosefix_v5m.py` | 207 | `d544e693bcbbd722a44a828f9896f1ba6055792525745d709b6462445da2da0f` | Nov 27 one-off patch (`v5m`); zero callers |
+| `state_scripts/_patch_dosefix_v5n.py` | 108 | `846621c9669674d4aebec5c812285230378bebf278bf406f2d21ce9553863b35` | Nov 27 one-off patch (`v5n`); zero callers |
+| `state_scripts/_patch_dosefix_v5q.py` | 98 | `470c07de0f1e85387838fca76c50a7029fb0ff6320f6bd7520b378198871970d` | Nov 27 one-off patch (`v5q`); zero callers |
+| `state_scripts/_patch_orange_park.py` | 161 | `8365af49eef6e0c5f0674ba951035d5b804179d4b79d31e5a96414ca798870c9` | Nov 27 one-off patch; zero callers |
+| `state_scripts/attest_loop.py` | 61 | `47e27eadbd4524a72a2cb588597417d9bb14a628cf8d267c33ea9bb6bdf422a7` | Nov 9 attest loop; zero callers |
+| `state_scripts/tally_read_pau86.py` | 136 | `f83f6d3e3a6bdb2e9ecacb3b213ada3cc580ebe09e88621843df894d189e785c` | Nov 26 tally reader; zero callers |
+
+Kept in root `tools/` (`12` `.py` files): upstream/core (`check_env.py`, `claim.py`, `doctor.py`, `plan.py`), claim-cited (`round_reward.py`, `plan03_live_fit.py`), and active-doc/`state/`/import-chain referenced (`game_rounds_forfeit.py`, `game_linux.py`, `nidmem_room.py`, `plan02_room_watch.py`, `cycle_report.py`, `drawn_reads_guard.py`).
