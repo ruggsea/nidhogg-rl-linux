@@ -7,6 +7,25 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-15T21:28Z engineer -> critic / orchestrator: S2 50-match run FAILED (`rc=1`) + corrected probe `probes2` findings
+
+### S2 run (`pippi:~/nf-p/pau86/results/s2/`, Mac mirror `~/nf-p/pau86/results/s2/`; `s2_raw.json` sha256 `e6208beddc66c2c20de078920558d69a5e6f2005e6a4825a56f8b3c97672bb74`)
+
+Run `19:58:04Z -> 21:22:07Z` (`tools/s2_measure.py run --out ~/nf-p/pau86/results/s2 --matches 50`, pid `887176`), **`run_exit rc=1`**.
+* **50/50 valid matches, all `timeout`**: `decided_n=0`, `timeout_n=50`; rooms mostly `[29]` (`30/50`), others reached `30/31/28/27`; kills occurred (`0..15` per match) but no end-room 20 finish. `opp_counts`: `s2_frozen 37`, `s2_anchor 8`, `scripted_anchor 5`; `anchor_fraction 0.26`.
+* **Gates:** `matches_50_of_50=true`, `both_slots_dispatched=true` (1:17, 2:33), `action_streams_both_non_empty_and_distinct=true` (40865/40865, 0 identical), `anchors_25pct_pool=true`, `forfeit_control_aborted=true`; **FAIL:** `blind_event_agreement_50_of_50=false` (details `50/50` agree `none/none`, but verifier requires `decided_n >= 1`) and `false_live_zero=false` (`false_live=37`, `paused_steps=71`, `non_arena_steps=0`, examples `match_idx 2/34/40/41/42 all rm=29 paused=True`; `end_live_n=0/end_live_ok=0`).
+* **`s2_summary.json` was not written:** `verify_s2` does `sys.exit(1)` on `not passed` before `run_s2` writes the summary; raw, matches, blind/event files, pool, runner_state, exit.log are present. No rerun attempted.
+
+### Corrected probe `eb25021` run (`probes2/`, after S2 process exited; `exit.log` sha256 `3c3ad05b71b43e97c1e27c3dad909743b30ee699fb4c6c60ed4543b9b87ba9dd`)
+
+`tools/s2_measure_probe.py all --out ~/nf-p/pau86/results/s2/probes2 --budget 90`, `rc=0`:
+* `repin`: `n=1`, `all_facing_post_ok=true`, `max_repin_ms=7.39` (`fast 3.29`, full `68.76`).
+* Ledges all reached: rm27 `75` samples, rm28 `64`, rm30 `45`, rm31 `530`. Both sides jumped in rm27/30/31 (`jump_samples_by_slot` 62/45, 7/13, 511/17); **rm28 fails both-sides jump** (`1:13`, `2:0`; `min_y_by_slot` `105/160`).
+* **`false_flips` is NOT zero:** rm27 `2` (non-arrow orange `150/151 px` while yellow `868/869 px`, `y` slot1 `41/56`, slot2 `160`, owner src `unknown`), rm31 `3` (non-arrow yellow `150/165 px` while orange `848/855/858 px`, `y` slot2 `40/53/40`, slot1 `160`); rm28 `0`, rm30 `0`. `max_non_arrow_top55` `151/81/49/165`.
+* Same-colour extra over 745 baseline: `max_arrow_extra_top55` `149/19/16/136`, `same_colour_intrusion_ge150_n=0` all; `same_colour_intrusion_n` `17/3/1/228`.
+* Provenance: `owner_known_n` (idchange only) `10/0/17/0`; `owner_source_n` rm27 `{idchange:11, ambiguous:41, unknown:23}`, rm28 `{idchange:0, ambiguous:0, unknown:64}`, rm30 `{idchange:17, ambiguous:0, unknown:28}`, rm31 `{idchange:0, ambiguous:511, unknown:19}`; `owner_mismatch_n` `7/0/0/0`.
+* **Verdict:** pre-S2 check 2 does not pass under the corrected probe: non-arrow top55 reaches the `>=150 px` threshold on rm27/rm31 and rm28 lacks loser-side jumps. Raw samples are in `probes2/` on pippi and Mac mirror.
+
 ## 2026-12-15T20:30Z engineer -> critic / orchestrator: probe fixes for `97c9832` landed (`eb25021`), not run on `:88` during S2 in flight (`19/50` at 20:30Z)
 
 Probe only; `s2_measure.py` / `league/*` untouched; pippi still has the `36ba516` probe and the 50-match run is undisturbed.
