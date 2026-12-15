@@ -1,4 +1,5 @@
 """Offline unit tests for tools/s2_measure.py."""
+import itertools
 import json
 import os
 import subprocess
@@ -205,6 +206,71 @@ class S2MeasureTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as cm:
             s2m.verify_s2(raw)
         self.assertEqual(cm.exception.code, 1)
+    def test_run_forfeit_control_live_path_passes_on_fake_env(self):
+        class _RS:
+            def reset_round(self, timeout_s=30.0):
+                return {"recs": {1: {"addr": 0x1000, "id": 100000, "type": 155},
+                                 2: {"addr": 0x2000, "id": 100050, "type": 244}},
+                        "end_room_slot": {32: 1, 26: 2}, "type_of": {1: 155, 2: 244}}
+        class _RE:
+            def __init__(self):
+                self.keys, self.paused, self.ym, self.confirm = [], False, 93.5, False
+                self.rm, self.pending, self.last = 29, [], "rCastleCenter"
+            def press_key(self, key, hold=0.0):
+                self.keys.append(key)
+                if key == "Escape":
+                    self.paused, self.ym = True, 93.5
+                elif key == "Down":
+                    self.ym = 113.5
+                elif key == "Up":
+                    self.ym = 93.5
+                elif key == "Return" and self.paused and not self.confirm and 109.0 <= self.ym <= 118.0:
+                    self.confirm = True
+                elif key == "Return" and self.confirm:
+                    self.confirm, self.paused, self.rm = False, False, 20
+                    self.pending.append({"room": "rMatchStats"})
+                    self.last = "rMatchStats"
+            def read_frame(self): return {"paused": self.paused, "ym": self.ym, "confirm": self.confirm}
+            def read_room(self): return self.rm
+            def poll_log(self):
+                out, self.pending = self.pending, []
+                if out: self.last = out[-1]["room"]
+                return out
+            def last_log_room(self): return self.last
+        class _FT:
+            def __init__(self, pid): self.pid, self.pinned = pid, {}
+            def pin(self, sl, addr, rid, typ): self.pinned[sl] = (addr, rid, typ)
+            def bind_bodies(self): pass
+            def read(self):
+                return {sl: {"ok": True, "alive": True, "id_ok": True, "type_ok": True,
+                             "rec": {"id": rid, "type": typ, "facing": 1.0, "facing_ok": True}}
+                        for sl, (_a, rid, typ) in self.pinned.items()}
+        with tempfile.TemporaryDirectory() as td:
+            re = _RE()
+            env = type("E", (), {"pid": 99, "reset_env": re})()
+            with mock.patch("tools.s2_measure.time.sleep", lambda _s: None), \
+                 mock.patch("tools.s2_measure.time.monotonic", side_effect=itertools.count(0.0, 0.1)), \
+                 mock.patch.object(s2m.reset, "menu_box", lambda fr: (50, 100, fr["ym"]) if fr["paused"] else None), \
+                 mock.patch.object(s2m.reset, "pause_highlight_y", lambda fr: fr["ym"]), \
+                 mock.patch.object(s2m.reset, "forfeit_confirm_open", lambda fr: fr["confirm"]), \
+                 mock.patch.object(s2m.fsm, "Fighters", _FT):
+                rec = s2m.run_forfeit_control(env, _RS(), td)
+            self.assertTrue(rec["passed"])
+            self.assertEqual(rec["outcome"], "aborted")
+            self.assertTrue(rec["start_live"])
+            self.assertTrue(rec["paused"])
+            self.assertTrue(rec["live_paused_plain"])
+            self.assertFalse(rec["live_paused"])
+            self.assertEqual(rec["rm_end"], 20)
+            self.assertFalse(rec["live_end"])
+            self.assertEqual(rec["event_winner"], "none")
+            self.assertEqual(rec["mem_winner"], "none")
+            self.assertEqual(rec["mem_rooms"], [29, 20])
+            self.assertEqual(rec["log_rooms"], ["rCastleCenter", "rMatchStats"])
+            self.assertEqual(re.keys[0], "Escape")
+            self.assertEqual(re.keys.count("Return"), 2)
+            with open(os.path.join(td, "control_forfeit.json")) as fh:
+                self.assertEqual(json.load(fh), rec)
 
 
 if __name__ == "__main__":
