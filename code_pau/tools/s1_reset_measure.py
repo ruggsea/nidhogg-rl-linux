@@ -82,18 +82,17 @@ def _stage_off_center(pid, env, fs, bindings):
     for sl in (1, 2):
         r = bindings["recs"][sl]
         ft.pin(sl, r["addr"], r["id"], r["type"])
-    t_st = time.monotonic()
-    held_rk = None
-    last_j, last_a, last_x = time.monotonic(), 0.0, None
+    def send(cmd):
+        fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, cmd); fsm.n._wait_idle(pid, 1.0)
+    t_st = time.monotonic(); held_rk = None; last_j = last_a = t_st; last_x = None
+    arrow_seq, last_arrow, alive_prev = [], None, None
+    attacks = jumps = deaths = 0; samples = []; t_trace = t_st
     try:
-        fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"kd {lk['right']}"); fsm.n._wait_idle(pid, 1.0)
-        while time.monotonic() - t_st < 35.0:
-            env.poll_log()
-            rm = env.read_room()
-            if rm in (28, 30):
-                return rm
-            st = ft.read()
-            rl, rr = st[left_sl]["rec"], st[right_sl]["rec"]
+        send(f"kd {lk['right']}")
+        while time.monotonic() - t_st < 40.0:
+            env.poll_log(); rm = env.read_room()
+            if rm in (28, 30): return rm
+            st = ft.read(); rl, rr = st[left_sl]["rec"], st[right_sl]["rec"]
             if rr is None:
                 from tools import identity as ident
                 pin = ft.pinned[right_sl].get("addr") or 0
@@ -107,27 +106,45 @@ def _stage_off_center(pid, env, fs, bindings):
                     ft.pin(right_sl, nr["addr"], nr["id"], nr["type"]); rr = nr
             if rr and rr["id"] != ft.pinned[right_sl]["id"]:
                 ft.pin(right_sl, rr["addr"], rr["id"], rr["type"])
-            # Loser holds high guard near winner so standing attack hits torso, walks right if trailing >160 px.
+            alive = (st[left_sl].get("alive"), st[right_sl].get("alive"))
+            if alive_prev is not None and alive != alive_prev: deaths += 1
+            alive_prev = alive
+            arrow_col, arrow_dir = fs.arrow_and_dir()
+            if arrow_col != last_arrow:
+                arrow_seq.append([round(time.monotonic() - t_st, 2), arrow_col, arrow_dir]); last_arrow = arrow_col
+            if time.monotonic() - t_trace >= 1.0:
+                samples.append([round(time.monotonic() - t_st, 1), rm, rl and round(rl["x"], 1), rl and round(rl["y"], 1), rr and round(rr["x"], 1), rr and round(rr["y"], 1), alive, arrow_col, held_rk])
+                t_trace = time.monotonic()
+            if arrow_col == env.col_of[right_sl] and rr:
+                print(f"STAGE_ARROW_RIGHT {round(time.monotonic() - t_st, 2)} rm={rm}", flush=True)
+                send(f"ku {lk['right']}\n" + (f"ku {held_rk}\n" if held_rk else "") + f"kd {rk['left']}\nkd {lk['left']}")
+                t_l = time.monotonic(); last_j2 = t_l
+                while time.monotonic() - t_l < 25.0:
+                    rm = env.read_room()
+                    if rm in (28, 30): return rm
+                    if time.monotonic() - last_j2 > 0.85:
+                        send(f"kd {rk['jump']}\nkd {lk['jump']}"); time.sleep(0.08); send(f"ku {rk['jump']}\nku {lk['jump']}"); last_j2 = time.monotonic()
+                    time.sleep(0.08)
+                return env.read_room()
             want_rk = rk["right"] if (rl and rr and (rl["x"] - rr["x"]) > 160.0) else rk["up"]
             if held_rk != want_rk:
-                batch = ([f"ku {held_rk}"] if held_rk else []) + [f"kd {want_rk}"]
-                fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, "\n".join(batch)); fsm.n._wait_idle(pid, 1.0)
-                held_rk = want_rk
+                send((f"ku {held_rk}\n" if held_rk else "") + f"kd {want_rk}"); held_rk = want_rk
             if rl and rr and abs(rr["x"] - rl["x"]) < 80.0 and time.monotonic() - last_a > 0.22:
-                fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"kd {lk['attack']}")
-                fsm.n._wait_idle(pid, 1.0); time.sleep(0.08)
-                fsm.n._send(pid, f"ku {lk['attack']}"); fsm.n._wait_idle(pid, 1.0)
-                last_a = time.monotonic()
+                send(f"kd {lk['attack']}"); time.sleep(0.08); send(f"ku {lk['attack']}"); last_a = time.monotonic(); attacks += 1
             if rl and (time.monotonic() - last_j > 0.85 or (last_x is not None and abs(rl["x"] - last_x) < 2.0 and time.monotonic() - last_j > 0.5)):
-                fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"kd {lk['jump']}")
-                fsm.n._wait_idle(pid, 1.0); time.sleep(0.10)
-                fsm.n._send(pid, f"ku {lk['jump']}"); fsm.n._wait_idle(pid, 1.0)
-                last_j = time.monotonic()
+                send(f"kd {lk['jump']}"); time.sleep(0.10); send(f"ku {lk['jump']}"); last_j = time.monotonic(); jumps += 1
             last_x = rl["x"] if rl else last_x
             time.sleep(0.10)
     finally:
         _release_all(pid)
-    return env.read_room()
+    rm = env.read_room(); png = f"/tmp/stage_fail_{pid}_{int(time.time())}.png"
+    try:
+        from PIL import Image
+        Image.fromarray(env.read_frame().astype("uint8")).save(png)
+    except Exception: png = None
+    diag = {"elapsed_s": round(time.monotonic() - t_st, 2), "room": rm, "last_log_room": env.last_log_room(), "png": png, "left_sl": left_sl, "right_sl": right_sl, "attacks": attacks, "jumps": jumps, "deaths": deaths, "arrow_seq": arrow_seq, "samples": samples[-30:]}
+    print("STAGE_FAIL", json.dumps(diag), flush=True)
+    return rm
 
 
 def stage_starting_state(state, pid, env, fs, sess, bindings):
@@ -167,6 +184,7 @@ def stage_starting_state(state, pid, env, fs, sess, bindings):
             env.poll_log()
             if rm in (27, 28, 30, 31):
                 return bindings, {"start_room": rm, "start_box": False, "start_log_room": env.last_log_room()}
+            raise RuntimeError(f"failed to stage starting state {state!r} rm={rm}")
         bindings = sess.reset_round(timeout_s=30.0)
     raise RuntimeError(f"failed to stage starting state {state!r}")
 

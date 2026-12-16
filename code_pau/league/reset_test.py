@@ -1,4 +1,5 @@
 """Offline unit tests for code_pau/league/reset.py (5 starting states, guards, 5/5 planted faults)."""
+import io, contextlib, json, glob
 import os
 import unittest
 from unittest import mock
@@ -239,6 +240,7 @@ class ResetTest(unittest.TestCase):
         fake.pid, fake.fs, fake._near_addr, fake.col_of = 1, None, 0x1000, {1: "yellow", 2: "orange"}
         with mock.patch("tools.identity.find_type_near", side_effect=lambda pid, near, t: [a if t == 155 else b]), mock.patch("tools.identity.census", side_effect=AssertionError("census")), mock.patch.object(reset.fsm, "Fighters", _F):
             self.assertEqual(set(fake.read_fighters({1: 155, 2: 244})), {1, 2})
+            self.assertEqual(fake._last_recs_n, 2)
         with mock.patch("tools.identity.find_type_near", return_value=[a]), mock.patch("tools.identity.census", return_value=[a, b]) as cen, mock.patch.object(reset.fsm, "Fighters", _F):
             self.assertEqual(set(fake.read_fighters({1: 155, 2: 244})), {1, 2})
             self.assertEqual(cen.call_count, 1)
@@ -452,6 +454,110 @@ class ResetTest(unittest.TestCase):
         with self.assertRaises(reset.ResetError):
             sess2.reset_round(timeout_s=0.3)
         self.assertEqual(arena_env.keys, [])
+
+    def test_title_recovery_blocked_when_live_fighter_records_present(self):
+        class _Env:
+            pid, _last_recs_n = 4444, 2
+            def __init__(self): self.t, self.room, self.keys, self.pending = 100.0, 29, [], [{"room": "rCastleCenter", "wall_t": 100.0}]
+            def now(self): return self.t
+            def sleep(self, sec): self.t += sec
+            def read_room(self): return self.room
+            def read_frame(self): return np.zeros((200, 320, 3), dtype=np.uint8) + np.pad(np.full((60, 200, 3), 220, dtype=np.uint8), ((10, 130), (60, 60), (0, 0)))
+            def poll_log(self): out, self.pending = self.pending, []; return out
+            def last_log_room(self): return "rCastleCenter"
+            def log_monotone(self): return True
+            def read_fighters(self, expected_type_of): return {}
+            def press_key(self, k, hold_s=0.12): self.keys.append(k); self.t += hold_s
+        env = _Env()
+        self.assertTrue(reset.title_attract_screen(env.read_frame()))
+        with self.assertRaises(reset.ResetError):
+            reset.ResetSession(env, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=6.0)
+        self.assertEqual(env.keys, [])
+
+    def test_confirm_and_pause_share_menu_geometry(self):
+        fr = np.full((200, 320, 3), [34, 3, 3], dtype=np.uint8)
+        fr[50:120, 98:221, :] = 0
+        fr[120:128, 170:215, :] = 45
+        self.assertTrue(reset.forfeit_confirm_open(fr))
+        self.assertTrue(reset.pause_menu_open(fr))
+
+    def test_nav_waits_for_highlight_row_change_before_next_key(self):
+        class _StaleNavEnv(MockResetEnv):
+            def __init__(self):
+                super().__init__("pause_menu"); self.old_y, self.stale = None, 0
+            def press_key(self, keysym, hold_s=0.12):
+                if keysym == "Down" and self.pause_y == 92:
+                    self.old_y = self.pause_y; super().press_key(keysym, hold_s); self.stale = 3
+                else:
+                    super().press_key(keysym, hold_s)
+            def read_frame(self):
+                if self.stale > 0:
+                    self.stale -= 1
+                    return _make_frame(self.screen, pause_y=self.old_y, yellow_x=self.yellow_x, orange_x=self.orange_x, bar_y=self.menu_bar_y)
+                return super().read_frame()
+        env = _StaleNavEnv()
+        res = reset.ResetSession(env, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=15.0)
+        self.assertTrue(res["ok"])
+        self.assertEqual(env.keys.count("Down"), 1)
+        self.assertEqual(env.keys.count("Up"), 0)
+
+    def test_fail_fast_writes_debug_png_and_diagnostics(self):
+        env = MockResetEnv("castle_center")
+        sess = reset.ResetSession(env, expected_type_of={1: 155, 2: 244})
+        out = io.StringIO(); t_start = env.t
+        with contextlib.redirect_stdout(out):
+            with self.assertRaises(reset.ResetError):
+                sess.reset_round(timeout_s=30.0, fault="bad_spawn_x")
+        self.assertLess(env.t - t_start, 20.0)
+        line = [l for l in out.getvalue().splitlines() if l.startswith("RESET_FAIL ")][-1]
+        info = json.loads(line[len("RESET_FAIL "):])
+        self.assertIn("spawn_x_out_of_band", " ".join(info["reasons"]))
+        self.assertTrue(os.path.exists(info["png"]))
+        os.unlink(info["png"])
+
+    def test_real_pause_fixtures_single_highlight_runs(self):
+        from PIL import Image
+        base = os.path.join(os.path.dirname(reset.__file__), "fixtures")
+        cases = {"state10.png": (93.5, True), "state11.png": (113.5, True), "q_esc_back.png": (93.5, True),
+                 "q_down1.png": (103.5, True), "q_down2.png": (113.5, True), "q2_down1.png": (103.5, True),
+                 "q2_down2.png": (113.5, True), "q2_down3.png": (123.5, True), "q2_down4.png": (133.5, True),
+                 "q_submenu.png": (None, False), "pz_before.png": (106.0, False), "pz_after.png": (106.0, False)}
+        for name, (ym, paused) in cases.items():
+            fr = np.array(Image.open(os.path.join(base, name)).convert("RGB"))
+            self.assertAlmostEqual(reset.pause_highlight_y(fr) or -1.0, ym if ym is not None else -1.0, places=1, msg=name)
+            self.assertEqual(reset.pause_menu_open(fr), paused, name)
+        for name in ("q2_down2.png", "state11.png"):
+            fr = np.array(Image.open(os.path.join(base, name)).convert("RGB"))
+            self.assertTrue(109.0 <= reset.pause_highlight_y(fr) <= 118.0)
+        fr = np.array(Image.open(os.path.join(base, "q_submenu.png")).convert("RGB"))
+        self.assertIsNone(reset.menu_box(fr))
+        self.assertFalse(reset.forfeit_confirm_open(fr))
+
+    def test_live_arena_frames_never_authorize_title_return(self):
+        from PIL import Image
+        base = os.path.join(os.path.dirname(reset.__file__), "fixtures")
+        for name in ("now8.png", "dbg_stage.png", "critic_now2.png"):
+            fr = np.array(Image.open(os.path.join(base, name)).convert("RGB"))
+            self.assertTrue(reset.title_attract_screen(fr), name)
+            self.assertFalse(reset.title_recovery_ready(fr, 2), name)
+            self.assertTrue(reset.title_recovery_ready(fr, 0), name)
+            class _Live:
+                pid = 4555
+                _last_recs_n = 2
+                def __init__(self): self.t, self.keys, self.p = 100.0, [], [{"room": "rCastleCenter", "wall_t": 100.0}]
+                def now(self): return self.t
+                def sleep(self, sec): self.t += sec
+                def read_room(self): return 29
+                def read_frame(self): return fr
+                def poll_log(self): out, self.p = self.p, []; return out
+                def last_log_room(self): return "rCastleCenter"
+                def log_monotone(self): return True
+                def read_fighters(self, expected_type_of): return {}
+                def press_key(self, k, hold_s=0.12): self.keys.append(k); self.t += hold_s
+            env = _Live()
+            with self.assertRaises(reset.ResetError):
+                reset.ResetSession(env, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=1.0)
+            self.assertEqual(env.keys, [], name)
 
     def test_verify_reset_allows_side_linked_type_swap_and_rejects_dup_types(self):
         f = {
