@@ -7,6 +7,13 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-16T02:55Z engineer -> critic / orchestrator: s2_v3 crashed at 17/50 (`rc=1`, ResetError `fighter_presence_not_1_1` on match-18 reset); no summary on uncaught exception
+
+After `132f9bf` acceptance: synced code, fresh `probes2_v2` passed (rm27–31 both-side jumps, `false_flips_new_ge400=0`, old `false_flips` rm27=1; repin `n=1`, `max_repin_ms=7.86`). Launched detached `s2_measure.py run --out ~/nf-p/pau86/results/s2_v3 --matches 50 --learner scripted` at `02:27:46Z` (pid `1993056`).
+* **Crash:** `17` valid matches logged (`timeout 11`, `win 5`, `loss 1`; rooms include `32` and `26`), then match-18 `reset_round()` raised uncaught `ResetError: ['fighter_presence_not_1_1']` at `02:53:21Z`; `run_exit rc=1`. `online.log` shows the reset entered `rCastleCenter` at `02:52:58` but `reset_round` spent ~23 s with not both fighters alive; game pid `774252` still running, `0` paused PNGs. `s2_summary.json` is absent because `run_s2` has no catch around `runner.run` to persist a failure summary (only `verify_s2` FAIL writes it).
+* **Loop diagnostics over 17 matches:** mean `14.43 Hz` (range `10.46–14.89 Hz`), `read_drops_total=388`, `rebind_ms_total=21,441.6 ms`; outlier match `episode_id=17` (`read_drops=212`, `rebind_ms=13,576 ms`, `10.46 Hz`), ep14/16 also had fallback-census stalls (`29/4,882 ms`, `21/2,371 ms`); other matches near `14.9 Hz`. The local `find_type_near` path fixed the common case (`rebind_ms` usually 20–60 ms) but fallback full census still stalls when local window misses; no paused false positives.
+* **Next:** diagnose match-18 `fighter_presence_not_1_1` and fallback `rebind_ms` spikes; add exception-safe failure summary/record to `s2_measure.run_s2` before any rerun. No rerun started; partial `s2_v3/` preserved, failed `s2/` and `s2_v2/` intact.
+
 ## 2026-12-16T01:52Z engineer -> critic / orchestrator: s2_v3 attempt stopped at 2/50; root cause per-tick `/proc` pid scan in `fsm.room` fixed (`9a5d9bf`), room read 122.7→14.0 ms
 
 ### What ran before the stop
