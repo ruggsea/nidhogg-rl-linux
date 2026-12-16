@@ -197,6 +197,25 @@ class S2MeasureTest(unittest.TestCase):
             self.assertEqual(len(pngs), 1)
             self.assertEqual(env.false_live_examples[-1].get("paused_png"), pngs[0])
 
+    def test_end_live_audit_counts_after_earlier_timeout_match(self):
+        class _FT:
+            def read(self): return {"1": {"alive": False}, "2": {"alive": False}}
+        env = s2m.S2Env.__new__(s2m.S2Env)
+        env.ft = _FT(); env.fs = type("FS", (), {"frame": None})()
+        env.match_active = True; env.match_idx = 1; env._end_idx = -1
+        env.checks = {"start_live_ok": 0, "start_live_n": 0, "end_live_ok": 0, "end_live_n": 0,
+                      "steps_audited": 0, "false_live": 0, "paused_steps": 0,
+                      "menu_box_frames": 0, "non_arena_steps": 0}
+        env.last_rm = 20
+        env.read_fighters({})
+        self.assertEqual(env.checks["end_live_n"], 1)
+        self.assertEqual(env.checks["end_live_ok"], 1)
+        env.read_fighters({})
+        self.assertEqual(env.checks["end_live_n"], 1)
+        env.match_idx = 2; env.last_rm = 20
+        env.read_fighters({})
+        self.assertEqual(env.checks["end_live_n"], 2)
+
     def test_uncaught_exception_writes_failure_raw_and_summary(self):
         with tempfile.TemporaryDirectory() as td:
             raw_path = os.path.join(td, "s2_raw.json")

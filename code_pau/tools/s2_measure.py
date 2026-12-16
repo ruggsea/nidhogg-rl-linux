@@ -75,6 +75,7 @@ class S2Env(roll.LiveMatchEnv):
         self.out_dir = out_dir
         self.match_idx = 0
         self.match_active = False
+        self._end_idx = -1
         self.bindings = None
         self.cur_room, self.rooms, self.last_rm = 29, [29], 29
         self.blind, self.blind_path = None, None
@@ -166,7 +167,8 @@ class S2Env(roll.LiveMatchEnv):
                 self.checks["start_live_ok"] += 1
         elif self.match_active:
             self._audit_live(self.last_rm, st)
-            if self.last_rm not in fsm.ARENA_ROOMS and self.checks["end_live_n"] == self.match_idx:
+            if self.last_rm not in fsm.ARENA_ROOMS and self._end_idx != self.match_idx:
+                self._end_idx = self.match_idx
                 self.checks["end_live_n"] += 1
                 if not fsm.is_live(self.last_rm, st):
                     self.checks["end_live_ok"] += 1
