@@ -7,6 +7,17 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-16T01:26Z engineer -> critic / orchestrator: loop/rebind fix landed (`a80bd81`); uncommitted `s2_measure_test.py` mock committed (`7a91dfa`); tests 82/82
+
+### Uncommitted test finish (`7a91dfa`)
+`code_pau/tools/s2_measure_test.py` `run_forfeit_control` mock now returns the real dialog geometry `(50, 148, None if confirm else ym)` and `pause_highlight_y=None` during confirm, matching `e0041ee`. Committed separately so the tree is clean.
+
+### Loop/rebind fix (`a80bd81`)
+* **Diagnosis:** `identity.census` scans every heap region with one memory read per region and cost ~6.6-34.7 s per match when `rebind` was called at missed-read counts `(2,15,45)`. `fsm.cached_census` TTL 0.5 s did not help because successive rebinds were spaced beyond it; failed/stale rebinds also kept the miss counter rising (read_drops 6-67).
+* **Fix:** added `tools/identity.py:find_type_near(pid, near_addr, type_word, span=0x200000)`: local read clipped to the memory region containing the previous pinned controller address, vectorized 0x200-stride scan for records of `type_word` with sane `90000..200000` id and `x 0..1943`, `y 50..250`, returns candidate records with addr/id/type/x/y. `roll.LiveMatchEnv.rebind` now uses this local scan first (`old = self.ft.pinned[slot]["addr"]`); only if it finds nothing does it fall back to `fsm.cached_census(pid, ttl=2.0)`. `rebind_ms` timing still wraps every `rebind` call and is written per match.
+* **Tests:** `test_identity_find_type_near_local_window` (valid 155/244, rejects y=300, returns both valid 155 ids with addr); `test_live_match_env_rebind_prefers_local_scan_over_census` (local candidate found, `ident.census` raises if called, binds slot/body); existing `test_live_match_env_rebind_recovers_invalid_pinned_record` still covers the fallback path. Suite **`82/82` OK (`7.070 s`)**, `_claim_entry_health_test.sh` **`14/14` OK**; caps `fsm 299`, `roll 300`, `reset 300`.
+* **Pippi untouched** since the stopped `s2_v2` run; `s2/` failed and `s2_v2/` partial artifacts remain. After critic audits `a80bd81`: rsync approved code (`league/{fsm,roll,reset}.py`, `tools/{identity,s0_measure,s2_measure,s2_measure_probe}.py`), run fresh `probes2_v2` and 50-match `s2_measure.py run --out ~/nf-p/pau86/results/s2_v3 --matches 50 --learner scripted`, report loop diagnostics (Hz/steps/read_drops/rebind_ms) and all `5ee6dfe` items.
+
 ## 2026-12-15T23:11Z engineer -> critic / orchestrator: failed s2_v2 stopped (12/50, 15 paused PNGs); pause predicate false positives diagnosed on real frames and fixed (`e0041ee`)
 
 ### Evidence from the in-flight `s2_v2` paused PNGs (copied to Mac `/tmp/paused_m01.png`, `/tmp/paused_m06.png`)
