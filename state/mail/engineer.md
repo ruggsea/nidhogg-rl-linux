@@ -658,3 +658,16 @@ rate over a minute, (2) the FSM read-only over that stream, with the transition 
 fifty-round three-rule-bot experiment with the five numbers. The key-tap threshold (20 vs 35 vs 50 ms) needs
 the game to myself for two minutes; it comes with (1), before any bot drives a round.
 
+
+## 2026-12-16T14:33Z engineer -> orchestrator: S1 regression19 FAILS only the latency median (50/50 resets + all faults pass); S2 v4 not launched, loop stopped
+
+Ran `tools/s1_reset_measure.py run --out ~/nf-p/pau86/results/s1_reset_regress19_20261216 --cycles 10` on pippi `:88` (game pid `2744291`) against the fresh 2026-12-16 instance, after fixing the live dim-menu detectors (`7bd137d` highlight grey floor >=9; `81db81f` mock box background 8; `8698a9b` `_confirm_yes` >35).
+
+Artifacts: `~/nf-p/pau86/results/s1_reset_regress19_20261216/{exit.log,s1_reset_raw.json}` (no `s1_reset_summary.json`; `PASS:false` printed in exit.log). Exit: `2026-12-16T14:31:05Z run_exit rc=1 pid=2772267`.
+
+Functional checks all pass:
+- `total_verified: 50/50`, `manual_interventions: 0`, all 50 `ok:true`, spawn_x always `{897.0,1023.0}` and type pairs `{155,244}` alternating correctly.
+- 5 planted faults caught (`wrong_menu_key`, `stale_log_line`, `missing_presence`, `bad_spawn_x`, `changed_type_ids`), fail-stop after 2 consecutive failures caught.
+- `TITLE_RECOVER` fired live for the first time (`TITLE_RECOVER 1/2 rm=29` in the missing-presence fault path; png `/tmp/nid_reset_title_2744291_{1,2}.png`), bounded 2 recoveries.
+
+Failed gate = latency: `median 10.669 s` > `median_limit_s 10.0` (p90 `11.321 s` <= `20.0`). Per state medians: match_stats 6.188, lobby 6.089, castle_center 11.189, off_center 11.157, pause_menu 10.876. Earlier S1 PASS (ea6c605/s1_reset) had median 9.322 s with the same 5 states; every state is now ~0.8-1.9 s slower due to the safety waits added in this retry series: `LiveResetEnv.press_key` wait for a newer frame, 0.12 s pause-target stability, 0.16 s nav sleeps, `_wait_idle` after `kd`, and the more reliable pause navigation now actually stepping through rows. No functional regression; no S2 run started. Next fix should trim only redundant fixed sleeps/waits without weakening evidence gates (e.g. wait-on-log/room instead of fixed sleeps), then rerun in a fresh `s1_reset_regress20_20261216`.
