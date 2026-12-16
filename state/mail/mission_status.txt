@@ -1,13 +1,13 @@
-updated=2026-12-16T02:55Z
+updated=2026-12-16T04:26Z
 goal=nid-league self-play RL on real Nidhogg (pippi :88 inst/0, PLAN_SELFPLAY.md + DECISIONS.md e5b0d2f/1a030a4)
 stage=S2 (roll.py 50 unattended matches + pre-S2 roll.py checks; S-1, S0, S1 PASSED)
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2); S1 (ea6c605/s1_reset: 50/50 across 10x5 states, med 9.322s, p90 13.860s, 0 manual, 50/50 {897.0,1023.0}, 5/5+7/7 faults rc=2)
 i1_i4=legacy I1-I4 hold superseded for nid-league by S-1..S4 gates in DECISIONS.md (e5b0d2f); PLAN.md/state/plan.json 02/03 remain open pending S2/S3 live runs
 farm=pippi ~/nf-p/{pau86,code_pau,venv} display :88 inst/0 game pid 1018708 (Z:\home\ruggsea\nf-p\game\Nidhogg.exe, room=29); network unreachable since 14 Dec 09:37 CET
-tests=84/84 offline unit tests pass (day-rollover parser, fsm room pid cache, identity cached census/local scan; S2 and probe fixes); 14/14 _claim_entry_health_test.sh pass
+tests=86/86 offline unit tests pass (rebind vectorized everywhere fallback, uncaught-exception failure artifacts, pid cache/timeouts); 14/14 _claim_entry_health_test.sh pass
 pre_s2_checks=2026-12-11 live on pippi: repin full-region 92.24ms -> local 2MB window 3.46ms (found 2/2), 1-step respawn facing 0.0 fixed via repin returning rec + last_recs after repin; rm30 raised-ledge jumps min_y=115 gave 0 px top-55 and 0/108 false arrow flips (rm=31/27/28 still to measure); 2026-12-15 false_live detector fixed to fire on paused/non-arena frames; deferred critic notes 1-3 closed (rebind y-band filter, honest synthetic_20 event_source, pool_ok requires s2_anchor >= 1)
 open_before_s2=hosts down -> run exact pippi-return runbook in state/mail/engineer.md (2026-12-15T16:47Z): rsync league/ + tools/s2_measure*, probes (tools/s2_measure_probe.py all -> probes/{repin,ledge_rm27,28,30,31}.json), detached tools/s2_measure.py 50-match gate, retrieve artifacts to Mac ~/nf-p/pau86/results/s2/; critic grades S2 artifacts
-next=s2_v3 crashed at 17/50 rc=1: uncaught ResetError fighter_presence_not_1_1 on match-18 reset; mean 14.43Hz, read_drops 388, rebind_ms 21.4s total with fallback stalls; no summary written; no rerun; partial s2_v3 preserved
+next=match-18 reset failure diagnosed (title/attract screen room=29, census=0; proposed reset FSM recovery); 5a83ee7 wraps uncaught exceptions with failure summary + replaces census fallback with find_type_anywhere; wait critic audit then sync + s2_v4 rerun
 s3_design=state/mail/engineer.md 2026-12-15T18:44Z (on paper only, no code until S2 PASS; per-tick roles, replay, target cadence, logging, resume; baseline/gate rulings pending critic)
 read_next=docs/STATE.md, PLAN_SELFPLAY.md, DECISIONS.md, state/mail/critic.md
 vnc=ssh -L 6088:localhost:6088 pippi -> http://127.0.0.1:6088/vnc.html
