@@ -63,7 +63,7 @@ def forfeit_confirm_open(frame):
     return bool(b and b[2] is None and b[0] <= 60 and b[1] >= 135 and b[1] - b[0] >= 75 and pause_highlight_y(frame) is None and _confirm_yes(frame))
 def pause_menu_open(frame):
     b = menu_box(frame) if frame is not None else None
-    return bool(b and b[0] <= 60 and b[1] >= 135 and b[1] - b[0] >= 75 and (pause_highlight_y(frame) is not None or forfeit_confirm_open(frame)))
+    return bool(b and b[0] <= 60 and b[1] >= 120 and b[1] - b[0] >= 65 and (pause_highlight_y(frame) is not None or forfeit_confirm_open(frame)))
 def title_attract_screen(frame):
     if frame is None or frame.shape[0] < 200 or frame.shape[1] < 320 or menu_box(frame) is not None or wall_x(frame) is not None: return False
     a = frame.astype(int); lum = a.mean(axis=2)
