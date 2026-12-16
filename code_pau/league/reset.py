@@ -9,7 +9,6 @@ Built per PLAN_SELFPLAY.md (d625ba3) and DECISIONS.md (e5b0d2f + d625ba3):
   * Fail-stop: 2 consecutive unverified resets raise ResetFailStop.
 """
 from __future__ import annotations
-
 import os, time
 import numpy as np
 from league import fsm, slots
@@ -145,11 +144,14 @@ class LiveResetEnv:
         try: os.unlink(p)
         except OSError: pass
         return fr
+    def wait_frame(self, ts):
+        t_end = time.time() + 0.5
+        while ts and self.fs is not None and time.time() < t_end and getattr(self.fs, "frame_ts", 0.0) <= ts: time.sleep(0.005)
     def press_key(self, keysym, hold_s=0.12):
+        ts = getattr(self.fs, "frame_ts", 0.0) if self.fs is not None else 0.0
         fsm.n._wait_idle(self.pid, 1.0); fsm.n._send(self.pid, f"kd {keysym}")
         fsm.n._wait_idle(self.pid, 1.0); self.sleep(hold_s)
-        fsm.n._send(self.pid, f"ku {keysym}"); fsm.n._wait_idle(self.pid, 1.0)
-
+        fsm.n._send(self.pid, f"ku {keysym}"); fsm.n._wait_idle(self.pid, 1.0); self.wait_frame(ts)
     def press_pair(self, p1, p2):
         (k1, d1), (k2, d2) = p1, p2
         fsm.n._wait_idle(self.pid, 1.0); fsm.n._send(self.pid, f"kd {k1}\nkd {k2}")
@@ -175,8 +177,6 @@ class LiveResetEnv:
         else:
             for sl in (1, 2): r = by_t[t_map[sl]]; ft.pin(sl, r["addr"], r["id"], r["type"])
         return ft.read()
-
-
 class ResetSession:
     """Evidence-driven reset_round() runner with Escape-once guard and 2-failure fail-stop."""
 
