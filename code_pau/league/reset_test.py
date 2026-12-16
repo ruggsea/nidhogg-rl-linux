@@ -481,6 +481,13 @@ class ResetTest(unittest.TestCase):
         self.assertTrue(reset.forfeit_confirm_open(fr))
         self.assertTrue(reset.pause_menu_open(fr))
 
+    def test_fighter_screen_x_median_ignores_stray_pixels_on_other_side(self):
+        import numpy as np
+        fr = np.zeros((200, 320, 3), dtype=np.uint8)
+        fr[100:130, 298:312] = (255, 150, 60)
+        fr[100:112, 68:74] = (255, 150, 60)
+        self.assertTrue(abs(reset.fighter_screen_x(fr, "orange") - 304.5) <= 4.0)
+
     def test_nav_waits_for_highlight_row_change_before_next_key(self):
         class _StaleNavEnv(MockResetEnv):
             def __init__(self):

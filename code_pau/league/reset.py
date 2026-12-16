@@ -73,7 +73,7 @@ def fighter_screen_x(frame, colour, y_band=None):
     r, g, b = frame[y0:y1, :, 0].astype(int), frame[y0:y1, :, 1].astype(int), frame[y0:y1, :, 2].astype(int)
     m = ((r > 220) & (g > 220) & (b < 60)) if colour == "yellow" else ((r > 220) & (g > 120) & (g < 185) & (b > 30) & (b < 95))
     xs = np.nonzero(m)[1]
-    return float(xs.mean()) if len(xs) > 20 else None
+    return float(np.median(xs)) if len(xs) > 20 else None
 def on_stage_select(frame): return (frame is not None and menu_box(frame) is None and wall_x(frame) is None and fighter_screen_x(frame, "yellow") is None and fighter_screen_x(frame, "orange") is None)
 def verify_reset(reset_t0, log_events, room_idx, fighters_state, expected_type_of=None, log_monotone=True):
     reasons = []
