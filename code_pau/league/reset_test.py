@@ -311,8 +311,8 @@ class ResetTest(unittest.TestCase):
         self.assertFalse(reset.pause_menu_open(fr_arena))
         # Live pause menu in dark rCastleRightA: highlighted last row (QUIT) is a grey band
         # below the dark box, so menu_box sees 55..126 with highlight at ~135 (still pause).
-        fr_dark_pause = np.full((200, 320, 3), 34, dtype=np.uint8)
-        fr_dark_pause[55:127, 80:240, :] = 8
+        fr_dark_pause = np.full((200, 320, 3), [34, 3, 3], dtype=np.uint8)
+        fr_dark_pause[55:119, 80:240, :] = 8
         fr_dark_pause[128:145, 80:224, :] = 45
         self.assertIsNotNone(reset.menu_box(fr_dark_pause))
         self.assertTrue(reset.pause_menu_open(fr_dark_pause))
