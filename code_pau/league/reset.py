@@ -208,7 +208,7 @@ class ResetSession:
                     fx = fighter_screen_x(fr_now, col)
                     if fx is None: return self.env.read_room() == 17
                     diff = pad_x[col] - fx
-                    if abs(diff) > 8.0: moves[sl] = (slots.KEYS[sl]["right" if diff > 0 else "left"], min(0.92, max(0.05, abs(diff) / 82.0)))
+                    if abs(diff) > 1.5: moves[sl] = (slots.KEYS[sl]["right" if diff > 0 else "left"], min(0.92, max(0.03, abs(diff) / 82.0)))
                 if not moves: break
                 if len(moves) == 2 and hasattr(self.env, "press_pair"): self.env.press_pair(moves[1], moves[2])
                 else:
