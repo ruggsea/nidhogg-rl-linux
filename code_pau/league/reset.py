@@ -119,22 +119,21 @@ class LiveResetEnv:
         try: os.unlink(p)
         except OSError: pass
         return fr
-    def wait_frame(self, ts):
-        t_end = time.time() + 0.5
+    def wait_frame(self):
+        t_end = time.time() + 0.5; ts = getattr(self.fs, "frame_ts", 0.0) if self.fs is not None else 0.0
         while ts and self.fs is not None and time.time() < t_end and getattr(self.fs, "frame_ts", 0.0) <= ts: time.sleep(0.005)
     def press_key(self, keysym, hold_s=0.12):
-        ts = getattr(self.fs, "frame_ts", 0.0) if self.fs is not None else 0.0
         fsm.n._wait_idle(self.pid, 1.0); fsm.n._send(self.pid, f"kd {keysym}")
         fsm.n._wait_idle(self.pid, 1.0); self.sleep(hold_s)
-        fsm.n._send(self.pid, f"ku {keysym}"); fsm.n._wait_idle(self.pid, 1.0); self.wait_frame(ts)
+        fsm.n._send(self.pid, f"ku {keysym}"); fsm.n._wait_idle(self.pid, 1.0); self.wait_frame()
     def press_pair(self, p1, p2):
-        (k1, d1), (k2, d2) = p1, p2; ts = getattr(self.fs, "frame_ts", 0.0) if self.fs is not None else 0.0
+        (k1, d1), (k2, d2) = p1, p2
         fsm.n._wait_idle(self.pid, 1.0); fsm.n._send(self.pid, f"kd {k1}\nkd {k2}")
         fsm.n._wait_idle(self.pid, 1.0); self.sleep(min(d1, d2))
         first, second = (k1, k2) if d1 <= d2 else (k2, k1)
         fsm.n._send(self.pid, f"ku {first}"); fsm.n._wait_idle(self.pid, 1.0)
         if abs(d1 - d2) > 0.01: self.sleep(abs(d1 - d2))
-        fsm.n._send(self.pid, f"ku {second}"); fsm.n._wait_idle(self.pid, 1.0); self.wait_frame(ts)
+        fsm.n._send(self.pid, f"ku {second}"); fsm.n._wait_idle(self.pid, 1.0); self.wait_frame()
     def read_fighters(self, expected_type_of):
         t_map = _require_types(expected_type_of)
         from tools import identity as ident
