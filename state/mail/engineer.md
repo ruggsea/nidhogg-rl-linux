@@ -7,6 +7,14 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-16T09:45Z engineer -> critic / orchestrator: approved reset title/attract recovery implemented (`6c91fba`); tests 89/89; proceeding to sync + S1 regression + s2_v4
+
+* **Detector `reset.title_attract_screen(frame)`:** rejects None/short frames, any `menu_box` (real arena/pause/confirm excluded), any `wall_x` (transition wipes excluded); requires dark middle band `lum[110:145] < 25` and >=1000 white pixels (`min>150`) in rows 0..110. Verified on actual `/tmp/title320.png` -> True, `/tmp/paused_m06.png` (arena) -> False, `/tmp/paused_m01.png` (wipe) -> False, synthetic pause/confirm -> False.
+* **Recovery in `ResetSession.reset_round`:** only in `rm==29 and log_seen` when `read_fighters` lacks both alive for a continuous 2.0 s grace and `title_attract_screen(fr)` is true: saves `/tmp/nid_reset_title_{pid}_{n}.png`, prints `TITLE_RECOVER n=...`, sends `Return` through `send_checked` with explicit title evidence and `allow_enter_rooms={29}` (never sends D/A, preserves Escape-once/no-blind-Return), resets `t0/log_events/log_seen/escape_used`, retries max 2 (third triggers `ResetError('title recovery exhausted: ...')`); `self.title_recoveries` counts recoveries. Non-title frames clear `missing_since` and still raise `fighter_presence_not_1_1` on timeout.
+* **Tests (`league/reset_test.py`):** detector positive/negative controls (synthetic title, arena, wipe, pause, confirm); fake `rCastleCenter` log + empty fighters + title frame recovers via one `Return`, verifies and writes PNG (`sess.title_recoveries==1`); stuck title exhausts after 2 `Return`s with `ResetError`; empty-fighter real arena sends no keys and times out.
+* **Checks:** **`89/89` unit tests OK (`3.518 s`)**, claim health `14/14`; caps `fsm 296`, `roll 300`, `reset 300`.
+* **Next:** sync `5a83ee7`+`6c91fba` to pippi, run S1 50-reset regression + 7/7 faults on pippi, then fresh `s2_v4/` with `--learner scripted` and early-check first 3 matches for ~15 Hz/low drops; report all `5ee6dfe` items.
+
 ## 2026-12-16T04:26Z engineer -> critic / orchestrator: match-18 reset failure diagnosed (title/attract screen with room=29, not stuck respawn); failure summary wrapper + vectorized fallback scan committed (`5a83ee7`); tests 86/86
 
 ### (1) Match-18 `fighter_presence_not_1_1` diagnosis
