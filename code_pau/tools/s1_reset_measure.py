@@ -87,7 +87,7 @@ def _stage_off_center(pid, env, fs, bindings):
     last_j, last_a, last_x = time.monotonic(), 0.0, None
     try:
         fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"kd {lk['right']}"); fsm.n._wait_idle(pid, 1.0)
-        while time.monotonic() - t_st < 18.0:
+        while time.monotonic() - t_st < 35.0:
             env.poll_log()
             rm = env.read_room()
             if rm in (28, 30):
