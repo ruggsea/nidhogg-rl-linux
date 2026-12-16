@@ -212,13 +212,16 @@ class RollTest(unittest.TestCase):
         env = roll.LiveMatchEnv.__new__(roll.LiveMatchEnv)
         env.iid, env.pid, env.col_of, env._slot_by_col, env.fs, env.ft, env.dispatcher = 0, 99, {1: "yellow", 2: "orange"}, {"yellow": 1, "orange": 2}, None, None, None
         orig_reg, orig_mm, orig_mem, orig_census = fsm.s.regions, fsm.n.memory_many, fsm.n.memory, ident.census
+        orig_near, orig_any = ident.find_type_near, ident.find_type_anywhere
         fsm.s.regions = lambda _p: [(0x3000, 0x3000 + fsm.REC), (0x4000, 0x4000 + fsm.REC), (0x7000, 0x7000 + fsm.REC)]
         fsm.n.memory_many = lambda _p, reqs: [blobs.get(a, b"\x00" * sz) for a, sz, _t in reqs]
         fsm.n.memory = lambda _p, a, sz, _t: blobs.get(a, b"\x00" * sz)[:sz]
-        ident.census = lambda _p, **kw: [
+        ident.find_type_near = lambda _p, _old, _t: []
+        ident.find_type_anywhere = lambda _p, _t: [
             {"id": 100010, "type": 155, "spr": 100, "x": 937.0, "y": 192.0, "addr": 0x6000},
             {"id": 100099, "type": 155, "spr": 100, "x": 937.0, "y": 260.0, "addr": 0x8000},
             {"id": 100098, "type": 155, "spr": 100, "x": 937.0, "y": 40.0, "addr": 0x9000}]
+        ident.census = lambda *a, **k: (_ for _ in ()).throw(AssertionError("full census called"))
         try:
             bindings = {"recs": {1: {"addr": 0x1000, "id": 100000, "type": 155}, 2: {"addr": 0x2000, "id": 100050, "type": 244}},
                         "type_of": {1: 155, 2: 244}, "spawn_x": {1: 937.0, 2: 1063.0}}
@@ -230,6 +233,7 @@ class RollTest(unittest.TestCase):
             self.assertEqual(rec["facing"], -1.0)
         finally:
             fsm.s.regions, fsm.n.memory_many, fsm.n.memory, ident.census = orig_reg, orig_mm, orig_mem, orig_census
+            ident.find_type_near, ident.find_type_anywhere = orig_near, orig_any
 
     def test_identity_find_type_near_local_window(self):
         import struct
@@ -251,6 +255,25 @@ class RollTest(unittest.TestCase):
             out = ident.find_type_near(pid, 0x200, 155)
             self.assertEqual([r["id"] for r in out], [100010, 100040])
             self.assertEqual(out[1]["addr"], 0x600)
+        finally:
+            ident.s.regions, ident.n.memory = orig_reg, orig_mem
+
+    def test_identity_find_type_anywhere_scans_all_regions(self):
+        import struct
+        from tools import identity as ident
+        def rec(off, typ, rid, x, y):
+            b = bytearray(0x200)
+            struct.pack_into("<I", b, 0xB4, rid)
+            struct.pack_into("<I", b, 0xB8, typ)
+            struct.pack_into("<ff", b, 0xEC, x, y)
+            return bytes(b)
+        mem = {0x1000: rec(0, 155, 100010, 937.0, 192.0), 0x4000: rec(0, 155, 100020, 950.0, 190.0)}
+        orig_reg, orig_mem = ident.s.regions, ident.n.memory
+        ident.s.regions = lambda _p: [(0x1000, 0x1200), (0x4000, 0x4200)]
+        ident.n.memory = lambda _p, a, sz, _t: mem[a][:sz]
+        try:
+            out = ident.find_type_anywhere(1, 155)
+            self.assertEqual([(r["addr"], r["id"]) for r in out], [(0x1000, 100010), (0x4000, 100020)])
         finally:
             ident.s.regions, ident.n.memory = orig_reg, orig_mem
 

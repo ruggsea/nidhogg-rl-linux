@@ -126,21 +126,8 @@ def plausible_instances(pid, type_ptr):
     return [i for i in s.instances_of_type(pid, type_ptr) if plausible(pid, i["rec"])]
 
 
-def find_type_near(pid, near_addr, type_word, span=0x200000):
-    """Fast local scan for live records of `type_word` within +-`span` of `near_addr`."""
+def _scan_type_buf(raw, base, type_word):
     import numpy as np
-    regs = [r for r in s.regions(pid) if r[0] <= int(near_addr) < r[1]]
-    ra, rb = regs[0] if regs else (0, 1 << 40)
-    lo = max(ra, int(near_addr) - span) & ~0xFFF
-    hi = min(rb, int(near_addr) + span + 0xFFF) & ~0xFFF
-    if hi <= lo:
-        return []
-    tmp = f"/tmp/id_near_{pid}.bin"
-    raw = n.memory(pid, lo, hi - lo, tmp)
-    try:
-        os.unlink(tmp)
-    except OSError:
-        pass
     if not raw or len(raw) < REC:
         return []
     u = np.frombuffer(raw[:len(raw) // 4 * 4], "<u4")
@@ -155,7 +142,40 @@ def find_type_near(pid, near_addr, type_word, span=0x200000):
     for j in np.nonzero(objs == int(type_word))[0]:
         rid, x, y = int(ids[j]), float(xs[j]), float(ys[j])
         if 90000 <= rid <= 200000 and 0.0 <= x <= 1943.0 and 50.0 <= y <= 250.0:
-            out.append({"addr": lo + int(idx[j]) * 4, "id": rid, "type": int(type_word), "x": x, "y": y})
+            out.append({"addr": base + int(idx[j]) * 4, "id": rid, "type": int(type_word), "x": x, "y": y})
+    return out
+
+
+def find_type_near(pid, near_addr, type_word, span=0x200000):
+    """Fast local scan for live records of `type_word` within +-`span` of `near_addr`."""
+    regs = [r for r in s.regions(pid) if r[0] <= int(near_addr) < r[1]]
+    ra, rb = regs[0] if regs else (0, 1 << 40)
+    lo = max(ra, int(near_addr) - span) & ~0xFFF
+    hi = min(rb, int(near_addr) + span + 0xFFF) & ~0xFFF
+    if hi <= lo:
+        return []
+    tmp = f"/tmp/id_near_{pid}.bin"
+    raw = n.memory(pid, lo, hi - lo, tmp)
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    return _scan_type_buf(raw, lo, type_word)
+
+
+def find_type_anywhere(pid, type_word):
+    """Fallback vectorized region scan for `type_word` (cheap replacement for census)."""
+    out = []
+    tmp = f"/tmp/id_any_{pid}.bin"
+    for ra, rb in s.regions(pid):
+        if rb - ra < REC:
+            continue
+        raw = n.memory(pid, ra, rb - ra, tmp)
+        out.extend(_scan_type_buf(raw, ra, type_word))
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
     return out
 
 

@@ -20,6 +20,7 @@ import json
 import os
 import sys
 import time
+import traceback
 from PIL import Image
 import numpy as np
 
@@ -491,6 +492,27 @@ def verify_s2(raw, fault=None, summary_path=None):
     return summary
 
 
+def _write_failure_artifacts(raw_path, sum_path, exc, matches, details, checks,
+                             false_live_examples=None, adapter=None, pool=None):
+    """Persist a failure raw record + summary when run_s2 raises before verify_s2."""
+    tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    err = {"type": type(exc).__name__, "message": str(exc), "traceback": tb}
+    raw = {"partial": True, "error": err, "matches": matches, "details": details,
+           "checks": checks, "false_live_examples": list(false_live_examples or [])[:20],
+           "learner_adapter": adapter, "pool": pool}
+    valid = sum(1 for r in matches if r.get("outcome") in ("win", "loss", "timeout"))
+    summary = {"PASS": False, "partial": True, "error": err, "total_matches": len(matches),
+               "valid_outcomes": valid, "aborted_matches": len(matches) - valid,
+               "learner_adapter": adapter, "live_checks": checks,
+               "false_live_examples": raw["false_live_examples"]}
+    for path, obj in ((raw_path, raw), (sum_path, summary)):
+        tmp = f"{path}.tmp.{os.getpid()}"
+        with open(tmp, "w") as fh:
+            json.dump(obj, fh, indent=2)
+        os.replace(tmp, path)
+    return summary
+
+
 def run_s2(out_dir, n_matches=50, reuse=False, fault=None, seed=0, learner_kind="scripted"):
     os.makedirs(out_dir, exist_ok=True)
     raw_path = os.path.join(out_dir, "s2_raw.json")
@@ -521,6 +543,7 @@ def run_s2(out_dir, n_matches=50, reuse=False, fault=None, seed=0, learner_kind=
     rs = reset.ResetSession(env.reset_env, expected_type_of={1: 155, 2: 244}, col_of={1: "yellow", 2: "orange"})
     learner = ScriptedLearner() if learner_kind == "scripted" else agent.DoubleDQN(seed=seed)
     adapter = learner.info() if hasattr(learner, "info") else {"id": "double_dqn", "sha256": None}
+    runner = None
     try:
         runner = roll.LeagueRunner(env, rs, disp, out_dir, learner=learner, pool=pool,
                                    replay=agent.ReplayBuffer(), alarm_tracker=metrics.AlarmTracker(), seed=seed)
@@ -542,8 +565,22 @@ def run_s2(out_dir, n_matches=50, reuse=False, fault=None, seed=0, learner_kind=
         with open(raw_path, "w") as fh:
             json.dump(raw, fh, indent=2)
         return verify_s2(raw, fault=fault, summary_path=sum_path if fault is None else None)
+    except Exception as exc:
+        matches = metrics.load_match_records(runner.matches_jsonl) if runner is not None and os.path.exists(runner.matches_jsonl) else []
+        opp_counts = {}
+        for r in matches:
+            opp_counts[r["opp_id"]] = opp_counts.get(r["opp_id"], 0) + 1
+        pool_info = {"anchor_share": pool.anchor_share, "members": [m.opp_id for m in pool.active_members()],
+                     "opp_counts": opp_counts}
+        _write_failure_artifacts(raw_path, sum_path, exc, matches, list(env.details), env.checks,
+                                 env.false_live_examples, adapter, pool_info)
+        traceback.print_exc()
+        raise SystemExit(1)
     finally:
-        disp.release_all()
+        try:
+            disp.release_all()
+        except Exception:
+            pass
         env.close()
 
 

@@ -197,6 +197,31 @@ class S2MeasureTest(unittest.TestCase):
             self.assertEqual(len(pngs), 1)
             self.assertEqual(env.false_live_examples[-1].get("paused_png"), pngs[0])
 
+    def test_uncaught_exception_writes_failure_raw_and_summary(self):
+        with tempfile.TemporaryDirectory() as td:
+            raw_path = os.path.join(td, "s2_raw.json")
+            sum_path = os.path.join(td, "s2_summary.json")
+            matches = [{"episode_id": 1, "opp_id": "s2_frozen", "outcome": "timeout"}]
+            try:
+                raise RuntimeError("reset boom")
+            except RuntimeError as exc:
+                s2m._write_failure_artifacts(raw_path, sum_path, exc, matches, [{"match_idx": 0}],
+                                             {"false_live": 1}, [{"rm": 29}], {"id": "scripted_learner_v1"}, {"anchor_share": 0.25})
+            with open(raw_path) as fh:
+                raw = json.load(fh)
+            with open(sum_path) as fh:
+                summary = json.load(fh)
+            self.assertTrue(raw["partial"])
+            self.assertEqual(raw["error"]["type"], "RuntimeError")
+            self.assertIn("reset boom", raw["error"]["traceback"])
+            self.assertEqual(raw["matches"], matches)
+            self.assertFalse(summary["PASS"])
+            self.assertTrue(summary["partial"])
+            self.assertEqual(summary["total_matches"], 1)
+            self.assertEqual(summary["valid_outcomes"], 1)
+            self.assertEqual(summary["learner_adapter"]["id"], "scripted_learner_v1")
+            self.assertEqual(sorted(os.listdir(td)), ["s2_raw.json", "s2_summary.json"])
+
     def test_summary_records_learner_adapter(self):
         raw = _synthetic_raw()
         raw["learner_adapter"] = {"id": s2m.SCRIPTED_LEARNER_ID, "sha256": "a" * 64, "step_start": 1}

@@ -78,7 +78,7 @@ class LiveMatchEnv:
         old = (self.ft.pinned.get(slot) or {}).get("addr") if self.ft is not None else None
         cands = ident.find_type_near(self.pid, old, t) if old else []
         if not cands:
-            cands = [r for r in ident.cached_census(self.pid, ttl=2.0)[0] if r["type"] == t and 50 <= r["y"] <= 250]
+            cands = [r for r in ident.find_type_anywhere(self.pid, t) if 50 <= r["y"] <= 250]
         if not cands: return None
         r = max(cands, key=lambda x: x["id"])
         if self.ft is None: self.ft = fsm.Fighters(self.pid)
