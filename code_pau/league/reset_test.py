@@ -522,6 +522,14 @@ class ResetTest(unittest.TestCase):
         self.assertTrue(os.path.exists(info["png"]))
         os.unlink(info["png"])
 
+    def test_arena_go_arrow_floor_not_misread_as_pause_confirm(self):
+        from PIL import Image
+        import numpy as np
+        fr = np.array(Image.open(os.path.join(os.path.dirname(__file__), "fixtures", "arena_go_arrow_no_pause.png")).convert("RGB"))
+        self.assertFalse(reset.pause_menu_open(fr))
+        self.assertFalse(reset.forfeit_confirm_open(fr))
+        self.assertIsNone(reset.pause_highlight_y(fr))
+
     def test_real_pause_fixtures_single_highlight_runs(self):
         from PIL import Image
         base = os.path.join(os.path.dirname(reset.__file__), "fixtures")

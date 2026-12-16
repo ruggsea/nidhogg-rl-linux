@@ -19,7 +19,7 @@ def _dark_span(row_mask, lo_h, hi_h):
     g = max(groups, key=len)
     top, bot = int(g.min()), int(g.max())
     return (top, bot) if lo_h <= bot - top <= hi_h else None
-def _confirm_yes(frame): return (int((frame[120:145, 165:220].min(axis=2) > 35).sum()) >= 40 and int((frame[55:85, 115:205].min(axis=2) > 35).sum()) < 20)
+def _confirm_yes(frame): return (int((frame[120:135, 165:220].min(axis=2) > 35).sum()) >= 10 and int((frame[120:145, 165:220].min(axis=2) > 35).sum()) >= 40 and int((frame[55:85, 115:205].min(axis=2) > 35).sum()) < 20)
 def menu_box(frame):
     if frame is None: return None
     lum = frame.mean(axis=2)
