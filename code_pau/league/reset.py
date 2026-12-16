@@ -128,13 +128,13 @@ class LiveResetEnv:
         fsm.n._wait_idle(self.pid, 1.0); self.sleep(hold_s)
         fsm.n._send(self.pid, f"ku {keysym}"); fsm.n._wait_idle(self.pid, 1.0); self.wait_frame(ts)
     def press_pair(self, p1, p2):
-        (k1, d1), (k2, d2) = p1, p2
+        (k1, d1), (k2, d2) = p1, p2; ts = getattr(self.fs, "frame_ts", 0.0) if self.fs is not None else 0.0
         fsm.n._wait_idle(self.pid, 1.0); fsm.n._send(self.pid, f"kd {k1}\nkd {k2}")
         fsm.n._wait_idle(self.pid, 1.0); self.sleep(min(d1, d2))
         first, second = (k1, k2) if d1 <= d2 else (k2, k1)
         fsm.n._send(self.pid, f"ku {first}"); fsm.n._wait_idle(self.pid, 1.0)
         if abs(d1 - d2) > 0.01: self.sleep(abs(d1 - d2))
-        fsm.n._send(self.pid, f"ku {second}"); fsm.n._wait_idle(self.pid, 1.0)
+        fsm.n._send(self.pid, f"ku {second}"); fsm.n._wait_idle(self.pid, 1.0); self.wait_frame(ts)
     def read_fighters(self, expected_type_of):
         t_map = _require_types(expected_type_of)
         from tools import identity as ident
@@ -208,7 +208,7 @@ class ResetSession:
                     fx = fighter_screen_x(fr_now, col)
                     if fx is None: return self.env.read_room() == 17
                     diff = pad_x[col] - fx
-                    if abs(diff) > 1.5: moves[sl] = (slots.KEYS[sl]["right" if diff > 0 else "left"], min(0.92, max(0.03, abs(diff) / 82.0)))
+                    if abs(diff) > 2.5: moves[sl] = (slots.KEYS[sl]["right" if diff > 0 else "left"], min(0.92, max(0.03, abs(diff) / 82.0)))
                 if not moves: break
                 if len(moves) == 2 and hasattr(self.env, "press_pair"): self.env.press_pair(moves[1], moves[2])
                 else:
@@ -225,7 +225,7 @@ class ResetSession:
             collect()
             rm, fr = self.env.read_room(), self.env.read_frame()
             last_fr = fr; self.env._escape_used = escape_used; box = menu_box(fr); paused = pause_menu_open(fr); now = self.env.now()
-            key = (rm, self.env.last_log_room(), paused, box, pause_highlight_y(fr))
+            key = (rm, self.env.last_log_room(), paused, box, pause_highlight_y(fr), (round(fighter_screen_x(fr, "yellow") or 0), round(fighter_screen_x(fr, "orange") or 0)) if rm == 4 else None)
             if key != stuck_key: stuck_key, stuck_since = key, now
             if not (rm == 29 and log_seen) and key == stuck_key and now - stuck_since > 4.0:
                 self.env._escape_used = escape_used; last_reasons = ["no_progress_4s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break

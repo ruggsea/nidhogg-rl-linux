@@ -79,6 +79,7 @@ def _stage_off_center(pid, env, fs, bindings):
     right_sl = 3 - left_sl
     lk, rk = slots.KEYS[left_sl], slots.KEYS[right_sl]
     ft = fsm.Fighters(pid)
+    from tools import identity as ident
     for sl in (1, 2):
         r = bindings["recs"][sl]
         ft.pin(sl, r["addr"], r["id"], r["type"])
@@ -93,17 +94,18 @@ def _stage_off_center(pid, env, fs, bindings):
             env.poll_log(); rm = env.read_room()
             if rm in (28, 30): return rm
             st = ft.read(); rl, rr = st[left_sl]["rec"], st[right_sl]["rec"]
-            if rr is None:
-                from tools import identity as ident
-                pin = ft.pinned[right_sl].get("addr") or 0
-                cands = ([r for r in ident.find_type_near(pid, pin, bindings["type_of"][right_sl])
-                          if 50 <= r["y"] <= 250] if pin else [])
-                if not cands:
-                    cands = [r for r in ident.census(pid)
-                             if 50 <= r["y"] <= 250 and r["type"] == bindings["type_of"][right_sl]]
-                if cands:
-                    nr = max(cands, key=lambda x: x["id"])
-                    ft.pin(right_sl, nr["addr"], nr["id"], nr["type"]); rr = nr
+            for sl, rr_cur in ((right_sl, rr), (left_sl, rl)):
+                if rr_cur is None or not st[sl].get("alive"):
+                    pin = ft.pinned[sl].get("addr") or 0
+                    cands = ([r for r in ident.find_type_near(pid, pin, bindings["type_of"][sl])
+                              if 50 <= r["y"] <= 250] if pin else [])
+                    if not cands:
+                        cands = [r for r in ident.census(pid)
+                                 if 50 <= r["y"] <= 250 and r["type"] == bindings["type_of"][sl]]
+                    if cands:
+                        nr = max(cands, key=lambda x: x["id"]); ft.pin(sl, nr["addr"], nr["id"], nr["type"])
+                        if sl == right_sl: rr = nr
+                        else: rl = nr
             if rr and rr["id"] != ft.pinned[right_sl]["id"]:
                 ft.pin(right_sl, rr["addr"], rr["id"], rr["type"])
             alive = (st[left_sl].get("alive"), st[right_sl].get("alive"))
@@ -129,7 +131,7 @@ def _stage_off_center(pid, env, fs, bindings):
             want_rk = rk["right"] if (rl and rr and (rl["x"] - rr["x"]) > 160.0) else rk["up"]
             if held_rk != want_rk:
                 send((f"ku {held_rk}\n" if held_rk else "") + f"kd {want_rk}"); held_rk = want_rk
-            if rl and rr and abs(rr["x"] - rl["x"]) < 80.0 and time.monotonic() - last_a > 0.22:
+            if rl and rr and st[left_sl].get("alive") and st[right_sl].get("alive") and abs(rr["x"] - rl["x"]) < 80.0 and time.monotonic() - last_a > 0.22:
                 send(f"kd {lk['attack']}"); time.sleep(0.08); send(f"ku {lk['attack']}"); last_a = time.monotonic(); attacks += 1
             if rl and (time.monotonic() - last_j > 0.85 or (last_x is not None and abs(rl["x"] - last_x) < 2.0 and time.monotonic() - last_j > 0.5)):
                 send(f"kd {lk['jump']}"); time.sleep(0.10); send(f"ku {lk['jump']}"); last_j = time.monotonic(); jumps += 1
