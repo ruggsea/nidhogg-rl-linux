@@ -25,6 +25,7 @@ import time
 
 import nidlinux as n
 import nidstate as s
+from league import fsm as _fsm
 
 #: game pid -> object definition whose instance list holds the two players (verified by pressing).
 TYPE_CACHE: dict = {}
@@ -141,7 +142,7 @@ def _scan_type_buf(raw, base, type_word):
     out = []
     for j in np.nonzero(objs == int(type_word))[0]:
         rid, x, y = int(ids[j]), float(xs[j]), float(ys[j])
-        if 90000 <= rid <= 200000 and 0.0 <= x <= 1943.0 and 50.0 <= y <= 250.0:
+        if _fsm.ID_MIN <= rid <= _fsm.ID_MAX and 0.0 <= x <= 1943.0 and 50.0 <= y <= 250.0:
             out.append({"addr": base + int(idx[j]) * 4, "id": rid, "type": int(type_word), "x": x, "y": y})
     return out
 
@@ -199,11 +200,11 @@ def census(pid, types=(155, 244)):
             # A 32-bit heap address. `nidstate.find_fighters` admitted two records at 64-bit host
             # addresses (0x7517xxx...) whose "id" was a float re-read as u32 (1061486592 = 6.4) —
             # critic 2026-12-06T05:2xZ. The id range below rejects those too; this is the cheap
-            # second door, because a junk address that happens to land in 90000..200000 would not be.
+            # second door, because a junk address that happens to land in the id range would not be.
             if not (0 < addr < 0x100000000):
                 continue
             f = p1i.fields(pid, addr)
-            if f and 90000 <= rid <= 200000 and 0.0 <= f["x"] <= 1943.0:
+            if f and _fsm.ID_MIN <= rid <= _fsm.ID_MAX and 0.0 <= f["x"] <= 1943.0:
                 out.append({**f, "type_word": t})
     return out
 

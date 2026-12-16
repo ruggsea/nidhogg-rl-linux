@@ -79,8 +79,9 @@ class FsmTest(unittest.TestCase):
         rec = fsm.decode_record(make_rec(140000, 244, spr=659), 0x18e0000)
         self.assertTrue(fsm.sane(rec))
 
-        # ID > 200000 (reconciled with identity.py:152) and NaN are rejected
-        bad_id = dict(rec, id=250000)
+        # IDs above the widened cap (1_000_000) and NaN are rejected; >200000 live IDs accepted
+        self.assertTrue(fsm.sane(dict(rec, id=200996)))
+        bad_id = dict(rec, id=1_500_000)
         bad_nan = dict(rec, x=float("nan"))
         self.assertFalse(fsm.sane(bad_id))
         self.assertFalse(fsm.sane(bad_nan))
