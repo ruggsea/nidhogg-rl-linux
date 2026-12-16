@@ -131,7 +131,7 @@ def _stage_off_center(pid, env, fs, bindings):
             want_rk = rk["right"] if (rl and rr and (rl["x"] - rr["x"]) > 160.0) else rk["up"]
             if held_rk != want_rk:
                 send((f"ku {held_rk}\n" if held_rk else "") + f"kd {want_rk}"); held_rk = want_rk
-            if rl and rr and st[left_sl].get("alive") and st[right_sl].get("alive") and abs(rr["x"] - rl["x"]) < 80.0 and time.monotonic() - last_a > 0.22:
+            if rl and rr and st[left_sl].get("alive") and st[right_sl].get("alive") and abs(rr["x"] - rl["x"]) < 80.0 and abs(rr["y"] - rl["y"]) < 25.0 and time.monotonic() - last_a > 0.22:
                 send(f"kd {lk['attack']}"); time.sleep(0.08); send(f"ku {lk['attack']}"); last_a = time.monotonic(); attacks += 1
             if rl and (time.monotonic() - last_j > 0.85 or (last_x is not None and abs(rl["x"] - last_x) < 2.0 and time.monotonic() - last_j > 0.5)):
                 send(f"kd {lk['jump']}"); time.sleep(0.10); send(f"ku {lk['jump']}"); last_j = time.monotonic(); jumps += 1
