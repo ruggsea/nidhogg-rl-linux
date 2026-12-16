@@ -1,6 +1,7 @@
 """Offline unit tests for code_pau/league/reset.py (5 starting states, guards, 5/5 planted faults)."""
 import os
 import unittest
+from unittest import mock
 import numpy as np
 
 from league import reset
@@ -226,6 +227,21 @@ class ResetTest(unittest.TestCase):
         res = sess.reset_round(timeout_s=15.0)
         self.assertTrue(res["ok"])
         self.assertEqual(res["type_of"], {1: 244, 2: 155})
+
+    def test_read_fighters_local_near_and_fallback(self):
+        a = {"addr": 0x1000, "id": 10, "type": 155, "x": 100.0, "y": 192.0}
+        b = {"addr": 0x2000, "id": 11, "type": 244, "x": 200.0, "y": 192.0}
+        class _F:
+            def __init__(self, pid): self.p = {}
+            def pin(self, sl, addr, rid, typ): self.p[sl] = {"addr": addr, "id": rid, "type": typ}
+            def read(self): return {sl: {"rec": r, "alive": True} for sl, r in self.p.items()}
+        fake = reset.LiveResetEnv.__new__(reset.LiveResetEnv)
+        fake.pid, fake.fs, fake._near_addr, fake.col_of = 1, None, 0x1000, {1: "yellow", 2: "orange"}
+        with mock.patch("tools.identity.find_type_near", side_effect=lambda pid, near, t: [a if t == 155 else b]), mock.patch("tools.identity.census", side_effect=AssertionError("census")), mock.patch.object(reset.fsm, "Fighters", _F):
+            self.assertEqual(set(fake.read_fighters({1: 155, 2: 244})), {1, 2})
+        with mock.patch("tools.identity.find_type_near", return_value=[a]), mock.patch("tools.identity.census", return_value=[a, b]) as cen, mock.patch.object(reset.fsm, "Fighters", _F):
+            self.assertEqual(set(fake.read_fighters({1: 155, 2: 244})), {1, 2})
+            self.assertEqual(cen.call_count, 1)
 
     def test_main_and_multi_menu_local_versus_vs_training(self):
         type_of = {1: 155, 2: 244}

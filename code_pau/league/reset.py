@@ -29,7 +29,6 @@ def _dark_span(row_mask, lo_h, hi_h):
     g = max(groups, key=len)
     top, bot = int(g.min()), int(g.max())
     return (top, bot) if lo_h <= bot - top <= hi_h else None
-
 def _confirm_yes(frame): return (int((frame[120:145, 165:220].min(axis=2) > 35).sum()) >= 40 and int((frame[55:85, 115:205].min(axis=2) > 35).sum()) < 20)
 def menu_box(frame):
     """Return (top, bot, bar_y) for a dark menu/pause box on a 320x200 RGB frame, or None."""
@@ -123,7 +122,7 @@ class LiveResetEnv:
     def __init__(self, iid=0, frame_stream=None, col_of=None):
         self.iid, self.pid = iid, fsm.s.pid_of(iid)
         self.fs, self.col_of = frame_stream, col_of or {1: "yellow", 2: "orange"}
-        self.tailer = fsm.LogTailer(iid)
+        self.tailer = fsm.LogTailer(iid); self._near_addr = None
         self._last_room = None
         rows, _ = fsm.online_log(iid)
         self._last_log_room = rows[-1]["room"] if rows else None
@@ -160,14 +159,18 @@ class LiveResetEnv:
         fsm.n._send(self.pid, f"ku {first}"); fsm.n._wait_idle(self.pid, 1.0)
         if abs(d1 - d2) > 0.01: self.sleep(abs(d1 - d2))
         fsm.n._send(self.pid, f"ku {second}"); fsm.n._wait_idle(self.pid, 1.0)
-
     def read_fighters(self, expected_type_of):
         t_map = _require_types(expected_type_of)
         from tools import identity as ident
-        recs = [r for r in ident.census(self.pid) if 50 <= r["y"] <= 250]
+        recs = None
+        if self._near_addr is not None:
+            recs = [r for t in set(t_map.values()) for r in ident.find_type_near(self.pid, self._near_addr, t) if 50 <= r["y"] <= 250]
+            if not all(any(r["type"] == t for r in recs) for t in set(t_map.values())): recs = None
+        if recs is None: recs = [r for r in ident.census(self.pid) if 50 <= r["y"] <= 250]
         by_t = {t: max([r for r in recs if r["type"] == t], key=lambda r: r["id"])
                 for t in set(t_map.values()) if any(r["type"] == t for r in recs)}
         if len(by_t) < 2: return {}
+        self._near_addr = by_t[next(iter(by_t))]["addr"]
         ft, fr = fsm.Fighters(self.pid), (self.fs.frame if self.fs is not None else None)
         cx = {c: fighter_screen_x(fr, c, (135, 175)) for c in ("yellow", "orange")} if fr is not None else {}
         rl, rr = sorted(by_t.values(), key=lambda x: x["x"])
@@ -179,11 +182,9 @@ class LiveResetEnv:
         return ft.read()
 class ResetSession:
     """Evidence-driven reset_round() runner with Escape-once guard and 2-failure fail-stop."""
-
     def __init__(self, env, expected_type_of, col_of=None):
         self.env, self.expected_type_of, self.consecutive_failures = env, _require_types(expected_type_of), 0
         self.col_of = dict(col_of or getattr(env, "col_of", None) or {1: "yellow", 2: "orange"})
-
     def reset_round(self, timeout_s=25.0, fault=None):
         t0, log_events, escape_used, log_seen, missing_since, recoveries, target_since = self.env.now(), [], False, False, None, 0, None
         def collect():
@@ -192,7 +193,6 @@ class ResetSession:
             if evs:
                 log_events.extend(evs)
                 log_seen = log_seen or any(e.get("room") == "rCastleCenter" for e in evs)
-
         def send_checked(key, room_idx, frame, allow_enter_rooms=None, screen_ok=False):
             nonlocal escape_used
             if fault == "wrong_menu_key": key = "Escape" if (escape_used or room_idx not in fsm.ARENA_ROOMS) else "Left"
