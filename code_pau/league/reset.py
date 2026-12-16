@@ -185,8 +185,7 @@ class ResetSession:
         self.col_of = dict(col_of or getattr(env, "col_of", None) or {1: "yellow", 2: "orange"})
 
     def reset_round(self, timeout_s=25.0, fault=None):
-        t0, log_events, escape_used, log_seen, missing_since, recoveries = self.env.now(), [], False, False, None, 0
-
+        t0, log_events, escape_used, log_seen, missing_since, recoveries, target_since = self.env.now(), [], False, False, None, 0, None
         def collect():
             nonlocal log_seen
             evs = self.env.poll_log()
@@ -248,14 +247,15 @@ class ResetSession:
                     if not escape_used or fault == "wrong_menu_key": send_checked("Escape", rm, fr); self.env.sleep(0.25)
                     else: self.env.sleep(0.06)
                 else:
-                    escape_used = True
-                    ym = pause_highlight_y(fr)
+                    escape_used = True; ym = pause_highlight_y(fr)
                     arena_ok = fault == "wrong_menu_key" or self.env.last_log_room() in {fsm.ROOM_MAP[r] for r in fsm.ARENA_ROOMS if r in fsm.ROOM_MAP}
-                    if forfeit_confirm_open(fr) or (ym is not None and 109.0 <= ym <= 118.0):
-                        if arena_ok: send_checked("Return", rm, fr, allow_enter_rooms=fsm.ARENA_ROOMS, screen_ok=True); self.env.sleep(0.22)
+                    target = forfeit_confirm_open(fr) or (ym is not None and 109.0 <= ym <= 118.0)
+                    if target:
+                        target_since = self.env.now() if target_since is None else target_since
+                        if arena_ok and self.env.now() - target_since >= 0.12: send_checked("Return", rm, fr, allow_enter_rooms=fsm.ARENA_ROOMS, screen_ok=True); self.env.sleep(0.22); target_since = None
                         else: self.env.sleep(0.05)
-                    elif ym is None: self.env.sleep(0.08)
-                    else: send_checked("Down" if ym < 109.0 else "Up", rm, fr); self.env.sleep(0.10)
+                    elif ym is None: target_since = None; self.env.sleep(0.08)
+                    else: send_checked("Down" if ym < 109.0 else "Up", rm, fr); self.env.sleep(0.16); target_since = None
             elif rm == 20:
                 if fault == "wrong_menu_key" or (box is None and self.env.last_log_room() == "rMatchStats"):
                     send_checked("Return", rm, fr, allow_enter_rooms={20}, screen_ok=(box is None)); self.env.sleep(0.25)
