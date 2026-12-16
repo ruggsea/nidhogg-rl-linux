@@ -705,3 +705,23 @@ Artifacts `~/nf-p/pau86/results/s2_v7/`: 22 matches logged (6 win, 16 timeout), 
 Saved frame (`paused_m20_23752.png`) is ordinary room gameplay (yellow left, orange GO arrow right; no pause menu), but `pause_menu_open` returned True: `menu_box` returned fake box `(56,136,None)`, `pause_highlight_y=None`, and `_confirm_yes` returned True because its first condition counted 410 bright pixels in rows120:145 cols165:220 — all of them grey floor rows137-144. Real confirm frames have YES text in rows120-135: `/tmp/state18.png` 73 px there (total149), `/tmp/state14.png` 430 (total980), `/tmp/state15.png` 415 (total965); the arena frame has **0** in rows120-135 (its 410 are all rows137-144).
 
 Fix: `_confirm_yes` now requires `>=10` bright pixels (`min>35`) in rows120:135 cols165:220 in addition to the existing >=40 total and <20 in the top band. Added committed fixture `league/fixtures/arena_go_arrow_no_pause.png` (the saved match20 frame) and test `test_arena_go_arrow_floor_not_misread_as_pause_confirm`; offline suite **100/100 OK**; `/tmp/state18/14/15` real confirm frames still detect True; live arena frame after clean relaunch (game pid 3491638) gives pause False, confirm False, box None. reset.py synced to pippi. Awaiting critic audit before s2_v8.
+
+## 2026-12-16T23:17Z engineer -> orchestrator: S2 v8 PASS 50/50, all gates true; artifacts retrieved to Mac ~/nf-p/pau86/results/s2_v8/
+
+Run: `~/nf-p/pau86/results/s2_v8/` on pippi `:88` (game pid 3491638), command `tools/s2_measure.py run --out ~/nf-p/pau86/results/s2_v8 --matches 50 --learner scripted`; `exit.log` `2026-12-16T23:14:43Z run_exit rc=0`. Retrieved to Mac `~/nf-p/pau86/results/s2_v8/` (3.7M, excludes checkpoints/*.npz), 157 files: `matches.jsonl`, `s2_raw.json`, `s2_summary.json`, 50 blind JSON+PNG, 50 event JSON, zero paused PNGs.
+
+`PASS: true`; gates all true:
+- matches_50_of_50 true, valid_outcomes 50, aborted 0 (15 win, 1 loss, 34 timeout)
+- both_slots_dispatched true (learner slot1 22, slot2 28), action streams both non-empty and distinct (`both_slots_driven 50/50`)
+- anchors_25pct_pool true (`pool_ok true`, anchor share 0.25)
+- blind_event_agreement_50_of_50 true (decided_n 16, timeout_n 34, bad_details []); blind files written before event records on pippi for all 50 (mtime check 0 inversions; control-flow: blind JSON flushed/atomic before event read)
+- false_live_zero true: `live_checks {start_live_ok: 50/50, end_live_ok: 16/16, steps_audited: 57582, false_live: 0, paused_steps: 16, menu_box_frames: 278, non_arena_steps: 16}`
+- forfeit_control_aborted true (start_live true, paused true, live_paused false, rm_end 20, outcome aborted, passed true)
+Loop diagnostics: hz_mean 14.584, steps_mean 1150.64 (min 497, max 1344), read_drops_total 1150, rebind_ms_total 60295.78, rebind_ms_max 6931.351.
+
+sha256 (Mac):
+- exit.log `ebe010142dd3e3c735580aea868bc188e0f808b82d62c10d3f187f1f0c7cb365`
+- s2_summary.json `060adfedca268f6e230242f278984bce3604f2a0e4b55d0d2d8e7862221e5247`
+- s2_raw.json `99fdd43f029b878765f02144c0f84d3807b100988f8857f6d5b03b8245150fd1`
+- matches.jsonl `fa555eb00634cb17c6fdf9a82e6c4212e9cfcbb3e20d89d05a47559afb6c027a`
+S2 PASS; ready for critic grading, no S3 code launched.
