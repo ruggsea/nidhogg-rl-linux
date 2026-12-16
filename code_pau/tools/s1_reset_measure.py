@@ -84,7 +84,7 @@ def _stage_off_center(pid, env, fs, bindings):
         ft.pin(sl, r["addr"], r["id"], r["type"])
     t_st = time.monotonic()
     held_rk = None
-    last_j, last_a, last_x = 0.0, 0.0, None
+    last_j, last_a, last_x = time.monotonic(), 0.0, None
     try:
         fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"kd {lk['right']}")
         while time.monotonic() - t_st < 18.0:
@@ -124,7 +124,7 @@ def _stage_off_center(pid, env, fs, bindings):
                 fsm.n._wait_idle(pid, 1.0); time.sleep(0.08)
                 fsm.n._send(pid, f"ku {lk['attack']}"); fsm.n._wait_idle(pid, 1.0)
                 last_a = time.monotonic()
-            if rl and (time.monotonic() - last_j > 0.85 or (last_x is not None and abs(rl["x"] - last_x) < 2.0)):
+            if rl and (time.monotonic() - last_j > 0.85 or (last_x is not None and abs(rl["x"] - last_x) < 2.0 and time.monotonic() - last_j > 0.5)):
                 fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"kd {lk['jump']}")
                 fsm.n._wait_idle(pid, 1.0); time.sleep(0.10)
                 fsm.n._send(pid, f"ku {lk['jump']}"); fsm.n._wait_idle(pid, 1.0)
