@@ -231,8 +231,8 @@ class ResetSession:
                 self.env._escape_used = escape_used; last_reasons = ["no_progress_4s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
             if escape_used and rm in fsm.ARENA_ROOMS and not paused:
                 nopause_since = nopause_since if nopause_since is not None else now
-                if now - nopause_since > 2.0:
-                    self.env._escape_used = escape_used; last_reasons = ["escape_used_but_not_paused_2s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
+                if now - nopause_since > 6.0:
+                    self.env._escape_used = escape_used; last_reasons = ["escape_used_but_not_paused_6s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
             else: nopause_since = None
             if rm in fsm.ARENA_ROOMS and not (rm == 29 and log_seen):
                 if not paused:
