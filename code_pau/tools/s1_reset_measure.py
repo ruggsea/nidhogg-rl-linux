@@ -96,7 +96,12 @@ def _stage_off_center(pid, env, fs, bindings):
             rl, rr = st[left_sl]["rec"], st[right_sl]["rec"]
             if rr is None:
                 from tools import identity as ident
-                cands = [r for r in ident.census(pid) if 50 <= r["y"] <= 250 and r["type"] == bindings["type_of"][right_sl]]
+                pin = ft.pinned[right_sl].get("addr") or 0
+                cands = ([r for r in ident.find_type_near(pid, pin, bindings["type_of"][right_sl])
+                          if 50 <= r["y"] <= 250] if pin else [])
+                if not cands:
+                    cands = [r for r in ident.census(pid)
+                             if 50 <= r["y"] <= 250 and r["type"] == bindings["type_of"][right_sl]]
                 if cands:
                     nr = max(cands, key=lambda x: x["id"])
                     ft.pin(right_sl, nr["addr"], nr["id"], nr["type"]); rr = nr
@@ -110,13 +115,13 @@ def _stage_off_center(pid, env, fs, bindings):
                 held_rk = want_rk
             arrow_col, _ = fs.arrow_and_dir()
             if arrow_col == env.col_of[right_sl] and rr:
-                # If right_sl accidentally got the GO arrow, run left to rm=28 directly.
-                fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"ku {lk['right']}\nku {held_rk}\nkd {rk['left']}"); fsm.n._wait_idle(pid, 1.0)
+                # If right_sl got the GO arrow, run both fighters left so they cannot body-block each other.
+                fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"ku {lk['right']}\nku {held_rk}\nkd {rk['left']}\nkd {lk['left']}"); fsm.n._wait_idle(pid, 1.0)
                 t_l = time.monotonic()
-                while time.monotonic() - t_l < 10.0:
+                while time.monotonic() - t_l < 15.0:
                     rm = env.read_room()
                     if rm in (28, 30): return rm
-                    fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"kd {rk['jump']}"); fsm.n._wait_idle(pid, 1.0); time.sleep(0.08); fsm.n._send(pid, f"ku {rk['jump']}"); fsm.n._wait_idle(pid, 1.0)
+                    fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"kd {rk['jump']}\nkd {lk['jump']}"); fsm.n._wait_idle(pid, 1.0); time.sleep(0.08); fsm.n._send(pid, f"ku {rk['jump']}\nku {lk['jump']}"); fsm.n._wait_idle(pid, 1.0)
                     time.sleep(0.5)
                 return env.read_room()
             if rl and rr and abs(rr["x"] - rl["x"]) < 80.0 and time.monotonic() - last_a > 0.22:
