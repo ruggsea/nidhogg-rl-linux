@@ -293,7 +293,7 @@ class ResetTest(unittest.TestCase):
         # Live rCastleRightA confirm: dark box 50..126, YES strip below it (bot=126)
         fr_cshort = np.full((200, 320, 3), [34, 3, 3], dtype=np.uint8)
         fr_cshort[50:127, 98:221, :] = 0
-        fr_cshort[120:128, 170:215, :] = 255
+        fr_cshort[120:128, 170:215, :] = 110  # dim live YES text (was 255 in bright frames)
         self.assertIsNotNone(reset.menu_box(fr_cshort))
         self.assertTrue(reset.forfeit_confirm_open(fr_cshort))
         self.assertTrue(reset.pause_menu_open(fr_cshort))
