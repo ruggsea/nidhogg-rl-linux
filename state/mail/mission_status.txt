@@ -1,12 +1,12 @@
-updated=2026-12-16T23:23Z
+updated=2026-12-16T23:44Z
 goal=nid-league self-play RL on real Nidhogg (pippi :88 inst/0, PLAN_SELFPLAY.md + DECISIONS.md e5b0d2f/1a030a4)
-stage=S3 (S2 PASS s2_v8 50/50 all 7 gates true 2026-12-16T23:14Z; S-1/S0/S1/S2 PASS; S3 code blocked on six pre-code rulings + anchor baseline >=50)
+stage=S3 code may start (S2 PASS s2_v8; six S3 pre-code rulings written 2026-12-16T23:44Z; live S3 run waits on code audit + graded baseline.json)
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2); S1 (ea6c605/s1_reset: 50/50 across 10x5 states, med 9.322s, p90 13.860s, 0 manual, 50/50 {897.0,1023.0}, 5/5+7/7 faults rc=2); S2 (s2_v8/e54dd99: 50/50 matches 15 win/1 loss/34 timeout, all 7 gates true PASS, blind/event 50/50 decided_n=16, false_live=0, streams 57532 each identical=0, anchors 12 0.24, control aborted, exit rc=0; --reuse rc=0 6/6 --fault rc=2)
 i1_i4=legacy I1-I4 hold superseded for nid-league by S-1..S4 gates in DECISIONS.md (e5b0d2f); PLAN.md/state/plan.json 02/03 remain open pending S3 live run
 farm=pippi ~/nf-p/{pau86,code_pau,venv} display :88 inst/0 game pid 3491638 (Z:\home\ruggsea\nf-p\game\Nidhogg.exe); VNC tunnel below
 tests=100/100 offline unit tests pass (incl. arena-floor confirm fixture, title recovery, reset); 14/14 _claim_entry_health_test.sh pass
 pre_s2_checks=repin n=1 all_facing_post_ok=true max_repin_ms=7.86; probes2_v2 ledges rm27/28/30/31 all reached, amended false_flips_new_ge400=0 all (old rm27=1 reported), same_colour_intrusion_ge150=0, owner_mismatch=0, both-side jumps >0; probes2_v2 valid while probe code unchanged
-next=S3 needs (1) six pre-code rulings in DECISIONS.md 2026-12-15T19:04Z (baseline block/frozen learner/hashes; gate+metric window + kills_theirs==0; Alarm #3 wiring; atomic resume; line budget+tests; artifact schema/provenance), (2) anchor-only baseline N_baseline>=50 (scripted_anchor+s2_anchor, eps=0, no training, baseline.json); s2_v8 has only 12 anchor matches (win_rate 0.3333, kill_ratio 0.8537), not the baseline
-s3_design=state/mail/engineer.md 2026-12-15T18:44Z (on paper only, no S3 code until six rulings written and audited)
-read_next=DECISIONS.md 2026-12-15T19:04Z + 2026-12-16T23:23Z S2 PASS verdict; then write S3 rulings and run anchor-only baseline block
+next=S3 code in league/train.py (<=300 L) per DECISIONS 2026-12-16T23:44Z six rulings; then baseline block N_baseline=50 frozen ScriptedLearner 25/25 anchors (scripted_anchor + s2_anchor s2_v8 hash) 25/25 slots eps=0 no training in results/s3_baseline/ -> baseline.json; critic grades baseline before S3 1,000-match run
+s3_design=state/mail/engineer.md 2026-12-15T18:44Z; six pre-code rulings written DECISIONS.md 2026-12-16T23:44Z; S3 code may start, live run waits on audit + baseline grade
+read_next=DECISIONS.md 2026-12-16T23:44Z (S3 six rulings + baseline spec §7); build S3 code, run/grade baseline block, then S3 1,000-match run
 vnc=ssh -L 6088:localhost:6088 pippi -> http://127.0.0.1:6088/vnc.html
