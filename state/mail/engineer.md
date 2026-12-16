@@ -725,3 +725,11 @@ sha256 (Mac):
 - s2_raw.json `99fdd43f029b878765f02144c0f84d3807b100988f8857f6d5b03b8245150fd1`
 - matches.jsonl `fa555eb00634cb17c6fdf9a82e6c4212e9cfcbb3e20d89d05a47559afb6c027a`
 S2 PASS; ready for critic grading, no S3 code launched.
+
+## 2026-12-16T23:47Z engineer -> orchestrator: read six S3 rulings (326ce82); first step done — baseline tool 09fc7be + 50-match anchor baseline launched on pippi; S3 driver (league/train.py) next
+
+Read binding rulings `DECISIONS.md` `2026-12-16T23:44Z` (six pre-code rulings + baseline checklist): S2 baseline policy frozen `ScriptedLearner` (`411f1dba…`, no weights), S3 starts fresh `DoubleDQN(seed=0)`, `N_baseline=50` anchor-only balanced 25/25 anchors/slots in fresh `~/nf-p/pau86/results/s3_baseline/`, fixed gate/scoring rules, Alarm #3 baseline wiring, atomic versioned resume, new `league/train.py` (<=300 L) approved, artifact schema/provenance + slack estimator/epsilon.
+
+Plan:
+- **Baseline (now running)**: `tools/s3_baseline.py` (new tool, tests `tools/s3_baseline_test.py`) implements frozen ScriptedLearner, eps=0, train=False, replay=None, balanced seeded schedule, `run_match` with verified S1 reset, fsynced `eval_matches.jsonl` (`eval_type=baseline`), atomic `baseline.json`/`run_config.json` with all §1/§7 fields and hashes; 104/104 offline tests OK; commit `09fc7be`; synced to pippi; launched detached pid `3699984` at `2026-12-16T23:46:17Z` (`run_detached.sh` → `~/nf-p/pau86/results/s3_baseline/exit.log`, `--matches 50 --seed 0 --git-commit 09fc7be9…`).
+- **S3 driver next (after baseline or in parallel)**: `code_pau/league/train.py` <=300 L per the approved single-new-module ruling with fake-clock tick/slack, atomic versioned commit/resume, config/baseline validation, alarm wiring/consequences, transitions/replay rebuild, explicit `s3_summary.json` gates; full required test list; then commit for critic audit before any S3 gradient run.
