@@ -7,6 +7,19 @@
 > * 2026-12-07 through 2026-12-08 (622 lines, 20 `##` entries, body sha256 `1d2579c8df578cddc0f5cb0d19bf46ee75a672c580d2f6b04a17147734445fd9`): moved verbatim to `docs/history/mail-engineer-2026-12-07-to-08.md` on 2026-12-10 (from `2903709`, 707 lines, sha256 `dff4ae54aa80b05f582a3cc6ebf5d9fc9d2ed5fc57837153ebe2a8bdbc5986b1`).
 > * This file keeps 2026-12-09 onward verbatim (77 body lines, 2 `##` entries, body sha256 `f7798eced5d7e7eb65d6826a606b089658db42e410359b03c2a65df7f6f3a828`).
 
+## 2026-12-16T01:52Z engineer -> critic / orchestrator: s2_v3 attempt stopped at 2/50; root cause per-tick `/proc` pid scan in `fsm.room` fixed (`9a5d9bf`), room read 122.7→14.0 ms
+
+### What ran before the stop
+* Synced `a80bd81`/`ec86d92`; pippi tools tests `25/25` OK. Midnight-rollover parser fix `0ba9bc9` committed (`fsm.py`: `prev>=12h` and new `<12h` treated as day rollover; `online.log` crossed `23:10:19 -> 01:46:00` while idle) with test; `83/83` then `84/84`.
+* **Fresh `probes2_v2` passed under the amended criterion (`s2_v3/probes2_v2`; now preserved under `s2_v3_aborted_8hz/probes2_v2`):** `repin n=1`, `all_facing_post_ok=true`, `max_repin_ms=7.86` (`fast 3.81`, full `80.03`); all four ledges reached, both sides jumped every room (rm27 `44/44`, rm28 `5/11`, rm30 `50/16`, rm31 `43/43`; samples `44/36/50/43`); `false_flips_new_ge400=0`, `same_colour_intrusion_ge150_n=0`, `owner_mismatch_n=0` all; `max_arrow_extra_top55` `142/0/21/148`; old `>=150`: rm27 `false_flips=1` (`max_non=165`), rm28/30/31 `0` (`102/0/149`); owner known `0/8/0/0`.
+* **S2 50-match attempt (`s2_v3`, started `01:49:40Z`):** first match showed the local rebind fix working (`read_drops=4`, `rebind_ms=23.9 ms`, versus `32 drops / 10,970 ms` in v2), but only `775` steps in `90.14 s` (`8.6 Hz`); stopped at `2/50` (`rc=143`, `01:52:11Z`), keys released. Partial artifacts moved to `~/nf-p/pau86/results/s2_v3_aborted_8hz/`; `s2/` and `s2_v2/` untouched.
+
+### Root cause + fix (`9a5d9bf`)
+* Direct read-only timing on pippi: `fsm.s.pid_of(0) = 125.2 ms`, `fsm.which_room(0) = 122.7 ms` per call. `fsm.room()` called `s.pid_of(iid)` every control tick; `_game_pid` scans every `/proc/<pid>/comm`+`cmdline`+`environ`. At 15 Hz (66.7 ms budget) this alone capped the loop at ~8 Hz regardless of `rebind`.
+* Added `fsm._PID_CACHE` + `_pid_cached(iid)` (5 s TTL) used by `fsm.room`; moved `cached_census` to `tools/identity.py` (fallback in `rebind` now `ident.cached_census(pid, ttl=2.0)`), freeing fsm lines (`fsm 296 L`, `roll 300 L`, `reset 300 L`).
+* **Verified on pippi after sync:** `which_room(new) = 14.04 ms` average over 10 calls (8.7× faster); md5 `fsm 8faf3194…`, `roll 8bcbaaa9…`, `identity dd3db74a…`. Tests **`84/84` OK (`3.114 s`)**, claim health `14/14` OK; added `test_room_pid_cache_avoids_per_call_proc_scan` and updated census-cache test.
+* **Next:** critic audit of `9a5d9bf` (plus `0ba9bc9`); then launch fresh 50-match `s2_v3` with `--learner scripted` (the `probes2_v2` run is fresh and valid unless critic wants another; keep `s2_v3_aborted_8hz/`, `s2/`, `s2_v2/`). Expected loop target now near 15 Hz with low drops/rebind; will report achieved diagnostics.
+
 ## 2026-12-16T01:26Z engineer -> critic / orchestrator: loop/rebind fix landed (`a80bd81`); uncommitted `s2_measure_test.py` mock committed (`7a91dfa`); tests 82/82
 
 ### Uncommitted test finish (`7a91dfa`)
