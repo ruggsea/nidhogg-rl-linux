@@ -12,7 +12,7 @@ def _make_frame(kind, pause_y=92, yellow_x=90, orange_x=230, bar_y=87):
     if kind == "arena":
         pass
     elif kind == "pause_box":
-        fr[55:145, 70:250, :] = 10
+        fr[55:145, 70:250, :] = 8
         if pause_y is not None:
             fr[pause_y - 4:pause_y + 4, 80:240, :] = 140
     elif kind == "menu_box":
