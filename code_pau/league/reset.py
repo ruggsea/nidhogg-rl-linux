@@ -32,7 +32,6 @@ def _dark_span(row_mask, lo_h, hi_h):
     return (top, bot) if lo_h <= bot - top <= hi_h else None
 
 def _confirm_yes(frame): return (int((frame[120:145, 165:220].min(axis=2) > 150).sum()) >= 40 and int((frame[55:85, 115:205].min(axis=2) > 150).sum()) < 20)
-
 def menu_box(frame):
     """Return (top, bot, bar_y) for a dark menu/pause box on a 320x200 RGB frame, or None."""
     if frame is None: return None
@@ -52,7 +51,6 @@ def menu_box(frame):
     ym = pause_highlight_y(frame)
     if ym is None and not _confirm_yes(frame): return None
     return sp[0], sp[1], (int(round(ym)) if ym is not None else None)
-
 def pause_highlight_y(frame):
     """Return pause-menu neutral grey highlight y (109..118 = FORFEIT) across cols 85..112 and 205..235."""
     if frame is None: return None
@@ -60,14 +58,16 @@ def pause_highlight_y(frame):
     m = lambda s: ((s.max(axis=2) - s.min(axis=2) <= 6) & (s.mean(axis=2) >= 18) & (s.mean(axis=2) <= 180)).mean(axis=1) > 0.75
     ys = np.where(m(s1) & m(s2))[0]
     return float(85 + ys.mean()) if len(ys) >= 4 else None
-
 def forfeit_confirm_open(frame):
     b = menu_box(frame) if frame is not None else None
     return bool(b and b[2] is None and b[0] <= 60 and b[1] >= 135 and b[1] - b[0] >= 75 and pause_highlight_y(frame) is None and _confirm_yes(frame))
 def pause_menu_open(frame):
     b = menu_box(frame) if frame is not None else None
     return bool(b and b[0] <= 60 and b[1] >= 135 and b[1] - b[0] >= 75 and (pause_highlight_y(frame) is not None or forfeit_confirm_open(frame)))
-
+def title_attract_screen(frame):
+    if frame is None or frame.shape[0] < 200 or frame.shape[1] < 320 or menu_box(frame) is not None or wall_x(frame) is not None: return False
+    a = frame.astype(int); lum = a.mean(axis=2)
+    return bool(lum[110:145].mean() < 25.0 and (a[:110].min(axis=2) > 150).sum() >= 1000)
 def wall_x(frame):
     """Return central READY-screen light-grey wall x, or None (rejects white-sky rLevelSelect)."""
     if frame is None or float((frame[:25].min(axis=2) > 235).mean()) > 0.30: return None
@@ -76,7 +76,6 @@ def wall_x(frame):
     cols = np.nonzero(light[int(frame.shape[0] * 0.05):int(frame.shape[0] * 0.55), :].mean(axis=0) > 0.6)[0]
     if len(cols) < 8: return None
     return float(max(np.split(cols, np.nonzero(np.diff(cols) > 4)[0] + 1), key=len).mean())
-
 def fighter_screen_x(frame, colour, y_band=None):
     """Return body x centroid for 'yellow' or 'orange' fighter in `y_band`, or None."""
     if frame is None: return None
@@ -86,13 +85,9 @@ def fighter_screen_x(frame, colour, y_band=None):
         (r > 220) & (g > 120) & (g < 185) & (b > 30) & (b < 95))
     xs = np.nonzero(m)[1]
     return float(xs.mean()) if len(xs) > 20 else None
-
-
 def on_stage_select(frame):
     return (frame is not None and menu_box(frame) is None and wall_x(frame) is None
             and fighter_screen_x(frame, "yellow") is None and fighter_screen_x(frame, "orange") is None)
-
-
 def verify_reset(reset_t0, log_events, room_idx, fighters_state, expected_type_of=None, log_monotone=True):
     """Verify all 4 S1 post-reset conditions. Returns (ok, reasons, bindings)."""
     reasons = []
@@ -119,18 +114,13 @@ def verify_reset(reset_t0, log_events, room_idx, fighters_state, expected_type_o
         "dir_of": dir_of, "end_room_of": end_room_of, "end_room_slot": end_room_slot,
         "rCastleCenter_log_t": cc_events[-1].get("t"),
     }
-
-
 def _inject_fault(fault, fighters):
     if fault == "missing_presence" and 2 in fighters: return {**fighters, 2: {**fighters[2], "alive": False}}
     if fault == "bad_spawn_x" and 1 in fighters and fighters[1].get("rec"): return {**fighters, 1: {**fighters[1], "rec": {**fighters[1]["rec"], "x": 500.0}}}
     if fault == "changed_type_ids" and 1 in fighters and fighters[1].get("rec"): return {**fighters, 1: {**fighters[1], "rec": {**fighters[1]["rec"], "type": 999}}}
     return fighters
-
-
 class LiveResetEnv:
     """Default pippi backend bridging fsm, nidlinux, and an async FrameStream."""
-
     def __init__(self, iid=0, frame_stream=None, col_of=None):
         self.iid, self.pid = iid, fsm.s.pid_of(iid)
         self.fs, self.col_of = frame_stream, col_of or {1: "yellow", 2: "orange"}
@@ -138,19 +128,16 @@ class LiveResetEnv:
         self._last_room = None
         rows, _ = fsm.online_log(iid)
         self._last_log_room = rows[-1]["room"] if rows else None
-
     def now(self): return time.monotonic()
     def sleep(self, sec): time.sleep(sec)
     def last_log_room(self): return self._last_log_room
     def log_monotone(self): return self.tailer.monotone
-
     def read_room(self): self._last_room = fsm.which_room(self.iid, prev=self._last_room); return self._last_room
     def poll_log(self):
         wt = self.now()
         out = [{**r, "wall_t": wt} for r in self.tailer.poll()]
         if out: self._last_log_room = out[-1]["room"]
         return out
-
     def read_frame(self):
         if self.fs is not None and self.fs.frame is not None: return self.fs.frame
         p = f"/tmp/nid_rst_{self.iid}.png"
@@ -158,7 +145,6 @@ class LiveResetEnv:
         try: os.unlink(p)
         except OSError: pass
         return fr
-
     def press_key(self, keysym, hold_s=0.12):
         fsm.n._wait_idle(self.pid, 1.0); fsm.n._send(self.pid, f"kd {keysym}")
         fsm.n._wait_idle(self.pid, 1.0); self.sleep(hold_s)
@@ -199,7 +185,7 @@ class ResetSession:
         self.col_of = dict(col_of or getattr(env, "col_of", None) or {1: "yellow", 2: "orange"})
 
     def reset_round(self, timeout_s=25.0, fault=None):
-        t0, log_events, escape_used, log_seen = self.env.now(), [], False, False
+        t0, log_events, escape_used, log_seen, missing_since, recoveries = self.env.now(), [], False, False, None, 0
 
         def collect():
             nonlocal log_seen
@@ -219,7 +205,7 @@ class ResetSession:
             elif key == "Return":
                 if allow_enter_rooms is None or room_idx not in allow_enter_rooms or not screen_ok:
                     raise ResetViolation(f"refused Return on unverified screen (room={room_idx}, ok={screen_ok})")
-                if room_idx in fsm.ARENA_ROOMS and not ((lambda y: y is not None and 109.0 <= y <= 118.0)(pause_highlight_y(frame)) or forfeit_confirm_open(frame)):
+                if room_idx in fsm.ARENA_ROOMS and not ((lambda y: y is not None and 109.0 <= y <= 118.0)(pause_highlight_y(frame)) or forfeit_confirm_open(frame) or (room_idx == 29 and title_attract_screen(frame))):
                     raise ResetViolation("refused Return in arena pause without FORFEIT highlight")
                 if room_idx in (2, 3) and not (lambda b: b is not None and b[2] is not None and b[2] <= b[0] + 24)(menu_box(frame)):
                     raise ResetViolation("refused Return on non-VERSUS menu row")
@@ -286,11 +272,25 @@ class ResetSession:
                 else: self.env.sleep(0.05)
             elif rm == 29 and log_seen:
                 fighters = _inject_fault(fault, self.env.read_fighters(self.expected_type_of))
+                both = bool(fighters) and set(fighters) == {1, 2} and all(fighters[sl].get("alive") for sl in (1, 2))
                 events_eval = [] if fault == "stale_log_line" else log_events
                 ok, reasons, bindings = verify_reset(t0, events_eval, rm, fighters, self.expected_type_of, self.env.log_monotone())
                 if ok:
                     self.consecutive_failures = 0
                     return {"ok": True, "latency_s": round(self.env.now() - t0, 3), **bindings}
+                if not both and title_attract_screen(fr):
+                    missing_since = missing_since if missing_since is not None else self.env.now()
+                    if self.env.now() - missing_since >= 2.0:
+                        if recoveries >= 2: raise ResetError(f"title recovery exhausted: {last_reasons}")
+                        recoveries += 1; self.title_recoveries = recoveries
+                        png = f"/tmp/nid_reset_title_{getattr(self.env, 'pid', 'x')}_{recoveries}.png"
+                        try: from PIL import Image; Image.fromarray(fr.astype(np.uint8)).save(png)
+                        except Exception: png = None
+                        print(f"TITLE_RECOVER {recoveries} rm={rm} png={png}", flush=True)
+                        send_checked("Return", rm, fr, allow_enter_rooms={29}, screen_ok=True)
+                        missing_since = None; t0 = self.env.now(); log_events = []; log_seen = False; escape_used = False; self.env.sleep(0.35); continue
+                else:
+                    missing_since = None
                 last_reasons = reasons; self.env.sleep(0.15)
             else: self.env.sleep(0.10)
 

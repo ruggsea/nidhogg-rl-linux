@@ -1,4 +1,5 @@
 """Offline unit tests for code_pau/league/reset.py (5 starting states, guards, 5/5 planted faults)."""
+import os
 import unittest
 import numpy as np
 
@@ -311,6 +312,101 @@ class ResetTest(unittest.TestCase):
         fr_hall = np.full((200, 320, 3), 200, dtype=np.uint8)
         fr_hall[73:137, 105:, :] = 0
         self.assertIsNone(reset.menu_box(fr_hall))
+
+    def _title_frame(self):
+        fr = np.zeros((200, 320, 3), dtype=np.uint8)
+        fr[10:50, 60:260, :] = 220
+        fr[150:200, :, :] = 100
+        return fr
+
+    def test_title_attract_detector_positive_and_negative_controls(self):
+        fr_title = self._title_frame()
+        self.assertTrue(reset.title_attract_screen(fr_title))
+        self.assertIsNone(reset.menu_box(fr_title))
+        self.assertIsNone(reset.wall_x(fr_title))
+        arena = np.full((200, 320, 3), 90, dtype=np.uint8)
+        self.assertFalse(reset.title_attract_screen(arena))
+        wipe = np.full((200, 320, 3), 150, dtype=np.uint8)
+        wipe[110:145, :, :] = 140
+        self.assertFalse(reset.title_attract_screen(wipe))
+        fr_pause = np.full((200, 320, 3), [34, 3, 3], dtype=np.uint8)
+        fr_pause[55:144, 80:240, :] = 0
+        fr_pause[62:76:3, 130:190:2, :] = 255
+        fr_pause[90:97, 85:235, :] = 30
+        self.assertFalse(reset.title_attract_screen(fr_pause))
+        fr_confirm = np.full((200, 320, 3), [34, 3, 3], dtype=np.uint8)
+        fr_confirm[50:149, 98:221, :] = 0
+        fr_confirm[125:138, 170:215, :] = 255
+        self.assertFalse(reset.title_attract_screen(fr_confirm))
+
+    def test_reset_round_recovers_from_title_attract_screen_with_fake_log(self):
+        class _TitleEnv:
+            pid = 4242
+            def __init__(self):
+                self.t, self.room, self.title, self.keys, self.polls, self.log_t = 100.0, 29, True, [], 0, 100.0
+            def now(self): return self.t
+            def sleep(self, sec): self.t += sec
+            def read_room(self): return self.room
+            def read_frame(self): return test_title_frame if self.title else np.full((200, 320, 3), 90, dtype=np.uint8)
+            def poll_log(self):
+                self.polls += 1
+                if self.title: return [{"room": "rCastleCenter", "wall_t": self.log_t}] if self.polls == 1 else []
+                return [{"room": "rCastleCenter", "wall_t": self.t}] if self.polls > 3 else []
+            def last_log_room(self): return "rCastleCenter"
+            def log_monotone(self): return True
+            def read_fighters(self, expected_type_of):
+                if self.title: return {}
+                return {1: {"alive": True, "rec": {"x": 897.0, "y": 192.0, "type": 155, "id": 100001}},
+                        2: {"alive": True, "rec": {"x": 1023.0, "y": 192.0, "type": 244, "id": 100002}}}
+            def press_key(self, keysym, hold_s=0.12):
+                self.keys.append(keysym); self.t += hold_s
+                if keysym == "Return" and self.title:
+                    self.title = False; self.room = 29; self.log_t = self.t
+        test_title_frame = self._title_frame()
+        env = _TitleEnv()
+        sess = reset.ResetSession(env, expected_type_of={1: 155, 2: 244})
+        res = sess.reset_round(timeout_s=8.0)
+        self.assertTrue(res["ok"])
+        self.assertEqual(env.keys, ["Return"])
+        self.assertEqual(sess.title_recoveries, 1)
+        self.assertTrue(os.path.exists("/tmp/nid_reset_title_4242_1.png"))
+
+    def test_reset_round_title_recovery_is_bounded_and_negative_control_silent(self):
+        class _StuckTitleEnv:
+            pid = 4343
+            def __init__(self):
+                self.t, self.room, self.keys, self.pending = 100.0, 29, [], [{"room": "rCastleCenter", "wall_t": 100.0}]
+            def now(self): return self.t
+            def sleep(self, sec): self.t += sec
+            def read_room(self): return self.room
+            def read_frame(self): return test_title_frame
+            def poll_log(self):
+                out, self.pending = self.pending, []
+                return out
+            def last_log_room(self): return "rCastleCenter"
+            def log_monotone(self): return True
+            def read_fighters(self, expected_type_of): return {}
+            def press_key(self, keysym, hold_s=0.12):
+                self.keys.append(keysym); self.t += hold_s
+                if keysym == "Return":
+                    self.pending.append({"room": "rCastleCenter", "wall_t": self.t})
+        test_title_frame = self._title_frame()
+        env = _StuckTitleEnv()
+        sess = reset.ResetSession(env, expected_type_of={1: 155, 2: 244})
+        with self.assertRaises(reset.ResetError) as cm:
+            sess.reset_round(timeout_s=12.0)
+        self.assertIn("title recovery exhausted", str(cm.exception))
+        self.assertEqual(env.keys, ["Return", "Return"])
+
+        class _ArenaEmptyEnv(_StuckTitleEnv):
+            def __init__(self):
+                super().__init__(); self.frame = np.full((200, 320, 3), 90, dtype=np.uint8)
+            def read_frame(self): return self.frame
+        arena_env = _ArenaEmptyEnv()
+        sess2 = reset.ResetSession(arena_env, expected_type_of={1: 155, 2: 244})
+        with self.assertRaises(reset.ResetError):
+            sess2.reset_round(timeout_s=0.3)
+        self.assertEqual(arena_env.keys, [])
 
     def test_verify_reset_allows_side_linked_type_swap_and_rejects_dup_types(self):
         f = {
