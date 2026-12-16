@@ -160,18 +160,33 @@ class FsmTest(unittest.TestCase):
         orig = ident.census
         try:
             ident.census = fake
-            r1, ms1 = fsm.cached_census(424242, ttl=10.0)
-            r2, ms2 = fsm.cached_census(424242, ttl=10.0)
+            r1, ms1 = ident.cached_census(424242, ttl=10.0)
+            r2, ms2 = ident.cached_census(424242, ttl=10.0)
             self.assertEqual(len(calls), 1)
             self.assertEqual(r1, r2)
             self.assertGreaterEqual(ms1, 0.0)
             self.assertEqual(ms2, ms1)
-            r3, _ms3 = fsm.cached_census(424242, ttl=-1.0)
+            r3, _ms3 = ident.cached_census(424242, ttl=-1.0)
             self.assertEqual(len(calls), 2)
             self.assertEqual(r3, r1)
         finally:
             ident.census = orig
-            fsm._CENSUS_CACHE.clear()
+            ident.CENSUS_CACHE.clear()
+
+    def test_room_pid_cache_avoids_per_call_proc_scan(self):
+        orig, calls = fsm.s.pid_of, []
+        def fake(i):
+            calls.append(i)
+            return 424242
+        fsm.s.pid_of = fake
+        fsm._PID_CACHE.clear()
+        try:
+            self.assertEqual(fsm._pid_cached(7), 424242)
+            self.assertEqual(fsm._pid_cached(7), 424242)
+            self.assertEqual(calls, [7])
+        finally:
+            fsm.s.pid_of = orig
+            fsm._PID_CACHE.clear()
 
 if __name__ == "__main__":
     unittest.main()

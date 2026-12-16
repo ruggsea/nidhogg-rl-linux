@@ -149,9 +149,19 @@ class LogTailer:
         return [] if bootstrap else new_rows
 
 
+_PID_CACHE = {}
+def _pid_cached(iid):
+    key, now = int(iid), time.monotonic()
+    hit = _PID_CACHE.get(key)
+    if hit and now - hit[0] <= 5.0: return hit[1]
+    pid = s.pid_of(iid)
+    if pid: _PID_CACHE[key] = (now, pid)
+    return pid
+
+
 def room(iid=0, prev=None, filter_zero=True):
     """Read ROOM_OFF using a pid-scoped /tmp path; filters transient 0 (__Setup) when enabled."""
-    pid = s.pid_of(iid)
+    pid = _pid_cached(iid)
     if not pid: return prev if filter_zero else None
     try:
         from nidmem import ROOM_OFF, exe_base
@@ -284,16 +294,3 @@ def has_ended(room_seq, end_room_slot):
     return "unknown"
 
 
-
-_CENSUS_CACHE = {}
-def cached_census(pid, ttl=0.5):
-    from tools import identity as ident
-    key = (int(pid), id(ident.census))
-    now = time.monotonic()
-    hit = _CENSUS_CACHE.get(key)
-    if hit is None or now - hit[0] > ttl:
-        t0 = time.perf_counter()
-        rows = ident.census(pid)
-        hit = (now, rows, (time.perf_counter() - t0) * 1000.0)
-        _CENSUS_CACHE[key] = hit
-    return hit[1], hit[2]

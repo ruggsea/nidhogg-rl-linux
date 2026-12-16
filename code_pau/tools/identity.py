@@ -188,6 +188,19 @@ def census(pid, types=(155, 244)):
     return out
 
 
+CENSUS_CACHE = {}
+def cached_census(pid, ttl=0.5):
+    key = (int(pid), id(census))
+    now = time.monotonic()
+    hit = CENSUS_CACHE.get(key)
+    if hit is None or now - hit[0] > ttl:
+        t0 = time.perf_counter()
+        rows = census(pid)
+        hit = (now, rows, (time.perf_counter() - t0) * 1000.0)
+        CENSUS_CACHE[key] = hit
+    return hit[1], hit[2]
+
+
 def resolve_type(pid, seeds, fighter_ids=None, max_seeds=24):
     """(object definition, why) for the list that holds the two players, or (None, why).
 
