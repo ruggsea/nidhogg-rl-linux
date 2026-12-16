@@ -53,8 +53,7 @@ def _forfeit_to_stats(env, fs):
                 else:
                     time.sleep(0.06)
                 continue
-            box = reset.menu_box(fr)
-            if box is None:
+            if not reset.pause_menu_open(fr):
                 if not escape_sent:
                     env.press_key("Escape", 0.08); escape_sent = True; time.sleep(0.28)
                 else:
@@ -140,20 +139,20 @@ def _stage_off_center(pid, env, fs, bindings):
 def stage_starting_state(state, pid, env, fs, sess, bindings):
     """Deterministically stage Nidhogg into `state` from a verified rCastleCenter reset."""
     for _attempt in range(3):
-        if env.read_room() != 29 or reset.menu_box(fs.frame) is not None:
+        if env.read_room() != 29 or reset.pause_menu_open(fs.frame):
             bindings = sess.reset_round(timeout_s=30.0)
         if state == "castle_center":
             env.press_key(slots.KEYS[1]["right"], 0.22)
             time.sleep(0.10)
             env.poll_log()
-            if env.read_room() == 29 and reset.menu_box(fs.frame) is None:
+            if env.read_room() == 29 and not reset.pause_menu_open(fs.frame):
                 return bindings, {"start_room": 29, "start_box": False, "start_log_room": env.last_log_room()}
         elif state == "pause_menu":
             env.press_key("Escape", 0.12)
             t0 = time.monotonic()
             while time.monotonic() - t0 < 2.0:
                 env.poll_log()
-                if reset.menu_box(fs.frame) is not None:
+                if reset.pause_menu_open(fs.frame):
                     return bindings, {"start_room": env.read_room(), "start_box": True, "start_log_room": env.last_log_room()}
                 time.sleep(0.05)
         elif state == "match_stats":

@@ -12,7 +12,7 @@ def _make_frame(kind, pause_y=92, yellow_x=90, orange_x=230, bar_y=87):
     if kind == "arena":
         pass
     elif kind == "pause_box":
-        fr[75:145, 70:250, :] = 10
+        fr[55:145, 70:250, :] = 10
         if pause_y is not None:
             fr[pause_y - 4:pause_y + 4, 80:240, :] = 140
     elif kind == "menu_box":
@@ -193,6 +193,19 @@ class ResetTest(unittest.TestCase):
         with self.assertRaises(reset.ResetFailStop):
             sess.reset_round(timeout_s=2.0, fault="bad_spawn_x")
         self.assertEqual(sess.consecutive_failures, 2)
+
+    def test_arena_false_box_frame_does_not_block_reset(self):
+        env = MockResetEnv("castle_center")
+        false = np.full((200, 320, 3), 200, dtype=np.uint8)
+        false[20:70, 50:270, :] = 0
+        self.assertIsNotNone(reset.menu_box(false))
+        self.assertFalse(reset.pause_menu_open(false))
+        orig = env.read_frame
+        env.read_frame = lambda: false if env.screen == "arena" else orig()
+        sess = reset.ResetSession(env, expected_type_of={1: 155, 2: 244})
+        res = sess.reset_round(timeout_s=20.0)
+        self.assertTrue(res["ok"])
+        self.assertEqual(env.keys.count("Escape"), 1)
 
     def test_pause_highlight_none_never_presses_return(self):
         env = MockResetEnv("pause_menu")

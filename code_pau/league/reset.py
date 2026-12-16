@@ -199,7 +199,7 @@ class ResetSession:
             if fault == "wrong_menu_key": key = "Escape" if (escape_used or room_idx not in fsm.ARENA_ROOMS) else "Left"
             if key not in ALLOWED_MENU_KEYS: raise ResetViolation(f"disallowed menu key {key!r} at room {room_idx}")
             if key == "Escape":
-                if escape_used or room_idx not in fsm.ARENA_ROOMS or menu_box(frame) is not None:
+                if escape_used or room_idx not in fsm.ARENA_ROOMS or pause_menu_open(frame):
                     raise ResetViolation(f"refused unsafe/duplicate Escape (used={escape_used}, room={room_idx})")
                 escape_used = True
             elif key == "Return":
@@ -242,9 +242,9 @@ class ResetSession:
         while self.env.now() - t0 < timeout_s:
             collect()
             rm, fr = self.env.read_room(), self.env.read_frame()
-            box = menu_box(fr)
+            box = menu_box(fr); paused = pause_menu_open(fr)
             if rm in fsm.ARENA_ROOMS and not (rm == 29 and log_seen):
-                if box is None:
+                if not paused:
                     if not escape_used or fault == "wrong_menu_key": send_checked("Escape", rm, fr); self.env.sleep(0.25)
                     else: self.env.sleep(0.06)
                 else:
