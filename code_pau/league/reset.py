@@ -53,8 +53,8 @@ def menu_box(frame):
 def pause_highlight_y(frame):
     """Return pause-menu neutral grey highlight y (109..118 = FORFEIT) across cols 85..112 and 205..235."""
     if frame is None: return None
-    s1, s2 = frame[85:142, 85:112].astype(int), frame[85:142, 210:225].astype(int)
-    m = lambda s: ((s.max(axis=2) - s.min(axis=2) <= 6) & (s.mean(axis=2) >= 18) & (s.mean(axis=2) <= 180)).mean(axis=1) > 0.75
+    s1, s2 = frame[85:142, 85:112].astype(int), frame[85:142, 228:236].astype(int)
+    m = lambda s: ((s.max(axis=2) - s.min(axis=2) <= 6) & (s.mean(axis=2) >= 11) & (s.mean(axis=2) <= 180)).mean(axis=1) > 0.75
     ys = np.where(m(s1) & m(s2))[0]
     return float(85 + ys.mean()) if len(ys) >= 4 else None
 def forfeit_confirm_open(frame):
