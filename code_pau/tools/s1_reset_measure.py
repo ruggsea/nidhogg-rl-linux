@@ -113,17 +113,6 @@ def _stage_off_center(pid, env, fs, bindings):
                 batch = ([f"ku {held_rk}"] if held_rk else []) + [f"kd {want_rk}"]
                 fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, "\n".join(batch)); fsm.n._wait_idle(pid, 1.0)
                 held_rk = want_rk
-            arrow_col, _ = fs.arrow_and_dir()
-            if arrow_col == env.col_of[right_sl] and rr:
-                # If right_sl got the GO arrow, run both fighters left so they cannot body-block each other.
-                fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"ku {lk['right']}\nku {held_rk}\nkd {rk['left']}\nkd {lk['left']}"); fsm.n._wait_idle(pid, 1.0)
-                t_l = time.monotonic()
-                while time.monotonic() - t_l < 15.0:
-                    rm = env.read_room()
-                    if rm in (28, 30): return rm
-                    fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"kd {rk['jump']}\nkd {lk['jump']}"); fsm.n._wait_idle(pid, 1.0); time.sleep(0.08); fsm.n._send(pid, f"ku {rk['jump']}\nku {lk['jump']}"); fsm.n._wait_idle(pid, 1.0)
-                    time.sleep(0.5)
-                return env.read_room()
             if rl and rr and abs(rr["x"] - rl["x"]) < 80.0 and time.monotonic() - last_a > 0.22:
                 fsm.n._wait_idle(pid, 1.0); fsm.n._send(pid, f"kd {lk['attack']}")
                 fsm.n._wait_idle(pid, 1.0); time.sleep(0.08)
