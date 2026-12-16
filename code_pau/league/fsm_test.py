@@ -64,6 +64,17 @@ class FsmTest(unittest.TestCase):
                 else:
                     os.environ["NIDFARM"] = old_farm
 
+    def test_midnight_rollover_after_idle_gap_past_hour_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "online.log")
+            with open(p, "w") as fh:
+                fh.write("Nidhogg game_version 108 built 10/30/2026 6:20:42 PM os 0 655360 started 12/15/2026 6:03:44 PM\n"
+                         "23:10:19 H1 [room] rCastleRightA (flow 4, round ready-up, tournament -)\n"
+                         "1:46:00 H1 [room] rCastleCenter (flow 4, round ready-up, tournament -)\n")
+            parsed = fsm.parse_online_log(p)
+            self.assertTrue(parsed["monotone"])
+            self.assertEqual(parsed["rows"][1]["t"] - parsed["rows"][0]["t"], 2 * 3600 + 35 * 60 + 41)
+
     def test_record_sane_and_has_ended(self):
         rec = fsm.decode_record(make_rec(140000, 244, spr=659), 0x18e0000)
         self.assertTrue(fsm.sane(rec))

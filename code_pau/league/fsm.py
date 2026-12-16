@@ -85,7 +85,7 @@ def parse_online_log(path):
             h += 12
         t = h * 3600 + mi * 60 + se + day_off
         if last_t is not None and t < last_t:
-            if last_t - day_off >= 23 * 3600 and h < 1:     # midnight rollover (23:59:59 -> 0:00:01)
+            if last_t - day_off >= 12 * 3600 and (h * 3600 + mi * 60 + se) < 12 * 3600:  # day rollover
                 day_off += 86400
                 t += 86400
             else:
