@@ -316,6 +316,7 @@ class ResetTest(unittest.TestCase):
         fr_dark_pause[128:145, 80:224, :] = 45
         self.assertIsNotNone(reset.menu_box(fr_dark_pause))
         self.assertTrue(reset.pause_menu_open(fr_dark_pause))
+        self.assertAlmostEqual(reset.pause_highlight_y(fr_dark_pause), 135.0, delta=2.0)
 
         # Winner banner on black background must NOT false-trigger menu_box or duplicate Escape
         fr_winner = np.zeros((200, 320, 3), dtype=np.uint8)
