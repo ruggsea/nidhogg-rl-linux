@@ -169,7 +169,7 @@ class ResetSession:
             evs = self.env.poll_log()
             if evs:
                 log_events.extend(evs)
-                log_seen = log_seen or any(e.get("room") == "rCastleCenter" for e in evs)
+                log_seen = log_seen or any(e.get("room") == "rCastleCenter" and e.get("wall_t", 0.0) >= t0 for e in evs)
         def wait_row(prev, paused=True):
             for _ in range(25):
                 fr2 = self.env.read_frame(); y2 = pause_highlight_y(fr2) if paused else (menu_box(fr2) or (0, 0, None))[2]

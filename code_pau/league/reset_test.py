@@ -172,6 +172,14 @@ class ResetTest(unittest.TestCase):
             self.assertEqual(res["dir_of"], {1: -1, 2: 1} if flip else {1: 1, 2: -1})
             self.assertEqual(res["end_room_of"], {1: 26, 2: 32} if flip else {1: 32, 2: 26})
 
+    def test_stale_rCastleCenter_log_before_reset_start_is_not_post_reset_evidence(self):
+        env = MockResetEnv("castle_center")
+        env._pending_log = [{"room": "rCastleCenter", "t": 50, "wall_t": 50.0}]
+        sess = reset.ResetSession(env, expected_type_of={1: 155, 2: 244})
+        res = sess.reset_round(timeout_s=15.0)
+        self.assertTrue(res["ok"])
+        self.assertGreaterEqual(env.keys.count("Escape"), 1)
+
     def test_five_of_five_planted_faults_rejected(self):
         type_of = {1: 155, 2: 244}
         for state in ("match_stats", "castle_center", "off_center", "pause_menu", "lobby"):
