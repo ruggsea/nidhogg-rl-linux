@@ -1,4 +1,4 @@
-updated=2026-12-17T00:03Z
+updated=2026-12-17T00:43Z
 goal=nid-league self-play RL on real Nidhogg (pippi :88 inst/0, PLAN_SELFPLAY.md + DECISIONS.md e5b0d2f/1a030a4)
 stage=S3 code may start (S2 PASS s2_v8; six S3 pre-code rulings written 2026-12-16T23:44Z; live S3 run waits on code audit + graded baseline.json)
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2); S1 (ea6c605/s1_reset: 50/50 across 10x5 states, med 9.322s, p90 13.860s, 0 manual, 50/50 {897.0,1023.0}, 5/5+7/7 faults rc=2); S2 (s2_v8/e54dd99: 50/50 matches 15 win/1 loss/34 timeout, all 7 gates true PASS, blind/event 50/50 decided_n=16, false_live=0, streams 57532 each identical=0, anchors 12 0.24, control aborted, exit rc=0; --reuse rc=0 6/6 --fault rc=2)
