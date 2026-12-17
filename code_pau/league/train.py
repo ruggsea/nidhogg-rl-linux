@@ -12,8 +12,8 @@ FILES = ["matches.jsonl", "eval_matches.jsonl", "alarms.jsonl", "resume.jsonl", 
 class TrainError(RuntimeError): pass
 class ConfigError(TrainError): pass
 class IntegrityError(TrainError): pass
-def load_baseline(path, expected_sha=None):
-    try: return metrics.load_baseline(path, expected_sha)
+def load_baseline(path, expected_sha=LOCKED_BASELINE_SHA):
+    try: return metrics.load_baseline(path, expected_sha or LOCKED_BASELINE_SHA)
     except ValueError as exc: raise ConfigError(str(exc)) from None
 def build_config(out_dir, baseline_path, baseline_sha, baseline, git_commit, seed=SEED, matches_target=1000):
     root = os.path.dirname(__file__); anchors = {"scripted_anchor": {"kind": "scripted", "slots_sha256": baseline["anchors"]["scripted_anchor"]["slots_sha256"]}, "s2_anchor": {"kind": "snapshot", "path": baseline["anchors"]["s2_anchor"]["path"], "sha256": baseline["anchors"]["s2_anchor"]["sha256"]}}
@@ -25,7 +25,8 @@ class Trainer:
                  seed=SEED, matches_target=1000, env=None, reset_sess=None, dispatcher=None,
                  new_run=False, fault_at=None):
         self.out, self.fault_at = os.path.abspath(out_dir), fault_at; os.makedirs(self.out, exist_ok=True)
-        self.baseline_path = os.path.abspath(baseline_path); self.baseline = load_baseline(self.baseline_path, baseline_sha); self.baseline_sha = metrics.file_sha256(self.baseline_path)
+        self.baseline_path = os.path.abspath(baseline_path); baseline_sha = baseline_sha or LOCKED_BASELINE_SHA
+        self.baseline = load_baseline(self.baseline_path, baseline_sha); self.baseline_sha = metrics.file_sha256(self.baseline_path)
         self.cfg_path, self.state_path = os.path.join(self.out, "run_config.json"), os.path.join(self.out, "runner_state.json")
         self.matches_path, self.eval_path = os.path.join(self.out, "matches.jsonl"), os.path.join(self.out, "eval_matches.jsonl")
         self.alarms_path, self.resume_path, self.log_path = os.path.join(self.out, "alarms.jsonl"), os.path.join(self.out, "resume.jsonl"), os.path.join(self.out, "run.log")
@@ -69,13 +70,31 @@ class Trainer:
         metrics.atomic_json(self.state_path, self.state)
     def _base_stats(self): return {"win_rate": self.baseline["win_rate"], "kills_per_match": self.baseline["kills_per_match"], "rooms_per_match": self.baseline["rooms_per_match"]}
     def _open_live(self):
-        from tools import s0_measure as s0m
-        fs = s0m.TimedFrameStream(0); t0 = time.monotonic()
+        from tools import s0_measure as s0m; fs = s0m.TimedFrameStream(0); t0 = time.monotonic()
         while fs.frame is None and time.monotonic() - t0 < 3.0: time.sleep(0.02)
         self.env = roll.LiveMatchEnv(iid=0, frame_stream=fs, col_of={1: "yellow", 2: "orange"}); self.dispatcher = slots.SlotDispatcher(self.env.pid, hold_ms=slots.HOLD_MS)
         self.reset_sess = reset.ResetSession(self.env.reset_env, expected_type_of={1: 155, 2: 244}, col_of={1: "yellow", 2: "orange"}); self._created_env = True
     def _fault(self, point):
         if self.fault_at == point: raise RuntimeError(f"fault injected at {point}")
+    def _rebuild_replay(self, trs):
+        cap, total = REPLAY_CAP, sum(int(it["frames"]) for it in trs); need = min(cap, total)
+        chunks, got = [], 0
+        for it in reversed(trs):
+            rows = agent.read_transitions(os.path.join(self.out, it["path"]))
+            if len(rows) != int(it["frames"]): raise IntegrityError("transition frames mismatch")
+            chunks.append(rows); got += len(rows)
+            if got >= need: break
+        tail = []
+        for ch in reversed(chunks): tail.extend(ch)
+        tail = tail[-need:] if need else []
+        replay = agent.ReplayBuffer(capacity=cap)
+        for tr in tail: replay.push(*tr)
+        ptr = total % cap if cap else 0
+        if len(tail) == cap and ptr:
+            for k in ("episode_id", "step_idx", "room_id", "obs", "next_obs", "action", "reward", "done", "slot", "opp_id"):
+                v = getattr(replay, k); setattr(replay, k, v[-ptr:] + v[:-ptr] if isinstance(v, list) else np.roll(v, ptr, axis=0))
+            replay._ptr = ptr
+        return replay
     def _resume(self):
         st = self.state
         if st.get("config_hash") != self.cfg["config_hash"] or st.get("baseline_sha256") != self.cfg["baseline_sha256"]: raise IntegrityError("state config/baseline mismatch")
@@ -95,12 +114,7 @@ class Trainer:
         for it in trs:
             tp = os.path.join(self.out, it["path"])
             if not os.path.exists(tp) or metrics.file_sha256(tp) != it["sha256"]: raise IntegrityError("transition hash mismatch")
-        replay, chosen, frames = agent.ReplayBuffer(capacity=REPLAY_CAP), [], 0
-        for it in reversed(trs):
-            if frames + int(it["frames"]) > REPLAY_CAP: break
-            chosen.append(it); frames += int(it["frames"])
-        for it in reversed(chosen):
-            for tr in agent.read_transitions(os.path.join(self.out, it["path"])): replay.push(*tr)
+        replay = self._rebuild_replay(trs)
         if len(replay) != int(st["replay_size"]): raise IntegrityError("replay size mismatch")
         tracker = metrics.AlarmTracker.from_dict(st["alarm_tracker"])
         if tracker.baseline != self._base_stats(): raise IntegrityError("alarm baseline mismatch")
@@ -163,18 +177,18 @@ class Trainer:
         self._apply_consequences(status, wid)
         self._log(f"alarms window={wid} valid_n={self.valid_n} active={[n for n in metrics.ALARM_NAMES if status[n]['active']]} anchor_share={self.pool.anchor_share}")
     def _tick_fn(self, st):
-        def tick(t_step, step_dt, replay):
-            now = self.env.now(); deadline = t_step + step_dt; ms = (now - t_step) * 1000.0
-            st["ticks"] += 1; st["tick_sum"] += ms; st["max_tick_ms"] = max(st["max_tick_ms"], ms)
-            if now > deadline + 1e-9: st["tick_overruns"] += 1
-            slack = (deadline - now) * 1000.0; elig = len(replay) >= BATCH
+        def tick(t_start, deadline, step_dt, replay):
+            now = self.env.now(); slack = (deadline - now) * 1000.0; elig = len(replay) >= BATCH
             if elig: st["train_opportunities"] += 1
             est = max(self.last10) if self.last10 else EST_WARMUP
             if elig and slack >= est + SLACK_MARGIN:
                 t0 = time.perf_counter(); out = self.learner.train_step(replay, batch_size=BATCH, rng=self.np_rng)
                 dt = (time.perf_counter() - t0) * 1000.0; self.last10.append(dt); self.last10 = self.last10[-10:]
-                st["train_steps"] += 1; st["losses"].append(out["loss"])
+                st["train_steps"] += 1; st["losses"].append(out["loss"]); st["train_ms"].append(dt)
             elif elig: st["train_skips"] += 1
+            end = self.env.now(); ms = (end - t_start) * 1000.0
+            st["ticks"] += 1; st["tick_sum"] += ms; st["max_tick_ms"] = max(st["max_tick_ms"], ms)
+            if end > deadline + 1e-9: st["tick_overruns"] += 1
             st["est_ms"], st["slack_ms"] = est, slack; st["min_slack_ms"] = slack if st.get("min_slack_ms") is None else min(st["min_slack_ms"], slack)
         return tick
     def _match_once(self):
@@ -274,7 +288,7 @@ def summarize_run(out_dir, write=False): return metrics.summarize_run(out_dir, w
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("cmd", choices=["run", "summarize"])
     ap.add_argument("--out", required=True); ap.add_argument("--baseline", default=LOCKED_BASELINE)
-    ap.add_argument("--baseline-sha256", default=None); ap.add_argument("--git-commit", default=os.environ.get("NID_GIT_COMMIT", "unknown"))
+    ap.add_argument("--baseline-sha256", default=LOCKED_BASELINE_SHA); ap.add_argument("--git-commit", default=os.environ.get("NID_GIT_COMMIT", "unknown"))
     ap.add_argument("--seed", type=int, default=SEED); ap.add_argument("--matches", type=int, default=1000)
     ap.add_argument("--new-run", action="store_true"); a = ap.parse_args()
     if a.cmd == "summarize":

@@ -107,7 +107,8 @@ def make_trainer(tmp, target=1, fault_at=None, env=None, baseline=None, git_comm
     env = env or FakeEnv()
     disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env.sent.append(list(cmds)))
     out = os.path.join(tmp, "run")
-    tr = train.Trainer(out, baseline_path=baseline or os.path.join(tmp, "base", "baseline.json"),
+    bp = baseline or os.path.join(tmp, "base", "baseline.json")
+    tr = train.Trainer(out, baseline_path=bp, baseline_sha=metrics.file_sha256(bp),
                        git_commit=git_commit, matches_target=target, env=env, reset_sess=FakeReset(env),
                        dispatcher=disp, fault_at=fault_at)
     return tr, env
@@ -226,14 +227,14 @@ class TrainTest(unittest.TestCase):
             orig = tr._tick_fn
             def rec_tick(st):
                 tick = orig(st)
-                def wrapped(t_step, step_dt, replay):
-                    times.append(t_step); return tick(t_step, step_dt, replay)
+                def wrapped(t_start, deadline, step_dt, replay):
+                    times.append((t_start, deadline)); return tick(t_start, deadline, step_dt, replay)
                 return wrapped
             tr._tick_fn = rec_tick
             tr._match_once()
             row = tr.matches[0]
             self.assertEqual(row["tick_overruns"], 0)
-            for a, b in zip(times, times[1:]): self.assertAlmostEqual(b - a, 1.0 / 15.0, places=6)
+            for a, b in zip(times, times[1:]): self.assertAlmostEqual(b[1] - a[1], 1.0 / 15.0, places=6)
             self.assertGreaterEqual(row["mean_tick_ms"], 0.0)
             # overrun tick is counted (read costs > 66.7ms), still at most one step per tick
             with tempfile.TemporaryDirectory() as td2:
@@ -284,7 +285,7 @@ class TrainTest(unittest.TestCase):
             tr.learner.train_steps = 499
             st = {"ticks": 0, "tick_sum": 0.0, "max_tick_ms": 0.0, "tick_overruns": 0, "train_opportunities": 0,
                   "train_skips": 0, "train_steps": 0, "train_ms": [], "losses": [], "est_ms": None, "slack_ms": None}
-            tr._tick_fn(st)(tr.env.now(), 1.0 / 15.0, tr.replay)
+            tr._tick_fn(st)(tr.env.now(), tr.env.now() + 1.0 / 15.0, 1.0 / 15.0, tr.replay)
             self.assertEqual(tr.learner.train_steps, 500)
             for (ow, _), (tw, _) in zip(tr.learner.params, tr.learner.target_params): self.assertTrue(np.array_equal(ow, tw))
             trs = [(int(tr.replay.episode_id[i]), int(tr.replay.step_idx[i]), int(tr.replay.room_id[i]), tr.replay.obs[i].copy(),
@@ -307,7 +308,7 @@ class TrainTest(unittest.TestCase):
             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(saved_v, [a for l in tr2.learner._v for a in l])))
             st2 = {"ticks": 0, "tick_sum": 0.0, "max_tick_ms": 0.0, "tick_overruns": 0, "train_opportunities": 0,
                    "train_skips": 0, "train_steps": 0, "train_ms": [], "losses": [], "est_ms": None, "slack_ms": None}
-            tr2._tick_fn(st2)(tr2.env.now(), 1.0 / 15.0, tr2.replay)
+            tr2._tick_fn(st2)(tr2.env.now(), tr2.env.now() + 1.0 / 15.0, 1.0 / 15.0, tr2.replay)
             self.assertEqual(tr2.learner.train_steps, 501)
             self.assertTrue(np.array_equal(tr2.learner.target_params[0][0], saved_target[0]))
             self.assertFalse(np.array_equal(tr2.learner.params[0][0], saved_params[0]))
@@ -484,7 +485,7 @@ class TrainTest(unittest.TestCase):
             zero_bp = make_baseline(os.path.join(td, "zero"), kill_ratio=None)
             b = json.load(open(zero_bp)); b["kill_ratio"] = None; metrics.atomic_json(zero_bp, b)
             with self.assertRaises(train.ConfigError):
-                train.Trainer(os.path.join(td, "run_zero"), baseline_path=zero_bp, git_commit="x",
+                train.Trainer(os.path.join(td, "run_zero"), baseline_path=zero_bp, baseline_sha=metrics.file_sha256(zero_bp), git_commit="x",
                               matches_target=1, env=FakeEnv(), reset_sess=FakeReset(FakeEnv()),
                               dispatcher=slots.SlotDispatcher(pid=1, send_fn=lambda c: None))
 
@@ -537,9 +538,9 @@ class TrainTest(unittest.TestCase):
             os.makedirs(out); open(os.path.join(out, "junk.txt"), "w").write("x")
             env = FakeEnv(); disp = slots.SlotDispatcher(pid=1, send_fn=lambda c: None)
             with self.assertRaises(train.ConfigError):
-                train.Trainer(out, baseline_path=bp, git_commit="testcommit", matches_target=1, env=env,
+                train.Trainer(out, baseline_path=bp, baseline_sha=metrics.file_sha256(bp), git_commit="testcommit", matches_target=1, env=env,
                               reset_sess=FakeReset(env), dispatcher=disp)
-            tr = train.Trainer(out, baseline_path=bp, git_commit="testcommit", matches_target=1, env=env,
+            tr = train.Trainer(out, baseline_path=bp, baseline_sha=metrics.file_sha256(bp), git_commit="testcommit", matches_target=1, env=env,
                                reset_sess=FakeReset(env), dispatcher=disp, new_run=True)
             self.assertFalse(os.path.exists(os.path.join(out, "junk.txt")))
             tr.fault_at = "jsonl_fsync"
@@ -573,6 +574,145 @@ class TrainTest(unittest.TestCase):
             self.assertFalse(g2["gates"]["training_not_starved"]); self.assertFalse(g2["PASS"])
             g3 = metrics.s3_gate(recs2, base, [{"event": "fire", "valid_n": 300}], True, valid_target=100, n_boot=100)
             self.assertFalse(g3["gates"]["alarms_first_500_zero"]); self.assertFalse(g3["PASS"])
+
+    def test_real_train_step_through_proxy_and_match(self):
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base"))
+            tr, _ = make_trainer(td, target=1, baseline=bp, env=FakeEnv())
+            fill_replay(tr.replay, 70)
+            proxy = agent.ReplayProxy(tr.replay)
+            batch = proxy.sample(8, rng=np.random.default_rng(1))
+            self.assertEqual(batch[0].shape[0], 8)
+            self.assertEqual(batch[3].shape[0], 8)
+            tr._match_once()
+            row = tr.matches[0]
+            self.assertGreater(row["train_delta"], 0)
+            self.assertGreater(tr.learner.train_steps, 0)
+            self.assertGreater(row["train_ms"], 0.0)
+            self.assertIsNotNone(row["mean_loss"])
+            self.assertTrue(np.isfinite(row["mean_loss"]))
+
+    def test_replay_cap_full_resume_non_divisible_exact(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(train, "REPLAY_CAP", 10):
+                bp = make_baseline(os.path.join(td, "base"))
+                env = FakeEnv()
+                tr, _ = make_trainer(td, target=3, baseline=bp, env=env)
+                scripts = [
+                    [{"room": 30}, {"room": 30}, {"room": 32}, {"room": 20}],
+                    [{"room": 30}, {"room": 30}, {"room": 30}, {"room": 32}, {"room": 20}],
+                    [{"room": 30}, {"room": 30}, {"room": 32}, {"room": 20}],
+                ]
+                for sc in scripts:
+                    env.script = sc; tr._match_once()
+                st = json.load(open(os.path.join(tr.out, "runner_state.json")))
+                self.assertEqual([it["frames"] for it in st["transitions"]], [4, 5, 4])
+                self.assertEqual(st["replay_size"], 10)
+                self.assertEqual(len(tr.replay), 10)
+                self.assertEqual(tr.replay._ptr, 3)
+                fields = ("episode_id", "step_idx", "room_id", "obs", "next_obs", "action", "reward", "done", "slot")
+                saved = {k: np.array(getattr(tr.replay, k), copy=True) for k in fields}
+                saved_opp = list(tr.replay.opp_id)
+                tr2, _ = make_trainer(td, target=3, baseline=bp, env=FakeEnv())
+                self.assertEqual(len(tr2.replay), 10)
+                self.assertEqual(tr2.replay._ptr, tr.replay._ptr)
+                for k in fields: self.assertTrue(np.array_equal(getattr(tr2.replay, k), saved[k]), k)
+                self.assertEqual(tr2.replay.opp_id, saved_opp)
+                a = tr.replay.sample(8, rng=np.random.default_rng(123))
+                b = tr2.replay.sample(8, rng=np.random.default_rng(123))
+                for x, y in zip(a, b): self.assertTrue(np.array_equal(x, y))
+
+    def test_fake_clock_absolute_deadline_no_drift_after_overrun_and_train_overrun(self):
+        dt = 1.0 / 15.0
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base"))
+            env = FakeEnv(overrun_once=True); tr, _ = make_trainer(td, target=1, baseline=bp, env=env)
+            rec = []; orig = tr._tick_fn
+            def wrap1(st):
+                tick = orig(st)
+                def w(t_start, deadline, step_dt, replay):
+                    rec.append((t_start, deadline)); return tick(t_start, deadline, step_dt, replay)
+                return w
+            tr._tick_fn = wrap1
+            tr._match_once()
+            row = tr.matches[0]
+            self.assertGreaterEqual(row["tick_overruns"], 1)
+            self.assertGreaterEqual(len(rec), 4)
+            for a, b in zip(rec, rec[1:]): self.assertAlmostEqual(b[1] - a[1], dt, places=9)
+            self.assertAlmostEqual(rec[0][1], 100.0 + dt, places=9)
+            self.assertAlmostEqual(rec[1][0], 100.08, places=9)
+            self.assertAlmostEqual(rec[2][0], rec[1][1], places=9)
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base"))
+            env = FakeEnv(); tr, _ = make_trainer(td, target=1, baseline=bp, env=env)
+            fill_replay(tr.replay, 70)
+            orig_step = tr.learner.train_step; injected = [False]
+            def slow_step(replay, batch_size=64, rng=None):
+                out = orig_step(replay, batch_size=batch_size, rng=rng)
+                if not injected[0]: injected[0] = True; env.t += 0.08
+                return out
+            tr.learner.train_step = slow_step
+            rec = []; orig_tick = tr._tick_fn
+            def wrap2(st):
+                tick = orig_tick(st)
+                def w(t_start, deadline, step_dt, replay):
+                    rec.append((t_start, deadline)); return tick(t_start, deadline, step_dt, replay)
+                return w
+            tr._tick_fn = wrap2
+            tr._match_once()
+            row = tr.matches[0]
+            self.assertTrue(injected[0])
+            self.assertGreaterEqual(row["train_delta"], 1)
+            self.assertGreaterEqual(row["tick_overruns"], 1)
+            self.assertGreaterEqual(row["max_tick_ms"], 79.9)
+            self.assertGreater(row["mean_tick_ms"], 0.0)
+            self.assertGreaterEqual(row["max_tick_ms"], row["mean_tick_ms"])
+            self.assertGreaterEqual(len(rec), 4)
+            for a, b in zip(rec, rec[1:]): self.assertAlmostEqual(b[1] - a[1], dt, places=9)
+            self.assertAlmostEqual(rec[2][0], rec[1][1], places=9)
+
+    def test_default_locked_baseline_sha_enforced(self):
+        self.assertEqual(train.LOCKED_BASELINE_SHA, "666aa9aa1947b77cff65dd5dc875027d34e7ad1299353d51540565a9ec62c42c")
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base"))
+            with self.assertRaises(train.ConfigError):
+                train.load_baseline(bp)
+            env = FakeEnv()
+            with self.assertRaises(train.ConfigError):
+                train.Trainer(os.path.join(td, "run"), baseline_path=bp, git_commit="x", matches_target=1,
+                              env=env, reset_sess=FakeReset(env), dispatcher=slots.SlotDispatcher(pid=1, send_fn=lambda c: None))
+            with self.assertRaises(train.ConfigError):
+                train.Trainer(os.path.join(td, "run2"), baseline_path=bp, baseline_sha="0" * 64, git_commit="x",
+                              matches_target=1, env=env, reset_sess=FakeReset(env), dispatcher=slots.SlotDispatcher(pid=1, send_fn=lambda c: None))
+
+    def test_summarize_preserves_partial_and_run_integrity_checks(self):
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base"))
+            tr, _ = make_trainer(td, target=1, baseline=bp)
+            tr.fault_at = "jsonl_fsync"
+            with self.assertRaises(RuntimeError): tr.run()
+            with open(os.path.join(tr.out, "s3_summary.json")) as fh: s0 = json.load(fh)
+            self.assertTrue(s0["partial"]); err0 = s0["error"]; self.assertFalse(s0["PASS"])
+            rec = metrics.summarize_run(tr.out, write=True)
+            self.assertTrue(rec["partial"]); self.assertFalse(rec["PASS"]); self.assertEqual(rec["error"], err0)
+            with open(os.path.join(tr.out, "s3_summary.json")) as fh: s1 = json.load(fh)
+            self.assertTrue(s1["partial"]); self.assertFalse(s1["PASS"]); self.assertEqual(s1["error"], err0)
+            tr2, _ = make_trainer(td, target=1, baseline=bp, env=FakeEnv())
+            res = tr2.run()
+            self.assertFalse(res["partial"]); self.assertTrue(res["gates"]["run_integrity"], res["gates"])
+            with open(os.path.join(tr2.out, "matches.jsonl"), "a") as fh:
+                fh.write(json.dumps(valid_rec(99)) + "\n")
+            rec2 = metrics.summarize_run(tr2.out)
+            self.assertFalse(rec2["gates"]["run_integrity"]); self.assertFalse(rec2["PASS"]); self.assertFalse(rec2["partial"])
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base"))
+            tr, _ = make_trainer(td, target=1, baseline=bp)
+            tr.run()
+            cp = os.path.join(tr.out, "run_config.json")
+            with open(cp) as fh: cfg = json.load(fh)
+            cfg["config_hash"] = "0" * 64; metrics.atomic_json(cp, cfg)
+            rec3 = metrics.summarize_run(tr.out)
+            self.assertFalse(rec3["gates"]["run_integrity"]); self.assertFalse(rec3["PASS"])
 
 
 if __name__ == "__main__":

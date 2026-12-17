@@ -169,11 +169,11 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
                  else opp_policy.act(agent.stack_obs(opp_hist, k=opp_policy.k, obs_dim=opp_policy.obs_dim), eps=0.0, rng=r))
         dispatcher.apply({learner_slot: a_me, opp_slot: a_opp}, dir_of, now=t_step)
         prev = {"obs": obs_me, "action": a_me, "room": cur_room, "step_idx": step_idx}
-        step_idx += 1
-        if tick_fn is not None: tick_fn(t_step, step_dt, replay)
+        step_idx += 1; deadline = t0 + step_idx * step_dt
+        if tick_fn is not None: tick_fn(t_step, deadline, step_dt, replay)
         elif train and replay is not None and len(replay) >= batch_size:
             losses.append(learner.train_step(replay, batch_size=batch_size, rng=r)["loss"])
-        rem = step_dt - (env.now() - t_step)
+        rem = deadline - env.now()
         if rem > 0.0: env.sleep(rem)
 
     return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor),

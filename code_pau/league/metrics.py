@@ -219,19 +219,32 @@ def emit_alarm_events(state, tracker, alarms_path, valid_n, window_id):
             append_fsync(alarms_path, ev); state["alarms_all"].append(ev); prev["cleared"] += 1
         seen[name] = prev
 def summarize_run(out_dir, write=False):
-    out = os.path.abspath(out_dir)
-    cfg = json.load(open(os.path.join(out, "run_config.json")))
-    st = json.load(open(os.path.join(out, "runner_state.json")))
+    out = os.path.abspath(out_dir); sp = os.path.join(out, "s3_summary.json"); fp = os.path.join(out, "s3_failure.json")
+    with open(os.path.join(out, "run_config.json")) as fh: cfg = json.load(fh)
+    with open(os.path.join(out, "runner_state.json")) as fh: st = json.load(fh)
+    old = None
+    if os.path.exists(sp):
+        try:
+            with open(sp) as fh: old = json.load(fh)
+        except Exception: old = None
     baseline = load_baseline(cfg["baseline_path"], cfg["baseline_sha256"])
-    matches = load_match_records(os.path.join(out, "matches.jsonl"))
-    alarms = load_match_records(os.path.join(out, "alarms.jsonl"))
-    st = copy.deepcopy(st)
-    st["alarms_first_500"] = [e for e in alarms if e.get("event") == "fire" and int(e.get("valid_n", 9999)) <= 500]
-    st["alarms_all"] = list(alarms)
+    matches = load_match_records(os.path.join(out, "matches.jsonl")); alarms = load_match_records(os.path.join(out, "alarms.jsonl"))
+    st = copy.deepcopy(st); st["alarms_first_500"] = [e for e in alarms if e.get("event") == "fire" and int(e.get("valid_n", 9999)) <= 500]; st["alarms_all"] = list(alarms)
     pp = os.path.join(out, st["pool_path"]) if st.get("pool_path") else None
-    pool = json.load(open(pp)) if pp and os.path.exists(pp) else {}
-    res = write_trainer_summary(out, cfg, st, matches, baseline, cfg["baseline_sha256"], cfg["baseline_path"], pool, write=write)
+    pool = {}
+    if pp and os.path.exists(pp):
+        with open(pp) as fh: pool = json.load(fh)
+    partial = bool(old and old.get("partial")); err = old.get("error") if partial and old else None; fpath = old.get("failure_path") if partial and old else None
+    if old is None and os.path.exists(fp):
+        partial = True; fpath = fp
+        try:
+            with open(fp) as fh: f = json.load(fh)
+            err = {"type": f.get("type"), "message": f.get("message")}
+        except Exception: err = {"type": "Error", "message": "failure file present"}
+    res = write_trainer_summary(out, cfg, st, matches, baseline, cfg["baseline_sha256"], cfg["baseline_path"], pool, partial=partial, error=None, write=False)
+    if partial: res["partial"], res["error"], res["failure_path"], res["PASS"] = True, err, fpath, False
     res["recomputed"] = True
+    if write: atomic_json(sp, res)
     return res
 def _pool_summary(pool):
     if isinstance(pool, dict): return pool
@@ -241,6 +254,29 @@ def _pool_summary(pool):
 def write_trainer_summary(out, cfg, st, matches, baseline, baseline_sha, baseline_path, pool, partial=False, error=None, started_at=None, write=True):
     integrity = True
     try:
+        c = copy.deepcopy(cfg); ch = c.pop("config_hash", None)
+        if canonical_hash(c) != ch or st.get("config_hash") != ch or st.get("baseline_sha256") != baseline_sha: integrity = False
+        if file_sha256(baseline_path) != baseline_sha: integrity = False
+        if int(st.get("valid_n", -1)) != sum(1 for r in matches if r.get("outcome") in VALID_OUTCOMES): integrity = False
+        if int(st.get("global_match", -1)) != len(matches): integrity = False
+        if int(st.get("eval_rows_n", -1)) != len(load_match_records(os.path.join(out, "eval_matches.jsonl"))): integrity = False
+        seq = int(st.get("commit_seq", -1))
+        if int(st.get("epsilon_index", -1)) != int(st.get("valid_n", -2)): integrity = False
+        if st.get("checkpoint_path") and os.path.basename(st["checkpoint_path"]) != f"s{seq:06d}.npz": integrity = False
+        if st.get("pool_path") and os.path.basename(st["pool_path"]) != f"pool_s{seq:06d}.json": integrity = False
+        if st.get("checkpoint_path"):
+            with np.load(os.path.join(out, st["checkpoint_path"])) as z: ck_steps = int(z["meta"][4])
+            if ck_steps != int(st.get("train_steps", -1)): integrity = False
+        for m, h in cfg.get("code_sha256", {}).items():
+            p = os.path.join(os.path.dirname(__file__), m)
+            if not os.path.exists(p) or file_sha256(p) != h: integrity = False
+        for f in ("matches.jsonl", "eval_matches.jsonl", "alarms.jsonl", "resume.jsonl", "run.log"):
+            o = st.get("offsets", {}).get(f); p = os.path.join(out, f)
+            if o is None or not os.path.exists(p): integrity = False; continue
+            cur = off(p)
+            if f == "run.log":
+                if cur["bytes"] < o["bytes"] or cur["lines"] < o["lines"]: integrity = False
+            elif cur != o: integrity = False
         for it in st.get("transitions", []):
             p = os.path.join(out, it["path"])
             if not os.path.exists(p) or file_sha256(p) != it["sha256"]: integrity = False

@@ -36,7 +36,6 @@ def stack_obs(ep_frames, k=DEFAULT_K, obs_dim=OBS_DIM):
     n = len(ep_frames)
     out = [np.asarray(ep_frames[max(0, n - k + i)], dtype=np.float32) for i in range(k)]
     return np.concatenate(out, axis=0)
-
 class ReplayBuffer:
     """Fixed-capacity ring buffer of single frames with episode_id-clamped k-frame stacking."""
 
@@ -293,6 +292,7 @@ class ReplayProxy:
     def __init__(self, buf): self.buf, self.trs = buf, []
     def __len__(self): return len(self.buf)
     def push(self, *tr): self.trs.append(tr); self.buf.push(*tr)
+    def sample(self, batch_size, rng=None): return self.buf.sample(batch_size, rng=rng)
 
 def rng_state(r):
     v, i, g = r.getstate(); return [v, list(i), g]
