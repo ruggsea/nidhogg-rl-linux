@@ -23,20 +23,20 @@ def _confirm_yes(frame): return (int((frame[120:135, 165:220].min(axis=2) > 35).
 def menu_box(frame):
     if frame is None: return None
     lum = frame.mean(axis=2)
-    sp = _dark_span((lum < 30).mean(axis=1), 30, 90)
+    sp = _dark_span((lum < 30).mean(axis=1), 30, 90); out = None
     if sp is not None:
         top, bot = sp; cand = np.nonzero(((lum[top:bot + 1] > 55) & (lum[top:bot + 1] < 215)).mean(axis=1) > 0.55)[0]
-        if len(cand):
-            bar = max(np.split(cand, np.nonzero(np.diff(cand) > 2)[0] + 1), key=len)
-            if 3 <= len(bar) <= 20: return top, bot, int(top + bar.mean())
-        if max(float((lum[top:bot + 1, 10:65] < 30).mean()), float((lum[top:bot + 1, 255:310] < 30).mean())) < 0.35: return top, bot, None
+        bar = max(np.split(cand, np.nonzero(np.diff(cand) > 2)[0] + 1), key=len) if len(cand) else []
+        out = (top, bot, int(top + bar.mean())) if 3 <= len(bar) <= 20 else None
+        if out is None and max(float((lum[top:bot + 1, 10:65] < 30).mean()), float((lum[top:bot + 1, 255:310] < 30).mean())) < 0.35: out = (top, bot, None)
+        if out is not None and _menu_geo(out): return out
     sp = _dark_span((frame[:, 102:218].max(axis=2) <= 14).mean(axis=1), 30, 110)
-    if sp is None: return None
-    y0, y1 = sp[0], sp[1] + 1
-    if max(float((frame[y0:y1, 10:70].max(axis=2) <= 14).mean()), float((frame[y0:y1, 250:310].max(axis=2) <= 14).mean())) >= 0.35: return None
-    ym = pause_highlight_y(frame)
-    if ym is None and not _confirm_yes(frame): return None
-    return sp[0], sp[1], (int(round(ym)) if ym is not None else None)
+    if sp is not None:
+        y0, y1 = sp[0], sp[1] + 1
+        if max(float((frame[y0:y1, 10:70].max(axis=2) <= 14).mean()), float((frame[y0:y1, 250:310].max(axis=2) <= 14).mean())) < 0.35:
+            ym = pause_highlight_y(frame)
+            if ym is not None or _confirm_yes(frame): out2 = (sp[0], sp[1], int(round(ym)) if ym is not None else None); return out2 if _menu_geo(out2) else out
+    return out
 def pause_highlight_y(frame):
     if frame is None: return None
     s1, s2 = frame[85:142, 85:112].astype(int), frame[85:142, 228:236].astype(int)

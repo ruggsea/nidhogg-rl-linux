@@ -588,6 +588,44 @@ class ResetTest(unittest.TestCase):
         self.assertIsNone(reset.menu_box(fr))
         self.assertFalse(reset.forfeit_confirm_open(fr))
 
+    def test_real_pause_in_dark_end_room_is_detected_and_reset_proceeds(self):
+        from PIL import Image
+        base = os.path.join(os.path.dirname(reset.__file__), "fixtures")
+        fr0 = np.array(Image.open(os.path.join(base, "pause_castle_left_end.png")).convert("RGB"))
+        fr1 = np.array(Image.open(os.path.join(base, "state11.png")).convert("RGB"))
+        box = reset.menu_box(fr0)
+        self.assertTrue(reset._menu_geo(box), box)
+        self.assertTrue(reset.pause_menu_open(fr0))
+        self.assertAlmostEqual(reset.pause_highlight_y(fr0), 93.5, places=1)
+        self.assertFalse(reset.forfeit_confirm_open(fr0))
+        confirm = np.full((200, 320, 3), [34, 3, 3], dtype=np.uint8)
+        confirm[50:149, 98:221, :] = 0
+        confirm[125:138, 170:215, :] = 255
+
+        class _Env(MockResetEnv):
+            def __init__(self):
+                super().__init__("off_center")
+                self.room, self.screen, self._log_room = 26, "real_pause93", "rCastleLeftEnd"
+            def read_frame(self):
+                if self.screen == "real_pause93": return fr0
+                if self.screen == "real_target": return fr1
+                if self.screen == "real_confirm": return confirm
+                return super().read_frame()
+            def press_key(self, keysym, hold_s=0.12):
+                if self.screen == "real_pause93" and keysym == "Down":
+                    self.keys.append(keysym); self.t += hold_s; self.screen = "real_target"; return
+                if self.screen == "real_target" and keysym == "Return":
+                    self.keys.append(keysym); self.t += hold_s; self.screen = "real_confirm"; return
+                if self.screen == "real_confirm" and keysym == "Return":
+                    self.keys.append(keysym); self.t += hold_s; self.room, self.screen = 20, "stats"; self._emit_log("rMatchStats"); return
+                super().press_key(keysym, hold_s)
+
+        env = _Env()
+        res = reset.ResetSession(env, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=20.0)
+        self.assertTrue(res["ok"])
+        self.assertNotIn("Escape", env.keys)
+        self.assertIn("Down", env.keys)
+
     def test_live_arena_frames_never_authorize_title_return(self):
         from PIL import Image
         base = os.path.join(os.path.dirname(reset.__file__), "fixtures")
