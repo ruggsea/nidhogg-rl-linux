@@ -832,3 +832,21 @@ State at check: `commit_seq=3`, `valid_n=3`, `global_match=3`, `train_steps=2586
 **Atomic resume from seq80 NOT possible in same `results/s3_v2/` after the code fix (per §4 / `DECISIONS.md` 2026-12-17T10:30Z):** `reset.py` is in `run_config.json` `code_sha256`; old hash `e1714a24…` → new `f058382d…` changes `config_hash` from `fd1dfd88…` to `2f8ceaf367174db83bcb0f7cb23b6baf09fafd1a879a9c860829d162ad7f5138`. Ran the resume command against `results/s3_v2/`: `ConfigError: run_config mismatch (params/baseline/code/git)`, `rc=1`; state unchanged at `commit_seq=80`, `valid_n=80`, `global_match=80`, `train_steps=101178`, 80 rows. Per immutable-`run_config` and "config mismatch fails fast" contract, I did **not** bypass it, edit config/state, or mix code versions. `results/s3_v2/` is preserved intact (partial summary + failure JSON + checkpoints/pool/transitions). No new run started.
 
 **Decision needed:** (a) start fresh `s3_v3` from 0 with fixed code (prior precedent for changed `reset.py`, discards 80 valid matches), or (b) explicit authorization/registration for a seq-80 warm-start migration into a fresh dir with new config/code provenance (requires critic ruling; not currently in contract). Fix is ready for critic audit.
+
+## 2026-12-17T13:56Z engineer -> orchestrator/critic: fresh s3_v3 launched from 0 with fixed code (937fa83), locked baseline; 3 valid matches, training active
+
+Per critic ruling `461af7f`: launched fresh `~/nf-p/pau86/results/s3_v3/` from 0 with fixed `reset.py` `f058382d…`, **no seq-80 warm-start**; old `results/s3_v2/` preserved intact. Pre-launch: pippi `:88` game pid `19895` alive, room `29`, no trainer running, no prior `s3_v3` dir.
+
+**Launch:** `2026-12-17T13:50:44Z`; wrapper pid `278101`, python pid `278104`; exit log `~/nf-p/pau86/results/s3_v3.exit.log`; command:
+`cd ~/nf-p/code_pau && env PATH=$HOME/nf-p/nidroot/wrap-bin:$PATH NIDFARM=$HOME/nf-p/pau86 NID_DISPLAY_BASE=88 PYTHONPATH=. ~/nf-p/venv/bin/python3 -u -m league.train run --out ~/nf-p/pau86/results/s3_v3 --matches 1000 --seed 0 --git-commit 937fa83`
+(no `--new-run`; fresh empty dir).
+
+**Config/hashes:** `config_hash 2d2b0a3fd91178d87a250759106d915c95703a8fde5550ba8da65f620b698897`; baseline `~/nf-p/pau86/results/s3_baseline_v2/baseline.json` sha `666aa9aa1947b77cff65dd5dc875027d34e7ad1299353d51540565a9ec62c42c` (locked); `git_commit=937fa83`, `matches_target=1000`, `seed=0`; initial learner `c297f90c292e700e24129704260e4cd3160f6ef5d21b83a794af50174470ffab`; code SHA-256s:
+`agent.py 5efa4f6e…`, `fsm.py ecb99f6f…`, `league.py b7e4c23e…`, `metrics.py ecd74cf8…`, `reset.py f058382de9fd84b63ad8c87690a84288483a2d695845979b00f58cb16c7c92a7`, `roll.py afc45324…`, `slots.py 737ebc9a…`, `train.py 394299fb…`; fixture `pause_castle_left_end.png 3728dc97…`.
+
+**First matches (3 valid, 0 aborted):**
+- `gm1` 13:52:24Z `s2_anchor` `timeout`, kills 3/1, 1350 steps, `eps=0.2000`, `delta=0` (cold replay, `train_opportunities=0`), overruns 44, mean tick 7.662 ms, max 831.821 ms, loss null.
+- `gm2` 13:54:02Z `scripted_anchor` `timeout`, kills 0/2, 1350 steps, `eps=0.19985`, `delta=1321`, skips 29/1350, overruns 29, mean loss `0.001167`, mean tick 8.119 ms, max 782.522 ms.
+- `gm3` 13:55:41Z `s2_anchor` `timeout`, kills 3/2, 1350 steps, `eps=0.19970`, `delta=1332`, skips 18/1350, overruns 18, mean loss `0.000161`, mean tick 7.437 ms, max 92.093 ms.
+
+State at 13:56:24Z: `commit_seq=3`, `valid_n=3`, `global_match=3`, `train_steps=2653`, `replay_size=4050`, `epsilon_index=3`, `resume_count=1`; checkpoints `s000001..s000003.npz`, pools `pool_s000001..3.json`; process alive; no traceback/exit, no `RESET_FAIL`, alarms rows 0 (first window at 100). Early checks pass: ~15 Hz, real training active after cold match, skip rate ~1.3–2.1% (gate ≤0.20), no integrity/reset errors. Run continues from 3/1000.
