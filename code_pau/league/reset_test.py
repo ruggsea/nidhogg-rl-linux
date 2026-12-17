@@ -173,12 +173,25 @@ class ResetTest(unittest.TestCase):
             self.assertEqual(res["end_room_of"], {1: 26, 2: 32} if flip else {1: 32, 2: 26})
 
     def test_stale_rCastleCenter_log_before_reset_start_is_not_post_reset_evidence(self):
-        env = MockResetEnv("castle_center")
-        env._pending_log = [{"room": "rCastleCenter", "t": 50, "wall_t": 50.0}]
+        class LiveStampEnv(MockResetEnv):
+            def poll_log(self):
+                out = [{**r, "wall_t": self.t} for r in self._pending_log]
+                self._pending_log.clear()
+                if out: self._log_room = out[-1]["room"]
+                return out
+        env = LiveStampEnv("castle_center")
+        env._pending_log = [{"room": "rCastleCenter", "t": 90, "wall_t": 90.0}]
         sess = reset.ResetSession(env, expected_type_of={1: 155, 2: 244})
         res = sess.reset_round(timeout_s=15.0)
         self.assertTrue(res["ok"])
         self.assertGreaterEqual(env.keys.count("Escape"), 1)
+        f = {
+            1: {"alive": True, "rec": {"x": 897.0, "y": 192.0, "type": 155, "id": 100001}},
+            2: {"alive": True, "rec": {"x": 1023.0, "y": 192.0, "type": 244, "id": 100002}},
+        }
+        ok, reasons, _ = reset.verify_reset(100.0, [{"room": "rCastleCenter", "wall_t": 99.9, "t": 90}], 29, f, {1: 155, 2: 244})
+        self.assertFalse(ok)
+        self.assertIn("missing_post_reset_rCastleCenter_log", reasons)
 
     def test_five_of_five_planted_faults_rejected(self):
         type_of = {1: 155, 2: 244}
@@ -405,8 +418,9 @@ class ResetTest(unittest.TestCase):
             def read_frame(self): return test_title_frame if self.title else np.full((200, 320, 3), 90, dtype=np.uint8)
             def poll_log(self):
                 self.polls += 1
-                if self.title: return [{"room": "rCastleCenter", "wall_t": self.log_t}] if self.polls == 1 else []
-                return [{"room": "rCastleCenter", "wall_t": self.t}] if self.polls > 3 else []
+                if self.polls == 1: return []
+                if self.title: return [{"room": "rCastleCenter", "wall_t": self.log_t}] if self.polls == 2 else []
+                return [{"room": "rCastleCenter", "wall_t": self.t}] if self.t > 100.0 else []
             def last_log_room(self): return "rCastleCenter"
             def log_monotone(self): return True
             def read_fighters(self, expected_type_of):
@@ -430,14 +444,15 @@ class ResetTest(unittest.TestCase):
         class _StuckTitleEnv:
             pid = 4343
             def __init__(self):
-                self.t, self.room, self.keys, self.pending = 100.0, 29, [], [{"room": "rCastleCenter", "wall_t": 100.0}]
+                self.t, self.room, self.keys, self.pending, self.polls = 100.0, 29, [], [{"room": "rCastleCenter", "wall_t": 100.0}], 0
             def now(self): return self.t
             def sleep(self, sec): self.t += sec
             def read_room(self): return self.room
             def read_frame(self): return test_title_frame
             def poll_log(self):
+                self.polls += 1
                 out, self.pending = self.pending, []
-                return out
+                return out if self.polls == 1 else [{"room": "rCastleCenter", "wall_t": self.t}]
             def last_log_room(self): return "rCastleCenter"
             def log_monotone(self): return True
             def read_fighters(self, expected_type_of): return {}
@@ -466,12 +481,14 @@ class ResetTest(unittest.TestCase):
     def test_title_recovery_blocked_when_live_fighter_records_present(self):
         class _Env:
             pid, _last_recs_n = 4444, 2
-            def __init__(self): self.t, self.room, self.keys, self.pending = 100.0, 29, [], [{"room": "rCastleCenter", "wall_t": 100.0}]
+            def __init__(self): self.t, self.room, self.keys, self.pending, self.polls = 100.0, 29, [], [{"room": "rCastleCenter", "wall_t": 100.0}], 0
             def now(self): return self.t
             def sleep(self, sec): self.t += sec
             def read_room(self): return self.room
             def read_frame(self): return np.zeros((200, 320, 3), dtype=np.uint8) + np.pad(np.full((60, 200, 3), 220, dtype=np.uint8), ((10, 130), (60, 60), (0, 0)))
-            def poll_log(self): out, self.pending = self.pending, []; return out
+            def poll_log(self):
+                self.polls += 1; out, self.pending = self.pending, []
+                return out if self.polls == 1 else [{"room": "rCastleCenter", "wall_t": self.t}]
             def last_log_room(self): return "rCastleCenter"
             def log_monotone(self): return True
             def read_fighters(self, expected_type_of): return {}
@@ -567,12 +584,14 @@ class ResetTest(unittest.TestCase):
             class _Live:
                 pid = 4555
                 _last_recs_n = 2
-                def __init__(self): self.t, self.keys, self.p = 100.0, [], [{"room": "rCastleCenter", "wall_t": 100.0}]
+                def __init__(self): self.t, self.keys, self.p, self.polls = 100.0, [], [{"room": "rCastleCenter", "wall_t": 100.0}], 0
                 def now(self): return self.t
                 def sleep(self, sec): self.t += sec
                 def read_room(self): return 29
                 def read_frame(self): return fr
-                def poll_log(self): out, self.p = self.p, []; return out
+                def poll_log(self):
+                    self.polls += 1; out, self.p = self.p, []
+                    return out if self.polls == 1 else [{"room": "rCastleCenter", "wall_t": self.t}]
                 def last_log_room(self): return "rCastleCenter"
                 def log_monotone(self): return True
                 def read_fighters(self, expected_type_of): return {}

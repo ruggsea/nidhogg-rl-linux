@@ -161,7 +161,8 @@ class ResetSession:
         self.env, self.expected_type_of, self.consecutive_failures = env, _require_types(expected_type_of), 0
         self.col_of = dict(col_of or getattr(env, "col_of", None) or {1: "yellow", 2: "orange"})
     def reset_round(self, timeout_s=25.0, fault=None):
-        t0, log_events, escape_used, log_seen, missing_since, recoveries, target_since = self.env.now(), [], False, False, None, 0, None
+        self.env.poll_log()
+        t0 = self.env.now(); log_events, escape_used, log_seen, missing_since, recoveries, target_since = [], False, False, None, 0, None
         fail_since, last_fr, fail_reported = t0, None, False
         stuck_since, stuck_key, nopause_since = t0, None, None
         def collect():
