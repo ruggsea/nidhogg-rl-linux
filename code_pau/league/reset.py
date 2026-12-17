@@ -154,7 +154,7 @@ class LiveResetEnv:
             recs = [r for t in set(t_map.values()) for r in ident.find_type_near(self.pid, self._near_addr, t) if 50 <= r["y"] <= 250]
             if not all(any(r["type"] == t for r in recs) for t in set(t_map.values())): recs = None
         out = gather(recs) if recs is not None else None
-        if out and set(out) == {1, 2} and all(out[sl].get("alive") for sl in (1, 2)): return out
+        if out and set(out) == {1, 2} and all(out[sl].get("alive") and out[sl].get("rec") for sl in (1, 2)) and abs(min(out[1]["rec"]["x"], out[2]["rec"]["x"]) - SPAWN_LEFT_X) <= SPAWN_TOL and abs(max(out[1]["rec"]["x"], out[2]["rec"]["x"]) - SPAWN_RIGHT_X) <= SPAWN_TOL and out[1]["rec"]["y"] >= 186.0 and out[2]["rec"]["y"] >= 186.0: return out
         return gather([r for r in ident.census(self.pid) if 50 <= r["y"] <= 250])
 class ResetSession:
     def __init__(self, env, expected_type_of, col_of=None):
