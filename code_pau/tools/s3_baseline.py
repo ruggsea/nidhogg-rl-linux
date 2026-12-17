@@ -263,3 +263,38 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def run_anchor_segment(env, reset_sess, dispatcher, seed=0, episode_base=7000000,
+                       anchor_path=DEFAULT_S2_ANCHOR, append_row=None, n_matches=50):
+    """Mid-run S3 pool_collapse re-baseline segment: frozen ScriptedLearner, anchors only, eps=0, train=False."""
+    from league import roll
+    learner = ScriptedLearner()
+    anchors = {
+        "scripted_anchor": league.Opponent(opp_id="scripted_anchor", kind="scripted", is_anchor=True),
+        "s2_anchor": league.Opponent(opp_id="s2_anchor", kind="snapshot", path=anchor_path, is_anchor=True),
+    }
+    policy = agent.DoubleDQN.load(anchor_path)
+    schedule = build_schedule(n_matches, seed)
+    rows, aborted, attempt, valid = [], 0, 0, 0
+    while valid < n_matches:
+        item = schedule[valid]; attempt += 1; opp = anchors[item["anchor_id"]]
+        rec = roll.run_match(env, reset_sess, dispatcher, episode_base + attempt, learner, opp,
+                             opp_policy=(policy if opp.kind == "snapshot" else None), replay=None,
+                             rng=_SlotRng(item["learner_slot"]), mirror=False, train=False, eps=0.0,
+                             t_max=roll.T_MAX, step_hz=roll.STEP_HZ, batch_size=64)
+        row = dict(rec)
+        row.update({"eval_type": "baseline", "candidate_id": None, "prev_id": None, "attempt": attempt,
+                    "valid_index": (valid + 1) if row.get("outcome") in metrics.VALID_OUTCOMES else None,
+                    "scheduled_anchor": item["anchor_id"], "scheduled_learner_slot": item["learner_slot"]})
+        if append_row: append_row(row)
+        if row.get("outcome") in metrics.VALID_OUTCOMES: rows.append(row); valid += 1
+        else: aborted += 1
+    summ = summarize_rows(rows, n_matches, aborted, schedule)
+    canon = "\n".join(json.dumps(r, sort_keys=True, separators=(",", ":")) for r in rows).encode()
+    summ.update({"policy": {**learner.info(), "weights_sha256": None}, "rows_sha256": hashlib.sha256(canon).hexdigest(),
+                 "attempts": attempt, "aborted_attempts": aborted,
+                 "anchors": {"scripted_anchor": {"kind": "scripted", "slots_sha256": file_sha256(
+                     os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "league", "slots.py"))},
+                     "s2_anchor": {"kind": "snapshot", "path": anchor_path, "sha256": file_sha256(anchor_path)}}})
+    return {"rows": rows, "summary": summ, "aborted_attempts": aborted, "attempts": attempt}

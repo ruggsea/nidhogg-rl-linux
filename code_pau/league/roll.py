@@ -4,9 +4,7 @@ PLAN_SELFPLAY.md (d625ba3) + DECISIONS.md (e5b0d2f + d625ba3): 50/50 P1/P2 learn
 (Phi(terminal)=0), r_kill=+-0.05, r_T=+1.0/-1.0/-0.5, JSONL streaming, persistent pool/learner/alarms.
 """
 from __future__ import annotations
-
 import argparse, json, os, random, time
-
 os.environ.setdefault("NIDFARM", os.path.expanduser("~/nf-p/pau86"))
 os.environ.setdefault("NID_DISPLAY_BASE", "88")
 from league import agent, fsm, league, metrics, reset, slots
@@ -89,7 +87,7 @@ class LiveMatchEnv:
 
 def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=None,
               replay=None, rng=None, mirror=False, train=True, eps=0.10,
-              t_max=T_MAX, step_hz=STEP_HZ, gamma=agent.DEFAULT_GAMMA, batch_size=64):
+              t_max=T_MAX, step_hz=STEP_HZ, gamma=agent.DEFAULT_GAMMA, batch_size=64, tick_fn=None):
     """Run one full Nidhogg match from verified rCastleCenter reset to end room or timeout."""
     r = rng if rng is not None else random
     learner_slot, opp_slot = slots.choose_slots(rng=r, mirror=mirror)
@@ -172,7 +170,8 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         dispatcher.apply({learner_slot: a_me, opp_slot: a_opp}, dir_of, now=t_step)
         prev = {"obs": obs_me, "action": a_me, "room": cur_room, "step_idx": step_idx}
         step_idx += 1
-        if train and replay is not None and len(replay) >= batch_size:
+        if tick_fn is not None: tick_fn(t_step, step_dt, replay)
+        elif train and replay is not None and len(replay) >= batch_size:
             losses.append(learner.train_step(replay, batch_size=batch_size, rng=r)["loss"])
         rem = step_dt - (env.now() - t_step)
         if rem > 0.0: env.sleep(rem)

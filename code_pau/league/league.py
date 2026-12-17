@@ -203,7 +203,7 @@ class LeaguePool:
         }
         tmp = f"{path}.tmp.{os.getpid()}"
         with open(tmp, "w") as fh:
-            json.dump(data, fh, indent=2)
+            json.dump(data, fh, indent=2); fh.flush(); os.fsync(fh.fileno())
         os.replace(tmp, path)
 
     @classmethod

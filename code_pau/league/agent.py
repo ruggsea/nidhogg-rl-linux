@@ -11,6 +11,7 @@ Built per PLAN_SELFPLAY.md (d625ba3) and DECISIONS.md (e5b0d2f + d625ba3):
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import random
 import numpy as np
@@ -22,16 +23,12 @@ N_ACTIONS = len(slots.ACTIONS)
 T_MAX = 90.0
 DEFAULT_GAMMA = 0.999
 DEFAULT_K = 4
-
-
 def obs_vector(slot, dir_val, me_rec, them_rec, room_idx, arrow_owner=0, t_remaining=T_MAX, t_max=T_MAX):
     """Canonical mirror-invariant float32[OBS_DIM] observation incl. t_remaining/T_max & arrow_owner."""
     return slots.canonical_obs(
         slot, dir_val, me_rec, them_rec, room_idx,
         arrow_owner=arrow_owner, t_remaining=t_remaining, t_max=t_max,
     )
-
-
 def stack_obs(ep_frames, k=DEFAULT_K, obs_dim=OBS_DIM):
     """Stack last k frames within one episode, clamping prefixes < k to ep_frames[0]."""
     if not ep_frames:
@@ -39,7 +36,6 @@ def stack_obs(ep_frames, k=DEFAULT_K, obs_dim=OBS_DIM):
     n = len(ep_frames)
     out = [np.asarray(ep_frames[max(0, n - k + i)], dtype=np.float32) for i in range(k)]
     return np.concatenate(out, axis=0)
-
 
 class ReplayBuffer:
     """Fixed-capacity ring buffer of single frames with episode_id-clamped k-frame stacking."""
@@ -124,8 +120,6 @@ class ReplayBuffer:
             np.stack(ns_list, axis=0).astype(np.float32),
             self.done[idxs],
         )
-
-
 def _init_mlp(dims, rng):
     params = []
     for li in range(len(dims) - 1):
@@ -135,8 +129,6 @@ def _init_mlp(dims, rng):
         b = np.zeros(fan_out, dtype=np.float64)
         params.append([w, b])
     return params
-
-
 def _forward_mlp(params, x, cache=False):
     h = np.asarray(x, dtype=np.float64)
     acts = [h]
@@ -148,7 +140,6 @@ def _forward_mlp(params, x, cache=False):
             h = np.maximum(z, 0.0) if li < len(params) - 1 else z
             acts.append(h)
     return (h, acts, zs) if cache else h
-
 
 class DoubleDQN:
     """Pure-NumPy 1-step Double-DQN agent with target network sync and atomic save/load."""
@@ -261,6 +252,7 @@ class DoubleDQN:
             payload[f"vw{li}"], payload[f"vb{li}"] = vw, vb
         tmp = f"{path}.tmp.{os.getpid()}.npz"
         np.savez(tmp, **payload)
+        with open(tmp, "rb") as fh: os.fsync(fh.fileno())
         os.replace(tmp, path)
 
     @classmethod
@@ -278,3 +270,31 @@ class DoubleDQN:
                 obj._m[li] = [z[f"mw{li}"].copy(), z[f"mb{li}"].copy()]
                 obj._v[li] = [z[f"vw{li}"].copy(), z[f"vb{li}"].copy()]
         return obj
+
+TR_FIELDS = ("episode_id", "step_idx", "room_id", "obs", "action", "reward", "next_obs", "done", "slot", "opp_id")
+def learner_hash(l):
+    h = hashlib.sha256(repr([l.obs_dim, l.k, l.n_actions, list(l.hidden), l.gamma, l.lr, l.target_sync_every, l.grad_clip, l.train_steps]).encode())
+    for g in (l.params, l.target_params, l._m, l._v):
+        for layer in g:
+            for a in layer: h.update(np.ascontiguousarray(a).tobytes())
+    return h.hexdigest()
+def write_transitions(path, trs):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp.{os.getpid()}.npz"
+    np.savez(tmp, **{k: np.asarray([tr[i] for tr in trs]) for i, k in enumerate(TR_FIELDS)})
+    with open(tmp, "rb") as fh: os.fsync(fh.fileno())
+    os.replace(tmp, path)
+
+def read_transitions(path):
+    with np.load(path, allow_pickle=False) as z: cols = [list(z[k]) for k in TR_FIELDS]
+    return [tuple(cols[i][j] for i in range(len(TR_FIELDS))) for j in range(len(cols[0]))]
+
+class ReplayProxy:
+    def __init__(self, buf): self.buf, self.trs = buf, []
+    def __len__(self): return len(self.buf)
+    def push(self, *tr): self.trs.append(tr); self.buf.push(*tr)
+
+def rng_state(r):
+    v, i, g = r.getstate(); return [v, list(i), g]
+
+def rng_restore(r, st): r.setstate((st[0], tuple(st[1]), st[2]))

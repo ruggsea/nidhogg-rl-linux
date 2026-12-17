@@ -158,8 +158,11 @@ class MetricsTest(unittest.TestCase):
 
     def test_bootstrap_zero_denom_and_alarm_deepcopy(self):
         no_kt = [_rec(i, is_anchor=True, outcome="win", ko=2, kt=0) for i in range(10)]
-        with self.assertRaises(ValueError):
-            metrics.bootstrap_s3_ci(no_kt, baseline_wr=0.5, baseline_kr=1.0, n_boot=100)
+        ci_no_kt = metrics.bootstrap_s3_ci(no_kt, baseline_wr=0.5, baseline_kr=1.0, n_boot=100)
+        self.assertIsNone(ci_no_kt["kill_ratio"])
+        self.assertEqual(ci_no_kt["kill_ratio_reason"], "zero_opponent_kills")
+        self.assertEqual(ci_no_kt["kr_zero_denom_resamples"], 100)
+        self.assertFalse(ci_no_kt["pass_s3"])
         tracker = metrics.AlarmTracker(baseline={"win_rate": 0.5, "kills_per_match": 2.0, "rooms_per_match": 3.0})
         exported = tracker.to_dict()
         exported["baseline"]["win_rate"] = 0.99
