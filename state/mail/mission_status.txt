@@ -1,4 +1,4 @@
-updated=2026-12-17T13:18Z
+updated=2026-12-17T13:31Z
 goal=nid-league self-play RL on real Nidhogg (pippi :88 inst/0, PLAN_SELFPLAY.md + DECISIONS.md e5b0d2f/1a030a4)
 stage=S3 v2 crashed at 80 (ResetError no_progress_4s); fix 937fa83 + test + live proof ready for critic audit; same-dir resume blocked by config hash (new code), awaiting ruling fresh s3_v3 vs authorized seq80 migration
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2); S1 (ea6c605/s1_reset: 50/50 across 10x5 states, med 9.322s, p90 13.860s, 0 manual, 50/50 {897.0,1023.0}, 5/5+7/7 faults rc=2); S2 (s2_v8/e54dd99: 50/50 matches 15 win/1 loss/34 timeout, all 7 gates true PASS, blind/event 50/50 decided_n=16, false_live=0, streams 57532 each identical=0, anchors 12 0.24, control aborted, exit rc=0; --reuse rc=0 6/6 --fault rc=2)
@@ -6,7 +6,7 @@ i1_i4=legacy I1-I4 hold superseded for nid-league by S-1..S4 gates in DECISIONS.
 farm=pippi ~/nf-p/{pau86,code_pau,venv} display :88 inst/0 game pid 3491638 (Z:\home\ruggsea\nf-p\game\Nidhogg.exe); VNC tunnel below
 tests=123/123 local offline; pippi reset_test 25/25; claim health 14/14; live reset from failed paused room26 ok latency 9.996s
 pre_s2_checks=repin n=1 all_facing_post_ok=true max_repin_ms=7.86; probes2_v2 ledges rm27/28/30/31 all reached, amended false_flips_new_ge400=0 all (old rm27=1 reported), same_colour_intrusion_ge150=0, owner_mismatch=0, both-side jumps >0; probes2_v2 valid while probe code unchanged
-next=await orchestrator ruling: fresh s3_v3 from 0 or authorized seq80 warm-start; do not resume s3_v2 with changed reset.py (ConfigError verified, state 80 intact); game live room29 on pippi :88
+next=critic ACCEPTED 937fa83 dark end-room pause fix (123/123 tests, 125? pippi reset_test 25/25, reset.py f058382d...); ruling (a) fresh s3_v3 from 0 with git 937fa83 + locked baseline 666aa9aa..., no seq80 warm-start (immutable config/code/no-mixing contract); s3_v2 partial 80 preserved intact; start fresh ~/nf-p/pau86/results/s3_v3/, early-check 3, report at 100/250 and completion
 s3_design=state/mail/engineer.md 2026-12-15T18:44Z; six pre-code rulings written DECISIONS.md 2026-12-16T23:44Z; S3 code may start, live run waits on audit + baseline grade
-read_next=await orchestrator ruling; fix 937fa83 (reset menu_box dark end-room pause detection) ready for critic audit
+read_next=DECISIONS.md 2026-12-17T13:31Z audit 937fa83 accepted + ruling fresh s3_v3 from 0; engineer launches s3_v3 fixed code; critic audits progress/artifacts
 vnc=ssh -L 6088:localhost:6088 pippi -> http://127.0.0.1:6088/vnc.html
