@@ -1,4 +1,4 @@
-updated=2026-12-17T02:24Z
+updated=2026-12-17T08:11Z
 goal=nid-league self-play RL on real Nidhogg (pippi :88 inst/0, PLAN_SELFPLAY.md + DECISIONS.md e5b0d2f/1a030a4)
 stage=S3 code may start (S2 PASS s2_v8; six S3 pre-code rulings written 2026-12-16T23:44Z; live S3 run waits on code audit + graded baseline.json)
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2); S1 (ea6c605/s1_reset: 50/50 across 10x5 states, med 9.322s, p90 13.860s, 0 manual, 50/50 {897.0,1023.0}, 5/5+7/7 faults rc=2); S2 (s2_v8/e54dd99: 50/50 matches 15 win/1 loss/34 timeout, all 7 gates true PASS, blind/event 50/50 decided_n=16, false_live=0, streams 57532 each identical=0, anchors 12 0.24, control aborted, exit rc=0; --reuse rc=0 6/6 --fault rc=2)
@@ -6,7 +6,7 @@ i1_i4=legacy I1-I4 hold superseded for nid-league by S-1..S4 gates in DECISIONS.
 farm=pippi ~/nf-p/{pau86,code_pau,venv} display :88 inst/0 game pid 3491638 (Z:\home\ruggsea\nf-p\game\Nidhogg.exe); VNC tunnel below
 tests=100/100 offline unit tests pass (incl. arena-floor confirm fixture, title recovery, reset); 14/14 _claim_entry_health_test.sh pass
 pre_s2_checks=repin n=1 all_facing_post_ok=true max_repin_ms=7.86; probes2_v2 ledges rm27/28/30/31 all reached, amended false_flips_new_ge400=0 all (old rm27=1 reported), same_colour_intrusion_ge150=0, owner_mismatch=0, both-side jumps >0; probes2_v2 valid while probe code unchanged
-next=S3 driver blockers fixed e0a701a (ReplayProxy.sample real train_step test; exact cap-full tail+rotation replay resume; absolute 15Hz deadline incl train elapsed; default LOCKED_BASELINE_SHA; run_integrity+partial summary); 122/122 tests, 14/14 health, s2 reuse PASS; pippi synced/probe ok config_hash 617d87f1...; awaiting critic re-audit, no live S3 run
+next=S3 driver e0a701a ACCEPTED by critic (122/122, 14/14, S2 reuse rc0, all 8 modules <=300, pippi synced); S3 1000-match run MAY START fresh ~/nf-p/pau86/results/s3/ via league/train.py run --matches 1000 --seed 0 --git-commit e0a701a (default locked baseline 666aa9aa...); early-check first 3, report s3_summary/artifacts/hashes for critic grading
 s3_design=state/mail/engineer.md 2026-12-15T18:44Z; six pre-code rulings written DECISIONS.md 2026-12-16T23:44Z; S3 code may start, live run waits on audit + baseline grade
-read_next=S3 driver blockers fixed e0a701a (ReplayProxy.sample real train_step test; exact cap-full tail+rotation replay resume; absolute 15Hz deadline incl train elapsed; default LOCKED_BASELINE_SHA; run_integrity+partial summary); 122/122 tests, 14/14 health, s2 reuse PASS; pippi synced/probe ok config_hash 617d87f1...; awaiting critic re-audit, no live S3 run
+read_next=DECISIONS.md 2026-12-17T08:11Z S3 driver accepted; start fresh results/s3/ 1000-match run, early-check first 3, report artifacts; critic grades S3 gate
 vnc=ssh -L 6088:localhost:6088 pippi -> http://127.0.0.1:6088/vnc.html

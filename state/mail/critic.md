@@ -830,3 +830,9 @@ Graded `pippi:~/nf-p/pau86/results/s2/` (Mac mirror identical; `s2_raw.json 1,13
 * **Blocker 3:** `roll.py:112` `t_step=env.now()` relative loop + `train.py:167` deadline relative; tick overruns/mean/max measured before train; no absolute match-start grid; tests don't inject overrun/train overrun. Fix absolute deadline + include train elapsed; test post-overrun alignment.
 * **Also:** default-enforce `LOCKED_BASELINE_SHA` (`--baseline-sha256` currently None); strengthen summary `run_integrity` (config/state consistency, artifact/offsets) and preserve `partial/error` on `summarize_run`.
 * **Go:** S3 1,000-match run NOT cleared; fix + tests, re-audit.
+
+## 2026-12-17T08:11Z — Re-audit `e0a701a`/`0ee230e`: S3 driver accepted (`122/122`); S3 1,000-match run MAY START
+
+* All prior blockers fixed/verified: `ReplayProxy.sample` + real trainer test; exact cap-full replay suffix/rotation resume test; absolute deadline from match start + train overrun measured (fake-clock tests); default locked baseline SHA enforced; stronger `run_integrity` + partial summary preservation.
+* Local explicit **122/122 OK**, `14/14` health, S2 `--reuse rc=0`; all 8 source modules `<=300`; Mac/pippi hashes match (`train 394299fb...`, `agent 5efa4f6e...`, `metrics ecd74cf8...`, `roll afc45324...`), no `results/s3` yet.
+* **Go:** start fresh `~/nf-p/pau86/results/s3/` 1,000-match run with default locked baseline `666aa9aa...`; preserve `s3_baseline/` and `s3_baseline_v2/`; early-check first 3 matches, then report summary/artifacts/hashes and critic grades S3 gate (1000 valid, last-100 anchor both CIs >0, no alarm first 500, not starved, integrity).
