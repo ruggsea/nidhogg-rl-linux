@@ -136,26 +136,26 @@ class LiveResetEnv:
         fsm.n._send(self.pid, f"ku {second}"); fsm.n._wait_idle(self.pid, 1.0); self.wait_frame()
     def read_fighters(self, expected_type_of):
         t_map = _require_types(expected_type_of)
-        from tools import identity as ident
-        recs = None
+        from tools import identity as ident; recs = None
+        def gather(recs):
+            self._last_recs_n = len(recs)
+            by_t = {t: max([r for r in recs if r["type"] == t], key=lambda r: r["id"]) for t in set(t_map.values()) if any(r["type"] == t for r in recs)}
+            if len(by_t) < 2: return {}
+            self._near_addr = by_t[next(iter(by_t))]["addr"]
+            ft, fr = fsm.Fighters(self.pid), (self.fs.frame if self.fs is not None else None); cx = {c: fighter_screen_x(fr, c, (135, 175)) for c in ("yellow", "orange")} if fr is not None else {}
+            rl, rr = sorted(by_t.values(), key=lambda x: x["x"])
+            if None not in cx.values() and len(cx) == 2 and abs(cx["yellow"] - cx["orange"]) >= 20.0:
+                left_col = "yellow" if cx["yellow"] < cx["orange"] else "orange"
+                for sl in (1, 2): r = rl if self.col_of[sl] == left_col else rr; ft.pin(sl, r["addr"], r["id"], r["type"])
+            else:
+                for sl in (1, 2): r = by_t[t_map[sl]]; ft.pin(sl, r["addr"], r["id"], r["type"])
+            return ft.read()
         if self._near_addr is not None:
             recs = [r for t in set(t_map.values()) for r in ident.find_type_near(self.pid, self._near_addr, t) if 50 <= r["y"] <= 250]
             if not all(any(r["type"] == t for r in recs) for t in set(t_map.values())): recs = None
-        if recs is None: recs = [r for r in ident.census(self.pid) if 50 <= r["y"] <= 250]
-        self._last_recs_n = len(recs)
-        by_t = {t: max([r for r in recs if r["type"] == t], key=lambda r: r["id"])
-                for t in set(t_map.values()) if any(r["type"] == t for r in recs)}
-        if len(by_t) < 2: return {}
-        self._near_addr = by_t[next(iter(by_t))]["addr"]
-        ft, fr = fsm.Fighters(self.pid), (self.fs.frame if self.fs is not None else None)
-        cx = {c: fighter_screen_x(fr, c, (135, 175)) for c in ("yellow", "orange")} if fr is not None else {}
-        rl, rr = sorted(by_t.values(), key=lambda x: x["x"])
-        if None not in cx.values() and len(cx) == 2 and abs(cx["yellow"] - cx["orange"]) >= 20.0:
-            left_col = "yellow" if cx["yellow"] < cx["orange"] else "orange"
-            for sl in (1, 2): r = rl if self.col_of[sl] == left_col else rr; ft.pin(sl, r["addr"], r["id"], r["type"])
-        else:
-            for sl in (1, 2): r = by_t[t_map[sl]]; ft.pin(sl, r["addr"], r["id"], r["type"])
-        return ft.read()
+        out = gather(recs) if recs is not None else None
+        if out and set(out) == {1, 2} and all(out[sl].get("alive") for sl in (1, 2)): return out
+        return gather([r for r in ident.census(self.pid) if 50 <= r["y"] <= 250])
 class ResetSession:
     def __init__(self, env, expected_type_of, col_of=None):
         self.env, self.expected_type_of, self.consecutive_failures = env, _require_types(expected_type_of), 0

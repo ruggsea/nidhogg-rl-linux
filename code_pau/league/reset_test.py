@@ -265,6 +265,21 @@ class ResetTest(unittest.TestCase):
         with mock.patch("tools.identity.find_type_near", return_value=[a]), mock.patch("tools.identity.census", return_value=[a, b]) as cen, mock.patch.object(reset.fsm, "Fighters", _F):
             self.assertEqual(set(fake.read_fighters({1: 155, 2: 244})), {1, 2})
             self.assertEqual(cen.call_count, 1)
+        # near scan returns both types but the cached one is a dead/stale record far from the live pair: fall back to census
+        class _FD:
+            def __init__(self, pid): self.p = {}
+            def pin(self, sl, addr, rid, typ): self.p[sl] = {"addr": addr, "id": rid, "type": typ}
+            def read(self): return {sl: {"rec": r, "alive": r["id"] in (20, 21)} for sl, r in self.p.items()}
+        stale_b = {"addr": 0x2000, "id": 12, "type": 244, "x": 45.0, "y": 128.0}
+        live_a = {"addr": 0x3000, "id": 20, "type": 155, "x": 1023.0, "y": 192.0}
+        live_b = {"addr": 0x4000, "id": 21, "type": 244, "x": 897.0, "y": 192.0}
+        fake._near_addr = 0x1000
+        with mock.patch("tools.identity.find_type_near", side_effect=lambda pid, near, t: [a if t == 155 else stale_b]), mock.patch("tools.identity.census", return_value=[live_a, live_b, stale_b]) as cen, mock.patch.object(reset.fsm, "Fighters", _FD):
+            out = fake.read_fighters({1: 155, 2: 244})
+            self.assertEqual(out[2]["rec"]["id"], 21)
+            self.assertTrue(out[1]["alive"] and out[2]["alive"])
+            self.assertEqual(cen.call_count, 1)
+            self.assertEqual(fake._last_recs_n, 3)
 
     def test_main_and_multi_menu_local_versus_vs_training(self):
         type_of = {1: 155, 2: 244}
