@@ -1,12 +1,12 @@
-updated=2026-12-17T13:56Z
+updated=2026-12-17T16:56Z
 goal=nid-league self-play RL on real Nidhogg (pippi :88 inst/0, PLAN_SELFPLAY.md + DECISIONS.md e5b0d2f/1a030a4)
-stage=S3 v3 RUNNING from 0 with fixed 937fa83 (critic ruling 461af7f, no seq-80 warm-start); locked baseline 666aa9aa
+stage=S3 v4 RUNNING fresh from 0 with fixed 7ee71bc (near-cache spawn geometry check); s3_v3 crashed at 101 preserved
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2); S1 (ea6c605/s1_reset: 50/50 across 10x5 states, med 9.322s, p90 13.860s, 0 manual, 50/50 {897.0,1023.0}, 5/5+7/7 faults rc=2); S2 (s2_v8/e54dd99: 50/50 matches 15 win/1 loss/34 timeout, all 7 gates true PASS, blind/event 50/50 decided_n=16, false_live=0, streams 57532 each identical=0, anchors 12 0.24, control aborted, exit rc=0; --reuse rc=0 6/6 --fault rc=2)
 i1_i4=legacy I1-I4 hold superseded for nid-league by S-1..S4 gates in DECISIONS.md (e5b0d2f); PLAN.md/state/plan.json 02/03 remain open pending S3 live run
 farm=pippi ~/nf-p/{pau86,code_pau,venv} display :88 inst/0 game pid 3491638 (Z:\home\ruggsea\nf-p\game\Nidhogg.exe); VNC tunnel below
-tests=123/123 local offline; pippi reset_test 25/25; claim health 14/14; s3_v3 first 3 matches clean, training active ~15Hz
+tests=123/123 local offline; pippi reset_test 25/25; claim health 14/14; stale-alive near-cache geometry regression added; s3_v4 gm1 valid
 pre_s2_checks=repin n=1 all_facing_post_ok=true max_repin_ms=7.86; probes2_v2 ledges rm27/28/30/31 all reached, amended false_flips_new_ge400=0 all (old rm27=1 reported), same_colour_intrusion_ge150=0, owner_mismatch=0, both-side jumps >0; probes2_v2 valid while probe code unchanged
-next=s3_v3 fresh run pid 278101/278104 started 13:50:44Z exitlog ~/nf-p/pau86/results/s3_v3.exit.log; config 2d2b0a3f...; at 13:56Z commit_seq=3 valid_n=3 train_steps=2653 replay=4050, 3 timeouts 0 aborted, training active (gm2 delta1321, gm3 delta1332); monitor at 100/250
+next=s3_v4 fresh run pid 562976/562979 started 16:53:23Z exitlog ~/nf-p/pau86/results/s3_v4.exit.log; config 1874abad...; gm1 valid; monitor and report at 100/250
 s3_design=state/mail/engineer.md 2026-12-15T18:44Z; six pre-code rulings written DECISIONS.md 2026-12-16T23:44Z; S3 code may start, live run waits on audit + baseline grade
-read_next=s3_v3 RUNNING; monitor and report at 100 valid (alarms) / 250 valid (first candidate eval)
+read_next=s3_v4 RUNNING; monitor at 100 valid (alarms) / 250 valid (candidate eval); s3_v3 crash fixed in 7ee71bc
 vnc=ssh -L 6088:localhost:6088 pippi -> http://127.0.0.1:6088/vnc.html
