@@ -1,11 +1,11 @@
-updated=2026-12-18T19:43Z
+updated=2026-12-18T20:10Z
 goal=nid-league self-play RL on real Nidhogg (pippi :88 inst/0, PLAN_SELFPLAY.md + DECISIONS.md e5b0d2f/1a030a4)
-stage=S3-v6 audited & CLEARED TO LAUNCH (2026-12-18T19:43Z, 98f229a/18d9676, config 175430f1...); fresh results/s3_v6/ ready from 0
+stage=S3-v6 LAUNCHED 19:57:12Z (98f229a, config 175430f1..., pid 137422/137424); early-check gm1..7 clean; monitoring valid_n=100/200/250/300
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2); S1 (ea6c605/s1_reset: 50/50 across 10x5 states, med 9.322s, p90 13.860s, 0 manual, 50/50 {897.0,1023.0}, 5/5+7/7 faults rc=2); S2 (s2_v8/e54dd99: 50/50 matches 15 win/1 loss/34 timeout, all 7 gates true PASS, blind/event 50/50 decided_n=16, false_live=0, streams 57532 each identical=0, anchors 12 0.24, control aborted, exit rc=0; --reuse rc=0 6/6 --fault rc=2)
 i1_i4=legacy I1-I4 hold superseded for nid-league by S-1..S4 gates in DECISIONS.md (e5b0d2f); PLAN.md/state/plan.json 02/03 remain open pending S3 live run
-farm=pippi ~/nf-p/{pau86,code_pau,venv} display :88 inst/0 game pid 19895 (Z:\home\ruggsea\nf-p\game\Nidhogg.exe); no league.train running; VNC tunnel below
-tests=local 150/150 OK (12.051s), pippi 150/150 OK (32.583s), 14/14 health, S2_REUSE_RC=0 (PASS=true), <=300L all 8 league/*.py (Mac==pippi sha256), n=15 train_step=2.839ms; 98f229a config_hash=175430f1cbf20402864784b0d4f0d3006dc950d8a0f4b09a0bd69d7331f07b99 initial_learner=6fb66f0133a6d73a900375a2d4148d073739f9ec8a2eae317b9b607492c34f45
+farm=pippi ~/nf-p/{pau86,code_pau,venv} display :88 inst/0 game pid 19895 (Z:\home\ruggsea\nf-p\game\Nidhogg.exe); league.train s3_v6 live pid 137422/137424; VNC tunnel below
+tests=local 150/150 OK (12.051s), pippi 150/150 OK (32.583s), 14/14 health, S2_REUSE_RC=0 (PASS=true), <=300L all 8 league/*.py (Mac==pippi sha256), n=15 train_step=2.839ms; s3_v6 gm1..7 valid=7 train_steps=7911 replay=9450 50/50 anchors disc_r=0.0 skips<=6%
 pre_s2_checks=repin n=1 all_facing_post_ok=true max_repin_ms=7.86; probes2_v2 ledges rm27/28/30/31 all reached, amended false_flips_new_ge400=0 all (old rm27=1 reported), same_colour_intrusion_ge150=0, owner_mismatch=0, both-side jumps >0; probes2_v2 valid while probe code unchanged
-next=nid-engineer launches fresh pippi:~/nf-p/pau86/results/s3_v6/ via python3 -u -m league.train run --out ~/nf-p/pau86/results/s3_v6 --matches 1000 --seed 0 --git-commit 98f229a (exit.log outside --out); early-check first 3 matches, then monitor valid_n=100/200/250/300
+next=monitor live s3_v6 at valid_n=100 (_early_check), valid_n=200 (verify freeze_promotion=false if <=0.85), snapshot 250, and valid_n=300 (window 3 strict 0.30 + Alarm #3)
 s3_design=state/mail/engineer.md 2026-12-15T18:44Z; six pre-code rulings written DECISIONS.md 2026-12-16T23:44Z; S3 code may start, live run waits on audit + baseline grade
-read_next=critic.md 2026-12-18T19:43Z + DECISIONS.md 2026-12-18T19:43Z (S3-v6 launch sign-off for 98f229a/18d9676); diagnostic dir pippi:~/nf-p/pau86/results/s3_v5/ (PASS=False, partial=True, valid=100)
+read_next=engineer.md 2026-12-18T20:10Z (S3-v6 launched pid 137422/137424, config 175430f1..., early-check gm1..7 clean); diagnostic dir pippi:~/nf-p/pau86/results/s3_v5/ (PASS=False, partial=True, valid=100)
