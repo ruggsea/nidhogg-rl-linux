@@ -4,9 +4,10 @@ from __future__ import annotations
 import argparse, hashlib, json, os, random, shutil, time
 import numpy as np
 from league import agent, league, metrics, reset, roll, slots
-SCHEMA = 1; T_MAX, STEP_HZ, GAMMA = roll.T_MAX, roll.STEP_HZ, agent.DEFAULT_GAMMA
+SCHEMA = 1; T_MAX, STEP_HZ, GAMMA, N_STEP = roll.T_MAX, roll.STEP_HZ, 0.995, 15
 BATCH, REPLAY_CAP, TARGET_SYNC, SNAPSHOT_EVERY, K_EVAL, LR = 64, 300000, 5000, 250, league.EVAL_MATCHES, 1e-4
 ANCHOR_SHARE, PFSP_FLOOR, EST_WARMUP, SLACK_MARGIN, SEED, N_BOOT = league.DEFAULT_ANCHOR_SHARE, league.PFSP_FLOOR, 50.0, 2.0, 0, 10000
+WARMUP_WINDOWS, EARLY_TIMEOUT_THRESHOLD, TIMEOUT_THRESHOLD = 2, 0.85, 0.30
 LOCKED_BASELINE = os.path.expanduser("~/nf-p/pau86/results/s3_baseline_v2/baseline.json"); LOCKED_BASELINE_SHA = "666aa9aa1947b77cff65dd5dc875027d34e7ad1299353d51540565a9ec62c42c"
 FILES = ["matches.jsonl", "eval_matches.jsonl", "alarms.jsonl", "resume.jsonl", "run.log"]; MODULES = ["agent.py", "fsm.py", "league.py", "metrics.py", "reset.py", "roll.py", "slots.py", "train.py"]
 class TrainError(RuntimeError): pass
@@ -16,10 +17,10 @@ def load_baseline(path, expected_sha=LOCKED_BASELINE_SHA):
     try: return metrics.load_baseline(path, expected_sha or LOCKED_BASELINE_SHA)
     except ValueError as exc: raise ConfigError(str(exc)) from None
 def make_learner(cfg):
-    n = cfg["network"]; return agent.DoubleDQN(obs_dim=cfg["obs_dim"], k=cfg["k"], n_actions=cfg["actions"], hidden=tuple(n["hidden"]), gamma=cfg["gamma"], lr=n["lr"], target_sync_every=n["target_sync_every"], grad_clip=n["grad_clip"], seed=cfg["seed"])
+    n = cfg["network"]; return agent.DoubleDQN(obs_dim=cfg["obs_dim"], k=cfg["k"], n_actions=cfg["actions"], hidden=tuple(n["hidden"]), gamma=cfg["gamma"], lr=n["lr"], target_sync_every=n["target_sync_every"], grad_clip=n["grad_clip"], seed=cfg["seed"], n_step=cfg["n_step"])
 def build_config(out_dir, baseline_path, baseline_sha, baseline, git_commit, seed=SEED, matches_target=1000):
     root = os.path.dirname(__file__); anchors = {"scripted_anchor": {"kind": "scripted", "slots_sha256": baseline["anchors"]["scripted_anchor"]["slots_sha256"]}, "s2_anchor": {"kind": "snapshot", "path": baseline["anchors"]["s2_anchor"]["path"], "sha256": baseline["anchors"]["s2_anchor"]["sha256"]}}
-    cfg = {"schema_version": SCHEMA, "kind": "s3_training", "matches_target": int(matches_target), "step_hz": STEP_HZ, "T_max": T_MAX, "gamma": GAMMA, "obs_dim": agent.OBS_DIM, "k": agent.DEFAULT_K, "actions": agent.N_ACTIONS, "network": {"hidden": [128, 128], "lr": LR, "grad_clip": 10.0, "batch_size": BATCH, "target_sync_every": TARGET_SYNC}, "replay_sampling": {"uniform": 48, "terminal": 8, "reward_nonterminal": 8, "reward_threshold": 0.01}, "replay_capacity": REPLAY_CAP, "snapshot_every": SNAPSHOT_EVERY, "K_eval": K_EVAL, "anchor_share": ANCHOR_SHARE, "pfsp_floor": PFSP_FLOOR, "anchors": anchors, "seed": int(seed), "numpy_seed": int(seed), "git_commit": git_commit, "code_sha256": {m: metrics.file_sha256(os.path.join(root, m)) for m in MODULES}, "baseline_path": os.path.abspath(baseline_path), "baseline_sha256": baseline_sha, "initial_learner_sha256": None, "output_dir_contract": FILES + ["runner_state.json", "run_config.json", "s3_summary.json", "transitions/", "checkpoints/", "pool_s*.json"]}
+    cfg = {"schema_version": SCHEMA, "kind": "s3_training", "matches_target": int(matches_target), "step_hz": STEP_HZ, "T_max": T_MAX, "gamma": GAMMA, "n_step": N_STEP, "obs_dim": agent.OBS_DIM, "k": agent.DEFAULT_K, "actions": agent.N_ACTIONS, "network": {"hidden": [128, 128], "lr": LR, "grad_clip": 10.0, "batch_size": BATCH, "target_sync_every": TARGET_SYNC}, "replay_sampling": {"kind": "uniform", "batch_size": BATCH, "n_step": N_STEP}, "replay_capacity": REPLAY_CAP, "snapshot_every": SNAPSHOT_EVERY, "K_eval": K_EVAL, "anchor_share": ANCHOR_SHARE, "anchor_alternation": True, "pfsp_floor": PFSP_FLOOR, "alarms": {"window": 100, "warmup_windows": WARMUP_WINDOWS, "early_timeout_threshold": EARLY_TIMEOUT_THRESHOLD, "timeout_threshold": TIMEOUT_THRESHOLD, "alarm3_warmup_log_only": True}, "anchors": anchors, "seed": int(seed), "numpy_seed": int(seed), "git_commit": git_commit, "code_sha256": {m: metrics.file_sha256(os.path.join(root, m)) for m in MODULES}, "baseline_path": os.path.abspath(baseline_path), "baseline_sha256": baseline_sha, "initial_learner_sha256": None, "output_dir_contract": FILES + ["runner_state.json", "run_config.json", "s3_summary.json", "transitions/", "checkpoints/", "pool_s*.json"]}
     cfg["initial_learner_sha256"] = agent.learner_hash(make_learner(cfg)); cfg["config_hash"] = metrics.canonical_hash(cfg); return cfg
 class Trainer:
     """S3 training driver: 15 Hz tick training, atomic resume, alarms/consequences, summaries."""
@@ -63,8 +64,8 @@ class Trainer:
         self.learner = make_learner(self.cfg); self.pool = league.LeaguePool(anchor_share=ANCHOR_SHARE, snapshot_every=SNAPSHOT_EVERY)
         self.pool.register_s2_anchor(path=self.cfg["anchors"]["s2_anchor"]["path"], created_match=0); self.replay = agent.ReplayBuffer(capacity=REPLAY_CAP)
         self.rng, self.np_rng = random.Random(self.cfg["seed"]), np.random.default_rng(self.cfg["numpy_seed"])
-        self.tracker = metrics.AlarmTracker(baseline=self._base_stats(), window=100, min_anchor_n=50); self.last10 = []
-        self.state = {"schema_version": SCHEMA, "config_hash": self.cfg["config_hash"], "baseline_sha256": self.baseline_sha, "commit_seq": 0, "global_match": 0, "valid_n": 0, "eval_rows_n": 0, "train_steps": 0, "epsilon_index": 0, "rng_state": agent.rng_state(self.rng), "np_rng_state": self.np_rng.bit_generator.state, "replay_size": 0, "offsets": {f: metrics.off(os.path.join(self.out, f)) for f in FILES}, "checkpoint_path": None, "checkpoint_sha256": None, "first_checkpoint_sha256": None, "pool_path": None, "pool_sha256": None, "transitions": [], "alarm_tracker": self.tracker.to_dict(), "last_alarm_window": 0, "alarms_first_500": [], "alarms_all": [], "alarm_seen": {}, "freeze_promotion": False, "mutual_pacifism_active": False, "pre_pacifism_anchor_share": ANCHOR_SHARE, "pool_collapse_active": False, "regression_active": False, "regression_windows": [], "unreportable_windows": [], "baseline_seq": 0, "baseline_segments": [], "rebaseline_pending": False, "resume_count": 0, "train_ms_last10": [], "started_at": metrics.now_iso(), "finished_at": None}
+        self.tracker = metrics.AlarmTracker(baseline=self._base_stats(), window=100, min_anchor_n=50, warmup_windows=WARMUP_WINDOWS, early_timeout_threshold=EARLY_TIMEOUT_THRESHOLD, timeout_threshold=TIMEOUT_THRESHOLD); self.last10 = []
+        self.state = {"schema_version": SCHEMA, "config_hash": self.cfg["config_hash"], "baseline_sha256": self.baseline_sha, "commit_seq": 0, "global_match": 0, "valid_n": 0, "eval_rows_n": 0, "train_steps": 0, "epsilon_index": 0, "rng_state": agent.rng_state(self.rng), "np_rng_state": self.np_rng.bit_generator.state, "replay_size": 0, "offsets": {f: metrics.off(os.path.join(self.out, f)) for f in FILES}, "checkpoint_path": None, "checkpoint_sha256": None, "first_checkpoint_sha256": None, "pool_path": None, "pool_sha256": None, "transitions": [], "alarm_tracker": self.tracker.to_dict(), "last_alarm_window": 0, "alarms_first_500": [], "alarms_all": [], "alarm_seen": {}, "freeze_promotion": False, "mutual_pacifism_active": False, "pre_pacifism_anchor_share": ANCHOR_SHARE, "pool_collapse_active": False, "regression_active": False, "regression_windows": [], "unreportable_windows": [], "baseline_seq": 0, "baseline_segments": [], "rebaseline_pending": False, "early_check_done": False, "resume_count": 0, "train_ms_last10": [], "started_at": metrics.now_iso(), "finished_at": None}
         metrics.atomic_json(self.state_path, self.state)
     def _base_stats(self): return {"win_rate": self.baseline["win_rate"], "kills_per_match": self.baseline["kills_per_match"], "rooms_per_match": self.baseline["rooms_per_match"]}
     def _open_live(self):
@@ -160,9 +161,9 @@ class Trainer:
         s["pool_anchor_share"] = float(self.pool.anchor_share)
     def _update_alarms(self):
         wid = int(self.valid_n // 100); status = self.tracker.update(wid, self.matches); self.state["last_alarm_window"] = wid
-        metrics.emit_alarm_events(self.state, self.tracker, self.alarms_path, self.valid_n, wid)
-        self._apply_consequences(status, wid)
-        self.state["alarm_tracker"] = self.tracker.to_dict(); self._log(f"alarms window={wid} valid_n={self.valid_n} active={[n for n in metrics.ALARM_NAMES if status[n]['active']]} anchor_share={self.pool.anchor_share}")
+        metrics.emit_alarm_events(self.state, self.tracker, self.alarms_path, self.valid_n, wid, status=status)
+        self._apply_consequences(status, wid); a3 = status["kills_or_rooms_collapse"]
+        self.state["alarm_tracker"] = self.tracker.to_dict(); self._log(f"alarms window={wid} valid_n={self.valid_n} active={[n for n in metrics.ALARM_NAMES if status[n]['active']]} a3_log_only={bool(a3.get('log_only') and a3.get('raw_triggered'))} anchor_share={self.pool.anchor_share}")
     def _tick_fn(self, st):
         def tick(t_start, deadline, step_dt, replay):
             now = self.env.now(); slack = (deadline - now) * 1000.0; elig = len(replay) >= BATCH
@@ -180,10 +181,10 @@ class Trainer:
         return tick
     def _match_once(self):
         self.global_match += 1; opp = self.pool.sample_opponent(rng=self.rng); opp_pol = self._opp_policy(opp)
-        eps = metrics.epsilon_for(self.valid_n); proxy = agent.ReplayProxy(self.replay); ready = len(self.replay) >= BATCH
+        eps = metrics.epsilon_for(self.valid_n); proxy = agent.ReplayProxy(self.replay, stratify=False); ready = len(self.replay) >= BATCH
         st = {"ticks": 0, "tick_sum": 0.0, "max_tick_ms": 0.0, "tick_overruns": 0, "train_opportunities": 0, "train_skips": 0, "train_steps": 0, "train_ms": [], "losses": [], "grad_norms": [], "est_ms": None, "slack_ms": None, "min_slack_ms": None}
         steps0 = self.learner.train_steps
-        rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, self.global_match, self.learner, opp, opp_policy=opp_pol, replay=proxy, rng=self.rng, mirror=False, train=True, eps=eps, t_max=T_MAX, step_hz=STEP_HZ, batch_size=BATCH, tick_fn=self._tick_fn(st))
+        rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, self.global_match, self.learner, opp, opp_policy=opp_pol, replay=proxy, rng=self.rng, mirror=False, train=True, eps=eps, t_max=T_MAX, step_hz=STEP_HZ, gamma=self.cfg["gamma"], batch_size=BATCH, tick_fn=self._tick_fn(st))
         steps_end = self.learner.train_steps; row = dict(rec)
         row.update({"global_match": int(self.global_match), "eps": float(eps), "train_steps_start": int(steps0),
                     "train_steps_end": int(steps_end), "train_delta": int(steps_end - steps0),
@@ -202,14 +203,16 @@ class Trainer:
             self.pool.record_match(opp.opp_id, row["outcome"])
             if self.valid_n % 100 == 0: self._update_alarms()
             self._pending_transition = (self.global_match, proxy.trs) if proxy.trs else None
-        else: self._pending_transition = None
+        else:
+            if opp.is_anchor: self.pool.anchor_cursor = max(0, self.pool.anchor_cursor - 1)
+            self._pending_transition = None
         self.state["global_match"] = self.global_match; self._fault("jsonl_fsync"); self._commit()
     def _candidate_group(self):
         prev = self.pool.nearest_predecessor(); prev_pol = self._opp_policy(prev); cid = f"snap_m{self.pool.total_matches}"
         cpath = os.path.join(self.out, "checkpoints", f"cand_{cid}.npz"); self.learner.save(cpath); wins = 0
         for i in range(K_EVAL):
             ep = 900000 + len(self.eval_rows) + 1
-            rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, ep, self.learner, prev, opp_policy=prev_pol, replay=None, rng=self.rng, mirror=False, train=False, eps=0.0, t_max=T_MAX, step_hz=STEP_HZ, batch_size=BATCH)
+            rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, ep, self.learner, prev, opp_policy=prev_pol, replay=None, rng=self.rng, mirror=False, train=False, eps=0.0, t_max=T_MAX, step_hz=STEP_HZ, gamma=self.cfg["gamma"], batch_size=BATCH)
             row = dict(rec); row.update({"eval_type": "candidate", "candidate_id": cid, "prev_id": prev.opp_id if prev else None,
                                          "config_hash": self.cfg["config_hash"], "eps": 0.0})
             metrics.append_fsync(self.eval_path, row); self.eval_rows.append(row); wins += int(rec["outcome"] == "win")
@@ -247,12 +250,16 @@ class Trainer:
     def _early_check(self):
         self.state["early_check_done"] = True; val = [r for r in self.matches if r.get("outcome") in metrics.VALID_OUTCOMES][:100]
         qs = [r["q_mean"] for r in val if r.get("q_mean") is not None]; ls = [r["mean_loss"] for r in val if r.get("mean_loss") is not None]; ge = [r["greedy_entropy"] for r in val if r.get("greedy_entropy") is not None]
+        sp = [r["action_spread"] for r in val if r.get("action_spread") is not None]
+        wt20 = [r["q_t20"] for r in val if r.get("outcome") == "win" and r.get("q_t20") is not None]; nwt20 = [r["q_t20"] for r in val if r.get("outcome") != "win" and r.get("q_t20") is not None]
         reasons = []
         if qs and abs(sum(qs) / len(qs)) > 5.0: reasons.append("abs_q_mean_gt_5")
         if len(ls) >= 40 and sum(ls[-20:]) / 20.0 > 2.0 * (sum(ls[:20]) / 20.0) + 0.05: reasons.append("loss_rising")
         if ge and sum(ge) / len(ge) > 3.0: reasons.append("greedy_entropy_gt_3")
         if self.state.get("alarms_first_500"): reasons.append("first_500_alarm")
-        self._log(f"early_check valid_n={self.valid_n} q_mean={round(sum(qs)/len(qs),4) if qs else None} greedy_entropy={round(sum(ge)/len(ge),4) if ge else None} loss_first20={round(sum(ls[:20])/20,5) if len(ls)>=20 else None} loss_last20={round(sum(ls[-20:])/20,5) if len(ls)>=20 else None} reasons={reasons}")
+        avg = lambda a: round(sum(a) / len(a), 4) if a else None
+        self._log(f"early_check valid_n={self.valid_n} q_mean={avg(qs)} spread={avg(sp)} qt20_win={avg(wt20)} qt20_nonwin={avg(nwt20)} greedy_entropy={avg(ge)} loss_first20={round(sum(ls[:20])/20,5) if len(ls)>=20 else None} loss_last20={round(sum(ls[-20:])/20,5) if len(ls)>=20 else None} reasons={reasons}")
+        metrics.atomic_json(self.state_path, self.state)
         if reasons: raise TrainError(f"early_check_fail: {reasons}")
     def run(self, n_matches=None):
         target = int(self.cfg["matches_target"] if n_matches is None else n_matches)

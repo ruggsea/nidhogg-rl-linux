@@ -69,6 +69,7 @@ class LeaguePool:
         self.ema_alpha = float(ema_alpha)
         self.total_matches = 0
         self.last_snapshot_match = 0
+        self.anchor_cursor = 0
         self.members: dict[str, Opponent] = {}
         self.history: list[dict] = []
         self._order: list[str] = []
@@ -125,10 +126,20 @@ class LeaguePool:
         return anchors + non_anchors, anc_probs + na_scaled
 
     def sample_opponent(self, rng=None):
-        """Sample an active opponent according to 25% anchors + uniform/PFSP."""
+        """Sample an active opponent: anchor_share alternating 50/50 across anchors + uniform/PFSP."""
         r = rng if rng is not None else random
-        opps, probs = self.sampling_distribution()
-        return r.choices(opps, weights=probs, k=1)[0]
+        active = self.active_members()
+        anchors = [m for m in active if m.is_anchor]
+        non_anchors = [m for m in active if not m.is_anchor]
+        if not non_anchors or r.random() < self.anchor_share:
+            opp = anchors[self.anchor_cursor % len(anchors)]
+            self.anchor_cursor += 1
+            return opp
+        if len(active) >= MIN_POOL_FOR_PFSP:
+            na_probs = pfsp_probabilities([m.win_rate for m in non_anchors], floor=PFSP_FLOOR)
+        else:
+            na_probs = [1.0 / len(non_anchors)] * len(non_anchors)
+        return r.choices(non_anchors, weights=na_probs, k=1)[0]
 
     def record_match(self, opp_id, outcome):
         """Update total_matches and opponent win/loss/timeout stats (learner perspective)."""
@@ -197,6 +208,7 @@ class LeaguePool:
             "ema_alpha": self.ema_alpha,
             "total_matches": self.total_matches,
             "last_snapshot_match": self.last_snapshot_match,
+            "anchor_cursor": self.anchor_cursor,
             "order": self._order,
             "members": {oid: asdict(m) for oid, m in self.members.items()},
             "history": self.history,
@@ -217,6 +229,7 @@ class LeaguePool:
         )
         obj.total_matches = int(data["total_matches"])
         obj.last_snapshot_match = int(data["last_snapshot_match"])
+        obj.anchor_cursor = int(data.get("anchor_cursor", 0))
         obj._order = list(data["order"])
         obj.members = {oid: Opponent(**m) for oid, m in data["members"].items()}
         obj.history = list(data["history"])

@@ -87,10 +87,62 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(sw.shape, (24, 4)); self.assertTrue(np.isfinite(sw).all())
         self.assertGreaterEqual(int((dw > 0.5).sum()), 8)
         self.assertGreaterEqual(int(((dw <= 0.5) & (np.abs(rw) >= 0.01)).sum()), 8)
-        # ReplayProxy delegates stratified sampling
+        # ReplayProxy defaults to uniform sampling and forwards n_step/gamma; stratify=True still works
         sp, ap, rp, nsp, dp = agent.ReplayProxy(buf).sample(64, rng=np.random.default_rng(3))
-        self.assertGreaterEqual(int((dp > 0.5).sum()), 8)
-        self.assertGreaterEqual(int(((dp <= 0.5) & (np.abs(rp) >= 0.01)).sum()), 8)
+        self.assertEqual(sp.shape, (64, 4)); self.assertEqual(dp.shape, (64,))
+        sp_s, _, rp_s, _, dp_s = agent.ReplayProxy(buf, stratify=True).sample(64, rng=np.random.default_rng(3))
+        self.assertGreaterEqual(int((dp_s > 0.5).sum()), 8)
+        self.assertGreaterEqual(int(((dp_s <= 0.5) & (np.abs(rp_s) >= 0.01)).sum()), 8)
+        sn, an, rn, nsn, dn, gn = agent.ReplayProxy(buf).sample(16, rng=np.random.default_rng(3), n_step=4, gamma=0.995)
+        self.assertEqual(sn.shape, (16, 4)); self.assertEqual(gn.shape, (16,))
+
+    def test_nstep_exact_episode_id_done_and_ring_wrap_boundaries(self):
+        g = 0.995
+        buf = agent.ReplayBuffer(capacity=40, obs_dim=2, k=2)
+        # Episode 1: 3 steps (done at step 2); Episode 2: 20 steps (done at step 19)
+        for st in range(3):
+            buf.push(1, st, 29, [1.0, float(st)], 1, 0.2 * (st + 1), [1.0, float(st + 1)], st == 2, 1, "scripted_anchor")
+        for st in range(20):
+            rew = -1.0 if st == 19 else (0.05 if st == 5 else 0.0)
+            buf.push(2, st, 29, [2.0, float(st)], 2, rew, [2.0, float(st + 1)], st == 19, 2, "s2_anchor")
+
+        # Ep 1 idx=0: only 3 steps before done=True -> stops at step 2 with zero leakage from Ep 2
+        s0, r0, ns0, d0, disc0 = buf.nstep_at(0, n_step=15, gamma=g)
+        self.assertAlmostEqual(r0, 0.2 + g * 0.4 + (g ** 2) * 0.6, places=6)
+        self.assertEqual(d0, 1.0); self.assertEqual(disc0, 0.0)
+        np.testing.assert_allclose(ns0, [1.0, 2.0, 1.0, 3.0])
+
+        # Ep 2 idx=3 (step=0): full 15 steps (0..14), boots at step=15 stack with gamma**15
+        s3, r3, ns3, d3, disc3 = buf.nstep_at(3, n_step=15, gamma=g)
+        self.assertAlmostEqual(r3, (g ** 5) * 0.05, places=6)
+        self.assertEqual(d3, 0.0); self.assertAlmostEqual(disc3, g ** 15, places=9)
+        np.testing.assert_allclose(ns3, buf.stack_at(3 + 15)[0])
+
+        # Ep 2 idx=13 (step=10): 10 steps to done=True at step=19 -> boot_done=1.0, discount=0.0
+        _, r13, ns13, d13, disc13 = buf.nstep_at(13, n_step=15, gamma=g)
+        self.assertAlmostEqual(r13, (g ** 9) * (-1.0), places=6)
+        self.assertEqual(d13, 1.0); self.assertEqual(disc13, 0.0)
+        np.testing.assert_allclose(ns13, [2.0, 19.0, 2.0, 20.0])
+
+        # Ring wrap truncation: push 10 frames of ep=3 into cap=6 (ptr=4 -> oldest is idx=4 step=4, newest is idx=3 step=9)
+        wrap = agent.ReplayBuffer(capacity=6, obs_dim=2, k=2)
+        for st in range(10):
+            wrap.push(3, st, 29, [3.0, float(st)], 0, 0.1, [3.0, float(st + 1)], False, 1, "a")
+        # From idx=2 (step=8), only 1 forward step (idx=3 step=9) before ptr=4: must NOT wrap into idx=4 (step=4)!
+        _, rw, nsw, dw, discw = wrap.nstep_at(2, n_step=15, gamma=g)
+        self.assertAlmostEqual(rw, 0.1 + g * 0.1, places=6)
+        self.assertEqual(dw, 0.0); self.assertAlmostEqual(discw, g ** 2, places=9)
+        np.testing.assert_allclose(nsw, [3.0, 9.0, 3.0, 10.0])
+
+        # step_idx gap: ep=4 jumps step 1 -> step 5, must stop at step 1
+        gap = agent.ReplayBuffer(capacity=10, obs_dim=2, k=2)
+        gap.push(4, 0, 29, [4.0, 0.0], 0, 0.2, [4.0, 1.0], False, 1, "a")
+        gap.push(4, 1, 29, [4.0, 1.0], 0, 0.3, [4.0, 2.0], False, 1, "a")
+        gap.push(4, 5, 29, [4.0, 5.0], 0, 9.0, [4.0, 6.0], True, 1, "a")
+        _, rg, nsg, dg, discg = gap.nstep_at(0, n_step=15, gamma=g)
+        self.assertAlmostEqual(rg, 0.2 + g * 0.3, places=6)
+        self.assertEqual(dg, 0.0); self.assertAlmostEqual(discg, g ** 2, places=9)
+        np.testing.assert_allclose(nsg, [4.0, 1.0, 4.0, 2.0])
 
     def test_double_dqn_gradients_finite_diff(self):
         dqn = agent.DoubleDQN(obs_dim=3, k=2, n_actions=4, hidden=(6, 5), gamma=0.999, seed=7)
@@ -169,19 +221,31 @@ class AgentTest(unittest.TestCase):
             np.testing.assert_allclose(b, tb)
 
     def test_save_and_load_roundtrip(self):
-        dqn = agent.DoubleDQN(obs_dim=agent.OBS_DIM, k=4, n_actions=agent.N_ACTIONS, gamma=0.999, seed=9)
+        dqn = agent.DoubleDQN(obs_dim=agent.OBS_DIM, k=4, n_actions=agent.N_ACTIONS, gamma=0.995, n_step=15, seed=9)
         s = np.ones((4, agent.OBS_DIM * 4), dtype=np.float32) * 0.25
         ns = np.ones((4, agent.OBS_DIM * 4), dtype=np.float32) * 0.5
-        dqn.update_batch(s, [0, 1, 2, 3], [0.1, -0.05, 1.0, -0.5], ns, [0.0, 0.0, 1.0, 1.0])
+        dqn.update_batch(s, [0, 1, 2, 3], [0.1, -0.05, 1.0, -0.5], ns, [0.0, 0.0, 1.0, 1.0], discounts=[0.995**15, 0.995**15, 0.0, 0.0])
 
         with tempfile.TemporaryDirectory() as td:
             p = os.path.join(td, "ckpt.npz")
             dqn.save(p)
             loaded = agent.DoubleDQN.load(p)
             self.assertEqual(loaded.train_steps, 1)
-            self.assertAlmostEqual(loaded.gamma, 0.999)
+            self.assertEqual(loaded.n_step, 15)
+            self.assertAlmostEqual(loaded.gamma, 0.995)
+            self.assertEqual(agent.learner_hash(dqn), agent.learner_hash(loaded))
+            self.assertNotEqual(agent.learner_hash(dqn), agent.learner_hash(agent.DoubleDQN(obs_dim=agent.OBS_DIM, k=4, n_actions=agent.N_ACTIONS, gamma=0.995, n_step=1, seed=9)))
             np.testing.assert_allclose(dqn.q_values(s), loaded.q_values(s))
             np.testing.assert_allclose(dqn.q_values(s, target=True), loaded.q_values(s, target=True))
+
+            # Backwards compatibility: legacy 5-element meta (S2 anchor) loads with n_step=1
+            p5 = os.path.join(td, "s2_legacy.npz")
+            with np.load(p) as z:
+                d = {k: z[k] for k in z.files}
+            d["meta"] = d["meta"][:5]
+            np.savez(p5, **d)
+            leg = agent.DoubleDQN.load(p5)
+            self.assertEqual(leg.n_step, 1)
 
 
 if __name__ == "__main__":

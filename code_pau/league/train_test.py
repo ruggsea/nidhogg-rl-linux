@@ -436,42 +436,61 @@ class TrainTest(unittest.TestCase):
             silent = [valid_rec(i, "win", ko=3, kt=2, rooms=3) for i in range(50)]
             ev_ok = metrics.evaluate_alarms(silent, baseline=bl, window=100, min_anchor_n=50)
             self.assertFalse(ev_ok["kills_or_rooms_collapse"]["triggered"])
-            # all four alarms fire in one window; consequences and two clean windows clear
+            # all four alarms fire strictly from window 3+; windows 1..2 use 0.85 timeout and log-only Alarm #3
             recs = []
             for i in range(100):
                 if i < 8: recs.append(valid_rec(i, "win", ko=0, kt=0, rooms=0, opp="snap_x"))
                 elif i < 60: recs.append(valid_rec(i, "loss", ko=0, kt=0, rooms=0, opp="snap_x"))
                 else: recs.append(valid_rec(i, "timeout", ko=0, kt=0, rooms=0, opp="snap_x"))
-            st1 = tr.tracker.update(1, recs)
+            st1 = tr.tracker.update(3, recs)
             self.assertTrue(all(st1[n]["active"] for n in metrics.ALARM_NAMES))
-            tr._apply_consequences(st1, 1)
+            tr._apply_consequences(st1, 3)
             s = tr.state
             self.assertTrue(s["freeze_promotion"]); self.assertTrue(s["mutual_pacifism_active"])
-            self.assertEqual(tr.pool.anchor_share, 1.0); self.assertEqual(s["unreportable_windows"], [1])
-            self.assertTrue(s["regression_active"]); self.assertEqual(s["regression_windows"], [1])
+            self.assertEqual(tr.pool.anchor_share, 1.0); self.assertEqual(s["unreportable_windows"], [3])
+            self.assertTrue(s["regression_active"]); self.assertEqual(s["regression_windows"], [3])
             self.assertTrue(s["pool_collapse_active"]); self.assertEqual(s["baseline_seq"], 1)
             self.assertEqual(s["baseline_segments"][0]["baseline_seq"], 1)
             self.assertTrue(s["rebaseline_pending"])
-            metrics.emit_alarm_events(s, tr.tracker, tr.alarms_path, 100, 1)
+            metrics.emit_alarm_events(s, tr.tracker, tr.alarms_path, 300, 3)
             # one clean window: still active, clear pending both windows
             clean = [valid_rec(i, "win", ko=3, kt=2, rooms=3, anchor=i % 2 == 0, opp=f"opp_{i % 5}") for i in range(100)]
-            st2 = tr.tracker.update(2, clean)
+            st2 = tr.tracker.update(4, clean)
             self.assertTrue(any(st2[n]["active"] for n in metrics.ALARM_NAMES))
-            tr._apply_consequences(st2, 2)
+            tr._apply_consequences(st2, 4)
             self.assertTrue(tr.state["freeze_promotion"])
             clean2 = [valid_rec(i + 100, "win", ko=3, kt=2, rooms=3, anchor=i % 2 == 0, opp=f"opp_{i % 5}") for i in range(100)]
-            st3 = tr.tracker.update(3, clean2)
+            st3 = tr.tracker.update(5, clean2)
             self.assertFalse(any(st3[n]["active"] for n in metrics.ALARM_NAMES))
-            tr._apply_consequences(st3, 3)
+            tr._apply_consequences(st3, 5)
             self.assertFalse(tr.state["freeze_promotion"]); self.assertFalse(tr.state["mutual_pacifism_active"])
             self.assertFalse(tr.state["regression_active"]); self.assertFalse(tr.state["pool_collapse_active"])
             self.assertEqual(tr.pool.anchor_share, 0.50)
-            metrics.emit_alarm_events(tr.state, tr.tracker, tr.alarms_path, 300, 3)
+            metrics.emit_alarm_events(tr.state, tr.tracker, tr.alarms_path, 500, 5)
             events = metrics.load_match_records(tr.alarms_path)
             fires = [e for e in events if e["event"] == "fire"]
             clears = [e for e in events if e["event"] == "clear"]
             self.assertEqual(len(fires), 4); self.assertEqual(len(clears), 4)
             for e in clears: self.assertEqual(len(e["clearing_windows"]), 2)
+            # C2 windows 1..2: 0.84 timeouts + Alarm #3 collapse -> no freeze_promotion across snapshot_every=250, log_only written
+            tr_w, _ = make_trainer(td, target=1, baseline=bp)
+            for wid in (1, 2):
+                w = [valid_rec((wid - 1) * 100 + i + 1, "timeout" if i < 84 else "win", ko=2, kt=2, rooms=1, anchor=True,
+                               opp=("scripted_anchor" if i % 2 == 0 else "s2_anchor")) for i in range(100)]
+                for r in w: metrics.append_fsync(tr_w.matches_path, r); tr_w.matches.append(r)
+                tr_w.valid_n = tr_w.global_match = wid * 100; tr_w.state["valid_n"] = tr_w.state["global_match"] = wid * 100
+                tr_w._update_alarms()
+                self.assertFalse(tr_w.state["freeze_promotion"])
+                self.assertFalse(tr_w.state["regression_active"])
+            tr_w.pool.total_matches = 250
+            self.assertTrue(tr_w.pool.should_snapshot() and not tr_w.state["freeze_promotion"])
+            self.assertEqual(tr_w.state["alarms_first_500"], [])
+            al = metrics.load_match_records(tr_w.alarms_path)
+            self.assertEqual([e["event"] for e in al], ["log_only", "log_only"])
+            tr_w._commit()
+            summ_w = metrics.summarize_run(tr_w.out)
+            self.assertTrue(summ_w["gates"]["run_integrity"])
+            self.assertEqual(summ_w["config"]["n_step"], 15)
             # mutual-pacifism-only consequence restores pre state after clearing
             tr.state["mutual_pacifism_active"] = False; tr.state["unreportable_windows"] = []
             tr.pool.anchor_share = 0.25
@@ -545,14 +564,17 @@ class TrainTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             bp = make_baseline(os.path.join(td, "base")); tr, _ = make_trainer(td, target=1, baseline=bp)
             cfg = json.load(open(os.path.join(tr.out, "run_config.json")))
+            self.assertEqual(cfg["gamma"], 0.995); self.assertEqual(cfg["n_step"], 15)
             self.assertEqual(cfg["network"]["lr"], 1e-4); self.assertEqual(cfg["network"]["target_sync_every"], 5000)
-            self.assertEqual(cfg["replay_sampling"], {"uniform": 48, "terminal": 8, "reward_nonterminal": 8, "reward_threshold": 0.01})
-            self.assertEqual(tr.learner.lr, 1e-4); self.assertEqual(tr.learner.target_sync_every, 5000)
-            exp = agent.DoubleDQN(seed=0, lr=1e-4, target_sync_every=5000, gamma=0.999)
+            self.assertEqual(cfg["replay_sampling"], {"kind": "uniform", "batch_size": 64, "n_step": 15})
+            self.assertEqual(cfg["alarms"]["early_timeout_threshold"], 0.85)
+            self.assertEqual(cfg["anchor_alternation"], True)
+            self.assertEqual((tr.learner.gamma, tr.learner.n_step, tr.learner.lr, tr.learner.target_sync_every), (0.995, 15, 1e-4, 5000))
+            exp = agent.DoubleDQN(seed=0, lr=1e-4, target_sync_every=5000, gamma=0.995, n_step=15)
             self.assertEqual(cfg["initial_learner_sha256"], agent.learner_hash(exp))
             self.assertNotEqual(cfg["initial_learner_sha256"], agent.learner_hash(agent.DoubleDQN(seed=0)))
             tr2, _ = make_trainer(td, target=1, baseline=bp)
-            self.assertEqual((tr2.learner.lr, tr2.learner.target_sync_every), (1e-4, 5000))
+            self.assertEqual((tr2.learner.gamma, tr2.learner.n_step, tr2.learner.lr, tr2.learner.target_sync_every), (0.995, 15, 1e-4, 5000))
 
     def test_early_check_valid100_divergence_entropy_and_alarm(self):
         with tempfile.TemporaryDirectory() as td:
@@ -561,23 +583,27 @@ class TrainTest(unittest.TestCase):
                 out = []
                 for i in range(100):
                     r = valid_rec(i + 1, "win", ko=3, kt=2, rooms=3, anchor=False, opp=f"o{i % 5}")
-                    r.update({"q_mean": q, "mean_loss": loss, "greedy_entropy": ge}); out.append(r)
+                    r.update({"q_mean": q, "mean_loss": loss, "greedy_entropy": ge, "action_spread": 0.1, "q_t20": 0.2}); out.append(r)
                 return out
             tr.valid_n = 100; tr.matches = rows(); tr.state["alarms_first_500"] = []; tr._early_check()
             self.assertTrue(tr.state["early_check_done"])
+            self.assertTrue(json.load(open(tr.state_path))["early_check_done"])
             rising = rows(loss=0.01)
             for r in rising[-20:]: r["mean_loss"] = 0.2
             for bad in (rows(q=6.0), rows(ge=3.1), rising):
-                tr.state["early_check_done"] = False; tr.matches = bad
+                tr.state["early_check_done"] = False; metrics.atomic_json(tr.state_path, tr.state); tr.matches = bad
                 with self.assertRaises(train.TrainError): tr._early_check()
-            tr.state["early_check_done"] = False; tr.matches = rows(); tr.state["alarms_first_500"] = [{"event": "fire", "valid_n": 100}]
+                self.assertTrue(json.load(open(tr.state_path))["early_check_done"])
+            tr.state["early_check_done"] = False; metrics.atomic_json(tr.state_path, tr.state)
+            tr.matches = rows(); tr.state["alarms_first_500"] = [{"event": "fire", "valid_n": 100}]
             with self.assertRaises(train.TrainError): tr._early_check()
+            self.assertTrue(json.load(open(tr.state_path))["early_check_done"])
 
     def test_match_diagnostics_fields_logged(self):
         with tempfile.TemporaryDirectory() as td:
             bp = make_baseline(os.path.join(td, "base")); tr, _ = make_trainer(td, target=1, baseline=bp, env=FakeEnv())
             fill_replay(tr.replay, 70); tr._match_once(); row = tr.matches[-1]
-            for k in ("q_mean", "q_max", "grad_norm", "action_entropy", "greedy_entropy"):
+            for k in ("q_mean", "q_max", "action_spread", "q_t20", "grad_norm", "action_entropy", "greedy_entropy"):
                 self.assertIn(k, row)
             self.assertIsNotNone(row["q_mean"]); self.assertIsNotNone(row["grad_norm"])
             self.assertLessEqual(row["action_entropy"], 3.17); self.assertLessEqual(row["greedy_entropy"], 3.17)
@@ -830,6 +856,80 @@ class TrainTest(unittest.TestCase):
             cfg["config_hash"] = "0" * 64; metrics.atomic_json(cp, cfg)
             rec3 = metrics.summarize_run(tr.out)
             self.assertFalse(rec3["gates"]["run_integrity"]); self.assertFalse(rec3["PASS"])
+
+    def test_pbrs_telescopes_at_cfg_gamma_0995(self):
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base"))
+            env = FakeEnv(script=[{"room": 30}, {"room": 31}, {"room": 32}, {"room": 20}])
+            tr, _ = make_trainer(td, target=1, baseline=bp, env=env)
+            tr._match_once()
+            self.assertAlmostEqual(tr.matches[0]["disc_room_sum"], 0.0, places=9)
+
+    def test_nstep15_transitions_rebuild_parity(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(train, "REPLAY_CAP", 40):
+                bp = make_baseline(os.path.join(td, "base"))
+                env = FakeEnv(script=[{"room": 30}] * 18 + [{"room": 32}, {"room": 20}])
+                tr, _ = make_trainer(td, target=3, baseline=bp, env=env)
+                for _ in range(3): tr._match_once()
+                self.assertEqual(len(tr.replay), 40)
+                tr2, _ = make_trainer(td, target=3, baseline=bp, env=FakeEnv())
+                for i in range(40):
+                    a, b = tr.replay.nstep_at(i, n_step=15, gamma=0.995), tr2.replay.nstep_at(i, n_step=15, gamma=0.995)
+                    np.testing.assert_array_equal(a[0], b[0]); np.testing.assert_array_equal(a[2], b[2])
+                    self.assertEqual((a[1], a[3], a[4]), (b[1], b[3], b[4]))
+                b1 = tr.replay.sample(16, rng=np.random.default_rng(7), n_step=15, gamma=0.995)
+                b2 = tr2.replay.sample(16, rng=np.random.default_rng(7), n_step=15, gamma=0.995)
+                for x, y in zip(b1, b2): self.assertTrue(np.array_equal(x, y))
+
+    def test_planted_fault_1step_wsig_fails_while_l1_passes(self):
+        def run_regime(n_step, gamma, stratify):
+            buf = agent.ReplayBuffer(capacity=4000)
+            rng = np.random.default_rng(11)
+            for ep in range(12):
+                is_win = ep < 2; length = 220
+                for i in range(length):
+                    done = i == length - 1
+                    obs = np.zeros(agent.OBS_DIM, np.float32)
+                    obs[0] = (0.6 if is_win else -0.6) + float(rng.normal(0.0, 0.05))
+                    obs[8] = 1.0 - i / float(length)
+                    nxt = obs.copy(); nxt[8] = max(0.0, obs[8] - 1.0 / float(length))
+                    rew = (1.0 if is_win else -1.0) if done else (0.05 if i in (40, 100, 160) else (-0.05 if i == 80 else 0.0))
+                    buf.push(ep, i, 29, obs, int((ep * 7 + i) % agent.N_ACTIONS), rew, nxt, done, 1, "scripted_anchor")
+            l = agent.DoubleDQN(gamma=gamma, lr=1e-3, target_sync_every=200, n_step=n_step, seed=0)
+            rg = np.random.default_rng(5)
+            for _ in range(1200):
+                batch = buf.sample(64, rng=rg, stratify=stratify, n_step=n_step, gamma=gamma)
+                l.update_batch(*batch)
+            def mean_q_at(ep_start, ep_end, offset):
+                xs = [buf.stack_at(ep * 220 + (220 - offset))[0] for ep in range(ep_start, ep_end)]
+                return float(l.q_values(np.stack(xs)).mean())
+            return {
+                "q_mean": float(l.q_values(np.stack([buf.stack_at(i)[0] for i in range(0, 2640, 15)])).mean()),
+                "to_sT": mean_q_at(2, 12, 1),
+                "to_T20": mean_q_at(2, 12, 20),
+                "win_T20": mean_q_at(0, 2, 20),
+            }
+        bad = run_regime(n_step=1, gamma=0.999, stratify=True)    # planted S3-v5 fault: 1-step + w_sig
+        good = run_regime(n_step=15, gamma=0.995, stratify=False)  # L1: n_step=15, gamma=0.995, uniform
+        def passes(m):
+            return (abs(m["q_mean"]) <= 1.0 and m["to_sT"] < -0.4 and m["to_T20"] < -0.2
+                    and (m["win_T20"] - m["to_T20"]) > 0.5)
+        self.assertFalse(passes(bad), f"expected planted 1-step+w_sig fault to fail, got {bad}")
+        self.assertTrue(passes(good), f"expected L1 to pass, got {good}")
+
+    def test_aborted_anchor_match_preserves_50_50_alternation(self):
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base"))
+            env = FakeEnv(script=[{"room": 29}, {"room": 20}])  # aborted match
+            tr, _ = make_trainer(td, target=3, baseline=bp, env=env)
+            tr._match_once()
+            self.assertEqual(tr.matches[-1]["outcome"], "aborted")
+            self.assertEqual(tr.pool.anchor_cursor, 0)
+            env.script = [{"room": 30}, {"room": 32}, {"room": 20}]
+            tr._match_once(); tr._match_once()
+            valid_opps = [r["opp_id"] for r in tr.matches if r["outcome"] in metrics.VALID_OUTCOMES]
+            self.assertEqual(valid_opps, ["scripted_anchor", "s2_anchor"])
 
 
 if __name__ == "__main__":

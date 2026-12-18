@@ -173,6 +173,42 @@ class MetricsTest(unittest.TestCase):
         restored.baseline["win_rate"] = 0.11
         self.assertEqual(exported["baseline"]["win_rate"], 0.99)
 
+    def test_c2_warmup_windows_1_2_and_strict_window_3_plus(self):
+        baseline = {"win_rate": 0.08, "kills_per_match": 2.0, "rooms_per_match": 2.54}
+        tracker = metrics.AlarmTracker(baseline=baseline, window=100, min_anchor_n=50)
+        # Window 1 & 2: 85% timeouts (0.85 <= 0.85) silent; Alarm #3 raw collapse is log-only (triggered=False)
+        recs_w1 = [_rec(i, opp="scripted_anchor" if i % 2 == 0 else "s2_anchor", is_anchor=True,
+                        outcome=("timeout" if i < 85 else "win"), ko=2, kt=2, rooms=1) for i in range(100)]
+        st1 = tracker.update(1, recs_w1)
+        self.assertFalse(st1["timeouts"]["active"])
+        self.assertEqual(st1["timeouts"]["threshold"], 0.85)
+        self.assertFalse(st1["kills_or_rooms_collapse"]["active"])
+        self.assertTrue(st1["kills_or_rooms_collapse"]["raw_triggered"])
+        self.assertTrue(st1["kills_or_rooms_collapse"]["log_only"])
+        self.assertFalse(tracker.any_active())
+
+        # Window 1: 86% timeouts (> 0.85) DOES fire even during warmup
+        recs_w1_hi = [_rec(i, opp="scripted_anchor" if i % 2 == 0 else "s2_anchor", is_anchor=True,
+                           outcome=("timeout" if i < 86 else "win"), ko=2, kt=2, rooms=1) for i in range(100)]
+        t_hi = metrics.AlarmTracker(baseline=baseline, window=100, min_anchor_n=50)
+        self.assertTrue(t_hi.update(1, recs_w1_hi)["timeouts"]["active"])
+
+        # Window 2 remains in warmup (0.85 silent, Alarm #3 log-only)
+        st2 = tracker.update(2, recs_w1)
+        self.assertFalse(tracker.any_active())
+        self.assertTrue(st2["kills_or_rooms_collapse"]["log_only"])
+
+        # Window 3+: strict enforcement (timeouts > 0.30 and Alarm #3 both fire)
+        recs_w3 = [_rec(200 + i, opp="scripted_anchor" if i % 2 == 0 else "s2_anchor", is_anchor=True,
+                        outcome=("timeout" if i < 31 else "win"), ko=2, kt=2, rooms=1) for i in range(100)]
+        st3 = tracker.update(3, recs_w3)
+        self.assertEqual(st3["timeouts"]["threshold"], 0.30)
+        self.assertTrue(st3["timeouts"]["active"])
+        self.assertFalse(st3["kills_or_rooms_collapse"]["log_only"])
+        self.assertTrue(st3["kills_or_rooms_collapse"]["active"])
+        restored = metrics.AlarmTracker.from_dict(tracker.to_dict())
+        self.assertEqual((restored.warmup_windows, restored.early_timeout_threshold, restored.timeout_threshold), (2, 0.85, 0.30))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -117,6 +117,24 @@ class LeagueTest(unittest.TestCase):
             self.assertEqual([m.opp_id for m in loaded.active_members()], [m.opp_id for m in pool.active_members()])
             self.assertAlmostEqual(loaded.members["scripted_anchor"].win_rate, pool.members["scripted_anchor"].win_rate)
 
+    def test_50_50_anchor_alternation_and_cursor_persistence(self):
+        pool = league.LeaguePool(anchor_share=0.25, snapshot_every=250)
+        pool.register_s2_anchor("s2_anchor", "/tmp/s2.pt")
+        rng = random.Random(123)
+        warmup = [pool.sample_opponent(rng=rng).opp_id for _ in range(250)]
+        self.assertEqual(warmup, ["scripted_anchor" if i % 2 == 0 else "s2_anchor" for i in range(250)])
+        pool.evaluate_candidate("snap_1", "/tmp/1.pt", eval_wins=10, eval_games=20)
+        post = [pool.sample_opponent(rng=rng).opp_id for _ in range(800)]
+        anc_draws = [x for x in post if x in ("scripted_anchor", "s2_anchor")]
+        self.assertEqual(anc_draws, ["scripted_anchor" if i % 2 == 0 else "s2_anchor" for i in range(len(anc_draws))])
+        self.assertAlmostEqual(len(anc_draws) / len(post), 0.25, delta=0.04)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "pool.json")
+            pool.save(p)
+            loaded = league.LeaguePool.load(p)
+            self.assertEqual(loaded.anchor_cursor, pool.anchor_cursor)
+            self.assertEqual(loaded.sample_opponent(rng=random.Random(1)).opp_id, pool.sample_opponent(rng=random.Random(1)).opp_id)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -116,36 +116,40 @@ def bootstrap_s3_ci(anchor_records, baseline_wr, baseline_kr, n_boot=10000, seed
            "pass_s3": bool((not full_zero) and wr_ci[0] > 0.0 and kr_ci[0] is not None and kr_ci[0] > 0.0)}
     if full_zero: out["kill_ratio_reason"] = "zero_opponent_kills"
     return out
-def evaluate_alarms(records, baseline=None, window=100, min_anchor_n=50):
+def evaluate_alarms(records, baseline=None, window=100, min_anchor_n=50, timeout_threshold=0.30, alarm3_log_only=False):
     valid = [r for r in records if r.get("outcome") in VALID_OUTCOMES]
     win = valid[-window:]; anc = [r for r in valid if r.get("is_anchor")][-window:]
     to_matches = [r for r in win if r["outcome"] == "timeout"]
     to_rate = (len(to_matches) / len(win)) if win else 0.0
-    t_trig = (len(win) >= window) and (to_rate > 0.30)
+    t_thresh = float(timeout_threshold); t_trig = (len(win) >= window) and (to_rate > t_thresh)
     pacifist = [r for r in to_matches if r["kills_ours"] == 0 and r["kills_theirs"] == 0 and r["room_transitions"] == 0]
     pac_rate = (len(pacifist) / len(to_matches)) if to_matches else 0.0
     p_trig = (len(win) >= window) and (len(to_matches) > 0) and (pac_rate >= 0.10)
-    a_sum = summarize_slice(anc); c_trig = False
+    a_sum = summarize_slice(anc); c_raw = False
     if baseline is not None and len(anc) >= min_anchor_n:
         wr_ok = a_sum["win_rate"] >= float(baseline["win_rate"])
         k_drop = a_sum["kills_per_match"] < 0.70 * float(baseline["kills_per_match"])
         r_drop = a_sum["rooms_per_match"] < 0.70 * float(baseline["rooms_per_match"])
-        c_trig = bool(wr_ok and (k_drop or r_drop))
+        c_raw = bool(wr_ok and (k_drop or r_drop))
+    c_trig = False if alarm3_log_only else c_raw
     counts = Counter(r["opp_id"] for r in win)
     top_opp, top_cnt = counts.most_common(1)[0] if counts else (None, 0)
     top_frac = (top_cnt / len(win)) if win else 0.0
     return {
-        "timeouts": {"triggered": t_trig, "window_n": len(win), "rate": round(to_rate, 4), "threshold": 0.30, "consequence": ALARM_CONSEQUENCES["timeouts"]},
+        "timeouts": {"triggered": t_trig, "window_n": len(win), "rate": round(to_rate, 4), "threshold": t_thresh, "consequence": ALARM_CONSEQUENCES["timeouts"]},
         "mutual_pacifism": {"triggered": p_trig, "window_n": len(win), "timeout_n": len(to_matches), "pacifist_n": len(pacifist), "rate": round(pac_rate, 4), "threshold": 0.10, "consequence": ALARM_CONSEQUENCES["mutual_pacifism"]},
-        "kills_or_rooms_collapse": {"triggered": c_trig, "anchor_n": len(anc), "anchor_win_rate": a_sum["win_rate"], "anchor_kills_per_match": a_sum["kills_per_match"], "anchor_rooms_per_match": a_sum["rooms_per_match"], "baseline": baseline, "consequence": ALARM_CONSEQUENCES["kills_or_rooms_collapse"]},
+        "kills_or_rooms_collapse": {"triggered": c_trig, "raw_triggered": c_raw, "log_only": bool(alarm3_log_only), "anchor_n": len(anc), "anchor_win_rate": a_sum["win_rate"], "anchor_kills_per_match": a_sum["kills_per_match"], "anchor_rooms_per_match": a_sum["rooms_per_match"], "baseline": baseline, "consequence": ALARM_CONSEQUENCES["kills_or_rooms_collapse"]},
         "pool_collapse": {"triggered": (len(win) >= window) and (top_frac > 0.60), "window_n": len(win), "top_opp": top_opp, "top_frac": round(top_frac, 4), "threshold": 0.60, "consequence": ALARM_CONSEQUENCES["pool_collapse"]},
     }
 class AlarmTracker:
-    def __init__(self, baseline=None, window=100, min_anchor_n=50):
+    def __init__(self, baseline=None, window=100, min_anchor_n=50, warmup_windows=2, early_timeout_threshold=0.85, timeout_threshold=0.30):
         self.baseline, self.window, self.min_anchor_n = baseline, int(window), int(min_anchor_n)
+        self.warmup_windows, self.early_timeout_threshold, self.timeout_threshold = int(warmup_windows), float(early_timeout_threshold), float(timeout_threshold)
         self.state = {name: {"active": False, "clean_streak": 0, "pending_clears": [], "fires": []} for name in ALARM_NAMES}
     def update(self, window_id, records):
-        ev = evaluate_alarms(records, baseline=self.baseline, window=self.window, min_anchor_n=self.min_anchor_n)
+        warmup = isinstance(window_id, int) and 1 <= window_id <= self.warmup_windows
+        ev = evaluate_alarms(records, baseline=self.baseline, window=self.window, min_anchor_n=self.min_anchor_n,
+                             timeout_threshold=(self.early_timeout_threshold if warmup else self.timeout_threshold), alarm3_log_only=warmup)
         for name in ALARM_NAMES:
             st, info = self.state[name], ev[name]
             snap = {"window_id": window_id, **{k: v for k, v in info.items() if k != "baseline"}}
@@ -158,10 +162,15 @@ class AlarmTracker:
                     st["active"] = False; st["fires"][-1]["cleared_by"] = list(st["pending_clears"][-2:]); st["pending_clears"].clear()
         return {name: {"active": self.state[name]["active"], **ev[name]} for name in ALARM_NAMES}
     def any_active(self): return any(self.state[n]["active"] for n in ALARM_NAMES)
-    def to_dict(self): return {"window": self.window, "min_anchor_n": self.min_anchor_n, "baseline": copy.deepcopy(self.baseline), "state": copy.deepcopy(self.state)}
+    def to_dict(self):
+        return {"window": self.window, "min_anchor_n": self.min_anchor_n, "warmup_windows": self.warmup_windows,
+                "early_timeout_threshold": self.early_timeout_threshold, "timeout_threshold": self.timeout_threshold,
+                "baseline": copy.deepcopy(self.baseline), "state": copy.deepcopy(self.state)}
     @classmethod
     def from_dict(cls, d):
-        o = cls(baseline=copy.deepcopy(d.get("baseline")), window=d.get("window", 100), min_anchor_n=d.get("min_anchor_n", 50))
+        o = cls(baseline=copy.deepcopy(d.get("baseline")), window=d.get("window", 100), min_anchor_n=d.get("min_anchor_n", 50),
+                warmup_windows=d.get("warmup_windows", 2), early_timeout_threshold=d.get("early_timeout_threshold", 0.85),
+                timeout_threshold=d.get("timeout_threshold", 0.30))
         o.state = copy.deepcopy(d["state"]); return o
 def epsilon_for(valid_n, start=0.20, end=0.05, n_matches=1000):
     if valid_n >= n_matches or n_matches <= 1: return float(end)
@@ -201,7 +210,7 @@ def s3_gate(matches, baseline, alarms_first_500=None, run_integrity=True, valid_
                         "baseline_kill_ratio": baseline.get("kill_ratio") if baseline else None},
             "bootstrap": bs, "train_skips": skip, "train_opportunities": opps, "train_skip_rate": skip_rate,
             "starved_valid_matches": starved, "alarms_first_500": alarms_first_500}
-def emit_alarm_events(state, tracker, alarms_path, valid_n, window_id):
+def emit_alarm_events(state, tracker, alarms_path, valid_n, window_id, status=None):
     seen = state.setdefault("alarm_seen", {})
     for name in ALARM_NAMES:
         fires = tracker.state[name]["fires"]; prev = seen.get(name, {"fires": 0, "cleared": 0})
@@ -218,6 +227,11 @@ def emit_alarm_events(state, tracker, alarms_path, valid_n, window_id):
                   "consequence": ALARM_CONSEQUENCES[name], "clearing_windows": f["cleared_by"]}
             append_fsync(alarms_path, ev); state["alarms_all"].append(ev); prev["cleared"] += 1
         seen[name] = prev
+    a3 = (status or {}).get("kills_or_rooms_collapse") or {}
+    if a3.get("log_only") and a3.get("raw_triggered"):
+        ev = {"event": "log_only", "window_id": int(window_id), "valid_n": int(valid_n), "alarm": "kills_or_rooms_collapse",
+              "value": {k: v for k, v in a3.items() if k != "baseline"}, "consequence": "log_only_warmup"}
+        append_fsync(alarms_path, ev); state["alarms_all"].append(ev)
 def summarize_run(out_dir, write=False):
     out = os.path.abspath(out_dir); sp = os.path.join(out, "s3_summary.json"); fp = os.path.join(out, "s3_failure.json")
     with open(os.path.join(out, "run_config.json")) as fh: cfg = json.load(fh)
@@ -228,18 +242,16 @@ def summarize_run(out_dir, write=False):
             with open(sp) as fh: old = json.load(fh)
         except Exception: old = None
     baseline = load_baseline(cfg["baseline_path"], cfg["baseline_sha256"])
-    matches = load_match_records(os.path.join(out, "matches.jsonl")); alarms = load_match_records(os.path.join(out, "alarms.jsonl"))
+    matches, alarms = load_match_records(os.path.join(out, "matches.jsonl")), load_match_records(os.path.join(out, "alarms.jsonl"))
     st = copy.deepcopy(st); st["alarms_first_500"] = [e for e in alarms if e.get("event") == "fire" and int(e.get("valid_n", 9999)) <= 500]; st["alarms_all"] = list(alarms)
-    pp = os.path.join(out, st["pool_path"]) if st.get("pool_path") else None
-    pool = {}
+    pp = os.path.join(out, st["pool_path"]) if st.get("pool_path") else None; pool = {}
     if pp and os.path.exists(pp):
         with open(pp) as fh: pool = json.load(fh)
     partial = bool(old and old.get("partial")); err = old.get("error") if partial and old else None; fpath = old.get("failure_path") if partial and old else None
     if old is None and os.path.exists(fp):
-        partial = True; fpath = fp
+        partial, fpath = True, fp
         try:
-            with open(fp) as fh: f = json.load(fh)
-            err = {"type": f.get("type"), "message": f.get("message")}
+            with open(fp) as fh: f = json.load(fh); err = {"type": f.get("type"), "message": f.get("message")}
         except Exception: err = {"type": "Error", "message": "failure file present"}
     res = write_trainer_summary(out, cfg, st, matches, baseline, cfg["baseline_sha256"], cfg["baseline_path"], pool, partial=partial, error=None, write=False)
     if partial: res["partial"], res["error"], res["failure_path"], res["PASS"] = True, err, fpath, False
@@ -249,47 +261,32 @@ def summarize_run(out_dir, write=False):
 def _pool_summary(pool):
     if isinstance(pool, dict): return pool
     return {"members": {m.opp_id: {k: getattr(m, k) for k in ("kind", "path", "is_anchor", "active", "wins", "losses", "draws", "win_rate")} for m in pool.active_members()}, "anchor_share": pool.anchor_share, "total_matches": pool.total_matches, "last_snapshot_match": pool.last_snapshot_match, "history": pool.history}
-
-
 def write_trainer_summary(out, cfg, st, matches, baseline, baseline_sha, baseline_path, pool, partial=False, error=None, started_at=None, write=True):
     integrity = True
     try:
         c = copy.deepcopy(cfg); ch = c.pop("config_hash", None)
-        if canonical_hash(c) != ch or st.get("config_hash") != ch or st.get("baseline_sha256") != baseline_sha: integrity = False
-        if file_sha256(baseline_path) != baseline_sha: integrity = False
-        if int(st.get("valid_n", -1)) != sum(1 for r in matches if r.get("outcome") in VALID_OUTCOMES): integrity = False
-        if int(st.get("global_match", -1)) != len(matches): integrity = False
-        if int(st.get("eval_rows_n", -1)) != len(load_match_records(os.path.join(out, "eval_matches.jsonl"))): integrity = False
+        if canonical_hash(c) != ch or st.get("config_hash") != ch or st.get("baseline_sha256") != baseline_sha or file_sha256(baseline_path) != baseline_sha: integrity = False
+        if int(st.get("valid_n", -1)) != sum(1 for r in matches if r.get("outcome") in VALID_OUTCOMES) or int(st.get("global_match", -1)) != len(matches) or int(st.get("eval_rows_n", -1)) != len(load_match_records(os.path.join(out, "eval_matches.jsonl"))): integrity = False
         seq = int(st.get("commit_seq", -1))
         if int(st.get("epsilon_index", -1)) != int(st.get("valid_n", -2)): integrity = False
-        if st.get("checkpoint_path") and os.path.basename(st["checkpoint_path"]) != f"s{seq:06d}.npz": integrity = False
-        if st.get("pool_path") and os.path.basename(st["pool_path"]) != f"pool_s{seq:06d}.json": integrity = False
+        if (st.get("checkpoint_path") and os.path.basename(st["checkpoint_path"]) != f"s{seq:06d}.npz") or (st.get("pool_path") and os.path.basename(st["pool_path"]) != f"pool_s{seq:06d}.json"): integrity = False
         if st.get("checkpoint_path"):
-            with np.load(os.path.join(out, st["checkpoint_path"])) as z: ck_steps = int(z["meta"][4])
-            if ck_steps != int(st.get("train_steps", -1)): integrity = False
-        for m, h in cfg.get("code_sha256", {}).items():
-            p = os.path.join(os.path.dirname(__file__), m)
-            if not os.path.exists(p) or file_sha256(p) != h: integrity = False
+            with np.load(os.path.join(out, st["checkpoint_path"])) as z:
+                if int(z["meta"][4]) != int(st.get("train_steps", -1)): integrity = False
+        if any((not os.path.exists(os.path.join(os.path.dirname(__file__), m)) or file_sha256(os.path.join(os.path.dirname(__file__), m)) != h) for m, h in cfg.get("code_sha256", {}).items()): integrity = False
         for f in ("matches.jsonl", "eval_matches.jsonl", "alarms.jsonl", "resume.jsonl", "run.log"):
-            o = st.get("offsets", {}).get(f); p = os.path.join(out, f)
+            o, p = st.get("offsets", {}).get(f), os.path.join(out, f)
             if o is None or not os.path.exists(p): integrity = False; continue
             cur = off(p)
-            if f == "run.log":
-                if cur["bytes"] < o["bytes"] or cur["lines"] < o["lines"]: integrity = False
-            elif cur != o: integrity = False
-        for it in st.get("transitions", []):
-            p = os.path.join(out, it["path"])
-            if not os.path.exists(p) or file_sha256(p) != it["sha256"]: integrity = False
-        for k, sk in (("checkpoint_path", "checkpoint_sha256"), ("pool_path", "pool_sha256")):
-            if st.get(k):
-                p = os.path.join(out, st[k])
-                if not os.path.exists(p) or file_sha256(p) != st[sk]: integrity = False
+            if (cur["bytes"] < o["bytes"] or cur["lines"] < o["lines"]) if f == "run.log" else (cur != o): integrity = False
+        if any((not os.path.exists(os.path.join(out, it["path"])) or file_sha256(os.path.join(out, it["path"])) != it["sha256"]) for it in st.get("transitions", [])): integrity = False
+        if any(st.get(k) and (not os.path.exists(os.path.join(out, st[k])) or file_sha256(os.path.join(out, st[k])) != st[sk]) for k, sk in (("checkpoint_path", "checkpoint_sha256"), ("pool_path", "pool_sha256"))): integrity = False
     except Exception: integrity = False
     gate = s3_gate(matches, baseline, st.get("alarms_first_500", []), integrity, valid_target=cfg["matches_target"])
     arts = {n: file_sha256(os.path.join(out, n)) for n in ("run_config.json", "runner_state.json", "matches.jsonl", "eval_matches.jsonl", "alarms.jsonl", "resume.jsonl", "run.log") if os.path.exists(os.path.join(out, n))}
     if st.get("checkpoint_path"): arts["latest_checkpoint"] = st["checkpoint_sha256"]
     if st.get("pool_path"): arts["latest_pool"] = st["pool_sha256"]
-    res = {"schema_version": cfg["schema_version"], "partial": bool(partial), "error": {"type": type(error).__name__, "message": str(error)} if error else None, "failure_path": None, "fault_injected": None, "config_hash": cfg["config_hash"], "git_commit": cfg["git_commit"], "pid": os.getpid(), "started_at": st.get("started_at") or started_at, "finished_at": now_iso(), "baseline": baseline, "baseline_sha256": baseline_sha, "baseline_path": baseline_path, "baseline_seq": st.get("baseline_seq", 0), "baseline_segments": st.get("baseline_segments", []), "PASS": bool(gate["PASS"] and not partial), **gate, "alarms_first_500": st.get("alarms_first_500", []), "alarms_all": st.get("alarms_all", []), "alarms_regression_windows": st.get("regression_windows", []), "alarms_unreportable_windows": st.get("unreportable_windows", []), "regression": bool(st.get("regression_windows") or st.get("regression_active")), "pool_state": _pool_summary(pool), "train_steps": int(st.get("train_steps", 0)), "eval_rows_n": int(st.get("eval_rows_n", 0)), "commit_seq": int(st.get("commit_seq", 0)), "resume_count": int(st.get("resume_count", 0)), "first_checkpoint_sha256": st.get("first_checkpoint_sha256"), "transition_sha256s": [it["sha256"] for it in st.get("transitions", [])], "artifact_sha256": arts}
+    res = {"schema_version": cfg["schema_version"], "partial": bool(partial), "error": {"type": type(error).__name__, "message": str(error)} if error else None, "failure_path": None, "fault_injected": None, "config_hash": cfg["config_hash"], "config": {k: cfg[k] for k in ("gamma", "n_step", "replay_sampling", "alarms", "anchor_alternation") if k in cfg}, "git_commit": cfg["git_commit"], "pid": os.getpid(), "started_at": st.get("started_at") or started_at, "finished_at": now_iso(), "baseline": baseline, "baseline_sha256": baseline_sha, "baseline_path": baseline_path, "baseline_seq": st.get("baseline_seq", 0), "baseline_segments": st.get("baseline_segments", []), "PASS": bool(gate["PASS"] and not partial), **gate, "alarms_first_500": st.get("alarms_first_500", []), "alarms_all": st.get("alarms_all", []), "alarms_regression_windows": st.get("regression_windows", []), "alarms_unreportable_windows": st.get("unreportable_windows", []), "regression": bool(st.get("regression_windows") or st.get("regression_active")), "pool_state": _pool_summary(pool), "train_steps": int(st.get("train_steps", 0)), "eval_rows_n": int(st.get("eval_rows_n", 0)), "commit_seq": int(st.get("commit_seq", 0)), "resume_count": int(st.get("resume_count", 0)), "first_checkpoint_sha256": st.get("first_checkpoint_sha256"), "transition_sha256s": [it["sha256"] for it in st.get("transitions", [])], "artifact_sha256": arts}
     if error:
         fp = os.path.join(out, "s3_failure.json"); atomic_json(fp, {"type": type(error).__name__, "message": str(error), "ts": now_iso(), "valid_n": gate["valid_training_matches"], "commit_seq": st.get("commit_seq", 0)}); res["failure_path"] = fp
     if write: atomic_json(os.path.join(out, "s3_summary.json"), res)

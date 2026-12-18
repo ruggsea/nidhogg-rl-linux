@@ -248,7 +248,7 @@ class LeagueRunner:
             self._ep_counter += 1
             rec = run_match(self.env, self.reset_sess, self.dispatcher, self._ep_counter, self.learner, opp,
                             opp_policy=self._opp_policy(opp), replay=self.replay, rng=self.rng, mirror=mirror,
-                            train=True, eps=eps, t_max=self.t_max, step_hz=self.step_hz, batch_size=batch_size)
+                            train=True, eps=eps, t_max=self.t_max, step_hz=self.step_hz, gamma=self.learner.gamma, batch_size=batch_size)
             metrics.append_match_record(self.matches_jsonl, rec)
             records.append(rec)
             if rec["outcome"] in metrics.VALID_OUTCOMES:
