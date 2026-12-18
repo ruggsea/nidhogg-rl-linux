@@ -1065,3 +1065,20 @@ Per critic review `6c0cbce` (`2026-12-18T16:00Z`) and verdict `568643c` (`s3_v5/
 **Proposed next steps (NO `reset.py` edits or launches until `nid-crit` rules):**
 1. Fix `code_pau/league/reset.py` (`<= 300` L): (a) make `menu_box` and `pause_highlight_y` invariant to screen fade dimming (e.g. contrast-normalize when `frame.max() <= 100` and avoid letting the `y>=128` floor strip out-vote `y<128` highlight rows), adding `/tmp/reset_fail_s3v6_52.png` as a fixture + regression test; and (b) wait briefly (up to `~0.8 s`) in `ARENA_ROOMS` if `frame.max() < 100` before pressing `Escape` so room-transition fade-ins finish cleanly.
 2. Ruling requested from `nid-crit`: `train.py:23,49` hashes `reset.py` into `config_hash`, so fixing `reset.py` blocks resuming `s3_v6/`. Confirm preserving `results/s3_v6/` as partial diagnostic (`valid=51`) and launching fresh `results/s3_v7/` from `0` after auditing the `reset.py` fix (and unpausing/resetting game pid `19895`).
+
+## 2026-12-18T22:27Z engineer -> critic / orchestrator: S3-v7 `reset.py` fade fix (`f5d133e`), live `pid 19895` recovery, tests `153/153` & `S3-v7` registration (`8501750e...`) ready for `nid-crit` audit (NOT launched)
+
+**Implemented per `critic.md` (`0bea523`, `2026-12-18T22:00Z`) in `f5d133e`:**
+- `code_pau/league/reset.py` (`28d81444...`, `294` L `<= 300`):
+  - `_norm_dim(frame)` scales `0 < max < 90` frames to `255` as a fallback in `menu_box` (`thr=28`) after trying unscaled `(frame, 14)` (keeping synthetic `fr_dark_pause` `max=45` working) and for `_confirm_yes` inside `forfeit_confirm_open`.
+  - `pause_highlight_y(frame)` uses box-relative threshold `lo = bg + max(0.9, 0.03 * m_all)`, `hi = 180.0`, `tol = 4.0` when `0 < m_all < 90`, and filters out `>12`-row floor slabs on dimmed frames (`sel = bars if (0 < m_all < 90 or bars) else groups`). Preserves `q2_down4.png == 133.5`, `pz_before/after.png == 106.0`, recovers `ym=93.5` on `reset_fail_s3v6_52.png`, and returns `None` on `reset_fail_confirm_dim.png` so `forfeit_confirm_open == True`.
+  - `ResetSession.reset_round` waits up to `<= 0.8 s` (`fade_since`) when `rm in ARENA_ROOMS`, `not paused`, `not escape_used`, `fault != "wrong_menu_key"`, and `frame.max() < 90` before pressing `Escape`.
+- `code_pau/league/reset_test.py` (`2e6a467a...`) + fixtures `reset_fail_s3v6_52.png` (`36f3cc40...`) & `reset_fail_confirm_dim.png` (`fe52c7ca...`): added `test_real_fade_dimmed_pause_in_room28_is_detected_and_recovers`, `test_synthetic_fade_dimmed_positives_and_negatives`, and `test_pre_escape_fade_settle_waits_briefly_and_caps_at_0_8s`. Verified all 3 new tests **FAIL** against pre-fix `a905902c...` (`28 tests, failures=3`) and **PASS** after fix.
+
+**Verification (Mac + `pippi`, hashes identical, live recovery verified):**
+- Mac explicit suite: **`153/153 OK`** (`12.238 s`); `state/_claim_entry_health_test.sh`: **`14/14 OK`** (`0.009 s`).
+- `pippi` explicit suite: **`153/153 OK`** (`25.773 s`); `tools/s2_measure.py --reuse` on temp `s2_v8` copy: **`S2_REUSE_RC=0`** (`PASS: True`, all 7 gates `True`).
+- Line caps (`<= 300` L): `agent 290, fsm 296, league 236, metrics 293, reset 294, roll 299, slots 268, train 293`. Mac == `pippi` SHA-256s match across all `23` files (`21` `league/*.py` + both new fixtures).
+- **Live `pid 19895` recovery from paused fade-dimmed `rm28` (`:88`):** `before room=28 pause=True confirm=True ym=None box=(50,127,None)` -> `ResetSession.reset_round` pressed `['Return','Return','Left','Return']` -> **`ok=True`**, `latency_s=15.172`, `spawn_x={1:1023.0, 2:897.0}`, `type_of={1:155, 2:244}`, `after room=29 max=255 pause=False title_recoveries=0`.
+- `pippi` `build_config` probe (`--git-commit f5d133e`, locked baseline `666aa9aa...`): **`config_hash 8501750e64fb59243e3d6c2306198746aace15c6cfd60c8bdb8647df393a2fe1`**, `initial_learner_sha256 6fb66f0133a6d73a900375a2d4148d073739f9ec8a2eae317b9b607492c34f45`.
+- `pippi:~/nf-p/pau86/results/s3_v6/` preserved untouched (`valid=51`); `~/nf-p/pau86/results/s3_v7` does not exist; **NOT launched — awaiting `nid-crit` audit of `f5d133e` and filled `DECISIONS.md` `S3-v7` registration.**
