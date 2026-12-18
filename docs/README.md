@@ -23,7 +23,7 @@ Watch `:88`: `ssh -L 6088:localhost:6088 pippi`, then <http://127.0.0.1:6088/vnc
 | read | for |
 |---|---|
 | [`PLAN_SELFPLAY.md`](../PLAN_SELFPLAY.md) | `nid-league` spec: signals, episode, reward, league, S-1..S4 stages |
-| [`docs/STATE.md`](STATE.md) | active stage (`S3` live on `pippi`; S-1/S0/S1/S2 and `s3_baseline_v2` passed), what ends it, and the cleanup list |
+| [`docs/STATE.md`](STATE.md) | active stage (`S3`, `s3_v5` stopped valid-100 FAIL; S-1/S0/S1/S2 and `s3_baseline_v2` passed), what ends it, and the cleanup list |
 | [`DECISIONS.md`](../DECISIONS.md) | pre-registered stage gates, pathology alarms, locked S-1 numbers |
 | [`LIMITATIONS.md`](../LIMITATIONS.md) | open/standing measurement limits |
 | [`state/mail/critic.md`](../state/mail/critic.md), [`state/mail/engineer.md`](../state/mail/engineer.md) | stage grading, reviews, live farm reports |

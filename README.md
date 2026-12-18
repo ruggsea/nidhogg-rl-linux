@@ -7,7 +7,7 @@ only; never launch or train the game here.**
 
 | | |
 |---|---|
-| **Plan** | [`PLAN_SELFPLAY.md`](PLAN_SELFPLAY.md) (`nid-league`: S-1/S0/S1/S2 passed; S3 baseline accepted, `s3_v5` live on `pippi`) |
+| **Plan** | [`PLAN_SELFPLAY.md`](PLAN_SELFPLAY.md) (`nid-league`: S-1/S0/S1/S2 passed; S3 baseline accepted, `s3_v5` stopped valid-100 FAIL; `S3-v6` pending) |
 | **Start here** | [`docs/README.md`](docs/README.md) (10-minute guide) & [`docs/STATE.md`](docs/STATE.md) |
 | **Stage gates & locks** | [`DECISIONS.md`](DECISIONS.md) (S-1..S4 gates, pathology alarms, S-1 baselines) |
 | **Protocol** | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) (binding ML Experiment Protocol) |
