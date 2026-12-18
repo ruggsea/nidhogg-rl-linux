@@ -175,7 +175,7 @@ class Trainer:
         wid = int(self.valid_n // 100); status = self.tracker.update(wid, self.matches); self.state["last_alarm_window"] = wid
         metrics.emit_alarm_events(self.state, self.tracker, self.alarms_path, self.valid_n, wid)
         self._apply_consequences(status, wid)
-        self._log(f"alarms window={wid} valid_n={self.valid_n} active={[n for n in metrics.ALARM_NAMES if status[n]['active']]} anchor_share={self.pool.anchor_share}")
+        self.state["alarm_tracker"] = self.tracker.to_dict(); self._log(f"alarms window={wid} valid_n={self.valid_n} active={[n for n in metrics.ALARM_NAMES if status[n]['active']]} anchor_share={self.pool.anchor_share}")
     def _tick_fn(self, st):
         def tick(t_start, deadline, step_dt, replay):
             now = self.env.now(); slack = (deadline - now) * 1000.0; elig = len(replay) >= BATCH

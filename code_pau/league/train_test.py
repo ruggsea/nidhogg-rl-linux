@@ -490,6 +490,57 @@ class TrainTest(unittest.TestCase):
                               dispatcher=slots.SlotDispatcher(pid=1, send_fn=lambda c: None))
 
 
+    def test_alarm_tracker_persists_fires_and_clearing_across_resume(self):
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base"))
+            tr, _ = make_trainer(td, target=1, baseline=bp)
+            recs = [valid_rec(i + 1, "timeout", ko=1, kt=1, rooms=1, anchor=False, opp=f"opp_{i % 5}") for i in range(100)]
+            for r in recs:
+                metrics.append_fsync(tr.matches_path, r); tr.matches.append(r)
+            tr.valid_n = tr.global_match = 100; tr.state["valid_n"] = tr.state["global_match"] = 100
+            tr._update_alarms()
+            self.assertTrue(tr.tracker.state["timeouts"]["active"])
+            self.assertEqual(len(tr.tracker.state["timeouts"]["fires"]), 1)
+            self.assertEqual(tr.state["alarm_tracker"], tr.tracker.to_dict())
+            tr._commit()
+            st = json.load(open(os.path.join(tr.out, "runner_state.json")))
+            self.assertTrue(st["alarm_tracker"]["state"]["timeouts"]["active"])
+            self.assertEqual(len(st["alarm_tracker"]["state"]["timeouts"]["fires"]), 1)
+            # resume restores fired/active tracker exactly
+            tr2, _ = make_trainer(td, target=1, baseline=bp)
+            self.assertTrue(tr2.tracker.state["timeouts"]["active"])
+            self.assertEqual(tr2.tracker.to_dict(), st["alarm_tracker"])
+            self.assertEqual(len(metrics.load_match_records(tr2.alarms_path)), 1)
+            # one clean window: still active, pending clear saved across resume
+            clean = [valid_rec(101 + i, "win", ko=3, kt=2, rooms=3, anchor=False, opp=f"opp_{i % 5}") for i in range(100)]
+            for r in clean:
+                metrics.append_fsync(tr2.matches_path, r); tr2.matches.append(r)
+            tr2.valid_n = tr2.global_match = 200; tr2.state["valid_n"] = tr2.state["global_match"] = 200
+            tr2._update_alarms()
+            self.assertTrue(tr2.tracker.state["timeouts"]["active"])
+            self.assertEqual(tr2.tracker.state["timeouts"]["clean_streak"], 1)
+            self.assertEqual(len(tr2.tracker.state["timeouts"]["pending_clears"]), 1)
+            self.assertEqual(tr2.state["alarm_tracker"], tr2.tracker.to_dict())
+            tr2._commit()
+            tr3, _ = make_trainer(td, target=1, baseline=bp)
+            self.assertTrue(tr3.tracker.state["timeouts"]["active"])
+            self.assertEqual(tr3.tracker.state["timeouts"]["clean_streak"], 1)
+            self.assertEqual(len(tr3.tracker.state["timeouts"]["pending_clears"]), 1)
+            # second clean window clears and emits the clear with both clearing windows
+            clean2 = [valid_rec(201 + i, "win", ko=3, kt=2, rooms=3, anchor=False, opp=f"opp_{i % 5}") for i in range(100)]
+            for r in clean2:
+                metrics.append_fsync(tr3.matches_path, r); tr3.matches.append(r)
+            tr3.valid_n = tr3.global_match = 300; tr3.state["valid_n"] = tr3.state["global_match"] = 300
+            tr3._update_alarms()
+            self.assertFalse(tr3.tracker.state["timeouts"]["active"])
+            fires = tr3.tracker.state["timeouts"]["fires"]
+            self.assertEqual(len(fires), 1); self.assertEqual(len(fires[0]["cleared_by"]), 2)
+            self.assertEqual(tr3.state["alarm_tracker"], tr3.tracker.to_dict())
+            tr3._commit()
+            ev = metrics.load_match_records(tr3.alarms_path)
+            self.assertEqual([e["event"] for e in ev], ["fire", "clear"])
+            self.assertEqual(len(ev[1]["clearing_windows"]), 2)
+
     def test_pool_collapse_baseline_segment_runs_frozen_and_clears_pending(self):
         with tempfile.TemporaryDirectory() as td:
             bp = make_baseline(os.path.join(td, "base"))
