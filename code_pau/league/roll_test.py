@@ -80,6 +80,7 @@ class RollTest(unittest.TestCase):
 
     def test_pbrs_telescoping_zero_across_win_loss_and_timeout(self):
         dqn = agent.DoubleDQN(seed=0)
+        self.assertEqual(roll.R_TIMEOUT, -1.0); self.assertEqual(roll.R_TIMEOUT, roll.R_LOSS)
         opp = league.Opponent(opp_id="scripted_anchor", kind="scripted", is_anchor=True)
         cases = [
             # mirror=True -> learner is slot 1, flip_spawn=False -> dir=+1 -> end=32
@@ -89,7 +90,7 @@ class RollTest(unittest.TestCase):
             # loss for slot 1 (dir=+1) reaching room 26 -> 20
             ("loss", False, [{"room": 28}, {"room": 27}, {"room": 26}, {"room": 20}], -3, -1.0),
             # timeout after room ping-pong (never reaches 20)
-            ("timeout", False, [{"room": 30}, {"room": 31}, {"room": 30}, {"room": 29, "dt_extra": 5.0}], 0, -0.5),
+            ("timeout", False, [{"room": 30}, {"room": 31}, {"room": 30}, {"room": 29, "dt_extra": 5.0}], 0, -1.0),
         ]
         for want_out, flip, script, want_net_r, want_rt in cases:
             env = MockMatchEnv(script=script, flip_spawn=flip)
@@ -103,10 +104,7 @@ class RollTest(unittest.TestCase):
             self.assertAlmostEqual(rec["disc_room_sum"], 0.0, places=8)
             self.assertGreater(len(env.sent_batches), 0)
             self.assertEqual(disp.held, {1: set(), 2: set()})
-            if want_out == "timeout":
-                self.assertLess(rec["return_total"], 0.0)
-            elif want_rt > 0:
-                self.assertGreater(rec["return_total"], 0.0)
+            self.assertAlmostEqual(rec["return_total"], want_rt, places=2)
 
     def test_idchange_kill_attribution_and_mutual_kill_arrow(self):
         # Learner=slot 1 (mirror=True), opp=slot 2.

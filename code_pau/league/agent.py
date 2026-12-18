@@ -98,15 +98,19 @@ class ReplayBuffer:
         ns_stack = np.concatenate(frames[1:] + [self.next_obs[idx]], axis=0)
         return s_stack, ns_stack
 
-    def sample(self, batch_size, rng=None):
-        """Sample a batch of (states, actions, rewards, next_states, dones)."""
+    def sample(self, batch_size, rng=None, stratify=False):
+        """Sample a batch of (states, actions, rewards, next_states, dones); optional 48+8+8 strata at batch 64."""
         if self._size == 0:
             raise ValueError("cannot sample from empty ReplayBuffer")
-        r = rng if rng is not None else np.random.default_rng()
-        if isinstance(r, random.Random):
-            idxs = [r.randrange(self._size) for _ in range(int(batch_size))]
-        else:
-            idxs = r.integers(0, self._size, size=int(batch_size)).tolist()
+        n = int(batch_size); r = rng if rng is not None else np.random.default_rng(); idxs = None
+        if stratify and n >= 24:
+            v = np.arange(self._size); d = v[self.done[:self._size] > 0.5]; w = v[(self.done[:self._size] <= 0.5) & (np.abs(self.reward[:self._size]) >= 0.01)]
+            if len(d) >= 8 and len(w) >= 8:
+                if isinstance(r, random.Random): pick = lambda p, k: [int(p[r.randrange(len(p))]) for _ in range(k)]
+                else: pick = lambda p, k: [int(x) for x in r.choice(p, size=k, replace=True)]
+                idxs = pick(d, 8) + pick(w, 8) + pick(v, n - 16)
+        if idxs is None:
+            idxs = [r.randrange(self._size) for _ in range(n)] if isinstance(r, random.Random) else r.integers(0, self._size, size=n).tolist()
         s_list, ns_list = [], []
         for idx in idxs:
             s, ns = self.stack_at(idx)
@@ -119,6 +123,13 @@ class ReplayBuffer:
             np.stack(ns_list, axis=0).astype(np.float32),
             self.done[idxs],
         )
+def match_diagnostics(learner, trs, k=DEFAULT_K):
+    if not trs: return {"q_mean": None, "q_max": None, "action_entropy": None, "greedy_entropy": None}
+    O = np.stack([np.asarray(t[3], dtype=np.float32) for t in trs]); n = len(O); step = max(1, n // 128)
+    X = np.stack([np.concatenate([O[max(0, i - j)] for j in range(k - 1, -1, -1)], axis=0) for i in range(0, n, step)])
+    Q = learner.q_values(X); a = np.asarray([int(t[4]) for t in trs]); pa = np.bincount(a, minlength=N_ACTIONS) / n; pg = np.bincount(Q.argmax(axis=1), minlength=N_ACTIONS) / len(Q)
+    ent = lambda p: float(-sum(float(x) * np.log2(float(x)) for x in p if x > 0))
+    return {"q_mean": float(Q.mean()), "q_max": float(Q.max()), "action_entropy": ent(pa), "greedy_entropy": ent(pg)}
 def _init_mlp(dims, rng):
     params = []
     for li in range(len(dims) - 1):
@@ -210,7 +221,6 @@ class DoubleDQN:
                 if li > 0:
                     dz = (dz @ w.T) * (zs[li - 1] > 0.0)
         return loss, grads, float(q_pred_all[ar, act].mean())
-
     def update_batch(self, states, actions, rewards, next_states, dones):
         loss, grads, mean_q = self.compute_loss_and_grads(states, actions, rewards, next_states, dones)
         if not np.isfinite(loss):
@@ -218,7 +228,6 @@ class DoubleDQN:
         sq = sum(float(np.sum(gw * gw) + np.sum(gb * gb)) for gw, gb in grads)
         norm = np.sqrt(sq)
         scale = min(1.0, self.grad_clip / max(norm, 1e-12)) if self.grad_clip > 0 else 1.0
-
         self.train_steps += 1
         b1, b2, eps = 0.9, 0.999, 1e-8
         lr_t = self.lr * np.sqrt(1.0 - b2 ** self.train_steps) / (1.0 - b1 ** self.train_steps)
@@ -228,15 +237,12 @@ class DoubleDQN:
                 self._m[li][idx_p] = b1 * self._m[li][idx_p] + (1.0 - b1) * g
                 self._v[li][idx_p] = b2 * self._v[li][idx_p] + (1.0 - b2) * (g * g)
                 self.params[li][idx_p] -= lr_t * self._m[li][idx_p] / (np.sqrt(self._v[li][idx_p]) + eps)
-
         if self.target_sync_every > 0 and self.train_steps % self.target_sync_every == 0:
             self.sync_target()
         return {"loss": loss, "mean_q": mean_q, "grad_norm": float(norm), "train_steps": self.train_steps}
-
     def train_step(self, replay: ReplayBuffer, batch_size=64, rng=None):
         batch = replay.sample(batch_size, rng=rng)
         return self.update_batch(*batch)
-
     def save(self, path):
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         payload = {
@@ -253,7 +259,6 @@ class DoubleDQN:
         np.savez(tmp, **payload)
         with open(tmp, "rb") as fh: os.fsync(fh.fileno())
         os.replace(tmp, path)
-
     @classmethod
     def load(cls, path):
         with np.load(path) as z:
@@ -269,7 +274,6 @@ class DoubleDQN:
                 obj._m[li] = [z[f"mw{li}"].copy(), z[f"mb{li}"].copy()]
                 obj._v[li] = [z[f"vw{li}"].copy(), z[f"vb{li}"].copy()]
         return obj
-
 TR_FIELDS = ("episode_id", "step_idx", "room_id", "obs", "action", "reward", "next_obs", "done", "slot", "opp_id")
 def learner_hash(l):
     h = hashlib.sha256(repr([l.obs_dim, l.k, l.n_actions, list(l.hidden), l.gamma, l.lr, l.target_sync_every, l.grad_clip, l.train_steps]).encode())
@@ -283,18 +287,14 @@ def write_transitions(path, trs):
     np.savez(tmp, **{k: np.asarray([tr[i] for tr in trs]) for i, k in enumerate(TR_FIELDS)})
     with open(tmp, "rb") as fh: os.fsync(fh.fileno())
     os.replace(tmp, path)
-
 def read_transitions(path):
     with np.load(path, allow_pickle=False) as z: cols = [list(z[k]) for k in TR_FIELDS]
     return [tuple(cols[i][j] for i in range(len(TR_FIELDS))) for j in range(len(cols[0]))]
-
 class ReplayProxy:
     def __init__(self, buf): self.buf, self.trs = buf, []
     def __len__(self): return len(self.buf)
     def push(self, *tr): self.trs.append(tr); self.buf.push(*tr)
-    def sample(self, batch_size, rng=None): return self.buf.sample(batch_size, rng=rng)
-
+    def sample(self, batch_size, rng=None): return self.buf.sample(batch_size, rng=rng, stratify=True)
 def rng_state(r):
     v, i, g = r.getstate(); return [v, list(i), g]
-
 def rng_restore(r, st): r.setstate((st[0], tuple(st[1]), st[2]))

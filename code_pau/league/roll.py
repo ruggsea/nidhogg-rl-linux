@@ -1,7 +1,7 @@
 """league/roll.py - single-process S0-S3 self-play runner tying fsm+slots+reset+league+agent+metrics.
 
 PLAN_SELFPLAY.md (d625ba3) + DECISIONS.md (e5b0d2f + d625ba3): 50/50 P1/P2 learner slot, PBRS r_room
-(Phi(terminal)=0), r_kill=+-0.05, r_T=+1.0/-1.0/-0.5, JSONL streaming, persistent pool/learner/alarms.
+(Phi(terminal)=0), r_kill=+-0.05, r_T=+1.0/-1.0/-1.0, JSONL streaming, persistent pool/learner/alarms.
 """
 from __future__ import annotations
 import argparse, json, os, random, time
@@ -9,7 +9,7 @@ os.environ.setdefault("NIDFARM", os.path.expanduser("~/nf-p/pau86"))
 os.environ.setdefault("NID_DISPLAY_BASE", "88")
 from league import agent, fsm, league, metrics, reset, slots
 
-R_KILL, R_WIN, R_LOSS, R_TIMEOUT = 0.05, 1.0, -1.0, -0.5
+R_KILL, R_WIN, R_LOSS, R_TIMEOUT = 0.05, 1.0, -1.0, -1.0
 T_MAX, STEP_HZ = agent.T_MAX, 15.0
 
 

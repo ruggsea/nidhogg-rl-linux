@@ -282,11 +282,11 @@ class TrainTest(unittest.TestCase):
             bp = make_baseline(os.path.join(td, "base"))
             tr, env = make_trainer(td, target=1, baseline=bp)
             fill_replay(tr.replay, 70)
-            tr.learner.train_steps = 499
+            tr.learner.train_steps = 4999
             st = {"ticks": 0, "tick_sum": 0.0, "max_tick_ms": 0.0, "tick_overruns": 0, "train_opportunities": 0,
                   "train_skips": 0, "train_steps": 0, "train_ms": [], "losses": [], "est_ms": None, "slack_ms": None}
             tr._tick_fn(st)(tr.env.now(), tr.env.now() + 1.0 / 15.0, 1.0 / 15.0, tr.replay)
-            self.assertEqual(tr.learner.train_steps, 500)
+            self.assertEqual(tr.learner.train_steps, 5000)
             for (ow, _), (tw, _) in zip(tr.learner.params, tr.learner.target_params): self.assertTrue(np.array_equal(ow, tw))
             trs = [(int(tr.replay.episode_id[i]), int(tr.replay.step_idx[i]), int(tr.replay.room_id[i]), tr.replay.obs[i].copy(),
                     int(tr.replay.action[i]), float(tr.replay.reward[i]), tr.replay.next_obs[i].copy(), bool(tr.replay.done[i]),
@@ -294,14 +294,14 @@ class TrainTest(unittest.TestCase):
             tr._pending_transition = (1, trs)
             tr._commit()
             st_disk = json.load(open(os.path.join(tr.out, "runner_state.json")))
-            self.assertEqual(st_disk["train_steps"], 500)
+            self.assertEqual(st_disk["train_steps"], 5000)
             saved_params = [a.copy() for layer in tr.learner.params for a in layer]
             saved_target = [a.copy() for layer in tr.learner.target_params for a in layer]
             saved_m = [a.copy() for layer in tr.learner._m for a in layer]
             saved_v = [a.copy() for layer in tr.learner._v for a in layer]
-            # resume restores train_steps, online/target, Adam exactly and continues sync phase at 501
+            # resume restores train_steps, online/target, Adam exactly and continues after sync at 5001
             tr2, _ = make_trainer(td, target=1, baseline=bp, env=FakeEnv())
-            self.assertEqual(tr2.learner.train_steps, 500)
+            self.assertEqual(tr2.learner.train_steps, 5000)
             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(saved_params, [a for l in tr2.learner.params for a in l])))
             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(saved_target, [a for l in tr2.learner.target_params for a in l])))
             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(saved_m, [a for l in tr2.learner._m for a in l])))
@@ -309,7 +309,7 @@ class TrainTest(unittest.TestCase):
             st2 = {"ticks": 0, "tick_sum": 0.0, "max_tick_ms": 0.0, "tick_overruns": 0, "train_opportunities": 0,
                    "train_skips": 0, "train_steps": 0, "train_ms": [], "losses": [], "est_ms": None, "slack_ms": None}
             tr2._tick_fn(st2)(tr2.env.now(), tr2.env.now() + 1.0 / 15.0, 1.0 / 15.0, tr2.replay)
-            self.assertEqual(tr2.learner.train_steps, 501)
+            self.assertEqual(tr2.learner.train_steps, 5001)
             self.assertTrue(np.array_equal(tr2.learner.target_params[0][0], saved_target[0]))
             self.assertFalse(np.array_equal(tr2.learner.params[0][0], saved_params[0]))
             # epsilon schedule indexed by global valid_n and continuous on resume
@@ -540,6 +540,72 @@ class TrainTest(unittest.TestCase):
             ev = metrics.load_match_records(tr3.alarms_path)
             self.assertEqual([e["event"] for e in ev], ["fire", "clear"])
             self.assertEqual(len(ev[1]["clearing_windows"]), 2)
+
+    def test_config_derived_learner_frozen_and_initial_hash(self):
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base")); tr, _ = make_trainer(td, target=1, baseline=bp)
+            cfg = json.load(open(os.path.join(tr.out, "run_config.json")))
+            self.assertEqual(cfg["network"]["lr"], 1e-4); self.assertEqual(cfg["network"]["target_sync_every"], 5000)
+            self.assertEqual(cfg["replay_sampling"], {"uniform": 48, "terminal": 8, "reward_nonterminal": 8, "reward_threshold": 0.01})
+            self.assertEqual(tr.learner.lr, 1e-4); self.assertEqual(tr.learner.target_sync_every, 5000)
+            exp = agent.DoubleDQN(seed=0, lr=1e-4, target_sync_every=5000, gamma=0.999)
+            self.assertEqual(cfg["initial_learner_sha256"], agent.learner_hash(exp))
+            self.assertNotEqual(cfg["initial_learner_sha256"], agent.learner_hash(agent.DoubleDQN(seed=0)))
+            tr2, _ = make_trainer(td, target=1, baseline=bp)
+            self.assertEqual((tr2.learner.lr, tr2.learner.target_sync_every), (1e-4, 5000))
+
+    def test_early_check_valid100_divergence_entropy_and_alarm(self):
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base")); tr, _ = make_trainer(td, target=1, baseline=bp)
+            def rows(q=0.1, loss=0.01, ge=2.0):
+                out = []
+                for i in range(100):
+                    r = valid_rec(i + 1, "win", ko=3, kt=2, rooms=3, anchor=False, opp=f"o{i % 5}")
+                    r.update({"q_mean": q, "mean_loss": loss, "greedy_entropy": ge}); out.append(r)
+                return out
+            tr.valid_n = 100; tr.matches = rows(); tr.state["alarms_first_500"] = []; tr._early_check()
+            self.assertTrue(tr.state["early_check_done"])
+            rising = rows(loss=0.01)
+            for r in rising[-20:]: r["mean_loss"] = 0.2
+            for bad in (rows(q=6.0), rows(ge=3.1), rising):
+                tr.state["early_check_done"] = False; tr.matches = bad
+                with self.assertRaises(train.TrainError): tr._early_check()
+            tr.state["early_check_done"] = False; tr.matches = rows(); tr.state["alarms_first_500"] = [{"event": "fire", "valid_n": 100}]
+            with self.assertRaises(train.TrainError): tr._early_check()
+
+    def test_match_diagnostics_fields_logged(self):
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base")); tr, _ = make_trainer(td, target=1, baseline=bp, env=FakeEnv())
+            fill_replay(tr.replay, 70); tr._match_once(); row = tr.matches[-1]
+            for k in ("q_mean", "q_max", "grad_norm", "action_entropy", "greedy_entropy"):
+                self.assertIn(k, row)
+            self.assertIsNotNone(row["q_mean"]); self.assertIsNotNone(row["grad_norm"])
+            self.assertLessEqual(row["action_entropy"], 3.17); self.assertLessEqual(row["greedy_entropy"], 3.17)
+
+    def test_q_stability_on_recorded_replay_growth_pattern(self):
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, "base")); tr, _ = make_trainer(td, target=1, baseline=bp)
+            buf = agent.ReplayBuffer(capacity=20000); rng = np.random.default_rng(3)
+            l = tr.learner; rg = np.random.default_rng(4); updates = 0
+            for ep in range(5):
+                prev_phi = 0.0
+                for i in range(1350):
+                    d = (i // 300) % 4 - 1; phi = 0.15 * d; rew = 0.999 * phi - prev_phi; prev_phi = phi
+                    if i and i % 300 == 299: rew += 0.05
+                    done = i == 1349
+                    if done: rew = -1.0
+                    obs = np.zeros(10, np.float32); obs[0] = rng.normal(0, 0.5); obs[6] = d / 3.0; obs[8] = 1.0 - i / 1350.0
+                    nxt = obs.copy(); nxt[8] = max(0.0, obs[8] - 1.0 / 1350.0)
+                    buf.push(ep, i, 29, obs, int((ep * 1350 + i) % 9), float(rew), nxt, done, 1 + (ep % 2), "scripted_anchor")
+                if ep > 0:
+                    for _ in range(1300):
+                        l.train_step(buf, batch_size=64, rng=rg); updates += 1
+            self.assertEqual(updates, 5200); self.assertEqual(l.train_steps, 5200)
+            s = np.stack([buf.stack_at(int(i))[0] for i in range(0, 2700, 30)])
+            q = l.q_values(s)
+            self.assertTrue(np.isfinite(q).all())
+            self.assertLess(float(np.abs(q.mean())), 5.0)
+            self.assertEqual(l.lr, 1e-4); self.assertEqual(l.target_sync_every, 5000)
 
     def test_pool_collapse_baseline_segment_runs_frozen_and_clears_pending(self):
         with tempfile.TemporaryDirectory() as td:

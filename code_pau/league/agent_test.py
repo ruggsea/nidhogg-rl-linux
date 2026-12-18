@@ -61,6 +61,37 @@ class AgentTest(unittest.TestCase):
         s_wrap, _ = buf2.stack_at(3)
         np.testing.assert_allclose(s_wrap, [3.0, 2.0, 3.0, 2.0, 3.0, 2.0, 3.0, 3.0])
 
+    def test_stratified_sample_counts_ring_wrap_fallback_and_proxy(self):
+        buf = agent.ReplayBuffer(capacity=120, obs_dim=1, k=4)
+        for i in range(120):
+            buf.push(1, i, 29, np.array([float(i)], np.float32), i % 9, 0.05 if i % 12 == 1 else 0.0,
+                     np.array([float(i + 1)], np.float32), i % 12 == 0, 1, "x")
+        s, a, r, ns, d = buf.sample(64, rng=np.random.default_rng(7), stratify=True)
+        self.assertEqual(s.shape[0], 64); self.assertEqual(d.shape[0], 64)
+        self.assertGreaterEqual(int((d > 0.5).sum()), 8)
+        self.assertGreaterEqual(int(((d <= 0.5) & (np.abs(r) >= 0.01)).sum()), 8)
+        # fallback uniform when either stratum has fewer than 8 records
+        buf2 = agent.ReplayBuffer(capacity=100, obs_dim=1, k=4)
+        for i in range(100):
+            buf2.push(1, i, 29, np.array([float(i)], np.float32), 0, 0.05 if i < 20 and i % 5 == 0 else 0.0,
+                      np.array([float(i + 1)], np.float32), i < 2, 1, "x")
+        s1 = buf2.sample(64, rng=np.random.default_rng(11), stratify=True)[0]
+        s2 = buf2.sample(64, rng=np.random.default_rng(11), stratify=False)[0]
+        np.testing.assert_array_equal(s1, s2)
+        # ring wrap: only last 30 frames retained, >=8 done + >=8 non-terminal reward present
+        wrap = agent.ReplayBuffer(capacity=30, obs_dim=1, k=4)
+        for i in range(50):
+            wrap.push(1, i, 29, np.array([float(i)], np.float32), 0, 0.05 if i % 3 == 1 else 0.0,
+                      np.array([float(i + 1)], np.float32), i % 3 == 0, 1, "x")
+        sw, aw, rw, nsw, dw = wrap.sample(24, rng=np.random.default_rng(5), stratify=True)
+        self.assertEqual(sw.shape, (24, 4)); self.assertTrue(np.isfinite(sw).all())
+        self.assertGreaterEqual(int((dw > 0.5).sum()), 8)
+        self.assertGreaterEqual(int(((dw <= 0.5) & (np.abs(rw) >= 0.01)).sum()), 8)
+        # ReplayProxy delegates stratified sampling
+        sp, ap, rp, nsp, dp = agent.ReplayProxy(buf).sample(64, rng=np.random.default_rng(3))
+        self.assertGreaterEqual(int((dp > 0.5).sum()), 8)
+        self.assertGreaterEqual(int(((dp <= 0.5) & (np.abs(rp) >= 0.01)).sum()), 8)
+
     def test_double_dqn_gradients_finite_diff(self):
         dqn = agent.DoubleDQN(obs_dim=3, k=2, n_actions=4, hidden=(6, 5), gamma=0.999, seed=7)
         rng = np.random.default_rng(11)
