@@ -19,6 +19,9 @@ def _dark_span(row_mask, lo_h, hi_h):
     g = max(groups, key=len)
     top, bot = int(g.min()), int(g.max())
     return (top, bot) if lo_h <= bot - top <= hi_h else None
+def _norm_dim(frame):
+    m = int(frame.max()) if frame is not None else 0
+    return np.clip(frame.astype(np.float32) * (255.0 / m), 0, 255).astype(np.uint8) if 0 < m < 90 else frame
 def _confirm_yes(frame): return (int((frame[120:135, 165:220].min(axis=2) > 35).sum()) >= 10 and int((frame[120:145, 165:220].min(axis=2) > 35).sum()) >= 40 and int((frame[55:85, 115:205].min(axis=2) > 35).sum()) < 20)
 def menu_box(frame):
     if frame is None: return None
@@ -30,23 +33,30 @@ def menu_box(frame):
         out = (top, bot, int(top + bar.mean())) if 3 <= len(bar) <= 20 else None
         if out is None and max(float((lum[top:bot + 1, 10:65] < 30).mean()), float((lum[top:bot + 1, 255:310] < 30).mean())) < 0.35: out = (top, bot, None)
         if out is not None and _menu_geo(out): return out
-    sp = _dark_span((frame[:, 102:218].max(axis=2) <= 14).mean(axis=1), 30, 110)
-    if sp is not None:
-        y0, y1 = sp[0], sp[1] + 1
-        if max(float((frame[y0:y1, 10:70].max(axis=2) <= 14).mean()), float((frame[y0:y1, 250:310].max(axis=2) <= 14).mean())) < 0.35:
-            ym = pause_highlight_y(frame)
-            if ym is not None or _confirm_yes(frame): out2 = (sp[0], sp[1], int(round(ym)) if ym is not None else None); return out2 if _menu_geo(out2) else out
+    m_all = int(frame.max())
+    for fn, thr in ((frame, 14),) + (((_norm_dim(frame), 28),) if 0 < m_all < 90 else ()):
+        sp = _dark_span((fn[:, 102:218].max(axis=2) <= thr).mean(axis=1), 30, 110)
+        if sp is not None:
+            y0, y1 = sp[0], sp[1] + 1
+            if max(float((fn[y0:y1, 10:70].max(axis=2) <= thr).mean()), float((fn[y0:y1, 250:310].max(axis=2) <= thr).mean())) < 0.35:
+                ym = pause_highlight_y(frame)
+                if ym is not None or _confirm_yes(fn): out2 = (sp[0], sp[1], int(round(ym)) if ym is not None else None); return out2 if _menu_geo(out2) else out
     return out
 def pause_highlight_y(frame):
     if frame is None: return None
-    s1, s2 = frame[85:142, 85:112].astype(int), frame[85:142, 228:236].astype(int)
-    m = lambda s: ((s.max(axis=2) - s.min(axis=2) <= 6) & (s.mean(axis=2) >= 9) & (s.mean(axis=2) <= 180)).mean(axis=1) > 0.75; ys = np.where(m(s1) & m(s2))[0]
-    groups = [g for g in np.split(ys, np.nonzero(np.diff(ys) > 2)[0] + 1) if len(g) >= 4]
-    return float(85 + max(groups, key=len).mean()) if groups else None
+    m_all = int(frame.max()); s1, s2 = frame[85:142, 85:112].astype(float), frame[85:142, 228:236].astype(float)
+    if 0 < m_all < 90:
+        bg = min(float(np.percentile(s1.mean(axis=2), 25)), float(np.percentile(s2.mean(axis=2), 25)))
+        lo, hi, tol = bg + max(0.9, 0.03 * m_all), 180.0, 4.0
+    else: lo, hi, tol = 9.0, 180.0, 6.0
+    m = lambda s: ((s.max(axis=2) - s.min(axis=2) <= tol) & (s.mean(axis=2) >= lo) & (s.mean(axis=2) <= hi)).mean(axis=1) > 0.75
+    ys = np.where(m(s1) & m(s2))[0]; groups = [g for g in np.split(ys, np.nonzero(np.diff(ys) > 2)[0] + 1) if len(g) >= 4]
+    bars = [g for g in groups if len(g) <= 12]; sel = bars if (0 < m_all < 90 or bars) else groups
+    return float(85 + max(sel, key=len).mean()) if sel else None
 def _menu_geo(b): return bool(b and b[0] <= 60 and b[1] >= 115 and b[1] - b[0] >= 55)
 def forfeit_confirm_open(frame):
     b = menu_box(frame) if frame is not None else None
-    return bool(_menu_geo(b) and b[2] is None and pause_highlight_y(frame) is None and _confirm_yes(frame))
+    return bool(_menu_geo(b) and b[2] is None and pause_highlight_y(frame) is None and _confirm_yes(_norm_dim(frame)))
 def pause_menu_open(frame):
     b = menu_box(frame) if frame is not None else None
     return bool(_menu_geo(b) and (pause_highlight_y(frame) is not None or forfeit_confirm_open(frame)))
@@ -164,13 +174,11 @@ class ResetSession:
         self.env.poll_log()
         t0 = self.env.now(); log_events, escape_used, log_seen, missing_since, recoveries, target_since = [], False, False, None, 0, None
         fail_since, last_fr, fail_reported = t0, None, False
-        stuck_since, stuck_key, nopause_since = t0, None, None
+        stuck_since, stuck_key, nopause_since, fade_since = t0, None, None, None
         def collect():
             nonlocal log_seen
             evs = self.env.poll_log()
-            if evs:
-                log_events.extend(evs)
-                log_seen = log_seen or any(e.get("room") == "rCastleCenter" and e.get("wall_t", 0.0) >= t0 for e in evs)
+            if evs: log_events.extend(evs); log_seen = log_seen or any(e.get("room") == "rCastleCenter" and e.get("wall_t", 0.0) >= t0 for e in evs)
         def wait_row(prev, paused=True):
             for _ in range(25):
                 fr2 = self.env.read_frame(); y2 = pause_highlight_y(fr2) if paused else (menu_box(fr2) or (0, 0, None))[2]
@@ -181,20 +189,15 @@ class ResetSession:
             if fault == "wrong_menu_key": key = "Escape" if (escape_used or room_idx not in fsm.ARENA_ROOMS) else "Left"
             if key not in ALLOWED_MENU_KEYS: raise ResetViolation(f"disallowed menu key {key!r} at room {room_idx}")
             if key == "Escape":
-                if escape_used or room_idx not in fsm.ARENA_ROOMS or pause_menu_open(frame):
-                    raise ResetViolation(f"refused unsafe/duplicate Escape (used={escape_used}, room={room_idx})")
+                if escape_used or room_idx not in fsm.ARENA_ROOMS or pause_menu_open(frame): raise ResetViolation(f"refused unsafe/duplicate Escape (used={escape_used}, room={room_idx})")
                 escape_used = True
             elif key == "Return":
-                if allow_enter_rooms is None or room_idx not in allow_enter_rooms or not screen_ok:
-                    raise ResetViolation(f"refused Return on unverified screen (room={room_idx}, ok={screen_ok})")
+                if allow_enter_rooms is None or room_idx not in allow_enter_rooms or not screen_ok: raise ResetViolation(f"refused Return on unverified screen (room={room_idx}, ok={screen_ok})")
                 aim = (lambda y: y is not None and 109.0 <= y <= 118.0)(pause_highlight_y(frame)) or forfeit_confirm_open(frame)
                 trec = title_recovery and room_idx == 29 and title_recovery_ready(frame, getattr(self.env, "_last_recs_n", 0))
-                if room_idx in fsm.ARENA_ROOMS and not ((pause_menu_open(frame) and aim) or trec):
-                    raise ResetViolation("refused Return in arena pause without FORFEIT highlight")
-                if room_idx in (2, 3) and not (lambda b: b is not None and b[2] is not None and b[2] <= b[0] + 24)(menu_box(frame)):
-                    raise ResetViolation("refused Return on non-VERSUS menu row")
-                if room_idx in fsm.LOGGED_ROOMS and self.env.last_log_room() not in {fsm.ROOM_MAP[r] for r in allow_enter_rooms if r in fsm.ROOM_MAP}:
-                    raise ResetViolation(f"refused Return: log={self.env.last_log_room()}")
+                if room_idx in fsm.ARENA_ROOMS and not ((pause_menu_open(frame) and aim) or trec): raise ResetViolation("refused Return in arena pause without FORFEIT highlight")
+                if room_idx in (2, 3) and not (lambda b: b is not None and b[2] is not None and b[2] <= b[0] + 24)(menu_box(frame)): raise ResetViolation("refused Return on non-VERSUS menu row")
+                if room_idx in fsm.LOGGED_ROOMS and self.env.last_log_room() not in {fsm.ROOM_MAP[r] for r in allow_enter_rooms if r in fsm.ROOM_MAP}: raise ResetViolation(f"refused Return: log={self.env.last_log_room()}")
             self.env.press_key(key, 0.08)
         def park_on_ready(frame):
             if fault == "wrong_menu_key": send_checked("Return", 4, frame, allow_enter_rooms={17}, screen_ok=False)
@@ -204,15 +207,13 @@ class ResetSession:
             for _ in range(18):
                 fr_now, moves = self.env.read_frame(), {}
                 for sl in (1, 2):
-                    col = self.col_of[sl]
-                    fx = fighter_screen_x(fr_now, col)
+                    col = self.col_of[sl]; fx = fighter_screen_x(fr_now, col)
                     if fx is None: return self.env.read_room() == 17
                     diff = pad_x[col] - fx
                     if abs(diff) > 2.5: moves[sl] = (slots.KEYS[sl]["right" if diff > 0 else "left"], min(0.92, max(0.03, abs(diff) / 82.0)))
                 if not moves: break
                 if len(moves) == 2 and hasattr(self.env, "press_pair"): self.env.press_pair(moves[1], moves[2])
-                else:
-                    for ks, dur in moves.values(): self.env.press_key(ks, dur)
+                else: [self.env.press_key(ks, dur) for ks, dur in moves.values()]
                 self.env.sleep(0.04)
             t_hold = self.env.now()
             while self.env.now() - t_hold < 2.2:
@@ -231,12 +232,16 @@ class ResetSession:
                 self.env._escape_used = escape_used; last_reasons = ["no_progress_4s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
             if escape_used and rm in fsm.ARENA_ROOMS and not paused:
                 nopause_since = nopause_since if nopause_since is not None else now
-                if now - nopause_since > 6.0:
-                    self.env._escape_used = escape_used; last_reasons = ["escape_used_but_not_paused_6s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
+                if now - nopause_since > 6.0: self.env._escape_used = escape_used; last_reasons = ["escape_used_but_not_paused_6s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
             else: nopause_since = None
             if rm in fsm.ARENA_ROOMS and not (rm == 29 and log_seen):
                 if not paused:
-                    if not escape_used or fault == "wrong_menu_key": send_checked("Escape", rm, fr); self.env.sleep(0.25)
+                    if not escape_used or fault == "wrong_menu_key":
+                        if fault != "wrong_menu_key" and fr is not None and int(fr.max()) < 90:
+                            fade_since = fade_since if fade_since is not None else now
+                            if now - fade_since < 0.8: self.env.sleep(0.05); continue
+                        else: fade_since = None
+                        send_checked("Escape", rm, fr); self.env.sleep(0.25)
                     else: self.env.sleep(0.06)
                 else:
                     escape_used = True; ym = pause_highlight_y(fr)
@@ -247,37 +252,29 @@ class ResetSession:
                         if arena_ok and self.env.now() - target_since >= 0.12: send_checked("Return", rm, fr, allow_enter_rooms=fsm.ARENA_ROOMS, screen_ok=True); self.env.sleep(0.22); target_since = None
                         else: self.env.sleep(0.05)
                     elif ym is None: target_since = None; self.env.sleep(0.08)
-                    else:
-                        prev = ym; send_checked("Down" if ym < 109.0 else "Up", rm, fr); wait_row(prev); target_since = None
+                    else: prev = ym; send_checked("Down" if ym < 109.0 else "Up", rm, fr); wait_row(prev); target_since = None
             elif rm == 20:
-                if fault == "wrong_menu_key" or (box is None and self.env.last_log_room() == "rMatchStats"):
-                    send_checked("Return", rm, fr, allow_enter_rooms={20}, screen_ok=(box is None)); self.env.sleep(0.25)
+                if fault == "wrong_menu_key" or (box is None and self.env.last_log_room() == "rMatchStats"): send_checked("Return", rm, fr, allow_enter_rooms={20}, screen_ok=(box is None)); self.env.sleep(0.25)
                 else: self.env.sleep(0.05)
             elif rm in (2, 3):
                 if box is not None and box[2] is not None:
-                    if box[2] > box[0] + 24:
-                        prev = box[2]; send_checked("Up", rm, fr); wait_row(prev, paused=False)
+                    if box[2] > box[0] + 24: prev = box[2]; send_checked("Up", rm, fr); wait_row(prev, paused=False)
                     else: send_checked("Return", rm, fr, allow_enter_rooms={2, 3}, screen_ok=True); self.env.sleep(0.28)
                 else: self.env.sleep(0.08)
             elif rm == 4: park_on_ready(fr)
             elif rm == 17:
-                if fault == "wrong_menu_key" or (on_stage_select(fr) and self.env.last_log_room() == "rLevelSelect"):
-                    send_checked("Return", rm, fr, allow_enter_rooms={17}, screen_ok=on_stage_select(fr)); self.env.sleep(0.45)
+                if fault == "wrong_menu_key" or (on_stage_select(fr) and self.env.last_log_room() == "rLevelSelect"): send_checked("Return", rm, fr, allow_enter_rooms={17}, screen_ok=on_stage_select(fr)); self.env.sleep(0.45)
                 else: self.env.sleep(0.05)
             elif rm == 29 and log_seen:
                 fighters = _inject_fault(fault, self.env.read_fighters(self.expected_type_of))
                 both = bool(fighters) and set(fighters) == {1, 2} and all(fighters[sl].get("alive") for sl in (1, 2))
                 events_eval = [] if fault == "stale_log_line" else log_events
                 ok, reasons, bindings = verify_reset(t0, events_eval, rm, fighters, self.expected_type_of, self.env.log_monotone())
-                if ok:
-                    self.consecutive_failures = 0
-                    return {"ok": True, "latency_s": round(self.env.now() - t0, 3), **bindings}
+                if ok: self.consecutive_failures = 0; return {"ok": True, "latency_s": round(self.env.now() - t0, 3), **bindings}
                 if not both and title_recovery_ready(fr, getattr(self.env, "_last_recs_n", 0)):
                     missing_since = missing_since if missing_since is not None else self.env.now()
                     if self.env.now() - missing_since >= 2.0:
-                        if recoveries >= 2:
-                            reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True
-                            raise ResetError(f"title recovery exhausted: {last_reasons}")
+                        if recoveries >= 2: reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; raise ResetError(f"title recovery exhausted: {last_reasons}")
                         recoveries += 1; self.title_recoveries = recoveries
                         png = f"/tmp/nid_reset_title_{getattr(self.env, 'pid', 'x')}_{recoveries}.png"
                         try: from PIL import Image; Image.fromarray(fr.astype(np.uint8)).save(png)
@@ -285,16 +282,13 @@ class ResetSession:
                         print(f"TITLE_RECOVER {recoveries} rm={rm} png={png}", flush=True)
                         send_checked("Return", rm, fr, allow_enter_rooms={29}, screen_ok=True, title_recovery=True)
                         missing_since = None; t0 = self.env.now(); fail_since = t0; log_events = []; log_seen = False; escape_used = False; self.env.sleep(0.35); continue
-                else:
-                    missing_since = None
+                else: missing_since = None
                 if reasons != last_reasons: fail_since = self.env.now(); last_reasons = reasons
                 limit = 4.0 if any(r.startswith("fighter_presence") or r == "missing_fighter_record" for r in reasons) else 1.5
-                if self.env.now() - fail_since >= limit:
-                    reset_fail_debug(self.env, fr, reasons, t0); fail_reported = True; break
+                if self.env.now() - fail_since >= limit: reset_fail_debug(self.env, fr, reasons, t0); fail_reported = True; break
                 self.env.sleep(0.15)
             else: self.env.sleep(0.10)
         if not fail_reported: reset_fail_debug(self.env, last_fr, last_reasons, t0)
         self.consecutive_failures += 1
-        if self.consecutive_failures >= 2:
-            raise ResetFailStop(f"2 consecutive unverified resets ({last_reasons})")
+        if self.consecutive_failures >= 2: raise ResetFailStop(f"2 consecutive unverified resets ({last_reasons})")
         raise ResetError(f"reset_round unverified: {last_reasons}")

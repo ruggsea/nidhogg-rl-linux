@@ -676,6 +676,103 @@ class ResetTest(unittest.TestCase):
         self.assertFalse(ok2)
         self.assertIn("type_mismatch", reasons2)
 
+    def test_real_fade_dimmed_pause_in_room28_is_detected_and_recovers(self):
+        from PIL import Image
+        base = os.path.join(os.path.dirname(reset.__file__), "fixtures")
+        dim = lambda f, s=0.15: np.clip(np.round(f.astype(np.float32) * s), 0, 255).astype(np.uint8)
+        fr0 = np.array(Image.open(os.path.join(base, "reset_fail_s3v6_52.png")).convert("RGB"))
+        fr1 = dim(np.array(Image.open(os.path.join(base, "state11.png")).convert("RGB")))
+        fr_conf_dim = np.array(Image.open(os.path.join(base, "reset_fail_confirm_dim.png")).convert("RGB"))
+
+        self.assertTrue(reset._menu_geo(reset.menu_box(fr0)), reset.menu_box(fr0))
+        self.assertAlmostEqual(reset.pause_highlight_y(fr0) or -1.0, 93.5, places=1)
+        self.assertTrue(reset.pause_menu_open(fr0))
+        self.assertFalse(reset.forfeit_confirm_open(fr0))
+        self.assertIsNone(reset.pause_highlight_y(fr_conf_dim))
+        self.assertTrue(reset.forfeit_confirm_open(fr_conf_dim))
+        self.assertTrue(reset.pause_menu_open(fr_conf_dim))
+
+        class _FadePauseEnv(MockResetEnv):
+            def __init__(self):
+                super().__init__("off_center")
+                self.room, self.screen, self._log_room = 28, "dim_pause93", "rCastleLeftA"
+            def read_frame(self):
+                if self.screen == "dim_pause93": return fr0
+                if self.screen == "dim_target": return fr1
+                if self.screen == "dim_confirm": return fr_conf_dim
+                return super().read_frame()
+            def press_key(self, keysym, hold_s=0.12):
+                if self.screen == "dim_pause93" and keysym == "Down":
+                    self.keys.append(keysym); self.t += hold_s; self.screen = "dim_target"; return
+                if self.screen == "dim_target" and keysym == "Return":
+                    self.keys.append(keysym); self.t += hold_s; self.screen = "dim_confirm"; return
+                if self.screen == "dim_confirm" and keysym == "Return":
+                    self.keys.append(keysym); self.t += hold_s; self.room, self.screen = 20, "stats"; self._emit_log("rMatchStats"); return
+                super().press_key(keysym, hold_s)
+
+        env = _FadePauseEnv()
+        res = reset.ResetSession(env, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=20.0)
+        self.assertTrue(res["ok"])
+        self.assertNotIn("Escape", env.keys)
+        self.assertIn("Down", env.keys)
+
+    def test_synthetic_fade_dimmed_positives_and_negatives(self):
+        from PIL import Image
+        base = os.path.join(os.path.dirname(reset.__file__), "fixtures")
+        dim = lambda f, s=0.15: np.clip(np.round(f.astype(np.float32) * s), 0, 255).astype(np.uint8)
+        for name, ym in (("pause_castle_left_end.png", 93.5), ("state10.png", 93.5), ("state11.png", 113.5), ("q2_down4.png", 133.5)):
+            fr = np.array(Image.open(os.path.join(base, name)).convert("RGB"))
+            if name == "q2_down4.png":
+                self.assertAlmostEqual(reset.pause_highlight_y(fr) or -1.0, 133.5, places=1)
+                self.assertTrue(reset.pause_menu_open(fr))
+            dfr = dim(fr)
+            self.assertTrue(reset.pause_menu_open(dfr), name)
+            self.assertFalse(reset.forfeit_confirm_open(dfr), name)
+            self.assertAlmostEqual(reset.pause_highlight_y(dfr) or -1.0, ym, places=1, msg=name)
+        confirm = np.full((200, 320, 3), [34, 3, 3], dtype=np.uint8)
+        confirm[50:149, 98:221, :] = 0
+        confirm[125:138, 170:215, :] = 255
+        dconf = dim(confirm)
+        self.assertTrue(reset.forfeit_confirm_open(dconf))
+        self.assertTrue(reset.pause_menu_open(dconf))
+        for name in ("arena_go_arrow_no_pause.png", "q_submenu.png", "pz_before.png", "pz_after.png"):
+            dfr = dim(np.array(Image.open(os.path.join(base, name)).convert("RGB")))
+            self.assertFalse(reset.pause_menu_open(dfr), name)
+            self.assertFalse(reset.forfeit_confirm_open(dfr), name)
+
+    def test_pre_escape_fade_settle_waits_briefly_and_caps_at_0_8s(self):
+        from PIL import Image
+        base = os.path.join(os.path.dirname(reset.__file__), "fixtures")
+        arena_bright = np.array(Image.open(os.path.join(base, "arena_go_arrow_no_pause.png")).convert("RGB"))
+        arena_dim = np.clip(np.round(arena_bright.astype(np.float32) * 0.15), 0, 255).astype(np.uint8)
+
+        class _FadeSettleEnv(MockResetEnv):
+            def __init__(self, clear_after):
+                super().__init__("off_center")
+                self.room, self._log_room, self.clear_after, self.esc_t = 28, "rCastleLeftA", clear_after, None
+            def read_frame(self):
+                if self.screen == "arena":
+                    return arena_bright if (self.t - 100.0) >= self.clear_after else arena_dim
+                return super().read_frame()
+            def press_key(self, keysym, hold_s=0.12):
+                if keysym == "Escape" and self.esc_t is None:
+                    self.esc_t = self.t - 100.0
+                super().press_key(keysym, hold_s)
+
+        env_brief = _FadeSettleEnv(clear_after=0.25)
+        res_brief = reset.ResetSession(env_brief, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=20.0)
+        self.assertTrue(res_brief["ok"])
+        self.assertEqual(env_brief.keys.count("Escape"), 1)
+        self.assertGreaterEqual(env_brief.esc_t, 0.25)
+        self.assertLess(env_brief.esc_t, 0.50)
+
+        env_stuck = _FadeSettleEnv(clear_after=99.0)
+        res_stuck = reset.ResetSession(env_stuck, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=20.0)
+        self.assertTrue(res_stuck["ok"])
+        self.assertEqual(env_stuck.keys.count("Escape"), 1)
+        self.assertGreaterEqual(env_stuck.esc_t, 0.80)
+        self.assertLessEqual(env_stuck.esc_t, 0.95)
+
 
 if __name__ == "__main__":
     unittest.main()
