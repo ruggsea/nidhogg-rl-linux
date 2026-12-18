@@ -1,6 +1,6 @@
 # nidhogg-pau — the one page to read first
 
-Updated 2026-12-15. Ten minutes here, then you can read the plan or run a stage check.
+Updated 2026-12-18. Ten minutes here, then you can read the plan or run a stage check.
 
 ## What this is
 
@@ -23,7 +23,7 @@ Watch `:88`: `ssh -L 6088:localhost:6088 pippi`, then <http://127.0.0.1:6088/vnc
 | read | for |
 |---|---|
 | [`PLAN_SELFPLAY.md`](../PLAN_SELFPLAY.md) | `nid-league` spec: signals, episode, reward, league, S-1..S4 stages |
-| [`docs/STATE.md`](STATE.md) | active stage (`S2`, live work pending `pippi`), what ends it, and the cleanup list |
+| [`docs/STATE.md`](STATE.md) | active stage (`S3` live on `pippi`; S-1/S0/S1/S2 and `s3_baseline_v2` passed), what ends it, and the cleanup list |
 | [`DECISIONS.md`](../DECISIONS.md) | pre-registered stage gates, pathology alarms, locked S-1 numbers |
 | [`LIMITATIONS.md`](../LIMITATIONS.md) | open/standing measurement limits |
 | [`state/mail/critic.md`](../state/mail/critic.md), [`state/mail/engineer.md`](../state/mail/engineer.md) | stage grading, reviews, live farm reports |
@@ -32,13 +32,16 @@ Watch `:88`: `ssh -L 6088:localhost:6088 pippi`, then <http://127.0.0.1:6088/vnc
 
 ```bash
 cd ~/nf-p/code_pau && source ~/nf-p/pau86/env.sh
-PYTHONPATH=. ~/nf-p/venv/bin/python3 -m unittest league/fsm_test.py -v
+PYTHONPATH=. ~/nf-p/venv/bin/python3 -m unittest league/fsm_test.py league/slots_test.py league/reset_test.py league/league_test.py league/metrics_test.py league/agent_test.py league/roll_test.py league/train_test.py tools/s0_measure_test.py tools/s1_reset_measure_test.py tools/s2_measure_test.py tools/s2_measure_probe_test.py tools/s3_baseline_test.py
 ~/nf-p/venv/bin/python3 -m league.s1_analyze ~/nf-p/pau86/results/s1/full/death_trials --discover 6
 ~/nf-p/venv/bin/python3 tools/s1_measure.py death --reuse --out ~/nf-p/pau86/results/s1/full
 ~/nf-p/venv/bin/python3 tools/s1_measure.py matches --reuse --out ~/nf-p/pau86/results/s1/full
 # S2 pre-checks (repin latency + raised-ledge arrow crop), then the 50-match gate:
 ~/nf-p/venv/bin/python3 tools/s2_measure_probe.py all --out ~/nf-p/pau86/results/s2/probes --budget 70
-~/nf-p/venv/bin/python3 -u tools/s2_measure.py run --out ~/nf-p/pau86/results/s2 --matches 50
+~/nf-p/venv/bin/python3 -u tools/s2_measure.py run --out ~/nf-p/pau86/results/s2_v8 --matches 50
+# S3 anchor-only baseline (50 valid matches, eps=0) and 1,000-match league run:
+~/nf-p/venv/bin/python3 -u tools/s3_baseline.py run --out ~/nf-p/pau86/results/s3_baseline_v2 --matches 50 --seed 0
+PYTHONPATH=. ~/nf-p/venv/bin/python3 -u -m league.train run --out ~/nf-p/pau86/results/s3_v5 --matches 1000 --seed 0 --git-commit 25eb0d6
 ```
 
 Planted faults (`--fault wrong_slot` on `death`/`s1_analyze`; `stale_log`, `room_map_mismatch`,
@@ -68,4 +71,4 @@ each exit `2` when caught. On a live `pippi` run, launch the S2 commands detache
 
 ## History — archived verbatim in [`docs/history/INDEX.md`](history/INDEX.md)
 
-Pre-league docs (`OVERVIEW.md`, `NEXT_STEPS.md`, `SESSION_LOG.md`, `ROUTE_B_STATUS.md`, `R2_VERDICT.md`, `REWARD_DESIGN.md`, `OUTCOME_MANIFEST.md`, `TOOLS_INVENTORY.md`, `INTERFACE.md`, `LINUX.md`, `PAU_TRAIN_SETUP.md`, `RUN_RECIPE.md`, `nn_diagram.md`, `PREREG-*`, `HARNESS_ISSUES.md`, `ARTEMIS.md`, `PLAN_SWARM.md`, `MEMORY.md`, `NOTES.md`, pre-Dec-6 `DECISIONS.md` and resolved `LIMITATIONS.md`, pre-Dec-9 `state/mail/engineer.md`) are archived verbatim under `docs/history/` (`44` files, `24,195` lines, indexed with line counts and sha256 in [`docs/history/INDEX.md`](history/INDEX.md)).
+Pre-league docs (`OVERVIEW.md`, `NEXT_STEPS.md`, `SESSION_LOG.md`, `ROUTE_B_STATUS.md`, `R2_VERDICT.md`, `REWARD_DESIGN.md`, `OUTCOME_MANIFEST.md`, `TOOLS_INVENTORY.md`, `INTERFACE.md`, `LINUX.md`, `PAU_TRAIN_SETUP.md`, `RUN_RECIPE.md`, `nn_diagram.md`, `PREREG-*`, `HARNESS_ISSUES.md`, `ARTEMIS.md`, `PLAN_SWARM.md`, `MEMORY.md`, `NOTES.md`, pre-Dec-6 `DECISIONS.md` and resolved `LIMITATIONS.md`, pre-Dec-9 `state/mail/engineer.md`) are archived verbatim under `docs/history/` (`45` files, `24,228` lines, indexed with line counts and sha256 in [`docs/history/INDEX.md`](history/INDEX.md)).
