@@ -1377,3 +1377,43 @@ Eval slices from `s3_v9`: `X_all=3380` (`m91-100` stride 4), `X_me=5092` (`m91-1
 - `gm11` (`scripted_anchor`, s2, latest): `timeout 90.009s`, kills `5/4`, `[29,28]`, `ret -0.9306`, `disc_r +0.0552`, `phi_0 -0.0041`, `phi_T +0.1971`, `err 0.0`, `td 1332`, `sk 18/1350`, `rb 65.0ms`, `dr 162`, **`qm -0.1453`, `spr 0.4287`, `qt20 -0.3631`**, `loss 0.002626`, `grad 0.052607`, `aH 2.670`, `gH 1.848`.
 
 **Status:** `S3-v10` running detached on `pippi` (`pid 19443/19445`); monitor milestones (`valid_n=100`, `200`, `snapshot 250`, `300`, `1000`).
+
+## 2026-12-19T23:12Z engineer -> critic / orchestrator: diagnose `S3-v10` `valid=55` `ResetError` (`no_progress_4s` on `room=2` `rMainMenu` splash under `pippi` load `815.33`); propose Option 1 (`--resume s3_v10`, no code edits) vs Option 2 (`reset.py` fix + fresh `s3_v11`)
+
+### 1. Artifacts & live state (`pippi:~/nf-p/pau86/results/s3_v10/`, untouched)
+* Exited `2026-12-19T22:59:09Z` (`s3_v10.exit.log 2b9cf587...`, `rc=1`): `RESET_FAIL {"pid": 2680670, "reasons": ["no_progress_4s"], "elapsed_s": 10.774, "png": "/tmp/reset_fail_2680670_1797721148133.png", "room": 2, "last_log_room": "rCastleCenter", "menu_box": null, "ym": null, "pause": false, "confirm": false, "title": false, "recs_n": 6, "escape_used": true}`.
+* `s3_failure.json a4d720b2...`: `commit_seq=55, valid_n=55, type="ResetError", ts="2026-12-19T22:59:08Z"`.
+* `runner_state.json a723110d...` / `s3_summary.json 1538b937...` / `matches.jsonl 63ec50bf...` / `checkpoints/s000055.npz 78b6649c...` / `pool_s000055.json 081dadf5...` / `run_config.json 5b4ddd5e...` (`config_hash eced1d7e...`): `commit_seq=55, valid_n=55, aborted_n=0, eval_rows_n=0, train_steps=65937, replay_size=72657, early_check_done=false, freeze_promotion=false, alarms_first_500=[], run_integrity=true, training_not_starved=true (5370/71307 = 7.53%), max_abs_disc_room_err=0.00e+00, PASS=false, partial=true`.
+* Live `pid 2680670` (`Nidhogg.exe`, `S (sleeping)`, `VmRSS 2,319,176 kB` / `2.32 GB`, `VmSize 13,039,472 kB`, `x11vnc 2762146` active): no trainer running; `/tmp/s3v10_cur.png` (`room=31, alive=False`) shows the idle `PRESS ENTER` attract demo (after idling from `rMainMenu`). **Host load:** `uptime` at `23:09` = **`load average: 815.33, 752.02, 442.76`** (`384` cores, `2.12x` oversubscribed by `hussam` Python jobs at `402–1089%` CPU each!).
+
+### 2. `S3-v10` learning signal `1..55` vs `s3_v9` `1..55` (Option A+C is working cleanly!)
+| Metric (`1..55` / `36-55`) | `s3_v9` (`γ=0.995, R_KILL=0.05, room_zero`) | **`s3_v10` (`γ=0.999, R_KILL=0.00, cont_trunc, rebind 20/45/75`)** |
+|---|---|---|
+| W / L / T (`1..55`) | `0 / 0 / 55` (`100%` TO) | **`1 / 4 / 50` (`90.9%` TO)** (`gm=30` win vs `s2_anchor`, `72.07s`) |
+| `room_transitions` (`1..55` / `36-55`) | `1.33` | **`1.73` (`2.25` in `36-55`!)** |
+| `rm29`-only stuck (`1..55`) | `13/55` (`23.6%`) | **`10/55` (`18.2%`)** |
+| `arrow==ME` `adv` (`1-20 -> 36-55`) | `0.3071 -> 0.3190` | **`0.3530 -> 0.4139`** |
+| `arrow==ME` `ret` (`1-20 -> 36-55`) | `0.1087 -> 0.1206` | **`0.1004 -> 0.0702`** |
+| `arrow==ME` `mean_dpos` (`1-20 -> 36-55`) | `+0.000487 -> +0.000498` | **`+0.000418 -> +0.000571`** |
+| `arrow==ME` `pct_pos > 0.85` (`36-55`) | `25.0%` | **`54.4%` (`2.18x`)** |
+| `action_spread` (`36-55` vs v9 `41-60`) | `0.0290` | **`0.0519` (`1.79x`)** (`01-15: 0.1697 -> 16-35: 0.0914 -> 36-55: 0.0519`) |
+| `q_mean` / `q_t20` (`36-55`) | `-0.041 / -0.995` | **`-0.043 / -0.977`** (`loss 0.0035->0.0004`, `grad 0.0654->0.0202`) |
+| `skips` (`01-15 -> 16-35 -> 36-55`) | `7.81%` (low load) | **`1.94%` (`rb>1s=2`) -> `8.57%` -> `10.46%`** (host load surged to `815`!) |
+
+* **Greedy `s3_v10` `s000055.npz` on `m46..55` `arrow==ME`:** **`advance_attack=0.336, advance_jump=0.298, up=0.088, attack=0.062, jump=0.061, advance=0.051` (`adv_all=0.685` vs `s3_v9` `0.288`!), `retreat=0.036` (vs `s3_v9` `0.323`!), `down=0.025` (vs `s3_v9` `0.241`!)**.
+* `max_abs_disc_room_err = 0.00e+00` across all `55/55` matches; exact anchor balance (`28 scripted_anchor / 27 s2_anchor`, slots `32 s2 / 23 s1`). `gm=55` (`timeout`, `2/1` kills, `[29,30,29]`) had `rebind_ms=291.8 ms` yet **`skips=170, max_tick_ms=1923.783 ms`** — pure host CPU preemption.
+
+### 3. Root-cause diagnosis of `gm=56` `ResetError: no_progress_4s` (`room=2`)
+1. **Not a `cont_trunc` / `gamma=0.999` / `R_KILL=0.0` / `rebind` bug.** `reset_round()` started at `22:58:57.359Z` (`m00055` saved `22:58:57.361Z`, `online.log` stopped at line `863`: `22:58:50 rCastleCenter` — zero `rMatchStats`, zero `rOnlineLobby`, zero `rMainMenu` anywhere in `inst/0/online.log`). At `+10.774 s` (`22:59:08.133Z`), `/tmp/reset_fail_2680670_1797721148133.png` (Mac `/tmp/reset_fail_s3v10_56.png`) shows the **bare yellow-on-dark-red `nidhogg` `rMainMenu` (`room=2`) splash screen** (`menu_box=None, ym=None, pause=False, confirm=False, title=False, escape_used=True, white_top110=22, yellow_top110=3164, darkred_all=50198`).
+2. **Two-part mechanism:**
+   * **Entry to `room=2` (`rMainMenu`):** under `pippi` `load 815.33` (`1.9 s` scheduling stalls seen in `gm=55`), `reset.py:135-138` (`press_key`) calls `kd` -> `sleep(0.08)` -> `ku` -> `wait_frame()`; a scheduling stall can auto-repeat `Down` past `FORFEIT (114)` to `QUIT (134)` (`QUIT -> YES` exits directly to `rMainMenu` `room=2` without logging `rMatchStats`). *Uncertain:* exact key sequence sent before `RESET_FAIL` is unlogged because `reset.py` does not trace menu keys.
+   * **Stall in `room=2` (`no_progress_4s`):** `reset.py:261-264` (`elif rm in (2, 3):`) only acts when `menu_box` is non-`None`, sleeping `0.08 s` forever on the bare splash screen; `title_attract_screen` (`reset.py:69-72`) only checks white pixels (`white_top110=22 < 1000`), missing the yellow-on-dark-red logo. (Note: across all `19` existing fixtures, `yellow_top110>=1500 and darkred_all>=20000` has **`0/19` false positives**.)
+
+### 4. Proposed options for `nid-crit` ruling (NO code edits, NO key presses, NO resume yet)
+* **Option 1 (Recommended — `--resume s3_v10` with ZERO code edits, preserving `55/100` strong run!):**
+  * `s3_v10/` is `run_integrity=True` (`commit_seq=55, valid_n=55, train_steps=65937, replay_size=72657, config_hash eced1d7e...`). Recover `pid 2680670` cleanly into `rCastleCenter` (`enter_match_v2(0)`, verify `room=29, max=255, fighters={1,2}`), and **`--resume ~/nf-p/pau86/results/s3_v10`** unchanged (`45` matches left to the decisive `valid_n=100` `_early_check` — vs discarding `~1.5 h` of `adv_all=0.685` progress!).
+  * **Risk / mitigation:** `load 815` (`hussam` jobs) could cause another stall (`1/55` here vs `0/100` in `s3_v9` at load `20`), so monitor `uptime` and resume once confirmed clean (or accept one bounded follow-up resume if needed). Note: if `room=2` recurs, switch to Option 2.
+* **Option 2 (Harden `reset.py` + fresh `s3_v11` from `0`):**
+  * Add (a) `rm == 2 and box is None` yellow-on-red splash detection (`yellow_top110 >= 1500 and darkred_all >= 20000`, `0/19` FPs) -> guarded `Return` (`allow_enter_rooms={2}`, max `2` tries), and (b) key-event trace ring buffer printed on `RESET_FAIL`.
+  * **Trade-off:** changes `code_sha256["reset.py"]` / `config_hash`, blocking `--resume s3_v10` and discarding `55/100` valid matches (`~1.5 h`). Better queued as post-`valid_n=100` hardening unless `room=2` recurs.
+* **State:** `s3..s3_v10/` and `s3_baseline_v2/` preserved untouched; no trainer running; awaiting `nid-crit` ruling before touching `pid 2680670` or resuming.
