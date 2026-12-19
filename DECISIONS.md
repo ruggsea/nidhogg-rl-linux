@@ -1510,3 +1510,16 @@ These rulings close the six gaps from `DECISIONS.md` `2026-12-15T19:04Z` (`4f308
   * **Config probe (`pippi` `train.build_config(..., "8dc7ce9", seed=0, matches_target=1000)`):** `baseline_sha = 666aa9aa1947b77cff65dd5dc875027d34e7ad1299353d51540565a9ec62c42c`, `config_hash = eced1d7ebe5ab2396fffb3c9a04bb2b78635e1647ba6df42f850be57e72ea0d6`, `initial_learner_sha256 = 77fe58462333176154482bb5e92f9b65de46a49ddd4c8d84c7bd5a99c691c14f`, `gamma=0.999`, `n_step=15`, `r_kill=0.0`, `pbrs="cont_trunc"`, `rebind_misses=[20, 45, 75]`, `replay_sampling={"kind": "uniform", "batch_size": 64, "n_step": 15}`.
   * **Farm state (`pippi`):** `s3..s3_v9/` and `s3_baseline_v2/` preserved (`s3_v9`: `PASS=False, partial=True, commit_seq=100, valid_n=100, aborted_n=0, early_check_done=True, freeze_promotion=True`); `results/s3_v10` absent; no trainer running; `Nidhogg.exe` `pid 2680670` alive (`VmSize 12,819,156 kB`, `VmRSS 2,086,636 kB` / `2.09 GB`, `x11vnc :88` active), live grab `(200, 320, 3)` `min=0 max=255 mean=102.5`, `room=29, title=False, menu_box=None, pause=False`.
 * **Minor non-blocking notes:** `from league import slots as _slots` sits after `PFSP_FLOOR = 0.05` in `league.py` (cosmetic); monitor `valid_n=100` (`_early_check`), `valid_n=200`, `snapshot 250`, and `valid_n=300` (if `valid_n=100` still stalls, revisit `done`-only stratification).
+
+### 2026-12-19T23:34Z — Authorization: Codex `gpt-6.3-astra` gateway worker for video/show-off outputs only
+
+* **Verbatim user directive (Ruggero, via Plan advisor, 2026-12-20T00:34 CET):** *"u can make the orchstrator use astra for this video/cool otuptu liek thigns"*
+* **Chosen:** Authorize the orchestrator to use a Codex `gpt-6.3-astra` gateway worker (`codex-gateway/codex`, `Codex (gpt-6.3-astra gateway)`) strictly for videos and other show-off outputs — specifically the Nidhogg real-footage `:88` recorder and Trackmania-AI-style ghost montages composited from real recorded clips.
+* **Alternatives:** Keep video/montage work solely on the existing research worker models (`nid-eng` / `gemini-helium`).
+* **Why:** Ruggero explicitly authorized `gpt-6.3-astra` for visual/demo deliverables while keeping core research and training on current models.
+* **Scope & guardrails (unchanged):**
+  * **Allowed:** real-footage `:88` recorder, clip metadata/pipeline, and ghost montages built from real clips.
+  * **Excluded:** core research, RL training, reward/env design, protocol audits, and training-loop changes stay on current models.
+  * **Integrity rules:** real game footage and real game assets only — no redrawn figures or fake UIs; `nid-crit` must review before anything touches the live run; preserve `league/*.py` / `config_hash` unless explicitly approved.
+* **Decided by:** Ruggero (recorded by orchestrator).
+* **Change if:** Ruggero revokes or widens model authorization for other tasks.
