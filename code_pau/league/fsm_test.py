@@ -79,12 +79,21 @@ class FsmTest(unittest.TestCase):
         rec = fsm.decode_record(make_rec(140000, 244, spr=659), 0x18e0000)
         self.assertTrue(fsm.sane(rec))
 
-        # IDs above the widened cap (1_000_000) and NaN are rejected; >200000 live IDs accepted
+        # IDs up to ID_MAX (100_000_000) accepted (including >1_000_000 after long GameMaker uptime); float bit-patterns (~1.0e9) and NaN rejected
         self.assertTrue(fsm.sane(dict(rec, id=200996)))
-        bad_id = dict(rec, id=1_500_000)
+        self.assertTrue(fsm.sane(dict(rec, id=1_000_282)))
+        bad_id = dict(rec, id=1_061_486_592)
         bad_nan = dict(rec, x=float("nan"))
         self.assertFalse(fsm.sane(bad_id))
         self.assertFalse(fsm.sane(bad_nan))
+
+        ft_hi = fsm.Fighters(pid=99)
+        ft_hi.pin(1, 0x1d876c00, 1_000_282, 155)
+        ft_hi.pin(2, 0x1d8a4200, 1_000_279, 244)
+        r_hi = {0x1d876c00: make_rec(1_000_282, 155, 512, 1.0), 0x1d8a4200: make_rec(1_000_279, 244, 659, -1.0)}
+        st_hi = ft_hi.read(mem_many_fn=lambda _p, reqs: [r_hi[a] for a, _sz, _t in reqs])
+        self.assertTrue(st_hi[1]["ok"] and st_hi[1]["alive"] and st_hi[1]["id_ok"])
+        self.assertTrue(st_hi[2]["ok"] and st_hi[2]["alive"] and st_hi[2]["id_ok"])
 
         # Dynamic end-room + 0-flicker + forfeit
         self.assertEqual(fsm.has_ended([29, 30, 31, 32, 0, 20], {32: 1, 26: 2}), 1)

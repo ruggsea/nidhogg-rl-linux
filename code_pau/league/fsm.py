@@ -9,7 +9,7 @@ learner code. Resolves `3835740` / `2903709`:
     (`__Setup`) and `None` flickers.
   * `Fighters`: pins `(addr, id, type_word)` per slot (never assumes `{1: 155, 2: 244}` or drops
     jumpers via one-shot `FLOOR`), batches reads with `n.memory_many`, enforces `sane()` with
-    `ID_MIN..ID_MAX = 90000..1000000` (shared with `tools/identity.py`; widened from 200000 after live IDs reached 200996 on 2026-12-16), and checks `+0xB4/+0xB8`
+    `ID_MIN..ID_MAX = 90000..100000000` (shared with `tools/identity.py`; widened from 1000000 after live IDs reached 1000282 on 2026-12-19), and checks `+0xB4/+0xB8`
     and `+0x04` (`0x6FFF` live vs `0` destroyed).
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ import nidlinux as n
 import nidstate as s
 
 REC = 0x200
-ID_MIN, ID_MAX = 90000, 1000000
+ID_MIN, ID_MAX = 90000, 100000000
 X_MAX, Y_MAX = 1943.0, 260.0
 LIVE_DW1 = 0x6FFF
 

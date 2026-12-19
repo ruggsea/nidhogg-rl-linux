@@ -773,6 +773,19 @@ class ResetTest(unittest.TestCase):
         self.assertGreaterEqual(env_stuck.esc_t, 0.80)
         self.assertLessEqual(env_stuck.esc_t, 0.95)
 
+    def test_post_reset_missing_fighters_with_slow_census_reports_presence_not_escape_6s(self):
+        class _SlowCensusAfterResetEnv(MockResetEnv):
+            def read_fighters(self, expected_type_of):
+                self._last_recs_n = 4
+                self.t += 7.0
+                return {}
+
+        env = _SlowCensusAfterResetEnv("off_center")
+        with self.assertRaises(reset.ResetError) as cm:
+            reset.ResetSession(env, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=30.0)
+        self.assertIn("fighter_presence_not_1_1", str(cm.exception))
+        self.assertNotIn("escape_used_but_not_paused_6s", str(cm.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

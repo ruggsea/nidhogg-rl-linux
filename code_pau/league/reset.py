@@ -230,7 +230,7 @@ class ResetSession:
             if key != stuck_key: stuck_key, stuck_since = key, now
             if not (rm == 29 and log_seen) and key == stuck_key and now - stuck_since > 4.0:
                 self.env._escape_used = escape_used; last_reasons = ["no_progress_4s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
-            if escape_used and rm in fsm.ARENA_ROOMS and not paused:
+            if escape_used and rm in fsm.ARENA_ROOMS and not paused and not (rm == 29 and log_seen):
                 nopause_since = nopause_since if nopause_since is not None else now
                 if now - nopause_since > 6.0: self.env._escape_used = escape_used; last_reasons = ["escape_used_but_not_paused_6s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
             else: nopause_since = None
