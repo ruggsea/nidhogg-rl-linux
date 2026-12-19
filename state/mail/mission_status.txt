@@ -1,11 +1,11 @@
-updated=2026-12-19T01:08Z
+updated=2026-12-19T01:20Z
 goal=nid-league self-play RL on real Nidhogg (pippi :88 inst/0, PLAN_SELFPLAY.md + DECISIONS.md e5b0d2f/1a030a4)
-stage=S3-v8 IMPLEMENTED & VERIFIED (180ca87, config c11df765...), awaiting nid-crit pre-launch audit; s3_v7/ (valid=42) preserved untouched; fresh results/s3_v8/ not yet launched
+stage=S3-v8 CLEARED TO LAUNCH (2026-12-19T01:20Z, 180ca87/c9061c5 ACCEPTED, config c11df765...); s3_v7/ (valid=42) preserved untouched; launch fresh results/s3_v8/ from 0
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2); S1 (ea6c605/s1_reset: 50/50 across 10x5 states, med 9.322s, p90 13.860s, 0 manual, 50/50 {897.0,1023.0}, 5/5+7/7 faults rc=2); S2 (s2_v8/e54dd99: 50/50 matches 15 win/1 loss/34 timeout, all 7 gates true PASS, blind/event 50/50 decided_n=16, false_live=0, streams 57532 each identical=0, anchors 12 0.24, control aborted, exit rc=0; --reuse rc=0 6/6 --fault rc=2)
 i1_i4=legacy I1-I4 hold superseded for nid-league by S-1..S4 gates in DECISIONS.md (e5b0d2f); PLAN.md/state/plan.json 02/03 remain open pending S3 live run
 farm=pippi ~/nf-p/pau86/results/s3_v7 preserved (valid=42); no s3_v8 dir; no trainer running; game pid 19895 clean in rm29 (max=255, pause=False, live reset ok 8.472s at id=1000282/1000279 -> 1000425/1000422); VNC tunnel below
 tests=local 154/154 OK (12.787s), pippi 154/154 OK (30.457s), 14/14 health (0.011s), S2_REUSE_RC=0 (PASS=true), <=300L all 8 league/*.py (Mac==pippi 40 sha256s), pre-fix 37 tests failures=2; s3_v7 1..42: 0W/0L/42T, 50/50 anchors (21/21), kr 1.480 (2.57/1.74), rooms 1.405 net +0.452, q_mean -0.078..-0.014, q_t20 -0.346..-0.952, loss 0.00385->0.00046, disc_r=0.0, skips 2.01%, alarms=0
 pre_s2_checks=repin n=1 all_facing_post_ok=true max_repin_ms=7.86; probes2_v2 ledges rm27/28/30/31 all reached, amended false_flips_new_ge400=0 all (old rm27=1 reported), same_colour_intrusion_ge150=0, owner_mismatch=0, both-side jumps >0; probes2_v2 valid while probe code unchanged
-next=nid-crit audits 180ca87 + S3-v8 registration (DECISIONS.md); after sign-off launch fresh ~/nf-p/pau86/results/s3_v8/ from 0 (--git-commit 180ca87)
+next=nid-engineer launches fresh ~/nf-p/pau86/results/s3_v8/ from 0 (--git-commit 180ca87, exit log outside --out); early-check first 3 matches, then monitor valid_n=100/200/250/300
 s3_design=state/mail/engineer.md 2026-12-15T18:44Z; six pre-code rulings written DECISIONS.md 2026-12-16T23:44Z; S3 code may start, live run waits on audit + baseline grade
-read_next=engineer.md 2026-12-19T01:08Z + DECISIONS.md 2026-12-19 (S3-v8 implementation, live id>1M reset, & registration c11df765...); diagnostic dirs pippi:~/nf-p/pau86/results/{s3..s3_v7}/ (PASS=False, partial=True)
+read_next=critic.md 2026-12-19T01:20Z + DECISIONS.md 2026-12-19T01:20Z (S3-v8 audit & launch sign-off); diagnostic dirs pippi:~/nf-p/pau86/results/{s3..s3_v7}/ (PASS=False, partial=True)
