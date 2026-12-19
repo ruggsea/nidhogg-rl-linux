@@ -41,6 +41,97 @@ class SlotsTest(unittest.TestCase):
         self.assertAlmostEqual(disc_sum, 0.0, places=9)
         self.assertAlmostEqual(slots.pbrs_room_reward(32, 32, 1, done=True, gamma=gamma), -0.45, places=9)
 
+    def test_cont_trunc_pbrs_c0_clamping_timeout_and_1d_sanity(self):
+        import math, numpy as np
+        from league import league
+        # C0 doorway continuity for both dir=+1 and dir=-1
+        for rm_a, rm_b in ((29, 30), (30, 31), (31, 32)):
+            self.assertAlmostEqual(league.potential_cont(rm_a, 1.0, 1), league.potential_cont(rm_b, 0.0, 1), places=12)
+        for rm_a, rm_b in ((29, 28), (28, 27), (27, 26)):
+            self.assertAlmostEqual(league.potential_cont(rm_a, 1.0, -1), league.potential_cont(rm_b, 0.0, -1), places=12)
+        # Clamping, bounds, room 33, terminal vs timeout truncation
+        self.assertEqual(league.potential_cont(32, 1.5, 1), league.potential_cont(32, 1.0, 1))
+        self.assertEqual(league.potential_cont(26, -0.5, 1), league.potential_cont(26, 0.0, 1))
+        self.assertAlmostEqual(league.potential_cont(32, 1.0, 1), 0.525, places=12)
+        self.assertAlmostEqual(league.potential_cont(26, 0.0, 1), -0.525, places=12)
+        self.assertEqual(league.potential_cont(33, 0.8, 1), 0.0)
+        self.assertEqual(league.potential_cont(30, 0.9, 1, done=True, outcome="win"), 0.0)
+        self.assertEqual(league.potential_cont(30, 0.9, 1, done=True, outcome="loss"), 0.0)
+        self.assertEqual(league.potential_cont(30, 0.9, 1, done=True, outcome="aborted"), 0.0)
+        self.assertAlmostEqual(league.potential_cont(30, 0.9, 1, done=True, outcome="timeout"),
+                               league.potential_cont(30, 0.9, 1), places=12)
+        g = 0.999
+        # Timeout at rm=30 must not suffer a -0.15/-0.223 cliff and must beat timeout at rm=29
+        r_to30 = league.pbrs_cont_reward(30, 0.5, 30, 0.5, 1, done=True, outcome="timeout", gamma=g)
+        self.assertGreater(r_to30, -0.01)
+        self.assertLess(slots.pbrs_room_reward(30, 20, 1, done=True, gamma=g), -0.14)
+        for path, out in (
+            ([(29, 0.53), (30, 0.2), (31, 0.6), (32, 0.95)], "win"),
+            ([(29, 0.53), (28, 0.8), (27, 0.3), (26, 0.05)], "loss"),
+            ([(29, 0.53), (29, 0.6), (29, 0.5)], "timeout"),
+            ([(29, 0.53), (30, 0.2), (30, 0.7)], "timeout"),
+        ):
+            ds = 0.0
+            for t in range(len(path) - 1):
+                (ra, pa), (rb, pb) = path[t], path[t + 1]
+                d = t == len(path) - 2
+                ds += (g ** t) * league.pbrs_cont_reward(ra, pa, rb, pb, 1, done=d, outcome=(out if d else None), gamma=g)
+            p0 = league.potential_cont(path[0][0], path[0][1], 1)
+            pT = league.potential_cont(path[-1][0], path[-1][1], 1, done=True, outcome=out)
+            self.assertAlmostEqual(ds, (g ** (len(path) - 1)) * pT - p0, places=12)
+        # 1D corridor sanity: s3_v9 (room_zero, g=0.995, k=0.05) fails; S3-v10 (cont_trunc, g=0.999, k=0.0) passes >= 2 sigma
+        rng = np.random.default_rng(42)
+        def sim(pol):
+            eps = []
+            for _ in range(200):
+                d, x, ar, tr, out = 0, 0.5, 1, [], "timeout"
+                for t in range(1350):
+                    k, p = 0, rng.random()
+                    if pol == "scripted":
+                        dx = (0.008 if ar == 1 else -0.003) + rng.normal(0, 0.004)
+                        if p < 0.0035: k, ar = 1, 1
+                        elif p < 0.0060: k, ar = -1, -1
+                    elif pol == "random":
+                        dx = rng.normal(0, 0.008)
+                        if p < 0.0015: k, ar = 1, 1
+                        elif p < 0.0030: k, ar = -1, -1
+                    else:
+                        dx = -0.01 * (x - 0.5) - 0.05 * d + rng.normal(0, 0.003)
+                        if p < 0.011: k, ar = 1, 1
+                        elif p < 0.012: k, ar = -1, -1
+                    nx, nd, done = x + dx, d, False
+                    if nx >= 1.0:
+                        if d == 3: out, done, nx = "win", True, 1.0
+                        else: nd, nx = d + 1, 0.0
+                    elif nx <= 0.0:
+                        if d == -3: out, done, nx = "loss", True, 0.0
+                        else: nd, nx = d - 1, 1.0
+                    if t == 1349 and not done: out, done = "timeout", True
+                    tr.append((d, x, nd, nx, k, done, out)); d, x = nd, nx
+                    if done: break
+                eps.append(tr)
+            return eps
+        data = {p: sim(p) for p in ("scripted", "random", "farmer")}
+        def zscores(kind, gamma, rk):
+            vals = {}
+            for p, eps in data.items():
+                gs = []
+                for tr in eps:
+                    G = 0.0
+                    for t, (d, x, nd, nx, k, done, out) in enumerate(tr):
+                        rr = (league.pbrs_cont_reward(29 + d, x, 29 + nd, nx, 1, done=done, outcome=out, gamma=gamma)
+                              if kind == "cont_trunc" else slots.pbrs_room_reward(29 + d, 20 if done else 29 + nd, 1, done=done, gamma=gamma))
+                        rt = (1.0 if out == "win" else -1.0) if done else 0.0
+                        G += (gamma ** t) * (rr + rk * k + rt)
+                    gs.append(G)
+                vals[p] = np.array(gs)
+            def z(a, b): return float((a.mean() - b.mean()) / math.sqrt(0.5 * (a.var(ddof=1) + b.var(ddof=1))))
+            return z(vals["scripted"], vals["random"]), z(vals["scripted"], vals["farmer"])
+        z_old_sr, z_old_sf = zscores("room_zero", 0.995, 0.05)
+        z_new_sr, z_new_sf = zscores("cont_trunc", 0.999, 0.0)
+        self.assertLess(z_old_sr, 2.0); self.assertLess(z_old_sf, 0.0)
+        self.assertGreaterEqual(z_new_sr, 2.0); self.assertGreaterEqual(z_new_sf, 2.0)
+
     def test_action_keys_canonical_mapping(self):
         self.assertEqual(slots.action_keys(1, "advance", 1), (("d",), ()))
         self.assertEqual(slots.action_keys(1, "advance", -1), (("a",), ()))

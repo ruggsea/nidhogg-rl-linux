@@ -101,10 +101,14 @@ class RollTest(unittest.TestCase):
             )
             self.assertEqual(rec["outcome"], want_out, cases)
             self.assertEqual(rec["net_rooms"], want_net_r)
-            self.assertAlmostEqual(rec["disc_room_sum"], 0.0, places=8)
+            g = agent.DEFAULT_GAMMA
+            want_ds = (g ** rec["steps"]) * rec["phi_T"] - rec["phi_0"]
+            self.assertAlmostEqual(rec["disc_room_sum"], want_ds, places=6)
+            self.assertAlmostEqual(rec["disc_room_err"], 0.0, places=6)
+            self.assertEqual(rec["phi_T"], 0.0) if want_out != "timeout" else self.assertGreater(abs(rec["phi_T"]), 0.0)
             self.assertGreater(len(env.sent_batches), 0)
             self.assertEqual(disp.held, {1: set(), 2: set()})
-            self.assertAlmostEqual(rec["return_total"], want_rt, places=2)
+            self.assertAlmostEqual(rec["return_total"], want_rt + rec["phi_T"] - rec["phi_0"], places=2)
 
     def test_idchange_kill_attribution_and_mutual_kill_arrow(self):
         # Learner=slot 1 (mirror=True), opp=slot 2.
@@ -129,7 +133,10 @@ class RollTest(unittest.TestCase):
         self.assertEqual(rec["kills_ours"], 2)
         self.assertEqual(rec["kills_theirs"], 2)
         self.assertEqual(rec["room_transitions"], 3)
-        self.assertAlmostEqual(rec["disc_room_sum"], 0.0, places=8)
+        g = agent.DEFAULT_GAMMA
+        self.assertAlmostEqual(rec["disc_room_sum"], (g ** rec["steps"]) * rec["phi_T"] - rec["phi_0"], places=6)
+        self.assertAlmostEqual(rec["disc_room_err"], 0.0, places=6)
+        self.assertEqual(roll.R_KILL, 0.0)
         self.assertEqual(len(buf), rec["steps"])
         # Check step 1 saw arrow_owner == 1 (+1.0 at obs[7]) and step 2 saw arrow_owner == 2 (-1.0)
         self.assertEqual(float(buf.obs[1, 7]), 1.0)
@@ -175,32 +182,40 @@ class RollTest(unittest.TestCase):
         # Step 1 is the respawn step: them_face (obs[5]) must be refreshed (-1.0 * dir(+1) = -1.0), never 0.0
         self.assertEqual(float(buf.obs[1, 5]), -1.0)
 
-    def test_run_match_rebinds_after_two_dropped_reads_and_counts_kill(self):
+    def test_run_match_rebinds_after_twenty_dropped_reads_not_two(self):
         class _DropEnv(MockMatchEnv):
-            def __init__(self, *a, **kw):
+            def __init__(self, *a, drop_steps=20, **kw):
                 super().__init__(*a, **kw)
-                self.rebind_calls = []
+                self.rebind_calls, self.drop_steps = [], drop_steps
             def read_fighters(self, bindings=None):
                 st = super().read_fighters(bindings)
-                if self.step in (1, 2) and self.ids[2] == 100102:
+                if 1 <= self.step <= self.drop_steps and self.ids[2] == 100102:
                     st[2]["rec"] = None
                 return st
             def rebind(self, slot, bindings):
-                self.rebind_calls.append(slot)
+                self.rebind_calls.append((self.step, slot))
                 self.ids[slot] += 1
                 return super().read_fighters(bindings)[slot]["rec"]
-        env = _DropEnv(script=[{"room": 29}, {"room": 30}, {"room": 31}, {"room": 32}, {"room": 20}])
-        disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env.sent_batches.append(list(cmds)))
-        rec = roll.run_match(
-            env, _StubResetSess(env), disp, episode_id=12, learner=agent.DoubleDQN(seed=2),
-            opp=league.Opponent(opp_id="scripted_anchor", kind="scripted", is_anchor=True),
-            rng=random.Random(2), mirror=True, train=False, step_hz=15.0,
-        )
-        self.assertEqual(env.rebind_calls, [2])
-        self.assertEqual(rec["kills_ours"], 1)
-        self.assertEqual(rec["read_drops"], 2)
-        self.assertIn("rebind_ms", rec)
-        self.assertGreaterEqual(rec["rebind_ms"], 0.0)
+        self.assertEqual(roll.REBIND_MISSES, (20, 45, 75))
+        # Short 2-tick respawn drop must NOT trigger rebind (avoids heap scan stall)
+        env2 = _DropEnv(drop_steps=2, script=[{"room": 29}] * 4 + [{"room": 30}, {"room": 31}, {"room": 32}, {"room": 20}])
+        disp2 = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env2.sent_batches.append(list(cmds)))
+        rec2 = roll.run_match(env2, _StubResetSess(env2), disp2, episode_id=12, learner=agent.DoubleDQN(seed=2),
+                              opp=league.Opponent(opp_id="scripted_anchor", kind="scripted", is_anchor=True),
+                              rng=random.Random(2), mirror=True, train=False, step_hz=15.0)
+        self.assertEqual(env2.rebind_calls, [])
+        self.assertEqual(rec2["read_drops"], 2)
+        # Sustained 20-tick drop MUST trigger rebind at miss 20 and detect the kill
+        env20 = _DropEnv(drop_steps=25, script=[{"room": 29}] * 25 + [{"room": 30}, {"room": 31}, {"room": 32}, {"room": 20}])
+        disp20 = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env20.sent_batches.append(list(cmds)))
+        rec20 = roll.run_match(env20, _StubResetSess(env20), disp20, episode_id=13, learner=agent.DoubleDQN(seed=2),
+                               opp=league.Opponent(opp_id="scripted_anchor", kind="scripted", is_anchor=True),
+                               rng=random.Random(2), mirror=True, train=False, step_hz=15.0)
+        self.assertEqual(env20.rebind_calls, [(20, 2)])
+        self.assertEqual(rec20["kills_ours"], 1)
+        self.assertEqual(rec20["read_drops"], 20)
+        self.assertIn("rebind_ms", rec20)
+        self.assertGreaterEqual(rec20["rebind_ms"], 0.0)
 
     def test_live_match_env_rebind_recovers_invalid_pinned_record(self):
         from tools import identity as ident

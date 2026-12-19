@@ -9,7 +9,7 @@ os.environ.setdefault("NIDFARM", os.path.expanduser("~/nf-p/pau86"))
 os.environ.setdefault("NID_DISPLAY_BASE", "88")
 from league import agent, fsm, league, metrics, reset, slots
 
-R_KILL, R_WIN, R_LOSS, R_TIMEOUT = 0.05, 1.0, -1.0, -1.0
+R_KILL, R_WIN, R_LOSS, R_TIMEOUT, REBIND_MISSES = 0.0, 1.0, -1.0, -1.0, (20, 45, 75)
 T_MAX, STEP_HZ = agent.T_MAX, 15.0
 
 
@@ -27,8 +27,7 @@ class LiveMatchEnv:
     def now(self): return time.monotonic()
     def sleep(self, sec): time.sleep(sec)
     def read_room(self, prev=None): return fsm.which_room(self.iid, prev=prev)
-    def close(self):
-        if self.fs is not None and hasattr(self.fs, "close"): self.fs.close()
+    def close(self): self.fs.close() if (self.fs is not None and hasattr(self.fs, "close")) else None
 
     def read_arrow_owner(self):
         res = self.fs.arrow_and_dir() if (self.fs is not None and hasattr(self.fs, "arrow_and_dir")) else None
@@ -86,8 +85,8 @@ class LiveMatchEnv:
 
 
 def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=None,
-              replay=None, rng=None, mirror=False, train=True, eps=0.10,
-              t_max=T_MAX, step_hz=STEP_HZ, gamma=agent.DEFAULT_GAMMA, batch_size=64, tick_fn=None):
+              replay=None, rng=None, mirror=False, train=True, eps=0.10, t_max=T_MAX,
+              step_hz=STEP_HZ, gamma=agent.DEFAULT_GAMMA, batch_size=64, tick_fn=None, r_kill=R_KILL, pbrs="cont_trunc"):
     """Run one full Nidhogg match from verified rCastleCenter reset to end room or timeout."""
     r = rng if rng is not None else random
     learner_slot, opp_slot = slots.choose_slots(rng=r, mirror=mirror)
@@ -97,16 +96,14 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
     f0 = env.read_fighters(bindings)
     if not all(sl in f0 and f0[sl].get("rec") is not None for sl in (1, 2)):
         dispatcher.release_all()
-        return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor), "learner_slot": int(learner_slot), "outcome": "aborted", "kills_ours": 0,
-                "kills_theirs": 0, "room_transitions": 0, "net_rooms": 0, "duration_s": 0.0,
-                "steps": 0, "read_drops": 1, "rebind_ms": 0.0, "return_total": 0.0, "disc_room_sum": 0.0, "mean_loss": None, "room_seq": []}
+        return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor), "learner_slot": int(learner_slot), "outcome": "aborted", "kills_ours": 0, "kills_theirs": 0, "room_transitions": 0, "net_rooms": 0, "duration_s": 0.0, "steps": 0, "read_drops": 1, "rebind_ms": 0.0, "return_total": 0.0, "disc_room_sum": 0.0, "phi_0": 0.0, "phi_T": 0.0, "disc_room_err": 0.0, "mean_loss": None, "room_seq": []}
 
     last_ids = {sl: f0[sl]["rec"]["id"] for sl in (1, 2)}
     last_recs = {sl: f0[sl]["rec"] for sl in (1, 2)}
     t0, step_dt, cur_room, room_seq, arrow_owner = env.now(), 1.0 / float(step_hz), 29, [29], 0
     kills_ours = kills_theirs = room_transitions = read_drops = step_idx = 0; rebind_ms = 0.0
     misses = {1: 0, 2: 0}
-    me_hist, opp_hist, ep_trans, losses, prev, return_total, disc_room_sum = [], [], [], [], None, 0.0, 0.0
+    me_hist, opp_hist, ep_trans, losses, prev, return_total, disc_room_sum, phi_0, phi_t = [], [], [], [], None, 0.0, 0.0, None, 0.0
 
     while True:
         t_step = env.now()
@@ -118,7 +115,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
             if rec is None:
                 read_drops += 1
                 misses[sl] += 1
-                if misses[sl] in (2, 15, 45) and hasattr(env, "rebind"):
+                if misses[sl] in REBIND_MISSES and hasattr(env, "rebind"):
                     t_rb = time.perf_counter(); rec = env.rebind(sl, bindings); rebind_ms += (time.perf_counter() - t_rb) * 1000.0
                     if rec is not None: misses[sl] = 0
             else: misses[sl] = 0
@@ -134,9 +131,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         elif died[learner_slot] and not died[opp_slot]: arrow_owner = opp_slot
         elif (died[learner_slot] and died[opp_slot]) or (arrow_owner == 0 and hud_arrow in (1, 2)): arrow_owner = hud_arrow
         if rm != cur_room and rm in fsm.ARENA_ROOMS:
-            room_transitions += 1
-            cur_room = rm
-            room_seq.append(rm)
+            room_transitions += 1; cur_room = rm; room_seq.append(rm)
         winner = fsm.has_ended(room_seq + ([20] if rm == 20 else []), end_room_slot)
         if rm == 20 and winner in (1, 2): done, outcome = True, ("win" if winner == learner_slot else "loss")
         elif rm == 20: done, outcome = True, "aborted"
@@ -146,11 +141,15 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         t_rem = max(0.0, t_max - elapsed)
         obs_me = agent.obs_vector(learner_slot, dir_of[learner_slot], last_recs[learner_slot],
                                   last_recs[opp_slot], cur_room, arrow_owner=arrow_owner, t_remaining=t_rem, t_max=t_max)
+        if phi_0 is None:
+            phi_0 = league.potential_cont(cur_room, float(obs_me[2]), dir_of[learner_slot]) if pbrs == "cont_trunc" else slots.potential(cur_room, dir_of[learner_slot])
         if prev is not None:
-            r_room = slots.pbrs_room_reward(prev["room"], 20 if done else cur_room, dir_of[learner_slot], done=done, gamma=gamma)
+            rn = cur_room if outcome == "timeout" else (20 if done else cur_room)
+            r_room = (league.pbrs_cont_reward(prev["room"], float(prev["obs"][2]), rn, float(obs_me[2]), dir_of[learner_slot], done=done, outcome=outcome, gamma=gamma)
+                      if pbrs == "cont_trunc" else slots.pbrs_room_reward(prev["room"], 20 if done else cur_room, dir_of[learner_slot], done=done, gamma=gamma))
+            if done: phi_t = (league.potential_cont(rn, float(obs_me[2]), dir_of[learner_slot], done=True, outcome=outcome) if pbrs == "cont_trunc" else 0.0)
             r_t = (R_WIN if outcome == "win" else R_LOSS if outcome == "loss" else R_TIMEOUT if outcome == "timeout" else 0.0) if done else 0.0
-            reward = r_room + R_KILL * float(d_ours - d_theirs) + r_t
-            return_total += reward
+            reward = r_room + float(r_kill) * float(d_ours - d_theirs) + r_t; return_total += reward
             disc_room_sum += (gamma ** prev["step_idx"]) * r_room
             if train and replay is not None and outcome != "aborted":
                 ep_trans.append((episode_id, prev["step_idx"], prev["room"], prev["obs"], prev["action"], reward, obs_me, done, learner_slot, opp.opp_id))
@@ -176,13 +175,13 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         rem = deadline - env.now()
         if rem > 0.0: env.sleep(rem)
 
-    return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor),
-            "learner_slot": int(learner_slot), "dir_of": {str(k): int(v) for k, v in dir_of.items()}, "outcome": outcome,
-            "kills_ours": int(kills_ours), "kills_theirs": int(kills_theirs), "room_transitions": int(room_transitions),
-            "net_rooms": int(slots.arena_d(room_seq[-1], dir_of[learner_slot])), "duration_s": round(float(env.now() - t0), 3),
-            "steps": int(step_idx), "read_drops": int(read_drops), "rebind_ms": round(float(rebind_ms), 3), "return_total": round(float(return_total), 6),
-            "disc_room_sum": round(float(disc_room_sum), 9), "mean_loss": round(float(sum(losses) / len(losses)), 6) if losses else None,
-            "room_seq": list(room_seq)}
+    p0 = float(phi_0 or 0.0); err = float(disc_room_sum - ((gamma ** step_idx) * phi_t - p0))
+    return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor), "learner_slot": int(learner_slot),
+            "dir_of": {str(k): int(v) for k, v in dir_of.items()}, "outcome": outcome, "kills_ours": int(kills_ours), "kills_theirs": int(kills_theirs),
+            "room_transitions": int(room_transitions), "net_rooms": int(slots.arena_d(room_seq[-1], dir_of[learner_slot])),
+            "duration_s": round(float(env.now() - t0), 3), "steps": int(step_idx), "read_drops": int(read_drops), "rebind_ms": round(float(rebind_ms), 3),
+            "return_total": round(float(return_total), 6), "disc_room_sum": round(float(disc_room_sum), 9), "phi_0": round(p0, 9), "phi_T": round(float(phi_t), 9),
+            "disc_room_err": round(err, 9), "mean_loss": round(float(sum(losses) / len(losses)), 6) if losses else None, "room_seq": list(room_seq)}
 
 
 class LeagueRunner:

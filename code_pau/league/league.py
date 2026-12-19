@@ -21,7 +21,26 @@ import random
 from dataclasses import asdict, dataclass
 
 PFSP_FLOOR = 0.05
+from league import slots as _slots
+
 DEFAULT_ANCHOR_SHARE = 0.25
+
+
+def potential_cont(room_idx, me_pos, dir_val, done=False, outcome=None):
+    """Bounded C0 intra-room PBRS potential; Phi(timeout)=Phi(s_T), Phi(win/loss/aborted)=0.0."""
+    if done and outcome != "timeout":
+        return 0.0
+    if room_idx not in _slots.ROOM_BASE_D or room_idx == 33:
+        return 0.0
+    p = max(0.0, min(1.0, float(me_pos)))
+    return 0.15 * (float(_slots.arena_d(room_idx, dir_val)) + (p - 0.5))
+
+
+def pbrs_cont_reward(room_prev, pos_prev, room_next, pos_next, dir_val, done=False, outcome=None, gamma=0.999):
+    """Compute gamma * Phi_cont(s') - Phi_cont(s); preserves potential on timeout truncation."""
+    phi_p = potential_cont(room_prev, pos_prev, dir_val, done=False)
+    phi_n = potential_cont(room_next, pos_next, dir_val, done=done, outcome=outcome)
+    return gamma * phi_n - phi_p
 EVAL_MATCHES = 20
 EVICT_WIN_MIN = 19
 REJECT_WIN_MAX = 1

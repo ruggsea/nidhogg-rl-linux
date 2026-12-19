@@ -564,17 +564,19 @@ class TrainTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             bp = make_baseline(os.path.join(td, "base")); tr, _ = make_trainer(td, target=1, baseline=bp)
             cfg = json.load(open(os.path.join(tr.out, "run_config.json")))
-            self.assertEqual(cfg["gamma"], 0.995); self.assertEqual(cfg["n_step"], 15)
+            self.assertEqual(cfg["gamma"], 0.999); self.assertEqual(cfg["n_step"], 15)
+            self.assertEqual(cfg["r_kill"], 0.0); self.assertEqual(cfg["pbrs"], "cont_trunc")
+            self.assertEqual(cfg["rebind_misses"], [20, 45, 75])
             self.assertEqual(cfg["network"]["lr"], 1e-4); self.assertEqual(cfg["network"]["target_sync_every"], 5000)
             self.assertEqual(cfg["replay_sampling"], {"kind": "uniform", "batch_size": 64, "n_step": 15})
             self.assertEqual(cfg["alarms"]["early_timeout_threshold"], 0.85)
             self.assertEqual(cfg["anchor_alternation"], True)
-            self.assertEqual((tr.learner.gamma, tr.learner.n_step, tr.learner.lr, tr.learner.target_sync_every), (0.995, 15, 1e-4, 5000))
-            exp = agent.DoubleDQN(seed=0, lr=1e-4, target_sync_every=5000, gamma=0.995, n_step=15)
+            self.assertEqual((tr.learner.gamma, tr.learner.n_step, tr.learner.lr, tr.learner.target_sync_every), (0.999, 15, 1e-4, 5000))
+            exp = agent.DoubleDQN(seed=0, lr=1e-4, target_sync_every=5000, gamma=0.999, n_step=15)
             self.assertEqual(cfg["initial_learner_sha256"], agent.learner_hash(exp))
             self.assertNotEqual(cfg["initial_learner_sha256"], agent.learner_hash(agent.DoubleDQN(seed=0)))
             tr2, _ = make_trainer(td, target=1, baseline=bp)
-            self.assertEqual((tr2.learner.gamma, tr2.learner.n_step, tr2.learner.lr, tr2.learner.target_sync_every), (0.995, 15, 1e-4, 5000))
+            self.assertEqual((tr2.learner.gamma, tr2.learner.n_step, tr2.learner.lr, tr2.learner.target_sync_every), (0.999, 15, 1e-4, 5000))
 
     def test_early_check_valid100_divergence_entropy_and_alarm(self):
         with tempfile.TemporaryDirectory() as td:
@@ -857,13 +859,15 @@ class TrainTest(unittest.TestCase):
             rec3 = metrics.summarize_run(tr.out)
             self.assertFalse(rec3["gates"]["run_integrity"]); self.assertFalse(rec3["PASS"])
 
-    def test_pbrs_telescopes_at_cfg_gamma_0995(self):
+    def test_pbrs_telescopes_at_cfg_gamma_0999_cont_trunc(self):
         with tempfile.TemporaryDirectory() as td:
             bp = make_baseline(os.path.join(td, "base"))
             env = FakeEnv(script=[{"room": 30}, {"room": 31}, {"room": 32}, {"room": 20}])
             tr, _ = make_trainer(td, target=1, baseline=bp, env=env)
             tr._match_once()
-            self.assertAlmostEqual(tr.matches[0]["disc_room_sum"], 0.0, places=9)
+            m = tr.matches[0]; g = 0.999
+            self.assertAlmostEqual(m["disc_room_sum"], (g ** m["steps"]) * m["phi_T"] - m["phi_0"], places=6)
+            self.assertAlmostEqual(m["disc_room_err"], 0.0, places=6)
 
     def test_nstep15_transitions_rebuild_parity(self):
         with tempfile.TemporaryDirectory() as td:

@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse, hashlib, json, os, random, shutil, time
 import numpy as np
 from league import agent, league, metrics, reset, roll, slots
-SCHEMA = 1; T_MAX, STEP_HZ, GAMMA, N_STEP = roll.T_MAX, roll.STEP_HZ, 0.995, 15
+SCHEMA = 1; T_MAX, STEP_HZ, GAMMA, N_STEP, R_KILL, PBRS = roll.T_MAX, roll.STEP_HZ, 0.999, 15, 0.0, "cont_trunc"
 BATCH, REPLAY_CAP, TARGET_SYNC, SNAPSHOT_EVERY, K_EVAL, LR = 64, 300000, 5000, 250, league.EVAL_MATCHES, 1e-4
 ANCHOR_SHARE, PFSP_FLOOR, EST_WARMUP, SLACK_MARGIN, SEED, N_BOOT = league.DEFAULT_ANCHOR_SHARE, league.PFSP_FLOOR, 50.0, 2.0, 0, 10000
 WARMUP_WINDOWS, EARLY_TIMEOUT_THRESHOLD, TIMEOUT_THRESHOLD = 2, 0.85, 0.30
@@ -20,7 +20,7 @@ def make_learner(cfg):
     n = cfg["network"]; return agent.DoubleDQN(obs_dim=cfg["obs_dim"], k=cfg["k"], n_actions=cfg["actions"], hidden=tuple(n["hidden"]), gamma=cfg["gamma"], lr=n["lr"], target_sync_every=n["target_sync_every"], grad_clip=n["grad_clip"], seed=cfg["seed"], n_step=cfg["n_step"])
 def build_config(out_dir, baseline_path, baseline_sha, baseline, git_commit, seed=SEED, matches_target=1000):
     root = os.path.dirname(__file__); anchors = {"scripted_anchor": {"kind": "scripted", "slots_sha256": baseline["anchors"]["scripted_anchor"]["slots_sha256"]}, "s2_anchor": {"kind": "snapshot", "path": baseline["anchors"]["s2_anchor"]["path"], "sha256": baseline["anchors"]["s2_anchor"]["sha256"]}}
-    cfg = {"schema_version": SCHEMA, "kind": "s3_training", "matches_target": int(matches_target), "step_hz": STEP_HZ, "T_max": T_MAX, "gamma": GAMMA, "n_step": N_STEP, "obs_dim": agent.OBS_DIM, "k": agent.DEFAULT_K, "actions": agent.N_ACTIONS, "network": {"hidden": [128, 128], "lr": LR, "grad_clip": 10.0, "batch_size": BATCH, "target_sync_every": TARGET_SYNC}, "replay_sampling": {"kind": "uniform", "batch_size": BATCH, "n_step": N_STEP}, "replay_capacity": REPLAY_CAP, "snapshot_every": SNAPSHOT_EVERY, "K_eval": K_EVAL, "anchor_share": ANCHOR_SHARE, "anchor_alternation": True, "pfsp_floor": PFSP_FLOOR, "alarms": {"window": 100, "warmup_windows": WARMUP_WINDOWS, "early_timeout_threshold": EARLY_TIMEOUT_THRESHOLD, "timeout_threshold": TIMEOUT_THRESHOLD, "alarm3_warmup_log_only": True}, "anchors": anchors, "seed": int(seed), "numpy_seed": int(seed), "git_commit": git_commit, "code_sha256": {m: metrics.file_sha256(os.path.join(root, m)) for m in MODULES}, "baseline_path": os.path.abspath(baseline_path), "baseline_sha256": baseline_sha, "initial_learner_sha256": None, "output_dir_contract": FILES + ["runner_state.json", "run_config.json", "s3_summary.json", "transitions/", "checkpoints/", "pool_s*.json"]}
+    cfg = {"schema_version": SCHEMA, "kind": "s3_training", "matches_target": int(matches_target), "step_hz": STEP_HZ, "T_max": T_MAX, "gamma": GAMMA, "n_step": N_STEP, "r_kill": R_KILL, "pbrs": PBRS, "rebind_misses": list(roll.REBIND_MISSES), "obs_dim": agent.OBS_DIM, "k": agent.DEFAULT_K, "actions": agent.N_ACTIONS, "network": {"hidden": [128, 128], "lr": LR, "grad_clip": 10.0, "batch_size": BATCH, "target_sync_every": TARGET_SYNC}, "replay_sampling": {"kind": "uniform", "batch_size": BATCH, "n_step": N_STEP}, "replay_capacity": REPLAY_CAP, "snapshot_every": SNAPSHOT_EVERY, "K_eval": K_EVAL, "anchor_share": ANCHOR_SHARE, "anchor_alternation": True, "pfsp_floor": PFSP_FLOOR, "alarms": {"window": 100, "warmup_windows": WARMUP_WINDOWS, "early_timeout_threshold": EARLY_TIMEOUT_THRESHOLD, "timeout_threshold": TIMEOUT_THRESHOLD, "alarm3_warmup_log_only": True}, "anchors": anchors, "seed": int(seed), "numpy_seed": int(seed), "git_commit": git_commit, "code_sha256": {m: metrics.file_sha256(os.path.join(root, m)) for m in MODULES}, "baseline_path": os.path.abspath(baseline_path), "baseline_sha256": baseline_sha, "initial_learner_sha256": None, "output_dir_contract": FILES + ["runner_state.json", "run_config.json", "s3_summary.json", "transitions/", "checkpoints/", "pool_s*.json"]}
     cfg["initial_learner_sha256"] = agent.learner_hash(make_learner(cfg)); cfg["config_hash"] = metrics.canonical_hash(cfg); return cfg
 class Trainer:
     """S3 training driver: 15 Hz tick training, atomic resume, alarms/consequences, summaries."""
@@ -184,7 +184,7 @@ class Trainer:
         eps = metrics.epsilon_for(self.valid_n); proxy = agent.ReplayProxy(self.replay, stratify=False); ready = len(self.replay) >= BATCH
         st = {"ticks": 0, "tick_sum": 0.0, "max_tick_ms": 0.0, "tick_overruns": 0, "train_opportunities": 0, "train_skips": 0, "train_steps": 0, "train_ms": [], "losses": [], "grad_norms": [], "est_ms": None, "slack_ms": None, "min_slack_ms": None}
         steps0 = self.learner.train_steps
-        rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, self.global_match, self.learner, opp, opp_policy=opp_pol, replay=proxy, rng=self.rng, mirror=False, train=True, eps=eps, t_max=T_MAX, step_hz=STEP_HZ, gamma=self.cfg["gamma"], batch_size=BATCH, tick_fn=self._tick_fn(st))
+        rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, self.global_match, self.learner, opp, opp_policy=opp_pol, replay=proxy, rng=self.rng, mirror=False, train=True, eps=eps, t_max=T_MAX, step_hz=STEP_HZ, gamma=self.cfg["gamma"], batch_size=BATCH, tick_fn=self._tick_fn(st), r_kill=self.cfg["r_kill"], pbrs=self.cfg["pbrs"])
         steps_end = self.learner.train_steps; row = dict(rec)
         row.update({"global_match": int(self.global_match), "eps": float(eps), "train_steps_start": int(steps0),
                     "train_steps_end": int(steps_end), "train_delta": int(steps_end - steps0),
@@ -212,7 +212,7 @@ class Trainer:
         cpath = os.path.join(self.out, "checkpoints", f"cand_{cid}.npz"); self.learner.save(cpath); wins = 0
         for i in range(K_EVAL):
             ep = 900000 + len(self.eval_rows) + 1
-            rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, ep, self.learner, prev, opp_policy=prev_pol, replay=None, rng=self.rng, mirror=False, train=False, eps=0.0, t_max=T_MAX, step_hz=STEP_HZ, gamma=self.cfg["gamma"], batch_size=BATCH)
+            rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, ep, self.learner, prev, opp_policy=prev_pol, replay=None, rng=self.rng, mirror=False, train=False, eps=0.0, t_max=T_MAX, step_hz=STEP_HZ, gamma=self.cfg["gamma"], batch_size=BATCH, r_kill=self.cfg["r_kill"], pbrs=self.cfg["pbrs"])
             row = dict(rec); row.update({"eval_type": "candidate", "candidate_id": cid, "prev_id": prev.opp_id if prev else None,
                                          "config_hash": self.cfg["config_hash"], "eps": 0.0})
             metrics.append_fsync(self.eval_path, row); self.eval_rows.append(row); wins += int(rec["outcome"] == "win")
