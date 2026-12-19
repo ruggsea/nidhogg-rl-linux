@@ -787,5 +787,90 @@ class ResetTest(unittest.TestCase):
         self.assertNotIn("escape_used_but_not_paused_6s", str(cm.exception))
 
 
+    def test_pre_escape_solid_black_wipe_waits_and_never_presses_escape_on_black(self):
+        from PIL import Image
+        base = os.path.join(os.path.dirname(reset.__file__), "fixtures")
+        arena_bright = np.array(Image.open(os.path.join(base, "arena_go_arrow_no_pause.png")).convert("RGB"))
+        black = np.zeros((200, 320, 3), dtype=np.uint8)
+
+        class _BlackWipeEnv(MockResetEnv):
+            def __init__(self, clear_after):
+                super().__init__("off_center")
+                self.room, self._log_room, self.clear_after, self.esc_times = 30, "rCastleRightA", clear_after, []
+            def read_frame(self):
+                if self.screen == "arena":
+                    return arena_bright if (self.t - 100.0) >= self.clear_after else black
+                return super().read_frame()
+            def press_key(self, keysym, hold_s=0.12):
+                if keysym == "Escape":
+                    self.esc_times.append(self.t - 100.0)
+                super().press_key(keysym, hold_s)
+
+        env_clear = _BlackWipeEnv(clear_after=1.2)
+        res = reset.ResetSession(env_clear, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=20.0)
+        self.assertTrue(res["ok"])
+        self.assertEqual(len(env_clear.esc_times), 1)
+        self.assertGreaterEqual(env_clear.esc_times[0], 1.2)
+
+        env_stuck = _BlackWipeEnv(clear_after=99.0)
+        with self.assertRaises(reset.ResetError) as cm:
+            reset.ResetSession(env_stuck, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=20.0)
+        self.assertIn("no_progress_4s", str(cm.exception))
+        self.assertEqual(len(env_stuck.esc_times), 0)
+
+    def test_escape_into_black_wipe_unpauses_once_and_recovers(self):
+        from PIL import Image
+        base = os.path.join(os.path.dirname(reset.__file__), "fixtures")
+        arena_bright = np.array(Image.open(os.path.join(base, "arena_go_arrow_no_pause.png")).convert("RGB"))
+        black = np.zeros((200, 320, 3), dtype=np.uint8)
+
+        class _RaceBlackEnv(MockResetEnv):
+            def __init__(self, stay_black_after_unpause):
+                super().__init__("off_center")
+                self.room, self._log_room = 29, "rCastleCenter"
+                self.paused_black, self.unpaused_at, self.black_start = False, None, None
+                self.stay_black_after_unpause, self.esc_times = stay_black_after_unpause, []
+            def read_frame(self):
+                if self.screen == "arena":
+                    if self.paused_black:
+                        return black
+                    if self.unpaused_at is not None and (self.t - self.unpaused_at) < self.stay_black_after_unpause:
+                        return black
+                    return arena_bright
+                return super().read_frame()
+            def press_key(self, keysym, hold_s=0.12):
+                if keysym == "Escape" and self.screen == "arena":
+                    self.keys.append(keysym); self.esc_times.append(self.t - 100.0); self.t += hold_s
+                    if len(self.esc_times) == 1:
+                        self.room, self._log_room, self.paused_black, self.black_start = 30, "rCastleRightA", True, self.t
+                    elif self.paused_black:
+                        self.paused_black, self.unpaused_at = False, self.t
+                    else:
+                        self.screen = "pause_box"
+                    return
+                super().press_key(keysym, hold_s)
+
+        env_rec = _RaceBlackEnv(stay_black_after_unpause=0.25)
+        res = reset.ResetSession(env_rec, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=20.0)
+        self.assertTrue(res["ok"])
+        self.assertEqual(len(env_rec.esc_times), 3)
+        self.assertGreaterEqual(env_rec.esc_times[1] - (env_rec.black_start - 100.0), 1.2)
+        self.assertGreaterEqual(env_rec.esc_times[2] - (env_rec.unpaused_at - 100.0), 0.25)
+
+        env_perm = _RaceBlackEnv(stay_black_after_unpause=99.0)
+        with self.assertRaises(reset.ResetError) as cm:
+            reset.ResetSession(env_perm, expected_type_of={1: 155, 2: 244}).reset_round(timeout_s=20.0)
+        self.assertIn("no_progress_4s", str(cm.exception))
+        self.assertEqual(len(env_perm.esc_times), 2)
+
+    def test_black_unpause_rejects_bright_and_paused_frames(self):
+        class _BrightUnpausedEnv(MockResetEnv):
+            def press_key(self, keysym, hold_s=0.12):
+                self.keys.append(keysym); self.t += hold_s
+        for label, env in (("bright_unpaused", _BrightUnpausedEnv("off_center")), ("pause_menu", MockResetEnv("pause_menu"))):
+            sess = reset.ResetSession(env, expected_type_of={1: 155, 2: 244})
+            with self.assertRaises(reset.ResetViolation, msg=label):
+                sess.reset_round(timeout_s=8.0, fault="bad_black_unpause")
+
 if __name__ == "__main__":
     unittest.main()
