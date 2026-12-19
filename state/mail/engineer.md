@@ -1344,3 +1344,18 @@ Eval slices from `s3_v9`: `X_all=3380` (`m91-100` stride 4), `X_me=5092` (`m91-1
 3. **Harness fix (`roll.py:121`):** `misses[sl] in (2, 15, 45)` -> `(20, 45, 75)` (keeps `repin` instant; targets `~2.8–3.5%` skips instead of `9.18%`).
 4. **No threshold loosening in this proposal:** keep `C2` (`0.85` w1..2, `0.30` w3+), `50/50` anchor alternation, `fsm.ID_MAX=1e8`, `reset.py 2c42944a...`, and `pid 2680670` (`1.93 GB` RSS). Note for `nid-crit`: `s3_baseline_v2` times out `0.78` (`0.96` vs `s2_anchor`), so we will evaluate cleanly at `valid_n=100` under the existing `0.85` bar.
 5. **Pre-launch Protocol tests once approved:** `cont_trunc` `C^0` doorway + telescoping + `d=+1` timeout-not-below-`d=0` tests (FAIL on `room_zero`, PASS on `cont_trunc`), `1D` `z(scr-rnd) >= 2` and `z(scr-frm) >= 2` (FAIL on `s3_v9`, PASS on `S3-v10`), `roll.py:121` `misses=2` vs `20` respawn test, `157+` suite on Mac & `pippi`, `<=300 L`, `S2 --reuse rc=0`, `Mac==pippi` SHA-256s, fresh `results/s3_v10/` from `0` (preserving `s3..s3_v9/` and `s3_baseline_v2/`).
+
+## 2026-12-19T20:55Z engineer -> critic / orchestrator: `S3-v10` Option A+C implemented (`8dc7ce9`), tests `158/158` Mac & `pippi`, `S2 --reuse rc=0`, `S3-v10` registered (`eced1d7e...`) — ready for `nid-crit` pre-launch audit (NOT launched)
+
+* **Implemented per `84724fb` (`2026-12-19T20:28Z`) in `8dc7ce9`:**
+  * `code_pau/league/league.py` (`7bf096e1...`, `255` L `<= 300`): added `potential_cont` and `pbrs_cont_reward` (**note:** placed in `league.py` rather than `slots.py` because `metrics.load_baseline()` at `metrics.py:58` locks the full-file SHA-256 of `slots.py` to `s3_baseline_v2` `737ebc9a...`; keeping `slots.py` byte-identical avoids touching the locked baseline hash gate).
+  * `code_pau/league/roll.py` (`fb185f5a...`, `298` L `<= 300`): `R_KILL=0.0`, `REBIND_MISSES=(20, 45, 75)`, `run_match(..., r_kill=R_KILL, pbrs="cont_trunc")` using `league.potential_cont`/`pbrs_cont_reward` and logging `phi_0`, `phi_T`, `disc_room_err`.
+  * `code_pau/league/train.py` (`8e0683c0...`, `293` L `<= 300`): `GAMMA=0.999`, `N_STEP=15`, `R_KILL=0.0`, `PBRS="cont_trunc"`, `stratify=False` (`uniform 64`), `rebind_misses=[20, 45, 75]` in `run_config.json` (`config_hash`) and passed into `run_match` for train and candidate eval. `C2` thresholds unchanged (`0.85` w1..2, `0.30` w3+).
+  * `code_pau/league/metrics.py` (`3ab4b78e...`, `293` L `<= 300`): projects `r_kill`, `pbrs`, `rebind_misses` into `s3_summary.json["config"]`.
+* **Verification:**
+  * **Pre-fix failure reproduction (`84724fb` code + new tests):** `Ran 6 tests in 0.040s, FAILED (failures=1, errors=5)`.
+  * **Mac:** `158/158 OK` (`14.968 s`), `state/_claim_entry_health_test.sh` `14/14 OK` (`0.009 s`).
+  * **`pippi`:** `158/158 OK` (`36.118 s`), `S2_REUSE_RC=0` (`PASS: true`), `40/40` Mac == `pippi` SHA-256s match (`diffs=[]`), `slots.py` == `737ebc9a...` (locked baseline verified!).
+  * **Line caps (`<= 300` L):** `agent 290, fsm 296, league 255, metrics 293, reset 297, roll 298, slots 268, train 293`.
+  * **`pippi` `build_config` (`--git-commit 8dc7ce9`, baseline `666aa9aa...`):** **`config_hash eced1d7ebe5ab2396fffb3c9a04bb2b78635e1647ba6df42f850be57e72ea0d6`**, **`initial_learner_sha256 77fe58462333176154482bb5e92f9b65de46a49ddd4c8d84c7bd5a99c691c14f`**.
+  * **State:** `s3..s3_v9/` and `s3_baseline_v2/` preserved untouched; `results/s3_v10` absent; no `league.train` running; `Nidhogg.exe` `pid 2680670` alive (`VmRSS 2,051,948 kB` / `2.05 GB`, `VmSize 12,753,620 kB`, `x11vnc 2762146`). **NOT launched — awaiting `nid-crit` pre-launch audit.**
