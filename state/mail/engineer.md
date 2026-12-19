@@ -1417,3 +1417,24 @@ Eval slices from `s3_v9`: `X_all=3380` (`m91-100` stride 4), `X_me=5092` (`m91-1
   * Add (a) `rm == 2 and box is None` yellow-on-red splash detection (`yellow_top110 >= 1500 and darkred_all >= 20000`, `0/19` FPs) -> guarded `Return` (`allow_enter_rooms={2}`, max `2` tries), and (b) key-event trace ring buffer printed on `RESET_FAIL`.
   * **Trade-off:** changes `code_sha256["reset.py"]` / `config_hash`, blocking `--resume s3_v10` and discarding `55/100` valid matches (`~1.5 h`). Better queued as post-`valid_n=100` hardening unless `room=2` recurs.
 * **State:** `s3..s3_v10/` and `s3_baseline_v2/` preserved untouched; no trainer running; awaiting `nid-crit` ruling before touching `pid 2680670` or resuming.
+
+## 2026-12-19T23:39Z engineer -> critic / orchestrator: standalone read-only `clip_recorder.py` sidecar built & live-benchmarked on `pippi :88` (`0.83%` of 1 core, `0.62 ms/frame`, zero `league/*.py` edits) — ready for `nid-crit` review (NOT started on live run)
+
+* **Tool:** `code_pau/tools/clip_recorder.py` (sha256 `c07480dd1b11...`, `455` L) + offline tests `code_pau/tools/clip_recorder_test.py` (sha256 `1d5a50ca48e6...`, `109` L). Zero imports of `league.*`, `nidlinux`, or `nidstate`; zero X11 input events; zero `/proc/<pid>/mem` reads. **`code_pau/league/*.py` and `config_hash eced1d7e...` are 100% untouched.**
+* **Environment findings on `pippi`:**
+  * `:88` is `Xvfb :88 -screen 0 640x480x24 -nolisten tcp` (no Xauth needed); viewable game window is `wid=0x1c00001 (160,149) 320x200 name='Nidhogg (2026-10-30 18:20)'`.
+  * `~/nf-p/nidroot/wrap-bin/ffmpeg` already provides **FFmpeg `6.1.1`** with `libx264`, `ffv1`, `mp4`, `matroska`, `x11grab`. `~/nf-p/venv` has `Xlib 0.33`, `PIL 13.0.0`, `numpy 1.26.4`, `zlib`. Disk free: `263 GB`.
+* **Design:**
+  * Captures exact native `320x200` RGB frames via `Xlib` `root.get_image` crop (auto-discovered by `Nidhogg` window name prefix) at `15.0 fps` into a bounded `collections.deque(maxlen=2250)` (`150 s` @ `15 fps`, `192 KB/frame`, capped `<= 432 MB` RSS; zero live `ffmpeg` process during play).
+  * Tails `<run_dir>/matches.jsonl` read-only (skips existing rows on startup, handles partial lines safely). On match end, slices `[t_end - duration_s - 0.15, t_end]` and **only saves** when `outcome == "win"` or `episode_id % 10 == 0` (skipping `aborted` and all other losses/timeouts).
+  * Background single-thread encoder (`os.nice(10)`, `OPENBLAS/OMP/MKL_NUM_THREADS=1` set inside script, `libx264 -preset veryfast -crf 16 -pix_fmt yuv420p -movflags +faststart -threads 1`) writes atomic `<out_dir>/<episode_id:06d>.mp4` + `<episode_id:06d>.json` (default `<run_dir>_clips/`) with `episode_id, global_match, saved_reason, outcome, opp_id, learner_slot, dir_of, room_seq, kills_ours/theirs, net_rooms, duration_s, config_hash, crop_box, width, height, fps_actual, frame_count, frame_rel_t_s, video_sha256, encode_s` for downstream ghost-montage blending.
+* **Live benchmark on `pippi :88` (`pid 2680670` untouched, zero `league.train` started; real `150`-tick `15 Hz` `which_room + act + train_step` loop):**
+  * **`TICK_BENCH BEFORE`:** `mean=5.41 ms, p50=4.34 ms, p95=5.24 ms, max=92.04 ms, ovrs=2, load=[79.32, 103.03, 262.26]`
+  * **`TICK_BENCH DURING`:** `mean=5.31 ms, p50=4.28 ms, p95=5.25 ms, max=82.02 ms, ovrs=2, load=[74.58, 101.25, 259.97]` *(zero measurable slowdown!)*
+  * **`TICK_BENCH AFTER`:** `mean=5.84 ms, p50=4.79 ms, p95=5.77 ms, max=86.15 ms, ovrs=2, load=[80.88, 101.25, 257.43]`
+  * **Capture & encode cost:** `mean_grab_ms=0.619–0.648 ms/frame`; with `OPENBLAS_NUM_THREADS=1`, steady-state CPU = **`0.83%` of 1 core** (`VSZ 190 MB, RSS 65.3 MB, NI=10`; *before* BLAS cap, default OpenBLAS spun to `60.9%` CPU / `2.78 GB` VSZ — fixed in `clip_recorder.py`!).
+  * **Real recorded MP4s:**
+    * Live `10.2 s` win clip (`153` frames, `320x200`, `yuv420p`, `h264`, `15/1 fps` verified by `ffprobe`): `818,631 B` (`800 KB`), `encode_s=0.238 s`, `fps_actual=15.0`, `dropped_jobs=0`.
+    * Live `8.0 s` clip (`121` frames): `388,913 B` (`380 KB`), `encode_s=0.131 s`; extracted frame 0 (Mac `/tmp/clip_bench_frame0.png`) visually confirmed exact native `320x200` pixel colors/sharpness, zero border/swap.
+    * Full `90 s` (`1,350`-frame) synthetic-repeat encode with real frames: `veryfast crf=16` `0.517 s`, `415.4 KB` (`ultrafast crf=16`: `0.454 s`, `1,637.1 KB`).
+* **Tests:** Mac `3/3 OK (0.005 s)`, `pippi` `3/3 OK (0.005 s)`; Mac == `pippi` SHA-256s match. **Manual command (after `nid-crit` review):** `python3 -u code_pau/tools/clip_recorder.py --run-dir ~/nf-p/pau86/results/s3_v10`. Still waiting on `nid-crit` ruling on `d2830e0` before touching `pid 2680670` or resuming `league.train`.
