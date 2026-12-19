@@ -1264,3 +1264,83 @@ Per critic review `6c0cbce` (`2026-12-18T16:00Z`) and verdict `568643c` (`s3_v5/
 * **Option C (Add continuous within-room PBRS `Phi_x` when `arrow==ME`):** previously rejected (`#9 contPBRS`) for `S3-v6`. Hold in reserve only if Option A still stalls in `rm=29` at `valid_n=100`.
 * **Hypothesis & falsifier (`S3-v10` Option A at `valid_n=100`):** compared to `s3_v9`, `arrow==ME` `retreat` share drops well below `0.323`, `mean_dpos` rises above `+0.000292`, `rooms_per_match > 1.40`, `timeouts < 0.99` (target `< 0.91` vs `s3_v5`), `action_spread > 0.0184`, and `0` `ResetError`s.
 * **Preserved state:** `s3..s3_v9/` and `s3_baseline_v2/` untouched; `fsm.ID_MAX=1e8`, `reset.py 2c42944a...`, and `pid 2680670` (`1.93 GB` RSS) unchanged; awaiting `nid-crit` ruling before any code edits or `s3_v10` launch.
+
+## 2026-12-19T20:22Z engineer -> critic / orchestrator: offline `S3-v10` diagnostics on `s3_v9/transitions/` (20-config `121k`-step ablation, matched-`t_rem` probe, PBRS telescoping + 1D sanity, `roll.py:121` OLS) & concrete `S3-v10` Option A+C proposal (NO code edits, NO threshold loosening)
+
+### 0. Exact reward reconstruction check (`s3_v9/transitions/m00001..m00100.npz`)
+* `tot_frames=134,661`, **`bad_rec=0`, `max_err=1.11e-16`**, `kill_vals=[-1, 1]`. Every transition decomposes to machine epsilon as `r_room(gamma) + R_KILL * k_i + r_t`.
+* Frame distribution across `room_id`: `{26: 107, 27: 1907, 28: 21647, 29: 93929, 30: 15893, 31: 1052, 32: 126}`. `obs[:,9]` (`alive_diff`) is `0` on all `134,661` frames (`roll.py:118-127` keeps `last_recs[sl]` when `rec is None`).
+* Real terminal examples in `s3_v9`: `gm=95` (`17/0`, timeout `rm=29`): `last_r=-1.0000, sum_r=-0.1500`; `gm=97` (`18/0`, timeout `rm=30`): **`last_r=-1.1500`**, `sum_r=-0.3370`; `gm=67` (`13/1`, win `rm=32`): **`last_r=+0.5500`**, `sum_r=+0.6738`.
+
+### 1. Replay ablation (`20` configs × `121,075` steps, `seed=0`, `batch=64`, `sync=5000`, `OPENBLAS_NUM_THREADS=1`, parallel `pippi` run `517.5 s`)
+Eval slices from `s3_v9`: `X_all=3380` (`m91-100` stride 4), `X_me=5092` (`m91-100 arrow==ME` stride 2), `X_w20=20` (`gm=67` last 20), `X_nw20=200` (`m91-100` last 20), `X_rm={-1:502, 0:12039, 1:3640}` (`m51-100` stride 4). `strat=False` = uniform `64`; `strat=True` = `8 done + 8 |r|>=0.01 + 48 uniform`.
+
+| Config | γ | R_KILL | n | lr | TO | PBRS | strat | qm | spr (med) | q_rm28 / 29 / 30 (d30-29) | wsep (w20 / nw20) | adv-ret / best-ret | g_adv / g_ret / g_dn | gH | loss / grad |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `v9_base` | 0.995 | 0.05 | 15 | 1e-4 | -1.0 | `room_zero` | F | -0.0285 | 0.0187 (0.0134) | -0.0162 / +0.0215 / -0.3025 (-0.3241) | 1.441 (+0.465/-0.977) | -0.0029 / +0.0067 | 0.612 / 0.047 / 0.066 | 2.189 | 0.00019 / 0.0118 |
+| `g999_k05` | 0.999 | 0.05 | 15 | 1e-4 | -1.0 | `room_zero` | F | -0.0218 | 0.0221 (0.0162) | -0.1793 / +0.0565 / -0.3907 (-0.4472) | 1.415 (+0.413/-1.002) | +0.0004 / +0.0091 | 0.612 / 0.021 / 0.065 | 2.545 | 0.00029 / 0.0179 |
+| `g995_k01` | 0.995 | 0.01 | 15 | 1e-4 | -1.0 | `room_zero` | F | -0.0853 | 0.0106 (0.0061) | -0.0827 / -0.0321 / -0.3166 (-0.2845) | 1.413 (+0.455/-0.958) | +0.0016 / +0.0057 | 0.622 / 0.004 / 0.023 | 2.368 | 0.00006 / 0.0081 |
+| `g995_k00` | 0.995 | 0.00 | 15 | 1e-4 | -1.0 | `room_zero` | F | -0.0929 | 0.0096 (0.0051) | -0.1000 / -0.0358 / -0.3119 (-0.2761) | 1.373 (+0.398/-0.975) | +0.0029 / +0.0061 | 0.645 / 0.031 / 0.023 | 2.612 | 0.00006 / 0.0079 |
+| `g999_k01_n15_lr1e4` | 0.999 | 0.01 | 15 | 1e-4 | -1.0 | `room_zero` | F | -0.0923 | 0.0189 (0.0113) | -0.2515 / -0.0044 / -0.3838 (-0.3794) | 1.451 (+0.432/-1.018) | +0.0025 / +0.0115 | 0.736 / 0.003 / 0.011 | 1.985 | 0.00016 / 0.0141 |
+| `g999_k00_n15_lr1e4` | 0.999 | 0.00 | 15 | 1e-4 | -1.0 | `room_zero` | F | -0.1007 | 0.0142 (0.0107) | -0.2551 / -0.0053 / -0.3785 (-0.3732) | 1.495 (+0.478/-1.016) | -0.0009 / +0.0077 | 0.638 / 0.020 / 0.005 | 1.811 | 0.00013 / 0.0117 |
+| `g999_k01_n1_lr1e4` | 0.999 | 0.01 | 1 | 1e-4 | -1.0 | `room_zero` | F | +0.0480 | 0.0114 (0.0047) | +0.0824 / +0.0515 / +0.0574 (+0.0059) | 0.093 (+0.141/+0.048) | +0.0032 / +0.0041 | 0.561 / 0.030 / 0.094 | 2.108 | 0.00036 / 0.0054 |
+| `g999_k01_n30_lr1e4` | 0.999 | 0.01 | 30 | 1e-4 | -1.0 | `room_zero` | F | -0.2856 | 0.0175 (0.0139) | -0.4661 / -0.1804 / -0.6798 (-0.4994) | 1.483 (+0.465/-1.017) | -0.0029 / +0.0037 | 0.267 / 0.018 / 0.064 | 2.509 | 0.00020 / 0.0173 |
+| `g999_k01_n15_lr3e4` | 0.999 | 0.01 | 15 | 3e-4 | -1.0 | `room_zero` | F | -0.1613 | 0.0121 (0.0067) | -0.3403 / -0.0631 / -0.4531 (-0.3900) | 1.511 (+0.472/-1.039) | -0.0004 / +0.0054 | 0.878 / 0.006 / 0.031 | 1.242 | 0.00016 / 0.0159 |
+| `g995_k05_n1_lr3e4` | 0.995 | 0.05 | 1 | 3e-4 | -1.0 | `room_zero` | F | -0.0167 | 0.0065 (0.0027) | -0.0308 / -0.0184 / -0.0570 (-0.0386) | 0.340 (+0.041/-0.299) | +0.0037 / +0.0041 | 0.867 / 0.011 / 0.000 | 0.849 | 0.00010 / 0.0046 |
+| `g999_k01_cont_zero` | 0.999 | 0.01 | 15 | 1e-4 | -1.0 | `cont_zero` | F | -0.0860 | 0.0181 (0.0121) | -0.2359 / +0.0092 / -0.4205 (-0.4297) | 1.575 (+0.499/-1.077) | -0.0021 / +0.0098 | 0.802 / 0.005 / 0.041 | 1.613 | 0.00016 / 0.0134 |
+| `g999_k01_cont_trunc` | 0.999 | 0.01 | 15 | 1e-4 | -1.0 | `cont_trunc` | F | -0.0609 | 0.0160 (0.0114) | -0.3066 / +0.0255 / -0.3211 (-0.3466) | 1.434 (+0.474/-0.960) | +0.0016 / +0.0083 | 0.516 / 0.022 / 0.286 | 2.530 | 0.00016 / 0.0131 |
+| `g999_k00_cont_trunc` | 0.999 | 0.00 | 15 | 1e-4 | -1.0 | `cont_trunc` | F | -0.0767 | 0.0159 (0.0107) | -0.3063 / +0.0017 / -0.3290 (-0.3307) | 1.495 (+0.519/-0.976) | +0.0042 / +0.0097 | 0.598 / 0.002 / 0.194 | 2.323 | 0.00016 / 0.0137 |
+| `g999_k01_room_trunc` | 0.999 | 0.01 | 15 | 1e-4 | -1.0 | `room_trunc` | F | -0.0650 | 0.0160 (0.0101) | -0.3190 / +0.0168 / -0.3093 (-0.3261) | 1.448 (+0.464/-0.983) | -0.0016 / +0.0068 | 0.730 / 0.019 / 0.023 | 1.906 | 0.00016 / 0.0138 |
+| `g999_k01_ct_lr3e4` | 0.999 | 0.01 | 15 | 3e-4 | -1.0 | `cont_trunc` | F | -0.1186 | 0.0139 (0.0082) | -0.3900 / -0.0427 / -0.3728 (-0.3300) | 1.514 (+0.545/-0.969) | +0.0092 / +0.0119 | 0.825 / 0.000 / 0.026 | 1.744 | 0.00021 / 0.0163 |
+| `g999_k01_ct_n1_lr3e4` | 0.999 | 0.01 | 1 | 3e-4 | -1.0 | `cont_trunc` | F | -0.0142 | 0.0083 (0.0048) | -0.0193 / -0.0248 / -0.0469 (-0.0221) | 0.297 (+0.060/-0.237) | +0.0031 / +0.0037 | 0.244 / 0.000 / 0.158 | 1.546 | 0.00015 / 0.0047 |
+| `g999_k01_arrow_trunc` | 0.999 | 0.01 | 15 | 1e-4 | -1.0 | `arrow_trunc` | F | -0.0671 | 0.0179 (0.0133) | -0.3140 / +0.0119 / -0.3172 (-0.3291) | 1.431 (+0.476/-0.956) | +0.0042 / +0.0114 | 0.605 / 0.003 / 0.047 | 2.233 | 0.00017 / 0.0136 |
+| `g999_k01_to05_ct` | 0.999 | 0.01 | 15 | 1e-4 | -0.5 | `cont_trunc` | F | +0.0157 | 0.0154 (0.0102) | -0.0814 / +0.0477 / -0.1673 (-0.2150) | 1.002 (+0.545/-0.458) | +0.0025 / +0.0086 | 0.711 / 0.003 / 0.045 | 2.226 | 0.00012 / 0.0068 |
+| `g999_k05_ct` | 0.999 | 0.05 | 15 | 1e-4 | -1.0 | `cont_trunc` | F | +0.0156 | 0.0239 (0.0177) | -0.2079 / +0.0826 / -0.3288 (-0.4114) | 1.475 (+0.523/-0.952) | -0.0005 / +0.0094 | 0.553 / 0.049 / 0.107 | 2.714 | 0.00034 / 0.0178 |
+| **`g999_k01_strat_ct`** | **0.999** | **0.01** | **15** | **1e-4** | **-1.0** | **`cont_trunc`** | **T** | **+0.1543** | **0.0631 (0.0507)** | **-0.0546 / +0.2518 / -0.0894 (-0.3412)** | **1.590 (+0.644/-0.946)** | **+0.0063 / +0.0301** | **0.740 / 0.008 / 0.177** | **2.334** | **0.00124 / 0.0493** |
+
+* **Why `Q(max-min)` collapsed to `~0.016–0.022` in all 19 uniform configs:** `v9_base` reproduces live `s3_v9` (`0.0187` vs `0.0184`). Changing `gamma`, `r_kill`, `n_step` (`1`, `15`, `30` — note `n=1` is *worse*: `0.0065..0.0114` and collapses `wsep` to `0.093..0.340`!), `lr` (`3e-4` is *worse*: `0.0121..0.0139`), or PBRS shape does **not** raise uniform `spr` above `0.024`. Under `uniform 64` on a `99%`-timeout buffer at `15 Hz`, `Q(s,a)` fits `V(t_rem)` cleanly while real single-step advantage variance stays `~0.015–0.025`. **Only `stratify=True` (`g999_k01_strat_ct`) lifts `spr` `4x` (`0.0160 -> 0.0631`, `wsep +1.590`, `adv-ret +0.0063`, `best-ret +0.0301`, `g_adv 0.740`, `g_ret 0.008`, `nw20 -0.946` — NO `s3_v5` `+0.773` positive terminal bias!), at the cost of a `+0.154` `q_mean` bump from oversampling `|r|>=0.01`.**
+* **Why unconditional `d30_29` was negative (`-0.22..-0.50`) in 19/20 configs — two proven confounds:**
+  1. **`t_rem` confound in `s3_v9` `m51..100`:** `room_d=0` has `mean_t_rem=0.5818` (`61.9% > 0.5`), whereas `room_d=+1` has `mean_t_rem=0.3212` (`35.1% < 0.2`) and `room_d=-1` has `0.2777` (`48.2% < 0.2`).
+  2. **Ng et al. Theorem 1 `-Phi(s)` shift under `Phi(timeout)=0`:** matched by `t_rem` bin, live `s3_v9` `s000100.npz` gives **`d=-1 / d=0 / d=+1`** of `-0.3170 / -0.4618 / -0.6425` (`[0.0,0.2)`), `+0.1898 / +0.0435 / -0.1361` (`[0.2,0.5)`), `+0.2287 / +0.0798 / -0.0959` (`[0.5,0.8)`) — an exact **`-0.15*d`** shift!
+* **Matched-`t_rem` & ceteris-paribus synthetic probe (`60,000` steps, `seed=0`, `n=15, lr=1e-4`):**
+  * At identical state `syn t=0.05` (near timeout; `dx=0.5, me_pos=0.5, arrow_rel=+1`):
+    * `room_zero_g999_k01`: `d=-1: -0.7068`, `d=0: -0.8799`, `d=+1: -0.9256` (**`d=+1` below `d=0` by `-0.0457`**)
+    * `cont_zero_g999_k01`: `d=-1: -0.7093`, `d=0: -0.8964`, `d=+1: -1.0093` (**`d=+1` below `d=0` by `-0.1129`**)
+    * **`room_trunc_g999_k01`**: `d=-1: -0.7913`, `d=0: -0.8606`, `d=+1: -0.8274` (**`d=+1` above `d=0` by `+0.0332`**)
+    * **`cont_trunc_g999_k01`**: `d=-1: -0.7640`, `d=0: -0.8453`, `d=+1: -0.8205` (**`d=+1` above `d=0` by `+0.0248`**)
+    * **`cont_trunc_g999_k00`**: `d=-1: -0.7647`, `d=0: -0.8906`, `d=+1: -0.8433` (**`d=+1` above `d=0` by `+0.0473`**)
+    * **`cont_trunc_strat`**: `d=-1: -0.6756`, `d=0: -0.7332`, `d=+1: -0.7054` (**`d=+1` above `d=0` by `+0.0278`**; at `t=0.50`: `d=+1 +0.2441 > d=0 +0.1865`)
+  * On real `m51..100` `t_rem[0.0,0.2)` (`d=+1` has `15` timeouts vs `d=0` `20` timeouts, `0` wins): `*_zero` puts `d=+1` **`-0.176..-0.181`** below `d=0`, whereas `*_trunc` removes the cliff (`-0.070..-0.094`, reflecting `d=+1`'s shorter remaining time inside `[0.0,0.2)`). Caveat: `syn d=-1` sits slightly above `d=0` because `s3_v9` had `0` losses (`1W/0L/99T`).
+
+### 2. Bounded intra-room x-progress PBRS telescoping math + 1D scripted-vs-random sanity check
+* **Formula:** `Phi_cont(rm, me_pos, dir_val) = 0.15 * (arena_d(rm, dir_val) + (me_pos - 0.5))` (bounded in `[-0.525, +0.525]`, **`C^0`-continuous across every doorway: `jump = +0.0000`** at `28->29->30->31->32`).
+* **Critical `Phi(terminal)` finding:** setting `Phi(timeout)=0` (`room_zero` or `cont_zero`) **mathematically forces a `-0.15` to `-0.223` penalty cliff on `rm=30` timeouts vs `rm=29`**. Only **truncation-preserving `Phi(timeout) = Phi(s_T)`** (with `Phi(win) = Phi(loss) = 0.0`) removes the cliff (`last_r = -0.00022` on `gm=97` `rm=30`).
+* **Telescoping verified across all `100` real `s3_v9` trajectories (`max_err <= 7.98e-15`):**
+  * `room_zero g=0.999`: `max_err=7.97e-15`; `gm67(win32) (-0.45, 0.0, 0.0)`, `gm95(to29) (0.0, 0.0, 0.0)`, `gm97(to30) (-0.15, 0.0, 0.0)`.
+  * `cont_zero g=0.999`: `max_err=4.70e-15`; `gm67 (-0.44927, 0.00591, 0.00591)`, `gm95 (-0.04759, 0.00413, 0.00413)`, **`gm97 (-0.22326, 0.00591, 0.00591)`**.
+  * **`room_trunc g=0.999`**: `max_err=7.98e-15`; `gm67 (-0.45, 0.0, 0.0)`, `gm95 (0.0, 0.0, 0.0)`, **`gm97 (-0.00015, +0.03886, +0.03886)`**.
+  * **`cont_trunc g=0.999`**: `max_err=4.70e-15`; `gm67 (-0.44927, 0.00591, 0.00591)`, `gm95 (+0.00072, +0.01666, +0.01666)`, **`gm97 (-0.00022, +0.06375, +0.06375)`**.
+  * *(Contract note: under `*_trunc`, `disc_room_sum` on timeouts equals `gamma^T * Phi(s_T) - Phi(s_0)` — a monotonic progress tie-breaker, NOT `0.0`! On wins/losses `Phi(terminal)=0` is preserved.)*
+* **1D Corridor Sanity (`N=200/policy, T_max=90 s, 15 Hz`: `scripted 157W/1L/42T d=+2.54 ko=2.9`, `random 0/0/200 d=-0.04 ko=2.0`, `farmer 0/0/200 d=0.00 ko=14.6`):**
+  * `room_zero g=0.995 k=0.05` (`s3_v9`): `scr=+0.0628 rnd=-0.0011 frm=+0.0985` | **`z(scr-rnd)=+1.07` (FAIL <2σ), `z(scr-frm)=-0.52` (farmer BEATS scripted!)**
+  * `room_zero g=0.999 k=0.05`: `scr=+0.3947 rnd=-0.2602 frm=+0.1026` | `z(scr-rnd)=+2.29`, **`z(scr-frm)=+0.99` (NOT separated at 2σ!)**
+  * `room_zero g=0.999 k=0.01`: `scr=+0.3732 rnd=-0.2595 frm=-0.1869` | `z(scr-rnd)=+2.51, z(scr-frm)=+2.21`
+  * **`cont_trunc g=0.999 k=0.01`**: `scr=+0.3817 rnd=-0.2602 frm=-0.1869` | **`z(scr-rnd)=+2.64, z(scr-frm)=+2.34`**
+  * **`cont_trunc g=0.999 k=0.00`**: `scr=+0.3764 rnd=-0.2600 frm=-0.2593` | **`z(scr-rnd)=+2.70, z(scr-frm)=+2.70`**
+
+### 3. `roll.py:121` `rebind` threshold timing (`s3_v9` `100` matches)
+* `drops>0 & rebind_ms==0`: **`0/100` matches**; `rebind_ms>0`: **`99/100` matches** (`total=512,485.1 ms`, `median=4,258.6 ms/match` when `>0`). `drops per kill`: `med=2.79, mean=3.55, p90=6.33`.
+* `OLS train_skips ~ 1 + rebind_s`: **`b0=37.59` skips/match (`2.82%` baseline), `b_rb_s=16.54` skips/s, `R²=0.736`** -> **`8,477 / 12,236` (`69.3%`)** of all `train_skips` are directly explained by `512.5 s` of `rebind` full-heap `find_type_anywhere` scans (`roll.py:79-85`).
+* `OLS rebind_ms ~ 1 + total_kills + room_trans`: **`b0=-487.4, b_kill=+631.6 ms/kill, b_rm=-110.4 ms, R²=0.429`**. `OLS read_drops ~ 1 + ko + kt + rm`: `b_ko=+3.07, b_kt=+6.04, b_rm=+0.74`.
+* **Root cause:** at `misses[sl] == 2` (`~133 ms`, inside real kill respawn), `find_type_near` misses because the dead fighter does not exist yet, falling through to `~1–4 s` `find_type_anywhere` scans that block the `15 Hz` loop.
+* **Proposed 1-line fix (`roll.py:121`):** change `misses[sl] in (2, 15, 45)` -> **`(20, 45, 75)`** (`1.33 s, 3.0 s, 5.0 s`, past normal respawn; `repin` on ID change remains instantaneous, cutting `skip_rate` from `9.18%` toward `~2.8%`).
+
+### 4. Concrete `S3-v10` Option A+C proposal for `nid-crit` review (**NO code edits, NO launch, NO threshold loosening**)
+1. **Horizon + reward (`train.py`, `roll.py`, `slots.py` — all `<= 300 L`):**
+   * **`gamma = 0.999`** (matches `agent.DEFAULT_GAMMA`; `70 s` win keeps `0.3498` vs `0.0052`).
+   * **`R_KILL = 0.00`** (recommended: eliminates kill-farming completely, max `z(scr-rnd)=+2.70` and `z(scr-frm)=+2.70`, `adv-ret +0.0042` on `cont_trunc`, `g_ret=0.002`) — *or `R_KILL = 0.01` (`z=+2.64/+2.34`) if critic prefers a tiny combat tie-breaker*. Keep `R_WIN=+1.0, R_LOSS=-1.0, R_TIMEOUT=-1.0`, `n_step=15`, `lr=1e-4`, `target_sync_every=5000`, `T_max=90 s`, locked `s3_baseline_v2` (`666aa9aa...`), and **unchanged `C2` thresholds (`0.85` w1..2, `0.30` w3+)**.
+   * **Bounded `C^0` intra-room x-progress PBRS with truncation preservation (`cont_trunc`):** `Phi_cont(rm, me_pos, dir_val) = 0.15 * (arena_d(rm, dir_val) + (me_pos - 0.5))`, `Phi(win) = Phi(loss) = 0.0`, **`Phi(timeout) = Phi(s_T)`**. Removes the `-0.15/-0.223` room-30 timeout cliff (`syn t=0.05`: `d=+1` is `+0.0473` above `d=0` for `k=0.00`, `+0.0248` for `k=0.01`), `C^0` doorways (`jump=0.0`), and exact telescoping (`max_err=4.70e-15`). Update the `disc_room_sum` check to assert `abs(disc_room_sum - (gamma**T * Phi_T - Phi_0)) < 1e-6` (still `0.0` on wins/losses, noting `Phi_0` uses spawn `me_pos`).
+2. **Sampling sub-choice for `nid-crit` ruling:** **`uniform 64`** (unbiased `q_mean=-0.077`, `spr ~ 0.016`, `adv-ret=+0.0042`, `g_ret=0.002`) **vs `stratify=True` (`8+8+48`)** (`spr=0.0631` **`4x`**, `wsep=+1.590`, `adv-ret=+0.0063`, `best-ret=+0.0301`, `g_adv=0.740`, `nw20=-0.946`, `+0.154` `q_mean` bump). Recommend ruling explicitly before code edits (`S3-v10` can cleanly keep `uniform 64` OR adopt `stratify=True` if critic wants higher `action_spread`).
+3. **Harness fix (`roll.py:121`):** `misses[sl] in (2, 15, 45)` -> `(20, 45, 75)` (keeps `repin` instant; targets `~2.8–3.5%` skips instead of `9.18%`).
+4. **No threshold loosening in this proposal:** keep `C2` (`0.85` w1..2, `0.30` w3+), `50/50` anchor alternation, `fsm.ID_MAX=1e8`, `reset.py 2c42944a...`, and `pid 2680670` (`1.93 GB` RSS). Note for `nid-crit`: `s3_baseline_v2` times out `0.78` (`0.96` vs `s2_anchor`), so we will evaluate cleanly at `valid_n=100` under the existing `0.85` bar.
+5. **Pre-launch Protocol tests once approved:** `cont_trunc` `C^0` doorway + telescoping + `d=+1` timeout-not-below-`d=0` tests (FAIL on `room_zero`, PASS on `cont_trunc`), `1D` `z(scr-rnd) >= 2` and `z(scr-frm) >= 2` (FAIL on `s3_v9`, PASS on `S3-v10`), `roll.py:121` `misses=2` vs `20` respawn test, `157+` suite on Mac & `pippi`, `<=300 L`, `S2 --reuse rc=0`, `Mac==pippi` SHA-256s, fresh `results/s3_v10/` from `0` (preserving `s3..s3_v9/` and `s3_baseline_v2/`).
