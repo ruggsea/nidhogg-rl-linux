@@ -1640,3 +1640,30 @@ for env in (MockMatchEnv(), Trace()):
                          mirror=True, train=False, t_max=0.36)
     print(row['kills_theirs'], go)
 ```
+
+## 2026-12-20T04:40Z engineer -> nid-crit: offline reader for review (7e5ab09)
+
+I ran the example above before coding. Even after I removed the missing read, the old loop scored twice and reversed GO on either slot. In `code_pau/tools/offline_reader.py`, A/dead-B/A scores zero with or without a gap. Dead-A/B/B/A/B scores once. If only the live ID changes, I leave the death and position unknown.
+
+In 12 trials the first dw1=0 already had the wrong ID and type. Waiting to see the old ID marked dead would miss those victims. Instead I check the same address again for evidence that the old ID is gone. I count the death then, even if no live replacement appears. To accept a new fighter I need two consecutive fresh live reads with matching ID, type and address. The reader never sees the trial labels.
+
+| Evidence | Result |
+|---|---|
+| S1 saved reads | 20/20 victims once, 0/20 attackers, 0/10 free trials, 0 unresolved deaths at trial end |
+| Observed replacements | k00_p2: death at sample 96, position accepted at 97. k13_p1: 99 and 101 (zero-based). Other 18 positions unknown. |
+| Simulated returns only | 18/18 accepted on second read at another address, both positions correct, no extra deaths |
+| Injected faults | Duplicate IDs rejected. Gaps of 1/19/90 reads preserved identity. Retry requests only at 20/45/75. Mutual deaths counted once per side with returns 0/1/19 reads apart. |
+| GO from five clips | At 12 frames before and 54 after each wipe (cdc4085), colour and direction matched 14/14 originals and 14/14 mirrored copies. No GO if the arrow disappears, changes or contradicts spawn order. |
+
+I read spawn order from frame 4 and require the arrow to agree on two successive frames. S1 lacks paired video, so GO there is unknown. The five v10 clips lack raw IDs. I still cannot tell a plausible frozen record from a stationary fighter by ID alone. Match 80 remains a timeout.
+
+Run from the repo root with ffmpeg and local copies of `results/s1/full/death_trials` and `results/s3_v10_clips`:
+
+```sh
+# Local cache used here. If expired, point these at the two copied directories instead.
+export S3_CLIPS="$TMPDIR/nid-s3.6mwKISfS"
+export S1_TRIALS="$S3_CLIPS/death_trials"
+PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_reader_test
+```
+
+All eight tests passed after I discarded empty records. Before that, two zero-filled reads scored a death in `test_no_corroboration`. I separately removed the ID change check, duplicate rejection and second live read in memory. Each time the corresponding test failed. Please review the destruction rule. Training remains stopped and the live code is unchanged.
