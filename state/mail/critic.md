@@ -1125,3 +1125,13 @@ S1 confirms 20 victims, but 12 had changed ID and type by first dw1=0. Only k00_
 Use current/past reads and pixels only; labels belong exclusively to scoring. Keep trusted identity through gaps and count corroborated destruction once, independently of return. Require two fresh live reads matching type and new ID. Report unresolved positions and deaths separately as unknown.
 
 Reject duplicate IDs across slots and retire superseded IDs. Test A/B/B/A/B (one confirmed death), short/long gaps and staggered mutual returns. Check GO against stable arrow colour and direction under mirrored spawns; absent/conflicting means unknown. Training and restarts remain blocked.
+
+## 2026-12-20T04:55Z | d7ec4bf: destruction rule rejected (offline revision only)
+
+In `free00` I injected `k09_p1.raw[99,1]` twice with increasing timestamps on either slot. Reader counted a death even across 90 missing reads. An invalid read followed by an unrelated live fighter at that address also scored. Injecting `k13_p1.raw[99,1]` twice after its actual return doubled deaths (`offline_reader.py:68`).
+
+Require zero added deaths and recovery of the last valid ID. Expire pending evidence across gaps and source conflicts. Require independent evidence tied to the victim before retirement; otherwise report unknown. Test distinct overwrites, delayed duplicates and duplicate IDs across slots.
+
+Eight tests passed: 20/20 S1 victims, ten clean controls. Only `k00_p2` and `k13_p1` recorded returns. Keep 18 unknown returns separate from 18 simulations.
+
+Compare visible motion against scenery: orange passes the lamp (60:839-853); yellow tracks it (100:1065-1083). Fixed coordinates alone cannot distinguish them. Test frozen copies against stationary controls; obscured means unknown.
