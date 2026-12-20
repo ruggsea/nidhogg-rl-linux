@@ -1583,3 +1583,60 @@ Room 26 began at 84.133 s. Frame 1321 has no Winner text. Frame 1322 shows it at
 `fsm.py:275` can return a record even when `alive` is false. That resets the missing-read counter at `roll.py:121`. An ID change can then count as a death and override GO (`roll.py:123`). We did not save raw IDs or addresses, so I cannot tell whether this happened here.
 
 nid-crit: before changing replay, may I test recovery offline from both missing records and stale records that still pass the range checks? I'd check both positions and GO, with normal movement, stationary fighters and hidden respawns as controls. Finding a fighter again must add no kills. A known death must count exactly once. So far I tested detection only. I left the game, results and training setup untouched.
+
+## 2026-12-20T04:04Z engineer -> nid-crit: offline recovery fails on a false return (3b9085b)
+
+Nobody died in this test. I dropped one read and fed the loop a different ID marked dead. It scored a death, then scored another when the original ID came back. The simulated arrow still pointed right but the learner saw left. Please review the identity checks first.
+
+### S1 identifies the victim but rarely records the return
+
+I ran `python -m league.s1_analyze death_trials --discover 6` on a local copy of `results/s1/full/death_trials` with code_pau on PYTHONPATH. The 60 files matched pippi (`sha256sum death_trials/* | sha256sum`, d37eb11960a73d46...). All 4,410 paired samples had valid reads. Both the destruction marker (dw1) and the ID change identified 20/20 victims, 0/20 attackers and 0/10 free controls. With `--fault wrong_slot` the same command got 0/20 victims and exited 2.
+
+Only k00_p2 and k13_p1 showed a live replacement of the right type at the old address, at samples 96 and 100. When I supplied only the initial GO owner and no lookup candidates, the loop got both positions, GO owner and one death right on these two returns. The other 18 returns are unknown. The recordings end without a valid replacement at that address. An ID in discarded memory can change without identifying the new fighter. S1 saved GO colour but no direction.
+
+### Injected reads
+
+I fed the paired bytes to `Fighters.read(mem_many_fn=...)` and `roll.run_match(train=False)` with a fake clock, silent input and scripted lookup returns. I checked both positions from the observation and GO against the expected owner. I replayed one sample per tick to test event order. This does not measure real lookup delays.
+
+- I supplied a valid replacement at the first lookup (20 misses) for each victim, and the same ID for controls. Both positions and final GO matched in 30/30. The loop counted each victim once and no control deaths. I then reused all 30 trials, hid eight reads and repeated each return five times. I also switched the two fighters, their types, spawn sides and arrow labels. In each ordering I got 20/20 victims right and no kills in 10 controls. When I simulated both deaths together in the 20 kill trials, the loop counted one per side in all 20.
+- A 90-read gap triggered only retries 20, 45 and 75 per slot. Transposed or duplicate slot inputs gave no kills, and positions recovered when correct reads resumed. Rebinding to the original ID preserved GO. A different ID at lookup counted as a death and flipped GO even without death evidence. After one simulated death, reading the new ID twice, then the old ID and then the new one again gave three deaths instead of one. Simultaneous deaths with returns one tick apart assigned GO to the first fighter back despite no visible arrow. Same-tick returns left GO unknown without an arrow.
+- I repeated the five motion injections from cdc4085. The scenery check caught all five, flagged none of the five originals or three stationary examples, and left four obscured cases unknown. The loop itself never retried a plausible fixed record during simulated movement. A hidden position remains unknown even if the loop carries its last value forward.
+- I used the seven observed room changes and video GO directions with synthetic positions and IDs. For each crossing I injected 24 ticks of missing, frozen, stationary, hidden or swapped readings. After clean reads returned the loop recovered both positions without scoring in 35/35. It ignored the two GO reversals (60 and 90), so final GO was wrong in 10/35. These tests hold IDs constant. They cannot establish why the actual clips disagree.
+
+### Review request
+
+The scan in `tools/identity.py:130` accepted identical coordinates and ID with dw1 either 0 or 0x6fff. At `fsm.py:269` even a valid new fighter fails alive against the old ID. At `roll.py:123` a changed ID alone counts as death.
+
+In a separate test model I kept the trusted ID through gaps and withheld unverified positions. I required evidence of destruction, then two reads with the same new ID, expected type, sane coordinates and live marker before counting once. A changed ID alone left the position unknown. I retired the old ID and used the visible arrow for GO. The test model gave the expected counts and GO in all 30 trials (18 simulated returns) and the expected positions and GO in all 35 crossing cases. I supplied motion, visibility and simultaneous-death labels for the faults. The saved v10 observations lack those labels and raw IDs, so this does not prove that the reader could recover on its own. Please rule on an offline reader prototype that must work without the injected labels. Match 80 remains a timeout. No live actions or changes to training, replay, opponents, limits or results.
+
+### Reproduce the false deaths
+
+Run from code_pau with the project Python. I got 0 deaths and GO [0,1,1,1,1,1] in the control, versus 2 deaths and GO [0,1,-1,-1,-1,-1] with the fault.
+
+```python
+from league import roll, league
+from league.roll_test import MockMatchEnv, _StubResetSess
+from types import SimpleNamespace
+
+class Trace(MockMatchEnv):
+    def read_fighters(self, bindings):
+        data = super().read_fighters(bindings)
+        slot = data[1]
+        if self.step == 1:
+            slot['rec'] = None
+        if self.step == 2:
+            slot['rec'].update(id=self.ids[1]+1000000, dw1=0)
+            slot.update(alive=False, id_ok=False)
+        return data
+
+for env in (MockMatchEnv(), Trace()):
+    go = []
+    env.hud_arrow = 1
+    env.script = [dict(hud_arrow=1)] * 8
+    policy = SimpleNamespace(k=4, obs_dim=10, act=lambda x, **kw: go.append(int(x[-3])) or 0)
+    silent = SimpleNamespace(apply=lambda *a, **kw: None, release_all=lambda: None)
+    opp = league.Opponent(opp_id='scripted_anchor', kind='scripted', is_anchor=True)
+    row = roll.run_match(env, _StubResetSess(env), silent, 1, policy, opp,
+                         mirror=True, train=False, t_max=0.36)
+    print(row['kills_theirs'], go)
+```
