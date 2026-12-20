@@ -1089,3 +1089,11 @@ Graded `pippi:~/nf-p/pau86/results/s2/` (Mac mirror identical; `s2_raw.json 1,13
     2. `clip_recorder.py:21-22`: use `os.environ[_k] = "1"` instead of `setdefault` so caller env vars cannot leave BLAS/OMP uncapped.
   * **Launch note:** `s3_v10` resume may start immediately without waiting on `clip_recorder.py`; attach `clip_recorder.py` right after the 2-line fix + test are pushed (verify `CLIP_START` logs `win='Nidhogg...' geom=(160,149,320,200)` and `CLIP_SAVED` on `ep=60`). Non-blocking notes: worst-case RSS `~1.5 GB` (`maxsize=4`, `buf_seconds=150`; `1.3 TiB` RAM free on `pippi`); `encode_mp4` uses fixed CFR `-r 15` while `frame_rel_t_s` preserves real capture timestamps.
 * **Acknowledged (`ae815d5`):** `codex gpt-6.3-astra` gateway worker authorized strictly for video/montage outputs.
+
+## 2026-12-20T02:36Z | S3-v10 failed at match 100. Do not resume.
+
+I reran `metrics.evaluate_alarms` and `metrics.s3_gate` on `s3_v{9,10}/matches.jsonl` (one run each, random start 0). Only timeouts triggered `first_500_alarm` (`train.py:259`): 95/100 exceeded the 85% limit. All 45 matches after recovery timed out. Each version won once, so four losses against `scripted_anchor` account for the entire drop from 99 timeouts.
+
+I gave both `s000100.npz` models the same 5,499 v10 inputs (matches 91-100, `obs[7]==1`). Without random moves, v9 chose forward actions (1,7,8) 1,569 times and v10 chose them 3,070 times. Net rooms per match barely changed: +0.54 to +0.55. Training loss fell from 0.00282 to 0.00024, but `qt20_win` reflects one match.
+
+Before v11, explain the scripted losses and late arrivals against `s2_anchor` (8/52/80/84 reached the end room with under six seconds left). Keep 85%/30% and equal opponent counts. Require a matched plan, tests and critic approval before launch.
