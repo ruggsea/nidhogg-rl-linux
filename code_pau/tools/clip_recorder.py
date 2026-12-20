@@ -21,7 +21,7 @@ import time
 from typing import Callable, Optional
 
 for _k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
-    os.environ.setdefault(_k, "1")
+    os.environ[_k] = "1"
 
 import numpy as np
 
@@ -389,18 +389,23 @@ class ClipRecorder:
 
     def run(self, max_seconds: Optional[float] = None):
         self.start_writer()
-        t_begin = self.clock()
+        t_run0 = self.clock()
+        t_begin = t_run0
         step_dt = 1.0 / self.fps
         idx = 0
         try:
             while not self._stop:
-                if max_seconds is not None and (self.clock() - t_begin) >= max_seconds:
+                if max_seconds is not None and (self.clock() - t_run0) >= max_seconds:
                     break
                 self.step_once()
                 idx += 1
-                rem = (t_begin + idx * step_dt) - self.clock()
+                now = self.clock()
+                rem = (t_begin + idx * step_dt) - now
                 if rem > 0:
                     self.sleep_fn(rem)
+                elif rem < -step_dt:
+                    t_begin = now
+                    idx = 0
         finally:
             self.stop_writer()
 

@@ -104,6 +104,46 @@ class ClipRecorderTest(unittest.TestCase):
                 m10 = json.load(fh)
             self.assertEqual(m10["saved_reason"], "every_10th")
 
+    def test_run_resets_pacing_after_stall_instead_of_bursting(self):
+        with tempfile.TemporaryDirectory() as td:
+            mp = os.path.join(td, "matches.jsonl")
+            out_dir = os.path.join(td, "clips")
+            now = [100.0]
+            sleeps: list[float] = []
+            step_calls = [0]
+
+            class _StallingGrabber(_FakeGrabber):
+                def grab_rgb(self) -> bytes:
+                    step_calls[0] += 1
+                    if step_calls[0] == 2:
+                        now[0] += 5.0  # Simulate 5 s host preemption stall
+                    return super().grab_rgb()
+
+            def _fake_sleep(dt: float):
+                sleeps.append(dt)
+                now[0] += dt
+
+            rec = cr.ClipRecorder(
+                _StallingGrabber(), mp, out_dir, fps=15.0,
+                encode_fn=_fake_encode, clock=lambda: now[0], sleep_fn=_fake_sleep,
+            )
+            # Stop after 5 grabs so we inspect sleep behavior immediately after the stall.
+            orig_step = rec.step_once
+
+            def _bounded_step():
+                r = orig_step()
+                if step_calls[0] >= 5:
+                    rec._stop = True
+                return r
+
+            rec.step_once = _bounded_step
+            rec.run()
+            self.assertEqual(step_calls[0], 5)
+            # After grab 2 stalls 5 s, grabs 3 and 4 must sleep ~1/15 s rather than zero-sleep bursting.
+            self.assertGreaterEqual(len(sleeps), 3)
+            for dt in sleeps[1:]:
+                self.assertAlmostEqual(dt, 1.0 / 15.0, places=4)
+
 
 if __name__ == "__main__":
     unittest.main()
