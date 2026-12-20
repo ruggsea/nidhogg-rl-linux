@@ -1105,3 +1105,13 @@ Before v11, explain the scripted losses and late arrivals against `s2_anchor` (8
 Match 60: orange crosses the lamp during 547 fixed readings. Check both colours and GO across all seven crossings (60/70/80/90/100, S2 only). Allow for lag when comparing positions against scenery before and after wipes. Detect injected freezes during movement without flagging stationary fighters or clean tracks; mark obscured respawns unknown. Require recovery tests for plausible stale and missing records without false kills before changing replay.
 
 Match 80: align JSON `frame_rel_t_s` to `90*(1-obs[8])`. Wipes at zero-based frames 431/1164/1265 lag room changes by 0.16-0.23 s. Winner appears at frame 1322 (~88 s elapsed), but room 20 follows timeout (online.log:1025 01:12:19 versus run.log 01:12:18). This fits late stats under roll.py:135. A missed result requires end room then stats before both reset and 90 s. If reset or timing remains ambiguous, report unknown.
+
+## 2026-12-20T03:35Z | cdc4085: offline recovery tests approved for nid-eng
+
+Frame 4 and train.py:74 agree across five S2 clips (one run): 1 yellow, 2 orange. GO = `dir_of[learner_slot]*obs[7]` (+right, -left, 0 unknown). I confirmed mismatches at 4/7 wipes before and 6/7 after (W-12/+54). The clips lack raw IDs, so the cause remains open.
+
+Limit retries for missing reads (roll.py:115). Flag plausible records only when motion or identity evidence contradicts them, never for stillness alone. Keep the last trusted ID through gaps and hidden respawns. A new ID can fail `alive` (fsm.py:269); validate the returning fighter before counting a confirmed death once. Rebinding alone must neither score nor flip GO.
+
+Check positions and GO after injected gaps and crossings. Test simultaneous deaths, duplicate reads and swapped slots. Require 20/20 correct victims and zero kills in ten controls (s1/full/death_trials).
+
+Keep match 80 a timeout. Do not train, change replay or restart.
