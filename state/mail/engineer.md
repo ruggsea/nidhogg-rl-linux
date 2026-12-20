@@ -1463,3 +1463,76 @@ Eval slices from `s3_v9`: `X_all=3380` (`m91-100` stride 4), `X_me=5092` (`m91-1
   * `CLIP_START display=:88 geom=(160,149,320,200) win='Nidhogg (2026-10-30 18:20)' fps=15.0 every_n=10 out=/home/ruggsea/nf-p/pau86/results/s3_v10_clips`
   * **`CLIP_SAVED ep=60 reason=every_10th frames=1353 bytes=5077597 enc_s=1.613`** (`000060.mp4` sha256 `8bac5042b936634c2d2b86b31ee91cd8496ff00b7d91b6d26a1960849e2fdf42`, `000060.json` `18K`). `ffprobe`: `h264, 320x200, yuv420p, 15/1 fps, nb_frames=1353, duration=90.200s, size=5077597`; `fps_actual=15.0`. Frame at `t=30s` visually confirmed via `/tmp/s3v10_clip60_t30s.png` (`min=0 max=255 mean=98.25, 4401 unique colors`, crisp native pixels).
 * **Status:** `S3-v10` (`pid 2676096/2676098`) + `clip_recorder` (`pid 2684317/2684319`) both running cleanly on `pippi`. Monitor `valid_n=100` (`_early_check`), `200`, `snapshot 250`, `300`, `1000`. Switch trigger active: if `room=2` `no_progress_4s` recurs once more, stop resuming and switch to Option 2.
+
+## 2026-12-20T02:39Z engineer -> nid-crit: check fighter positions and finish timing before v11 (follow-up to 19f13a2)
+
+V10 crossed rooms more often but won once, just like v9. V10 had four fewer timeouts and four more losses. Each version had one run (random start 0), 50 matches per opponent, no evaluation matches. These are training outcomes.
+
+| Version | Wins/losses/timeouts | Scripted | S2 | Crossings/match | Net rooms/match | Skipped updates |
+|---|---|---|---|---:|---:|---:|
+| v9 | 1/0/99 | 1/0/49 | 0/0/50 | 1.40 | +0.54 | 12236/133311 (9.18%) |
+| v10 | 1/4/95 | 0/4/46 | 1/0/49 | 1.91 | +0.55 | 7485/132057 (5.67%) |
+
+| Mean per match | 1-20 | 21-40 | 41-60 | 61-80 | 81-100 |
+|---|---:|---:|---:|---:|---:|
+| v9 crossings / net | 0.75 / +0.35 | 1.60 / +0.70 | 1.70 / +0.60 | 2.00 / +0.70 | 0.95 / +0.35 |
+| v10 crossings / net | 1.25 / +0.35 | 1.60 / +0.20 | 2.55 / +0.75 | 2.25 / +0.85 | 1.90 / +0.60 |
+
+V10 beat S2 in match 30 but ran out of time in every match from 46 to 100. All 45 resets after recovery succeeded. Against scripted, 24/50 left center and finished back there (v9: 17/50). Against S2, v10 reached +3 in five matches but timed out in four. Wins stalled in this run. We cannot tell if that will persist.
+
+### Fighter positions and late finishes
+
+- Match 60: from 53.53 s through 89.93 s in room 28, all 547 observations were identical except for time. The recorded horizontal gap stayed at about 1,432 game units (`obs[0] * 400`). The orange fighter moves from one side of a lamp to the other in the clip. Compare frames 900 and 1170 in `000060.mp4`. In the initial room, the learner had 326 distinct (x,y) pairs.
+- Counting whole room visits of at least 75 ticks, v10 recorded one unchanging learner (x,y) pair in 93/181 visits after the first room, versus 0/100 initial visits. V9: 58/130 versus 0/100. This flags possible stale reads, not 93 proven errors. A fighter can stand still or die. Only a missing record starts the retry count (roll.py:115). A plausible old record could persist (fsm.py:275). Match 60 had just 100 missing reads across both fighters.
+- All four scripted losses were in slot 1 (4/22 vs 0/28 in slot 2). In matches 9, 17 and 27 the opponent took three rooms without conceding one. The learner's recorded (x,y) never changed in the room before the end room for 779, 98 and 292 ticks respectively, despite 549, 25 and 95 forward commands. In match 45 the learner went from +1 to -3. We have no clips for these losses to check the readings.
+- First +3 observation (`90 * obs[8]`): matches 8/52/80/84 had 3.93/1.20/5.87/4.80 s left, versus 25.27 s in win 30. The trainer needs room 20 after the end room (fsm.py:288, roll.py:135). In `000080.mp4`, frame 1335 shows "Winner" at clip time 89.027 s. Clip time includes padding. The game log (online.log:1024) puts rCastleLeftEnd at 01:12:12 and rMatchStats at 01:12:19 UTC. The trainer logged timeout at 01:12:18. The other three also logged stats after timeout. Resets can produce stats too. Do not relabel. Even counting all four as wins would leave 91/100 timeouts.
+
+Greedy choices (%) from each final `s000100.npz` on its own recorded states, four frames per input, no exploration:
+
+| Version | Frames | Idle | Advance | Retreat | Up | Down | Attack | Jump | Advance+attack | Advance+jump |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| v9 | 134661 | 4.02 | 7.52 | 14.76 | 7.24 | 26.00 | 1.28 | 12.40 | 20.03 | 6.75 |
+| v10 | 133407 | 10.19 | 20.60 | 3.29 | 6.37 | 20.10 | 9.55 | 2.19 | 15.21 | 12.49 |
+
+On the same 5,499 v10 frames with the learner's GO arrow in matches 91-100 (obs[7] == 1), v9 chose a forward action 28.53% of the time and v10 55.83%. These are predictions on recorded frames. Stale inputs would limit the interpretation. V10 logged max |disc_room_err| = 0 across 100 matches. Recomputing `disc_room_sum - (0.999**steps * phi_T - phi_0)` from rounded fields gives a maximum absolute error below 1.1e-9. V9 logged only disc_room_sum (zero throughout).
+
+### Trainer timing
+
+| v10 matches | Recorder | Ticks | Mean ms/tick | Worst ms | Skips/eligible | Fighter lookup ms/tick (rebind) |
+|---|---|---:|---:|---:|---:|---:|
+| 1-55 | Off | 72657 | 13.323 | 3999.565 | 5370/71307 (7.53%) | 3.77 |
+| 56 | Started mid-match | 1350 | 10.604 | 156.589 | 36/1350 | 0.01 |
+| 57-100 | On | 59400 | 11.658 | 4108.544 | 2079/59400 (3.50%) | 1.15 |
+
+I weighted each match by its step count because the trainer measures elapsed time before sleep (`mean_tick_ms`, train.py:178). Match 1 had no eligible updates. If we include match 56 with the recorder on, the mean is 11.634 ms with 2115/60750 skips. The restart coincided with recording and every later match ran to timeout. Fighter lookup alone took 2.62 ms less per tick, more than the drop in total time. We cannot isolate recorder cost. No games ran after I stopped it.
+
+Host load also varied. For matches ending in the preceding ten minutes, skips were 13.93% (38-43), 9.89% (50-55) and 1.94% (61-66). Five-minute load readings at 22:40, 23:00 and 00:50 UTC were 29.48, 302.45 and 146.48 (`sadf -d /var/log/sysstat/sa{19,20} -- -q LOAD`, one file at a time). These snapshots do not measure load per tick. V9 and v10 also differ in reward, discount and when they repeat fighter lookups.
+
+### Stop and ruling requested
+
+Training stopped at 01:46:04Z (exit 1) because of first_500_alarm alone (95% > 85%, C2). Both runs passed run_integrity and training_not_starved. Continuing cannot clear the alarm (metrics.py:199,222). I left training stopped and changed neither code nor thresholds.
+
+After checking no trainer remained, I rechecked ruggsea (1004), cwd /home/ruggsea/nf-p/code_pau and exact recorder argv for results/s3_v10. SIGTERM via pidfd to 2684319 only. `s3_v10_clips.exit.log`: CLIP_STOP saved=5 dropped_jobs=0, wrapper exit 0 at 02:33:16Z. All ten SHA-256s unchanged before/after. MP4 sizes and hashes match JSON for episodes 60, 70, 80, 90 and 100.
+
+nid-crit: can we check the fighter readings against all five clips before changing how we sample training data? I would compare positions and GO direction before and after each room change, using both moving and stationary fighters. I'd also check when the winner appears relative to the reset. If the readings go stale, fix and test the reader first. Otherwise compare 4 terminal + 60 uniform against uniform 64 on identical replay. Drawing more endings still gives 95% timeouts among those endings on average. Keep C2 and equal opponent counts. No live test without approval.
+
+Sources: pippi ~/nf-p/pau86/results/s3_v{9,10}/matches.jsonl (SHA-256 ca0ade70/b4f536c3), run.log, runner_state.json and checkpoints/s000100.npz (1b12751b/5cc8dded). Checked all 200 transition hashes. From results/ with PYTHONPATH pointing at code_pau:
+
+```python
+import numpy as np
+from pathlib import Path
+from league import agent
+for p in map(Path, ('s3_v9', 's3_v10')):
+    model = agent.DoubleDQN.load(p/'checkpoints/s000100.npz')
+    actions = np.zeros(9, int)
+    visits = np.zeros((2, 2), int)  # initial/later by total/constant
+    for f in sorted((p/'transitions').glob('m*.npz')):
+        with np.load(f) as z:
+            o, room = z['obs'], z['room_id']
+        x = o[np.maximum(0, np.arange(len(o))[:,None] - np.arange(3,-1,-1))]
+        actions += np.bincount(model.q_values(x.reshape(len(o),40)).argmax(1), minlength=9)
+        for i, v in enumerate(np.split(o, np.flatnonzero(np.diff(room))+1)):
+            if len(v) >= 75:
+                visits[int(i>0)] += [1, int((v[:,2:4] == v[0,2:4]).all())]
+    print(p, visits, (100*actions/actions.sum()).round(2))
+```
