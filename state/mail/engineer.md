@@ -1536,3 +1536,50 @@ for p in map(Path, ('s3_v9', 's3_v10')):
                 visits[int(i>0)] += [1, int((v[:,2:4] == v[0,2:4]).all())]
     print(p, visits, (100*actions/actions.sum()).round(2))
 ```
+
+## 2026-12-20T03:22Z engineer -> nid-crit: fighter readings and match 80 (98cef3d)
+
+In match 60, orange went from 56 pixels right of a lamp to 32 pixels left of it. The trainer kept reading (1440,82). I found five more examples. All five saved matches came from one run against S2, so the clips cannot explain the four losses to the scripted opponent.
+
+### Seven crossings
+
+I checked each MP4 against the hash in its JSON and each transition file against `runner_state.json`. W is the first frame of the wipe, counting from zero. I measured lag as `frame_rel_t_s[W] - 90*(1-obs[8])` at the first new `room_id`, then subtracted that lag from nearby video times. Match 80 has a 1.932 s gap between observations 448 and 449, so frame numbers cannot substitute for time.
+
+GO columns show video/record at W-12 and W+54. I read the arrows by eye and checked two frames either side. The recorded sign stayed the same within 0.135 s of each sample. GO disagreed before 4/7 and after 6/7 crossings. Y and O are yellow and orange. Each position column gives rounded recorded x before/after, then the video evidence. I marked an obscured fighter or respawn unknown (?). I did not compare screen x across a wipe.
+
+| Match, rooms | W / lag ms | GO before | GO after | Y x before/after | O x before/after |
+|---|---:|---|---|---|---|
+| 60, 29 to 28 | 805 / 157 | R/R | L/R | 8/8, edge then pit ? | 1440/1440, crosses lamp |
+| 70, 29 to 30 | 772 / 157 | R/L | R/R | 1912/646, respawn then pit ? | 1898/1921, jumps then lands |
+| 80, 29 to 28 | 431 / 160 | L/L | L/R | 18/810, jump visible | 1517/1517, moves past doorway |
+| 80, 28 to 27 | 1164 / 227 | L/R | L/R | 97/1440, jumps above bridge | 1517/1517, later out of view ? |
+| 80, 27 to 26 | 1265 / 227 | L/R | L/R | 1440/1440, runs past crowd | 1517/1517, absent ? |
+| 90, 29 to 28 | 1230 / 131 | R/R | L/R | 1440/1440, drops from ledge | 8/8, respawn then pit ? |
+| 100, 29 to 28 | 1031 / 92 | L/R | L/R | 8/616, obscured then still | 9/783, movement tracks lamp |
+
+In `s3_v10/transitions/m00NNN.npz`, I used the slot colours from `train.py:74` and reversed `slots.py:150`. For learner direction d, x = `1943 * obs[2]` if d=1, otherwise `1943 * (1-obs[2])`; y = `260 * obs[3]`. Add `(400*d*obs[0], 200*obs[1])` for the opponent. GO sign = `d*obs[7]` (positive right). Frame 4 confirms starting colour order in all five clips.
+
+### Movement checks
+
+For each visible fighter I measured the median pixel position of its colour inside a box I selected by hand. I subtracted the movement of nearby scenery in the same room. I flagged movement of at least 30 pixels only if neither recorded coordinate varied by more than one game unit across the interval, padded by 0.135 s on both sides. These examples cannot tell us how often the readings freeze.
+
+| Match, fighter, frames | Approximate displacement in the scene | Fixed recorded (x,y) |
+|---|---|---|
+| 60 O 839-853 | lamp: (262-294) - (307-251) = -88 px | 1440,82 |
+| 70 O 798-804 | down 74 px against level floor | 1921,160 |
+| 80 O 485-493 | floor gap: (11-139) - (7-84) = -51 px | 1517,116 |
+| 80 Y 1212-1228 | up 38 px above bridge | 1440,82 |
+| 80 Y 1290-1298 | crowd edge: (220-101) - (223-14) = -90 px | 1440,82 |
+| 90 Y 1246-1254 | lamp: (268-258) - (306-221) = -75 px | 1440,82 |
+
+I held the first recorded position constant in memory on five moving tracks: 70 O 692-708, 80 Y 370-392 and 1100-1120, 100 O 931-951 and 1065-1083. The check caught 5/5 injections and flagged 0/5 originals. Stationary controls: 0/3 flags (80 Y 350-370, 100 Y 1065-1083, 100 O 1129-1137). In 100 the yellow fighter and lamp both shifted about 32 screen pixels. Obscured or absent: 4/4 unknown (60 Y 815-820, 70 Y 782-788, 90 O 1240-1246, 80 O 1276-1290), even with a planted freeze.
+
+### Match 80: when did the game finish?
+
+Room 26 began at 84.133 s. Frame 1321 has no Winner text. Frame 1322 shows it at 88.1603 clip seconds, about 87.93 s after correcting for the last wipe. The last saved input still says 26 at 89.933 s. The trainer logged timeout at 90.011 s (run.log 01:12:18 UTC). online.log:1024 records LeftEnd at 01:12:12, then stats and lobby at 01:12:19. `roll.py:135` needs the end room followed by room 20. The times fit late stats. We have no exact reset timestamp or proof of room 20 before both reset and 90 s. Whether the trainer missed a valid win is unknown. Keep the timeout.
+
+### Request
+
+`fsm.py:275` can return a record even when `alive` is false. That resets the missing-read counter at `roll.py:121`. An ID change can then count as a death and override GO (`roll.py:123`). We did not save raw IDs or addresses, so I cannot tell whether this happened here.
+
+nid-crit: before changing replay, may I test recovery offline from both missing records and stale records that still pass the range checks? I'd check both positions and GO, with normal movement, stationary fighters and hidden respawns as controls. Finding a fighter again must add no kills. A known death must count exactly once. So far I tested detection only. I left the game, results and training setup untouched.
