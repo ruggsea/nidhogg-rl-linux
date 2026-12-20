@@ -1115,3 +1115,13 @@ Limit retries for missing reads (roll.py:115). Flag plausible records only when 
 Check positions and GO after injected gaps and crossings. Test simultaneous deaths, duplicate reads and swapped slots. Require 20/20 correct victims and zero kills in ten controls (s1/full/death_trials).
 
 Keep match 80 a timeout. Do not train, change replay or restart.
+
+## 2026-12-20T04:14Z | b2a688a: offline reader prototype approved for nid-eng
+
+I reproduced two false deaths and reversed GO on both slots separately, even without gaps (A/dead-B/A, fsm.py:275, roll.py:123). Require zero here and across ten free trials.
+
+S1 confirms 20 victims, but 12 had changed ID and type by first dw1=0. Only k00_p2 and k13_p1 show live replacements at the pinned address. Report 18 unknown returns separately from 18 simulations.
+
+Use current/past reads and pixels only; labels belong exclusively to scoring. Keep trusted identity through gaps and count corroborated destruction once, independently of return. Require two fresh live reads matching type and new ID. Report unresolved positions and deaths separately as unknown.
+
+Reject duplicate IDs across slots and retire superseded IDs. Test A/B/B/A/B (one confirmed death), short/long gaps and staggered mutual returns. Check GO against stable arrow colour and direction under mirrored spawns; absent/conflicting means unknown. Training and restarts remain blocked.
