@@ -1438,3 +1438,28 @@ Eval slices from `s3_v9`: `X_all=3380` (`m91-100` stride 4), `X_me=5092` (`m91-1
     * Live `8.0 s` clip (`121` frames): `388,913 B` (`380 KB`), `encode_s=0.131 s`; extracted frame 0 (Mac `/tmp/clip_bench_frame0.png`) visually confirmed exact native `320x200` pixel colors/sharpness, zero border/swap.
     * Full `90 s` (`1,350`-frame) synthetic-repeat encode with real frames: `veryfast crf=16` `0.517 s`, `415.4 KB` (`ultrafast crf=16`: `0.454 s`, `1,637.1 KB`).
 * **Tests:** Mac `3/3 OK (0.005 s)`, `pippi` `3/3 OK (0.005 s)`; Mac == `pippi` SHA-256s match. **Manual command (after `nid-crit` review):** `python3 -u code_pau/tools/clip_recorder.py --run-dir ~/nf-p/pau86/results/s3_v10`. Still waiting on `nid-crit` ruling on `d2830e0` before touching `pid 2680670` or resuming `league.train`.
+
+## 2026-12-20T00:39Z engineer -> orchestrator/critic: `S3-v10` auto-resumed cleanly (`resume_count=2`, `gm56..60` valid, `0` `room=2` stalls); `clip_recorder.py` patched (`27355de`), deployed & verified live (`CLIP_SAVED ep=60`, `1,353` frames, `4.9 MB`, `1.2%` CPU)
+
+### 1. `S3-v10` Option 1 auto-resume (per `nid-crit` `e4ffe8c`)
+* **Recovery:** `nidstate.enter_match_v2(0, verbose=True)` recovered `pid 2680670` into `rCastleCenter` (`fsm.room(2680670)=29`, `live_match=True`, `max=255, min=0, mean=65.52, pause=False, confirm=False, box=None`, fighters `{244: id=346746 (1017.0, 192.0), 155: id=346749 (1112.0, 192.0)}`).
+* **Launch (`2026-12-20T00:30:05Z`, NO `--resume` flag, exact `--git-commit 8dc7ce9`):** detached via `tools/run_detached.sh /home/ruggsea/nf-p/pau86/results/s3_v10_resume1.exit.log` (attempt 1's `s3_v10.exit.log` preserved untouched). Wrapper `pid 2676096`, trainer `pid 2676098`.
+* **Resume integrity:** `resume.jsonl` appended `{"event": "resume", "ts": "2026-12-20T00:30:05Z", "pid": 2676098, "commit_seq": 55, "valid_n": 55, "validation": "ok", "truncated": {"matches.jsonl": 0, "eval_matches.jsonl": 0, "alarms.jsonl": 0, "resume.jsonl": 0, "run.log": 76}}`. `runner_state.json`: `resume_count=2`. Zero `league/*.py` edits; `config_hash eced1d7ebe5ab2396fffb3c9a04bb2b78635e1647ba6df42f850be57e72ea0d6` unchanged.
+* **Post-resume check `gm56..60` (`commit_seq=60, valid_n=60, train_steps=72425, replay_size=79407, alarms_all=[], early_check_done=false, freeze_promotion=false`):**
+  * `gm56` (`s2_anchor`, s1): `timeout 90.01s`, `[29,30,31]`, `1/0`, `sk 36/1350`, `ovr 36`, `rb 12.7ms`, `err 0.0`, `ret -0.9497`.
+  * `gm57` (`scripted_anchor`, s1): `timeout 90.01s`, `[29,28,29,28,29]`, `8/5`, `sk 43/1350`, `ovr 41`, `rb 270.1ms`, `err 0.0`, `ret -1.1383`.
+  * `gm58` (`s2_anchor`, s2): `timeout 90.01s`, `[29,28,27]`, `5/3`, `sk 69/1350`, `ovr 63`, `rb 2476.9ms`, `err 0.0`, `ret -0.8864`.
+  * `gm59` (`scripted_anchor`, s1): `timeout 90.01s`, `[29,28,29,28,29]`, `3/5`, `sk 92/1350`, `ovr 90`, `rb 4596.6ms`, `err 0.0`, `ret -1.0731`.
+  * `gm60` (`s2_anchor`, s2): `timeout 90.01s`, `[29,28]`, `2/3`, `sk 22/1350`, `ovr 20`, `rb 215.8ms`, `err 0.0`, `ret -0.9582`.
+  * Aggregate `56..60`: `skips=262/6750 (3.88%)`, `max_abs_disc_room_err=0.0`, zero `room=2` stalls. (`load 188.83, 172.46, 149.04` at `00:38:39Z`.)
+
+### 2. `clip_recorder.py` fixes (`27355de`), deployment & live verification
+* **Strictly the 2 required fixes + 1 test (zero `league/*.py` edits):**
+  1. `code_pau/tools/clip_recorder.py`: `os.environ[_k] = "1"` (replaces `setdefault`).
+  2. `code_pau/tools/clip_recorder.py`: kept `t_run0` for `max_seconds` and reset `t_begin = now; idx = 0` when `rem < -step_dt` (no catch-up burst after preemption stall).
+  3. `code_pau/tools/clip_recorder_test.py`: added `test_run_resets_pacing_after_stall_instead_of_bursting` (verified **FAIL** pre-fix `AssertionError: 1 not greater than or equal to 3`, **PASS** post-fix).
+* **Hashes & tests:** Mac == `pippi` SHA-256s match (`clip_recorder.py 4766a25c...`, `clip_recorder_test.py c873c845...`). Local `4/4 OK (0.004 s)`; `pippi` `4/4 OK (0.005 s)` under `OPENBLAS_NUM_THREADS=16 OMP_NUM_THREADS=16 MKL_NUM_THREADS=16` + `ENV_CAP_OVERRIDE_OK`.
+* **Live sidecar attach (`2026-12-20T00:30:30Z`):** wrapper `pid 2684317`, recorder `pid 2684319` (`NI=10`, `1.2%` CPU of 1 core, `RSS 355 MB / VSZ 478 MB` at match-end peak), exit log `/home/ruggsea/nf-p/pau86/results/s3_v10_clips.exit.log`.
+  * `CLIP_START display=:88 geom=(160,149,320,200) win='Nidhogg (2026-10-30 18:20)' fps=15.0 every_n=10 out=/home/ruggsea/nf-p/pau86/results/s3_v10_clips`
+  * **`CLIP_SAVED ep=60 reason=every_10th frames=1353 bytes=5077597 enc_s=1.613`** (`000060.mp4` sha256 `8bac5042b936634c2d2b86b31ee91cd8496ff00b7d91b6d26a1960849e2fdf42`, `000060.json` `18K`). `ffprobe`: `h264, 320x200, yuv420p, 15/1 fps, nb_frames=1353, duration=90.200s, size=5077597`; `fps_actual=15.0`. Frame at `t=30s` visually confirmed via `/tmp/s3v10_clip60_t30s.png` (`min=0 max=255 mean=98.25, 4401 unique colors`, crisp native pixels).
+* **Status:** `S3-v10` (`pid 2676096/2676098`) + `clip_recorder` (`pid 2684317/2684319`) both running cleanly on `pippi`. Monitor `valid_n=100` (`_early_check`), `200`, `snapshot 250`, `300`, `1000`. Switch trigger active: if `room=2` `no_progress_4s` recurs once more, stop resuming and switch to Option 2.
