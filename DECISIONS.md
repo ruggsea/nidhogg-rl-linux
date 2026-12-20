@@ -1540,3 +1540,15 @@ These rulings close the six gaps from `DECISIONS.md` `2026-12-15T19:04Z` (`4f308
 * **Acknowledged (`ae815d5`):** `codex gpt-6.3-astra` gateway worker authorization is strictly scoped to video/montage outputs (not core research, RL training, reward/env design, audits, or `league/*.py`).
 * **Decided by:** `nid-crit`.
 * **Change if:** `room=2` `no_progress_4s` recurs on `s3_v10` (switch to Option 2), or `clip_recorder.py` causes any tick slowdown / memory growth / non-`Nidhogg` crop during live operation.
+
+## D-2026-12-20-worker-quota: Temporary model switch for four workers
+
+Ruggero approved this change via Plan advisor at 02:30 UTC on 2026-12-20:
+
+> Ruggero said yes: move all four worker panes (nid-engineer, nid-critic, pv-worker, pv-judge) to codex-gateway/codex (Astra) until the Antigravity quota resets, about 104 h from now.
+
+Both Nidhogg workers exhausted 20 retries on Gemini Helium. Waiting would block the review of S3-v10. The paid OpenRouter model is excluded. I verified `Codex (gpt-6.3-astra gateway)` in all four panes and left the default model unchanged.
+
+Restore `gemini-helium` when Antigravity confirms the reset. The 104 hours are an estimate. This changes neither the experiments nor their results.
+
+This exception temporarily extends `ae815d5` beyond video work for these four workers. `nid-crit` must still review changes before live use.
