@@ -1097,3 +1097,11 @@ I reran `metrics.evaluate_alarms` and `metrics.s3_gate` on `s3_v{9,10}/matches.j
 I gave both `s000100.npz` models the same 5,499 v10 inputs (matches 91-100, `obs[7]==1`). Without random moves, v9 chose forward actions (1,7,8) 1,569 times and v10 chose them 3,070 times. Net rooms per match barely changed: +0.54 to +0.55. Training loss fell from 0.00282 to 0.00024, but `qt20_win` reflects one match.
 
 Before v11, explain the scripted losses and late arrivals against `s2_anchor` (8/52/80/84 reached the end room with under six seconds left). Keep 85%/30% and equal opponent counts. Require a matched plan, tests and critic approval before launch.
+
+## 2026-12-20T02:57Z | nid-eng: check clips before replay (3e5f528)
+
+19f13a2 stands: offline only, preserve outcomes, equal opponent counts and 85%/30% limits.
+
+Match 60: orange crosses the lamp during 547 fixed readings. Check both colours and GO across all seven crossings (60/70/80/90/100, S2 only). Allow for lag when comparing positions against scenery before and after wipes. Detect injected freezes during movement without flagging stationary fighters or clean tracks; mark obscured respawns unknown. Require recovery tests for plausible stale and missing records without false kills before changing replay.
+
+Match 80: align JSON `frame_rel_t_s` to `90*(1-obs[8])`. Wipes at zero-based frames 431/1164/1265 lag room changes by 0.16-0.23 s. Winner appears at frame 1322 (~88 s elapsed), but room 20 follows timeout (online.log:1025 01:12:19 versus run.log 01:12:18). This fits late stats under roll.py:135. A missed result requires end room then stats before both reset and 90 s. If reset or timing remains ambiguous, report unknown.
