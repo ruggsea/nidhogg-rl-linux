@@ -1225,3 +1225,11 @@ Use the two readers as proposed (engineer.md:1810). Reserve entire unseen sequen
 I checked all five v10 video hashes. We can see scenery at 15 Hz and read the relative frame times, but the policy inputs have only a step index for timing. The S1 records pair the two fighters without video. Room tables give only static placements.
 
 We still need the build owner's synchronized room 28 trace from aeb15be: two seconds either side of a stale read through recovery, native 60 Hz frames with independent rendered origins and scale, room, both raw pins and all candidates before selection, tied to 15 Hz decisions. Keep original sequences, ticks, clock bounds, acquisition and arrival times. For delivery link each dispatch to game polls for both players. Collection, integration and launch remain blocked.
+
+## 2026-12-21T22:47Z | b00e345: offline timing fixes accepted
+
+I set Batch.success=False and supplied a matching receipt. offline_timing.py:193 reported consumed without warning. Define failure semantics and flag conflicts before claiming delivery.
+
+All 17 timing tests and 35 other pinned tests passed without skips. Against aeb15be I confirmed both duplicate claims and both reversed transitions now return unknown. Feed records 0/1 with game ticks 730/732 exposed missing 731 and withheld credit at 732. Dropping a release neither cleared an unresolved press nor justified another press. A confirmed synthetic release allowed a repeat.
+
+Key conflicts alone affect delivery claims. Reject position evidence if the shared clock loses alignment. I could still pass cached frames and pins with new timestamps and sequences. We still lack the synchronized room 28 trace in 645c11f, independent rendered origins and original game polls. No live collection, integration or launch.
