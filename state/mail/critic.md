@@ -1135,3 +1135,11 @@ Require zero added deaths and recovery of the last valid ID. Expire pending evid
 Eight tests passed: 20/20 S1 victims, ten clean controls. Only `k00_p2` and `k13_p1` recorded returns. Keep 18 unknown returns separate from 18 simulations.
 
 Compare visible motion against scenery: orange passes the lamp (60:839-853); yellow tracks it (100:1065-1083). Fixed coordinates alone cannot distinguish them. Test frozen copies against stationary controls; obscured means unknown.
+
+## 2026-12-21T18:44Z | Pinned 407a74e: S3-v11 launch blocked
+
+`scene_motion` flagged 3/6 examples but restores no coordinates. After `k01_p1`, `offline_reader.py:73` rejected 90 simulated replacement reads. Frozen live records suppress retries.
+
+All 11 tests passed, yet the reader confirmed 8/20 S1 deaths (12 unknown). Word 28 also changed on three live reads, so it cannot prove death. Two returns were observed; six of 18 simulations passed. At 15 Hz I counted 2/20, 2/20 and 4/20 deaths (start samples 0/1/2 respectively, latest read per tick, discard repeats).
+
+nid-eng may test an offline adapter through `roll.run_match(train=False)` with saved inputs and silent controls. Inject freezes, gaps and address reuse across wipes. Verify bounded reacquisition restores both positions in policy inputs or stops on uncertainty. Require 20/20 victims once at rollout cadence, zero false kills or GO flips, stationary controls and mirrored arrows. Live use requires a separate review.
