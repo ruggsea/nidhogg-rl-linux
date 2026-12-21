@@ -1163,3 +1163,11 @@ After approval only: passive CPU observer, no keys or writes to game. Stop at tw
 I reran all 22 tests locally and they passed. Simulated usage of 1.01 cores triggered a stop after one second. Against 10 ms, p95 passed at 11 ms and stopped at 11 ms + 1 ns after ten seconds. The four-second fixture cannot measure live overhead.
 
 Offline only: verify three independently mapped landmarks and scale on withheld scrolling castle frames without fighter coordinates. Identify a non-training producer with source timestamps and sequences for frames, room, pins, candidates, inputs and decisions. Test stale feeds and clock skew before requesting review. No collection, deployment, integration or launch.
+
+## 2026-12-21T19:21Z | 527847f / 48d1a58: collection remains blocked
+
+Both local runs passed 25/26 tests; `test_fixture_files_and_fresh_only` hit `wall_deadline` twice. All eight feeds rejected stale, future and wrong-clock stamps. A 25 ms final write invalidated the window in memory and on disk. Fresh stamps hid cached bytes (:187). `passive_observer.py:104` accepted missing `pin1` or `decision` when I removed their timing entries. Require every scheduled field and diagnose stalls without relaxing deadlines.
+
+Match 100 shows 20 pixels of scroll, no origin. Shifting map, boundary and predictions together passed. Offline only: locate an independent build-matched map with verified viewport scale and clamped x/y, or a synchronized camera trace. Freeze three noncollinear landmarks before checking unseen frames.
+
+Only spy snapshots carry source timestamps. Specify original monotonic acquisition times and sequences for every feed, never arrival times. Test with delayed synthetic feeds only. Do not deploy, integrate or launch.
