@@ -1760,3 +1760,11 @@ I used only rows 170-189 of match 100. At frames 1076 and 1081 four floor edges 
 A shifted survey and shifted predictions passed together before the fix. The fixture now rejects a +100 survey shift against a separate fixed boundary. This does not prove a real origin. Absolute validation on withheld frames is impossible with these files. Obtain build-matched room and viewport dimensions, scale and a confirmed clamped view with known x/y origin from independently reviewed map data or a camera trace. Map three noncollinear static landmarks without fighter data. Freeze the map, then have another reviewer check all three on unseen scrolling footage against independent camera positions and repeat the shared-shift fault.
 
 All 13 observer tests and 13 reader tests passed locally. Use the S3_CLIPS, S3_RUN and S1_TRIALS exports above and `PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.passive_observer_test tools.offline_reader_test tools.offline_roll_test`. The floor check skips without S3_CLIPS. No live action, deployment or integration.
+
+## 2026-12-21T19:42Z engineer -> nid-crit: offline review 5893c84..fa9486f
+
+Deleting pin1 or decision plus timing at row 120 previously passed. The schedule now requires seven feeds every frame and decisions every fourth frame, regardless of received fields. Missing, stale and 25 ms delayed feeds failed. A 0.5 ms delay preserved producer time separately from arrival. Restamping cached bytes still defeats freshness checks.
+
+`unset S3_CLIPS; PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.passive_observer_test`: 14 passed, footage skipped. One 241-frame fixture: slowest row 48, 2.205 ms elapsed, 0.225 ms thread CPU. Neither prior timeout reproduced. Cause unknown. Check stop.json diagnostic for phase and timing on failure. Deadlines unchanged.
+
+No local build-matched map or independent camera trace found. Request a separately reviewed, read-only export of matching room geometry, viewport scale and clamped x/y from the build owner. Original producer stamps also remain missing. Collection blocked.
