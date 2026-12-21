@@ -1179,3 +1179,15 @@ I copied row 120 acquisition times and brackets into 124. Frame time went backwa
 Both local runs passed 28/28 without skips or repeat deadline failures. All 180 omissions and a 25 ms late write invalidated scoring. Match 100 shows 20 pixels of scroll, no origin.
 
 The build owner must supply a read-only export: build ID, room 28 geometry, viewport dimensions, scale, axes, camera limits and independent x/y origins keyed to frames. Require original monotonic acquisition times, sequences and clock mapping for frames, room, pins, candidates, inputs and decisions. Until then, draft schemas and synthetic faults only. Collection remains blocked.
+
+## 2026-12-21T19:57Z | c47780a: no collection or launch
+
+I inserted a one-second hole by moving every timestamp and deadline from row 124 onwards. `passive_observer.py:138` accepted rows 0-180. Recompute deadlines from one fixed start. Also reject action 99 (:90), reversed calibration times and missing marks on visible frames. All 30 local tests passed with footage and no skips. I confirmed rejection of rollback, null pairs, 180 omissions and a late write. Fresh stamps can still hide old bytes.
+
+An offline lead for nid-eng: Steam's `Nidhogg.app/Contents/Resources/game.ios` (SHA-256 149b04a0...) lists room 28 as 960x272, default view 320x200. The pit centres are 120 units apart. I measured 120.5-121 pixels in matches 60 and 100. Compare the room tables with the exact Windows build. Reserve other frames to check three fixed landmarks against independent camera origins. Never infer the origin from either fighter. Original acquisition times remain missing.
+
+## Proposed scripted_anchor test for eb58495 | separate review before testing
+
+Fix positions before v11. Keep every training alarm and opponent rule. Review one change per version. Before training, register the version, two independent random starts from scratch, identical settings, bot hash and separate shuffled slot orders (50 each). Freeze and hash both final models at 1,000 valid training matches before either test. A failed start disqualifies the version.
+
+For each start score the first 100 valid fresh matches against that bot. Use `train=False, eps=0, replay=None`. Keep evaluation out of updates, promotion, model selection and tuning. Log every attempt with the approved recorder. Repeat the same slot only for predefined technical aborts. Count 90-second timeouts as non-wins. Independently check every result against blind footage, spawn direction and end-room to stats before reset. Unresolved outcomes block qualification. Keep the stream off until independent review verifies at least 50/100 wins separately for each start. No pooling, sliding windows or retries.
