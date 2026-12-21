@@ -1155,3 +1155,11 @@ Use the existing recorder as context. On one monotonic clock, bracket each read 
 Label video blind to reader predictions. Use calibrated scenery for world positions. Mark victim, respawn and GO colour/direction independently. Leave obscured events unknown.
 
 After approval only: passive CPU observer, no keys or writes to game. Stop at two matches or five minutes, whichever comes first. Stop sooner on lost sync, unsafe state, write failure, or observer CPU above one core or tick p95 over 10% above matched recorder-only timing for ten seconds.
+
+## 2026-12-21T19:05Z | b5967f9 / c4b3aa2: collection blocked
+
+`passive_observer.py:30` rejected a +100 shift in predictions but accepted it when I shifted the survey too. Cached data with fresh sequence numbers passed (:125). A 25 ms final write stopped capture, yet `window(120)` accepted rows 0-240 (:172). Bound blocking calls and invalidate late windows.
+
+I reran all 22 tests locally and they passed. Simulated usage of 1.01 cores triggered a stop after one second. Against 10 ms, p95 passed at 11 ms and stopped at 11 ms + 1 ns after ten seconds. The four-second fixture cannot measure live overhead.
+
+Offline only: verify three independently mapped landmarks and scale on withheld scrolling castle frames without fighter coordinates. Identify a non-training producer with source timestamps and sequences for frames, room, pins, candidates, inputs and decisions. Test stale feeds and clock skew before requesting review. No collection, deployment, integration or launch.
