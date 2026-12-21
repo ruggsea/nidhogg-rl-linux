@@ -59,6 +59,17 @@ class View(unittest.TestCase):
         self.assertIn(b'Waiting', self.get('/', 200))
         self.assertIn(b'visibilitychange', self.get('/view.js', 200))
 
+    def test_go_columns_use_the_same_steps(self):
+        self.start()
+        html = self.get('/', 200).decode()
+        head, body = html.split('<tbody>')
+        self.assertIn('Moved<br>forward', head)
+        self.assertIn('Chose<br>forward', head)
+        self.assertIn('tabindex="0"', head)
+        row = body.split('</tr>')[0]
+        # Two eligible steps: both commanded forward, only one changed position.
+        self.assertRegex(row, r'50\.0%.*?value="1" max="2".*?100\.0%.*?value="2" max="2"')
+
     def test_committed_only(self):
         with (self.run / 'matches.jsonl').open('a') as f:
             f.write('{"global_match":2')

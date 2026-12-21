@@ -66,16 +66,16 @@ def verify(html, root):
                 clips.append((version, gm, row['outcome']))
         expected.extend([version, n, starts, *[f'{100*x/n:.1f}' for x in (w,l,t)], f'{rooms/n:.2f}'])
         if steps:
-            expected.append(f'{100*moves/steps:.1f}')
+            expected.extend(f'{100*x/steps:.1f}' for x in (moves, keys))
         details.extend([version, *date, n, starts, len(raw)-n, w, l, t, rooms, moves, steps, keys])
         if steps:
             details.append(f'{100*keys/steps:.1f}')
-        bars.append((rooms/n, moves, steps))
+        bars.append((rooms/n, moves, keys, steps))
         wins.append((version, w/n))
     assert expected, 'no results to compare'
     top = max(x[0] for x in bars) or 1
     meters = [(float(a),float(b)) for a,b in re.findall('<progress .*?value="(.*?)" max="(.*?)"',html)]
-    assert meters == [pair for room,m,g in bars for pair in [(room,top), (m,g)] if pair[1]]
+    assert meters == [pair for room,m,k,g in bars for pair in [(room,top), (m,g), (k,g)] if pair[1]]
     clips.sort(reverse=True)
     assert re.findall('data-clip="(.*?)"', html) == [f'{v}/{m}' for v,m,_ in clips]
     playlist = html.split('<div class="playlist">')[-1]

@@ -31,25 +31,29 @@ def history(rows):
     for r in rows:
         rates = ''.join(f'<td>{100*n/r.n:.1f}</td>' for n in (r.wins, r.losses, r.timeouts))
         room = r.rooms/r.n
-        bar = f'<progress aria-hidden="true" value="{r.moves}" max="{r.go}"></progress>' if r.go else ''
+        go_columns = ''.join(
+            f'<td>{pct(value, r.go)}<progress aria-hidden="true" value="{value}" max="{r.go}"></progress></td>'
+            if r.go else '<td>&mdash;</td>' for value in (r.moves, r.keys))
         body += f'''<tr><th scope="row">v{r.version}</th><td>{r.n}</td><td>{r.starts}</td>{rates}
           <td>{room:.2f}<progress aria-hidden="true" value="{room}" max="{scale}"></progress></td>
-          <td>{pct(r.moves, r.go)}{bar}</td></tr>'''
+          {go_columns}</tr>'''
         details += f'''<li><b>v{r.version}</b> &middot; {r.date} &middot; {count(r)} &middot; {r.aborted} aborted<br>
           {r.wins} won, {r.losses} lost, {r.timeouts} timed out. {r.rooms} crossings.<br>
           Moved forward on {r.moves:,} of {r.go:,} GO steps. Chose a forward action on {r.keys:,} ({pct(r.keys, r.go)}).</li>'''
     return f'''<section class="history"><h2>Training runs</h2>
+      <div class="table-scroll" role="region" aria-label="Training results" tabindex="0">
       <table aria-label="S3 training runs, newest first"><thead>
       <tr><th colspan="3" scope="colgroup">Sample</th><th colspan="3" scope="colgroup">Per 100 matches</th>
-      <th colspan="2" scope="colgroup">Movement</th></tr>
+      <th rowspan="2" scope="col">Rooms<br>/match</th><th colspan="2" scope="colgroup">With GO</th></tr>
       <tr><th>Run</th><th>Matches</th><th><abbr title="Random starts">Starts</abbr></th>
-      <th>Won</th><th>Lost</th><th>Timed<br>out</th><th>Rooms<br>/match</th><th>Forward<br>with GO</th></tr>
-      </thead><tbody>{body}</tbody></table>
+      <th>Won</th><th>Lost</th><th>Timed<br>out</th><th>Moved<br>forward</th><th>Chose<br>forward</th></tr>
+      </thead><tbody>{body}</tbody></table></div>
+      <p class="go-note"><b>Moved forward</b> tracks changes in position. <b>Chose forward</b> tracks the commands the agent gave during training.</p>
       <p class="source">S3 match records and movement logs &middot; {rows[0].date} UTC</p>
       <details><summary>Counts and definitions</summary>
       <p>Each run starts fresh. Settings and opponents can change. Training results alone can’t establish improvement.</p>
-      <p>Outcomes use completed matches. Rooms count crossings in either direction. A forward step means the recorded position moved toward the goal while the agent had GO. We exclude room changes and final steps. The logs can misidentify who has GO.</p>
-      <p>Choosing forward, including a jump or attack, doesn’t always move the fighter.</p><ul>{details}</ul></details></section>'''
+      <p>Outcomes use completed matches. Rooms count crossings in either direction. Both GO columns use the same steps from the full run. We exclude room changes and final steps. The logs can misidentify who has GO.</p>
+      <p>Forward actions include advancing while jumping or attacking. These are recorded choices, not predictions from replaying a sample with the final model.</p><ul>{details}</ul></details></section>'''
 
 
 def player(rows, active, enabled):
