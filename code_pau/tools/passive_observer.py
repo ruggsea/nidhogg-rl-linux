@@ -6,11 +6,16 @@ from math import ceil, isfinite
 import signal
 import struct
 import time
+from types import MappingProxyType
 from typing import NamedTuple
 
 NS = 1_000_000_000
 HZ = 60
 RGB_SIZE = 320 * 200 * 3
+
+# Synthetic fixtures only. Neither reference is loaded from the trace.
+FIXTURE_MAP = MappingProxyType({28: ((600, 48), (800, 48), (600, 176))})
+FIXTURE_EDGE = MappingProxyType({28: ((560, 0), 1, ((40, 48), (240, 48), (40, 176)))})
 
 
 class Stop(Exception):
@@ -76,8 +81,54 @@ def calibrate(survey, room, marks, boundary=None):
     return None
 
 
-def verify(origin, boxes, predictions):
-    """Score only after blind sprite bounds have been locked. Unknown is not a hit."""
+def fixture_marks(rgb):
+    """Require one pure red, green and blue pixel each, in identity order."""
+    points = [None]*3
+    i = rgb.find(b'\xff')
+    while i >= 0:
+        pixel, channel = divmod(i, 3)
+        colour = rgb[3*pixel:3*pixel+3]
+        if points[channel] is not None or colour.count(0) != 2:
+            return None
+        points[channel] = (pixel % 320, pixel // 320)
+        i = rgb.find(b'\xff', i+1)
+    return None if None in points else points
+
+
+class _Frame(dict):
+    """Keep the pixel source outside JSON. Reopen saved frames even after reload."""
+    def camera(self):
+        rgb = self.pixels
+        if not isinstance(rgb, bytes):
+            path, index = rgb
+            if self['seq'] != index or self['frame'] != [index*RGB_SIZE, RGB_SIZE]:
+                raise ValueError('frame mismatch')
+            with path.open('rb') as video:
+                video.seek(index*RGB_SIZE)
+                rgb = video.read(RGB_SIZE)
+        if len(rgb) != RGB_SIZE or self['room'] not in FIXTURE_MAP:
+            raise ValueError('missing reference')
+        marks = fixture_marks(rgb)
+        if self['black'] is True:
+            if self['marks'] is not None or self['origin'] is not None or max(rgb) > 5:
+                raise ValueError('false wipe')
+            return None
+        origin = calibrate(FIXTURE_MAP, self['room'], marks, FIXTURE_EDGE)
+        if (self['black'] is not False or origin is None or tuple(self['origin']) != origin
+                or list(map(tuple, self['marks'])) != marks):
+            raise ValueError('camera mismatch')
+        return origin
+
+
+def verify(row, boxes, predictions):
+    """Never score a detached origin or use predictions to locate marks."""
+    if not isinstance(row, _Frame) or 'accepted_ns' not in row:
+        return None, None
+    try:
+        origin = row.camera()
+    except (OSError, KeyError, TypeError, ValueError, OverflowError):
+        return None, None
+
     def inside(box, point):
         if origin is None or box is None or point is None:
             return None
@@ -152,7 +203,7 @@ def window(rows, center):
     """Incomplete rows, including missing timing or frame indexes, cannot be scored."""
     try:
         return _window(rows, center)
-    except (KeyError, IndexError, TypeError, ValueError, struct.error):
+    except (OSError, KeyError, IndexError, TypeError, ValueError, OverflowError, struct.error):
         return None
 
 
@@ -175,8 +226,9 @@ def _window(rows, center):
             return None
         if not row['times']['state_end'][1] <= row.get('accepted_ns', -1) < row['deadline_ns']:
             return None
-        if not _complete(row, i, last, rows[0]['start_ns']):
+        if not isinstance(row, _Frame) or not _complete(row, i, last, rows[0]['start_ns']):
             return None
+        row.camera()
     return left, right
 
 
@@ -297,10 +349,11 @@ class Observer:
         # An intact black wipe has time but no visible camera reference.
         if origin is None and (room not in self.survey or max(rgb) > 5):
             raise Stop('uncalibrated')
-        row = dict(seq=n, start_ns=self.start, black=origin is None,
-                   match=match, room=room, times=times, lag_ns=now-due,
-                   state=state, frame=[n*RGB_SIZE, RGB_SIZE],
-                   marks=marks, origin=origin, drops=self.drops, source=stamps, deadline_ns=end)
+        row = _Frame(seq=n, start_ns=self.start, black=origin is None,
+                     match=match, room=room, times=times, lag_ns=now-due,
+                     state=state, frame=[n*RGB_SIZE, RGB_SIZE],
+                     marks=marks, origin=origin, drops=self.drops, source=stamps, deadline_ns=end)
+        row.pixels = bytes(rgb)
         for name in ('pin1', 'pin2'):
             row[name] = _record(read(name))
         row['inputs'] = read('inputs')
@@ -346,30 +399,28 @@ def validated_rows(out):
     """The trace is provisional. No complete receipt means no usable windows."""
     try:
         status = json.loads((out/'stop.json').read_text())
-    except (OSError, ValueError):
-        return []
-    if status.get('reason') != 'fixture_end' or status.get('drops') != 0:
-        return []
-    rows = list(map(json.loads, (out/'trace.jsonl').read_text().splitlines()))
-    if (len(rows) != status['rows'] or len(rows) != len(status['receipts']) or
-            (out/'blind.rgb').stat().st_size != len(rows)*RGB_SIZE):
+        if status['fixture'] is not True or status['reason'] != 'fixture_end' or status['drops'] != 0:
+            return []
+        rows = list(map(json.loads, (out/'trace.jsonl').read_text().splitlines()))
+        if (len(rows) != status['rows'] or len(rows) != len(status['receipts']) or
+                (out/'blind.rgb').stat().st_size != len(rows)*RGB_SIZE):
+            return []
+    except (OSError, KeyError, TypeError, ValueError):
         return []
     last = {}
-    with (out/'blind.rgb').open('rb') as video:
-        for i, (row, receipt) in enumerate(zip(rows, status['receipts'])):
-            try:
-                if not _complete(row, i, last, status['start_ns']):
-                    return []
-                if not row['times']['state_end'][1] <= receipt < row['deadline_ns']:
-                    return []
-                if row['black']:
-                    # A trace cannot waive the landmark requirement on a visible frame.
-                    video.seek(i*RGB_SIZE)
-                    if max(video.read(RGB_SIZE)) > 5:
-                        return []
-            except (KeyError, IndexError, TypeError, ValueError, struct.error):
+    for i, (data, receipt) in enumerate(zip(rows, status['receipts'])):
+        try:
+            row = _Frame(data)
+            row.pixels = (out/'blind.rgb', i)
+            if not _complete(row, i, last, status['start_ns']):
                 return []
-            row['accepted_ns'] = receipt
+            if not row['times']['state_end'][1] <= receipt < row['deadline_ns']:
+                return []
+            row.camera()
+        except (OSError, KeyError, IndexError, TypeError, ValueError, OverflowError, struct.error):
+            return []
+        row['accepted_ns'] = receipt
+        rows[i] = row
     return rows
 
 

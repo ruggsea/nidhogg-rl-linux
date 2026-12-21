@@ -16,11 +16,11 @@ from tools import passive_observer as po
 
 
 # Fixture map coordinates are fixed before generating either fighter track.
-MAP = {28: ((600, 48), (800, 48), (600, 176))}
+MAP = po.FIXTURE_MAP
 ORIGIN = (580, 32)
 MARKS = ((20, 16), (220, 16), (20, 144))
 # Separate test-only sighting at a known map edge. Not a castle measurement.
-BOUNDARY = {28: ((560, 0), 1, ((40, 48), (240, 48), (40, 176)))}
+BOUNDARY = po.FIXTURE_EDGE
 
 
 def record(addr, rid, kind):
@@ -53,16 +53,7 @@ class Fixture:
     def locate(self, rgb, room):
         # Synthetic colour fiducials only. No detector for the real castle.
         self.now += self.cost
-        marks = []
-        for colour in (b'\xff\0\0', b'\0\xff\0', b'\0\0\xff'):
-            start = rgb.find(colour)
-            while start >= 0 and start % 3:
-                start = rgb.find(colour, start+1)
-            if start < 0:
-                return None
-            y, x = divmod(start//3, 320)
-            marks.append((x, y))
-        return marks
+        return po.fixture_marks(rgb)
 
     def read(self, key):
         seq = self.sequences.get(key, 0)
@@ -102,9 +93,13 @@ class Calibration(unittest.TestCase):
         self.assertEqual(origin, ORIGIN)
         # Blind boxes in pixels; neither calibration nor boxes use predictions.
         boxes = ((30, 114, 43, 128), (278, 102, 291, 128))
-        self.assertEqual(po.verify(origin, boxes, ((616, 160), (863, 160))), (True, True))
-        self.assertEqual(po.verify(origin, boxes, ((716, 160), (963, 160))), (False, False))
-        self.assertEqual(po.verify(origin, (None, boxes[1]), ((716, 160), (863, 160))), (None, True))
+        rows = []
+        po.Observer(source, MAP, 10_000_000, lambda r, rgb: rows.append(r),
+                    boundary=BOUNDARY, clock=source.clock, cpu=source.cpu).sample()
+        self.assertEqual(po.verify(rows[0], boxes, ((616, 160), (863, 160))), (True, True))
+        self.assertEqual(po.verify(rows[0], boxes, ((716, 160), (963, 160))), (False, False))
+        self.assertEqual(po.verify(rows[0], (None, boxes[1]), ((716, 160), (863, 160))), (None, True))
+        self.assertEqual(po.verify(origin, boxes, ((616, 160), (863, 160))), (None, None))
         self.assertEqual(po.verify(None, boxes, ((616, 160), (863, 160))), (None, None))
 
     def test_missing_moved_or_misregistered_landmarks(self):
@@ -136,6 +131,28 @@ class Castle(unittest.TestCase):
             self.assertEqual(len(item), 4)
             self.assertLessEqual(np.ptp(item-edges[0]), 1)
         self.assertTrue(np.all(edges[-1] > edges[0]))
+
+    def test_pit_and_step_are_not_exact_ledge_anchors(self):
+        import numpy as np
+        video = Path(os.environ['S3_CLIPS']) / '000100.mp4'
+        buf = subprocess.check_output(['ffmpeg', '-v', 'error', '-threads', '1', '-i', str(video),
+                                       '-vf', "select='eq(n,1136)+eq(n,1143)+eq(n,1150)'",
+                                       '-fps_mode', 'passthrough', '-f', 'rawvideo',
+                                       '-pix_fmt', 'rgb24', '-'], timeout=15)
+        frames = np.frombuffer(buf, np.uint8).reshape(3, 200, 320, 3).mean(axis=-1)
+
+        def edges(profile):
+            return (np.flatnonzero(np.diff(profile >= 128))+1).tolist()
+
+        for frame in frames:
+            _, left, right = edges(frame[170:190].mean(0))
+            step, = edges(np.median(frame[100:124, 250:], axis=0))
+            top, = edges(np.median(frame[:, 314:], axis=1))
+            floor, = edges(np.median(frame[:, 153:175], axis=1))
+            # Compare displacements, never fit an origin to these points.
+            measured = (right-left, step+250-left, floor-top)
+            self.assertEqual(measured, (28, 194, 32))
+            self.assertNotEqual(measured, (728-704, 896-704, 160-128))
 
 
 class Observer(unittest.TestCase):
@@ -428,6 +445,68 @@ class Observer(unittest.TestCase):
             with self.assertRaisesRegex(po.Stop, 'short_frame'):
                 po.observe(out, self.source, MAP, 10_000_000, fixture=True)
             self.assertEqual(json.loads((out/'stop.json').read_text())['drops'], 1)
+
+    def test_saved_camera_must_match_pixels_on_reload_and_scoring(self):
+        with tempfile.TemporaryDirectory() as root:
+            out = Path(root) / 'camera'
+            dry_run(out)
+            trace = out/'trace.jsonl'
+            original = trace.read_text()
+            rows = po.validated_rows(out)
+            self.assertEqual(po.window(rows, 120), (0, 240))
+            good = rows[124]
+            args = (((0, 0, 319, 199),)*2, ((616, 160), (863, 160)))
+            self.assertEqual(po.verify(good, *args), (True, True))
+            for fault in ('origin+100', 'mark+37', 'joint', 'absent'):
+                row = rows[124] = copy.deepcopy(good)
+                if fault == 'origin+100':
+                    row['origin'][0] += 100
+                elif fault == 'mark+37':
+                    row['marks'][0][0] += 37
+                elif fault == 'joint':
+                    row['origin'][0] -= 10
+                    for p in row['marks']:
+                        p[0] += 10
+                else:
+                    del row['marks']
+                lines = original.splitlines()
+                lines[124] = json.dumps(row)
+                trace.write_text('\n'.join(lines))
+                with self.subTest(fault=fault, check='reload'):
+                    self.assertFalse(po.validated_rows(out))
+                with self.subTest(fault=fault, check='window'):
+                    self.assertIsNone(po.window(rows, 120))
+                    self.assertEqual(po.verify(row, *args), (None, None))
+            trace.write_text(original)
+            rows[124] = good
+            with (out/'blind.rgb').open('r+b') as video:
+                for x, y in MARKS:
+                    pos = 124*po.RGB_SIZE + 3*(320*y+x)
+                    video.seek(pos)
+                    colour = video.read(3)
+                    video.seek(pos)
+                    video.write(b'\x44'*3)
+                    video.flush()
+                    with self.subTest(obscured=(x, y), check='reload'):
+                        self.assertFalse(po.validated_rows(out))
+                    with self.subTest(obscured=(x, y), check='window'):
+                        self.assertIsNone(po.window(rows, 120))
+                        self.assertEqual(po.verify(good, *args), (None, None))
+                    video.seek(pos)
+                    video.write(colour)
+            self.assertEqual(po.window(po.validated_rows(out), 120), (0, 240))
+            # A genuine shift of all three pixels and their metadata remains valid.
+            row = rows[124]
+            row['origin'][0] -= 10
+            for mark in row['marks']:
+                mark[0] += 10
+            with (out/'blind.rgb').open('r+b') as video:
+                video.seek(124*po.RGB_SIZE)
+                video.write(bytes(30) + self.source.rgb[:-30])
+            lines = original.splitlines()
+            lines[124] = json.dumps(row)
+            trace.write_text('\n'.join(lines))
+            self.assertEqual(po.window(po.validated_rows(out), 120), (0, 240))
 
     def test_fixture_files_and_fresh_only(self):
         with tempfile.TemporaryDirectory() as root:

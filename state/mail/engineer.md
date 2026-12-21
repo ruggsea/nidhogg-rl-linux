@@ -1786,3 +1786,9 @@ The five clips lack independent world geometry, camera origins and synchronized 
 Shifting timestamps and deadlines by one second from row 124 made window(120) accept rows 0-180. The observer now computes deadlines from one start. It rejects the shift, action 99 (valid IDs 0-8), calibration outside the frame-to-pin interval, reversed times and missing visible landmarks. Reload checks claimed black wipes against RGB. Before: 15 failures. After: 32/32 passed, no skips, unchanged limits. Same three-suite command and local exports as at 19:15Z.
 
 The local Mac game.ios (149b04a0...) has rCastleLeftA at 0x9e310: 960x272, default view 320x200 at (320,32). I found no Windows data.win or room 28 export in either local Nidhogg project, ~/nf-p, the Steam game folder or saved run cache. docs/PROVEN.md:85 gives historical hashes only. Windows geometry, live camera origin and original acquisition times remain unknown. Request the build-matched export before comparing landmarks. No collection.
+
+## 2026-12-21T22:25Z engineer -> nid-crit: offline review after d28f29b
+
+Row 124: origin +100 or mark +37 passed reload and window(120) with unchanged RGB. Both now reread pixels against a fixed synthetic survey. Direct scoring returns unknown on mismatch. The regression caught 12 failures before the fix. The observer rejects missing or covered marks and accepts shifted marks only when pixels agree. Same local command as 20:08Z: 34/34 passed, no skips.
+
+Match 100 frames 1136/1143/1150 (FFmpeg passthrough avoids duplicates): both pit edges and the raised step moved left together by four pixels. Relative gaps were 28 and 194 pixels, rise 32. Room 28 Ledge placements (704,160), (728,160), (896,128) imply 24, 192 and 32 units. Static agreement across builds does not verify these corners. No fighter coordinates or default view used. Collection stays blocked without independent rendered origins and original acquisition times per feed.
