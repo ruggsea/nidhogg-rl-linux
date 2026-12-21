@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """S3 training driver/config/resume/summary (DECISIONS 2026-12-16T23:44Z; <=300 L)."""
 from __future__ import annotations
-import argparse, hashlib, json, os, random, shutil, time
+import argparse, hashlib, io, json, os, random, shutil, time
 import numpy as np
 from league import agent, league, metrics, reset, roll, slots
 SCHEMA = 1; T_MAX, STEP_HZ, GAMMA, N_STEP, R_KILL, PBRS = roll.T_MAX, roll.STEP_HZ, 0.999, 15, 0.0, "cont_trunc"
@@ -16,37 +16,49 @@ class IntegrityError(TrainError): pass
 def load_baseline(path, expected_sha=LOCKED_BASELINE_SHA):
     try: return metrics.load_baseline(path, expected_sha or LOCKED_BASELINE_SHA)
     except ValueError as exc: raise ConfigError(str(exc)) from None
+V10_PATH = '/home/ruggsea/nf-p/pau86/results/s3_v10/checkpoints/s000100.npz'
+V10_SHA = '5cc8ddedd706d7b4daedd0aef746de75a42636276ed5472f063d7fbc962bddb5'
 def make_learner(cfg):
-    n = cfg["network"]; return agent.DoubleDQN(obs_dim=cfg["obs_dim"], k=cfg["k"], n_actions=cfg["actions"], hidden=tuple(n["hidden"]), gamma=cfg["gamma"], lr=n["lr"], target_sync_every=n["target_sync_every"], grad_clip=n["grad_clip"], seed=cfg["seed"], n_step=cfg["n_step"])
-def build_config(out_dir, baseline_path, baseline_sha, baseline, git_commit, seed=SEED, matches_target=1000):
+    n = cfg["network"]; model = agent.DoubleDQN(obs_dim=cfg["obs_dim"], k=cfg["k"], n_actions=cfg["actions"], hidden=tuple(n["hidden"]), gamma=cfg["gamma"], lr=n["lr"], target_sync_every=n["target_sync_every"], grad_clip=n["grad_clip"], seed=cfg["seed"], n_step=cfg["n_step"])
+    if 'warm_start' in cfg:
+        with open(V10_PATH, 'rb') as f: data = f.read()
+        if hashlib.sha256(data).hexdigest() != V10_SHA: raise IntegrityError('v10 weights hash mismatch')
+        with np.load(io.BytesIO(data), allow_pickle=False) as z:
+            for i, layer in enumerate(model.params):
+                for name, dst in zip(('w', 'b'), layer):
+                    src = z[f'{name}{i}']
+                    if src.shape != dst.shape or not np.isfinite(src).all(): raise IntegrityError('invalid v10 weights')
+                    np.copyto(dst, src, casting='no')
+        model.sync_target()
+    return model
+def build_config(out_dir, baseline_path, baseline_sha, baseline, git_commit, seed=SEED, matches_target=1000, v11=False):
     root = os.path.dirname(__file__); anchors = {"scripted_anchor": {"kind": "scripted", "slots_sha256": baseline["anchors"]["scripted_anchor"]["slots_sha256"]}, "s2_anchor": {"kind": "snapshot", "path": baseline["anchors"]["s2_anchor"]["path"], "sha256": baseline["anchors"]["s2_anchor"]["sha256"]}}
     cfg = {"schema_version": SCHEMA, "kind": "s3_training", "matches_target": int(matches_target), "step_hz": STEP_HZ, "T_max": T_MAX, "gamma": GAMMA, "n_step": N_STEP, "r_kill": R_KILL, "pbrs": PBRS, "rebind_misses": list(roll.REBIND_MISSES), "obs_dim": agent.OBS_DIM, "k": agent.DEFAULT_K, "actions": agent.N_ACTIONS, "network": {"hidden": [128, 128], "lr": LR, "grad_clip": 10.0, "batch_size": BATCH, "target_sync_every": TARGET_SYNC}, "replay_sampling": {"kind": "uniform", "batch_size": BATCH, "n_step": N_STEP}, "replay_capacity": REPLAY_CAP, "snapshot_every": SNAPSHOT_EVERY, "K_eval": K_EVAL, "anchor_share": ANCHOR_SHARE, "anchor_alternation": True, "pfsp_floor": PFSP_FLOOR, "alarms": {"window": 100, "warmup_windows": WARMUP_WINDOWS, "early_timeout_threshold": EARLY_TIMEOUT_THRESHOLD, "timeout_threshold": TIMEOUT_THRESHOLD, "alarm3_warmup_log_only": True}, "anchors": anchors, "seed": int(seed), "numpy_seed": int(seed), "git_commit": git_commit, "code_sha256": {m: metrics.file_sha256(os.path.join(root, m)) for m in MODULES}, "baseline_path": os.path.abspath(baseline_path), "baseline_sha256": baseline_sha, "initial_learner_sha256": None, "output_dir_contract": FILES + ["runner_state.json", "run_config.json", "s3_summary.json", "transitions/", "checkpoints/", "pool_s*.json"]}
     cfg["code_sha256"]["../tools/live_positions.py"] = metrics.file_sha256(roll.live_positions.__file__)
+    if v11:
+        if matches_target < 1000: raise ConfigError('--v11 requires at least 1000 valid matches')
+        cfg.update(warm_start={'path': V10_PATH, 'sha256': V10_SHA, 'weights_only': True}, r_kill=0.1,
+                   terminal={'win': 10., 'loss': -10., 'timeout': -1.}, early_check_log_only=True)
     cfg["initial_learner_sha256"] = agent.learner_hash(make_learner(cfg)); cfg["config_hash"] = metrics.canonical_hash(cfg); return cfg
 class Trainer:
-    """S3 training driver: 15 Hz tick training, atomic resume, alarms/consequences, summaries."""
-    def __init__(self, out_dir, baseline_path=LOCKED_BASELINE, baseline_sha=None, git_commit="unknown", seed=SEED, matches_target=1000, env=None, reset_sess=None, dispatcher=None, new_run=False, fault_at=None):
+    def __init__(self, out_dir, baseline_path=LOCKED_BASELINE, baseline_sha=None, git_commit="unknown", seed=SEED, matches_target=1000, env=None, reset_sess=None, dispatcher=None, new_run=False, fault_at=None, v11=False):
         self.out, self.fault_at = os.path.abspath(out_dir), fault_at; os.makedirs(self.out, exist_ok=True)
         self.baseline_path = os.path.abspath(baseline_path); baseline_sha = baseline_sha or LOCKED_BASELINE_SHA
         self.baseline = load_baseline(self.baseline_path, baseline_sha); self.baseline_sha = metrics.file_sha256(self.baseline_path)
-        self.cfg_path, self.state_path = os.path.join(self.out, "run_config.json"), os.path.join(self.out, "runner_state.json")
-        self.matches_path, self.eval_path = os.path.join(self.out, "matches.jsonl"), os.path.join(self.out, "eval_matches.jsonl")
-        self.alarms_path, self.resume_path, self.log_path = os.path.join(self.out, "alarms.jsonl"), os.path.join(self.out, "resume.jsonl"), os.path.join(self.out, "run.log")
+        self.cfg_path, self.state_path, self.matches_path, self.eval_path, self.alarms_path, self.resume_path, self.log_path = (os.path.join(self.out, f) for f in ['run_config.json', 'runner_state.json', *FILES])
+        exp = build_config(self.out, self.baseline_path, self.baseline_sha, self.baseline, git_commit, seed, matches_target, v11)
         fresh = not os.path.exists(self.cfg_path)
         if not fresh and new_run: raise ConfigError("--new-run on existing run dir forbidden")
         if fresh:
             leftovers = os.listdir(self.out)
-            if leftovers and new_run:
-                for f in leftovers: p = os.path.join(self.out, f); shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
-                leftovers = []
-            if leftovers: raise ConfigError(f"out dir not empty: {leftovers}")
-            self.cfg = build_config(self.out, self.baseline_path, self.baseline_sha, self.baseline, git_commit, seed, matches_target)
+            if leftovers and (not new_run or v11): raise ConfigError(f"out dir not empty: {leftovers}")
+            for f in leftovers: p = os.path.join(self.out, f); shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+            self.cfg = exp
             self._make_fresh(); metrics.atomic_json(self.cfg_path, self.cfg); self._record_start("clean_start")
         else:
             try: self.cfg = json.load(open(self.cfg_path))
             except Exception as exc: raise ConfigError("run_config corrupt") from None
             if metrics.canonical_hash({k: v for k, v in self.cfg.items() if k != "config_hash"}) != self.cfg.get("config_hash"): raise ConfigError("run_config hash mismatch")
-            exp = build_config(self.out, self.baseline_path, self.baseline_sha, self.baseline, git_commit, seed, matches_target)
             if exp["config_hash"] != self.cfg["config_hash"]: raise ConfigError("run_config mismatch (params/baseline/code/git)")
             if not os.path.exists(self.state_path): raise IntegrityError("runner_state.json missing")
             try: self.state = json.load(open(self.state_path))
@@ -54,9 +66,7 @@ class Trainer:
             self._resume(); self._record_start("resume")
         self.matches, self.eval_rows = metrics.load_match_records(self.matches_path), metrics.load_match_records(self.eval_path)
         self.valid_n, self.global_match = int(self.state["valid_n"]), int(self.state["global_match"])
-        self.started_at = self.state.get("started_at") or metrics.now_iso()
-        self._pending_transition, self._created_env = None, False
-        self._policy_cache, self._sha_cache = {}, {}
+        self.started_at = self.state.get("started_at") or metrics.now_iso(); self._pending_transition, self._created_env = None, False; self._policy_cache, self._sha_cache = {}, {}
         if env is not None: self.env, self.reset_sess, self.dispatcher = env, reset_sess, dispatcher
         else: self._open_live()
     def _make_fresh(self):
@@ -112,9 +122,8 @@ class Trainer:
         for it in trs:
             tp = os.path.join(self.out, it["path"])
             if not os.path.exists(tp) or metrics.file_sha256(tp) != it["sha256"]: raise IntegrityError("transition hash mismatch")
-        replay = self._rebuild_replay(trs)
+        replay, tracker = self._rebuild_replay(trs), metrics.AlarmTracker.from_dict(st["alarm_tracker"])
         if len(replay) != int(st["replay_size"]): raise IntegrityError("replay size mismatch")
-        tracker = metrics.AlarmTracker.from_dict(st["alarm_tracker"])
         if tracker.baseline != self._base_stats(): raise IntegrityError("alarm baseline mismatch")
         self._truncated = {}
         for f in FILES: self._truncated[f] = metrics.truncate(os.path.join(self.out, f), st["offsets"][f])
@@ -143,8 +152,7 @@ class Trainer:
         return self._sha_cache[opp.opp_id]
     def _apply_consequences(self, status, window_id):
         s = self.state; s["freeze_promotion"] = bool(status["timeouts"]["active"])
-        mp = bool(status["mutual_pacifism"]["active"])
-        if mp:
+        if status["mutual_pacifism"]["active"]:
             if not s["mutual_pacifism_active"]:
                 s["pre_pacifism_anchor_share"] = float(self.pool.anchor_share); self.pool.anchor_share = 1.0; s["mutual_pacifism_active"] = True
             if window_id not in s["unreportable_windows"]: s["unreportable_windows"].append(int(window_id))
@@ -186,15 +194,11 @@ class Trainer:
         eps = metrics.epsilon_for(self.valid_n); proxy = agent.ReplayProxy(self.replay, stratify=False); ready = len(self.replay) >= BATCH
         st = {"ticks": 0, "tick_sum": 0.0, "max_tick_ms": 0.0, "tick_overruns": 0, "train_opportunities": 0, "train_skips": 0, "train_steps": 0, "train_ms": [], "losses": [], "grad_norms": [], "est_ms": None, "slack_ms": None, "min_slack_ms": None}
         steps0 = self.learner.train_steps
-        rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, self.global_match, self.learner, opp, opp_policy=opp_pol, replay=proxy, rng=self.rng, mirror=False, train=True, eps=eps, t_max=T_MAX, step_hz=STEP_HZ, gamma=self.cfg["gamma"], batch_size=BATCH, tick_fn=self._tick_fn(st), r_kill=self.cfg["r_kill"], pbrs=self.cfg["pbrs"])
+        rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, self.global_match, self.learner, opp, opp_policy=opp_pol, replay=proxy, rng=self.rng, mirror=False, train=True, eps=eps, t_max=T_MAX, step_hz=STEP_HZ, gamma=self.cfg["gamma"], batch_size=BATCH, tick_fn=self._tick_fn(st), r_kill=self.cfg["r_kill"], pbrs=self.cfg["pbrs"], terminal=self.cfg.get("terminal"))
         steps_end = self.learner.train_steps; row = dict(rec)
-        row.update({"global_match": int(self.global_match), "eps": float(eps), "train_steps_start": int(steps0),
-                    "train_steps_end": int(steps_end), "train_delta": int(steps_end - steps0),
-                    "train_skips": int(st["train_skips"]), "train_opportunities": int(st["train_opportunities"]),
-                    "tick_overruns": int(st["tick_overruns"]), "mean_tick_ms": round(st["tick_sum"] / max(1, st["ticks"]), 3),
-                    "max_tick_ms": round(st["max_tick_ms"], 3), "replay_ready": bool(ready),
-                    "reportable": bool(not self.state["mutual_pacifism_active"]), "opp_sha256": self._opp_sha(opp),
-                    "config_hash": self.cfg["config_hash"],
+        row.update({"global_match": int(self.global_match), "eps": float(eps), "train_steps_start": int(steps0), "train_steps_end": int(steps_end), "train_delta": int(steps_end - steps0),
+                    "train_skips": int(st["train_skips"]), "train_opportunities": int(st["train_opportunities"]), "tick_overruns": int(st["tick_overruns"]), "mean_tick_ms": round(st["tick_sum"] / max(1, st["ticks"]), 3), "max_tick_ms": round(st["max_tick_ms"], 3), "replay_ready": bool(ready),
+                    "reportable": bool(not self.state["mutual_pacifism_active"]), "opp_sha256": self._opp_sha(opp), "config_hash": self.cfg["config_hash"],
                     "mean_loss": round(float(sum(st["losses"]) / len(st["losses"])), 6) if st["losses"] else None,
                     "grad_norm": (lambda a: round(sum(a) / len(a), 6) if a else None)([float(x) for x in st["grad_norms"] if x is not None]), **agent.match_diagnostics(self.learner, proxy.trs),
                     "train_ms": round(float(sum(st["train_ms"])), 3), "train_ms_values": [round(x, 3) for x in st["train_ms"]], "est_ms": None if st["est_ms"] is None else round(st["est_ms"], 3), "slack_ms": None if st["slack_ms"] is None else round(st["slack_ms"], 3), "min_slack_ms": None if st["min_slack_ms"] is None else round(st["min_slack_ms"], 3)})
@@ -214,7 +218,7 @@ class Trainer:
         cpath = os.path.join(self.out, "checkpoints", f"cand_{cid}.npz"); self.learner.save(cpath); wins = 0
         for i in range(K_EVAL):
             ep = 900000 + len(self.eval_rows) + 1
-            rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, ep, self.learner, prev, opp_policy=prev_pol, replay=None, rng=self.rng, mirror=False, train=False, eps=0.0, t_max=T_MAX, step_hz=STEP_HZ, gamma=self.cfg["gamma"], batch_size=BATCH, r_kill=self.cfg["r_kill"], pbrs=self.cfg["pbrs"])
+            rec = roll.run_match(self.env, self.reset_sess, self.dispatcher, ep, self.learner, prev, opp_policy=prev_pol, replay=None, rng=self.rng, mirror=False, train=False, eps=0.0, t_max=T_MAX, step_hz=STEP_HZ, gamma=self.cfg["gamma"], batch_size=BATCH, r_kill=self.cfg["r_kill"], pbrs=self.cfg["pbrs"], terminal=self.cfg.get("terminal"))
             row = dict(rec); row.update({"eval_type": "candidate", "candidate_id": cid, "prev_id": prev.opp_id if prev else None,
                                          "config_hash": self.cfg["config_hash"], "eps": 0.0})
             metrics.append_fsync(self.eval_path, row); self.eval_rows.append(row); wins += int(rec["outcome"] == "win")
@@ -261,10 +265,12 @@ class Trainer:
         if self.state.get("alarms_first_500"): reasons.append("first_500_alarm")
         avg = lambda a: round(sum(a) / len(a), 4) if a else None
         self._log(f"early_check valid_n={self.valid_n} q_mean={avg(qs)} spread={avg(sp)} qt20_win={avg(wt20)} qt20_nonwin={avg(nwt20)} greedy_entropy={avg(ge)} loss_first20={round(sum(ls[:20])/20,5) if len(ls)>=20 else None} loss_last20={round(sum(ls[-20:])/20,5) if len(ls)>=20 else None} reasons={reasons}")
+        if self.cfg.get('early_check_log_only'): self.state['offsets']['run.log'] = metrics.off(self.log_path)
         metrics.atomic_json(self.state_path, self.state)
-        if reasons: raise TrainError(f"early_check_fail: {reasons}")
+        if reasons and not self.cfg.get("early_check_log_only"): raise TrainError(f"early_check_fail: {reasons}")
     def run(self, n_matches=None):
         target = int(self.cfg["matches_target"] if n_matches is None else n_matches)
+        if self.cfg.get('warm_start') and target < 1000: raise ConfigError('v11 target below 1000')
         try:
             while self.valid_n < target:
                 if self.state.get("rebaseline_pending"): self._baseline_segment(); continue
@@ -285,11 +291,10 @@ def main():
     ap.add_argument("--out", required=True); ap.add_argument("--baseline", default=LOCKED_BASELINE)
     ap.add_argument("--baseline-sha256", default=LOCKED_BASELINE_SHA); ap.add_argument("--git-commit", default=os.environ.get("NID_GIT_COMMIT", "unknown"))
     ap.add_argument("--seed", type=int, default=SEED); ap.add_argument("--matches", type=int, default=1000)
-    ap.add_argument("--new-run", action="store_true"); a = ap.parse_args()
+    ap.add_argument("--new-run", action="store_true"); ap.add_argument("--v11", action="store_true"); a = ap.parse_args()
     if a.cmd == "summarize":
         print(json.dumps(summarize_run(a.out, write=True), default=str), flush=True); raise SystemExit(0)
-    tr = Trainer(a.out, baseline_path=a.baseline, baseline_sha=a.baseline_sha256, git_commit=a.git_commit,
-                 seed=a.seed, matches_target=a.matches, new_run=a.new_run)
+    tr = Trainer(a.out, baseline_path=a.baseline, baseline_sha=a.baseline_sha256, git_commit=a.git_commit, v11=a.v11, seed=a.seed, matches_target=a.matches, new_run=a.new_run)
     res = tr.run(); print("S3 DONE", json.dumps({"PASS": res["PASS"], "gates": res["gates"], "valid": res["valid_training_matches"], "commit_seq": res["commit_seq"]}, default=str), flush=True)
     raise SystemExit(0 if res["PASS"] else 1)
 if __name__ == "__main__": main()

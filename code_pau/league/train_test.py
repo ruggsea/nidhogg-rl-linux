@@ -103,14 +103,14 @@ def make_baseline(root, wins=4, losses=7, timeouts=39, win_rate=None, kill_ratio
     return bp
 
 
-def make_trainer(tmp, target=1, fault_at=None, env=None, baseline=None, git_commit="testcommit"):
+def make_trainer(tmp, target=1, fault_at=None, env=None, baseline=None, git_commit="testcommit", **kwargs):
     env = env or FakeEnv()
     disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: env.sent.append(list(cmds)))
     out = os.path.join(tmp, "run")
     bp = baseline or os.path.join(tmp, "base", "baseline.json")
     tr = train.Trainer(out, baseline_path=bp, baseline_sha=metrics.file_sha256(bp),
                        git_commit=git_commit, matches_target=target, env=env, reset_sess=FakeReset(env),
-                       dispatcher=disp, fault_at=fault_at)
+                       dispatcher=disp, fault_at=fault_at, **kwargs)
     return tr, env
 
 
@@ -128,6 +128,37 @@ def valid_rec(i, outcome="win", ko=3, kt=1, rooms=2, anchor=True, opp=None):
 
 
 class TrainTest(unittest.TestCase):
+    def test_v11_weights_only_resume_and_alarms(self):
+        with tempfile.TemporaryDirectory() as td:
+            make_baseline(os.path.join(td, 'base'))
+            path = os.path.join(td, 'v10.npz')
+            source = agent.DoubleDQN(seed=17)
+            source.params[0][0].fill(.012); source._m[0][0].fill(5); source.train_steps = 123
+            source.save(path)
+            with mock.patch.object(train, 'V10_PATH', path), mock.patch.object(train, 'V10_SHA', metrics.file_sha256(path)):
+                with self.assertRaises(train.ConfigError): make_trainer(td, target=999, v11=True)
+                tr, _ = make_trainer(td, target=1000, v11=True)
+                self.assertEqual(tr.cfg['r_kill'], .1)
+                self.assertEqual(tr.cfg['terminal'], {'win': 10, 'loss': -10, 'timeout': -1})
+                self.assertEqual(tr.cfg['initial_learner_sha256'], agent.learner_hash(tr.learner))
+                self.assertEqual((tr.valid_n, tr.learner.train_steps, len(tr.replay)), (0, 0, 0))
+                for i, layer in enumerate(source.params):
+                    for j, p in enumerate(layer):
+                        np.testing.assert_array_equal(tr.learner.params[i][j], p)
+                        np.testing.assert_array_equal(tr.learner.target_params[i][j], p)
+                        for opt in (tr.learner._m, tr.learner._v): self.assertFalse(opt[i][j].any())
+                tr.learner.params[0][0].fill(.01); tr._match_once()
+                resumed, _ = make_trainer(td, target=1000, v11=True)
+                self.assertEqual(agent.learner_hash(resumed.learner), agent.learner_hash(tr.learner))
+                self.assertEqual((resumed.valid_n, len(resumed.replay)), (1, len(tr.replay)))
+                with self.assertRaises(train.ConfigError): make_trainer(td, target=1000)
+                tr.valid_n = 100; tr.matches = [dict(valid_rec(i), q_mean=9.) for i in range(100)]
+                tr.state['alarms_first_500'] = [{'event':'fire'}]; tr._early_check()
+                self.assertTrue(tr.state['alarms_first_500'])
+                with open(tr.log_path) as f: self.assertIn("['abs_q_mean_gt_5', 'first_500_alarm']", f.read())
+                with open(path, 'ab') as f: f.write(b'bad')
+                with self.assertRaises(train.IntegrityError): make_trainer(td, target=1000, v11=True)
+
     def test_line_cap_all_eight_modules(self):
         for mod in (agent, fsm, league, metrics, reset, roll, slots, train):
             assert_line_cap(self, mod)

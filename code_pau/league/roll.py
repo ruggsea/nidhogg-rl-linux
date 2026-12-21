@@ -82,7 +82,8 @@ class LiveMatchEnv:
 
 def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=None,
               replay=None, rng=None, mirror=False, train=True, eps=0.10, t_max=T_MAX,
-              step_hz=STEP_HZ, gamma=agent.DEFAULT_GAMMA, batch_size=64, tick_fn=None, r_kill=R_KILL, pbrs="cont_trunc"):
+              step_hz=STEP_HZ, gamma=agent.DEFAULT_GAMMA, batch_size=64, tick_fn=None, r_kill=R_KILL, pbrs="cont_trunc", terminal=None):
+    if terminal is None: terminal = {'win': R_WIN, 'loss': R_LOSS, 'timeout': R_TIMEOUT}
     """Run one full Nidhogg match from verified rCastleCenter reset to end room or timeout."""
     r = rng if rng is not None else random
     learner_slot, opp_slot = slots.choose_slots(rng=r, mirror=mirror)
@@ -149,7 +150,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
             r_room = (league.pbrs_cont_reward(prev["room"], float(prev["obs"][2]), rn, float(obs_me[2]), dir_of[learner_slot], done=done, outcome=outcome, gamma=gamma)
                       if pbrs == "cont_trunc" else slots.pbrs_room_reward(prev["room"], 20 if done else cur_room, dir_of[learner_slot], done=done, gamma=gamma))
             if done: phi_t = (league.potential_cont(rn, float(obs_me[2]), dir_of[learner_slot], done=True, outcome=outcome) if pbrs == "cont_trunc" else 0.0)
-            r_t = (R_WIN if outcome == "win" else R_LOSS if outcome == "loss" else R_TIMEOUT if outcome == "timeout" else 0.0) if done else 0.0
+            r_t = terminal.get(outcome, 0.0) if done else 0.0
             reward = r_room + float(r_kill) * float(d_ours - d_theirs) + r_t; return_total += reward
             disc_room_sum += (gamma ** prev["step_idx"]) * r_room
             if train and replay is not None and outcome != "aborted":
