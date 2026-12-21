@@ -28,6 +28,7 @@ class Reader:
         self.candidate = [None, None]
         self.loss = [False, False]
         self.active_word = [None, None]
+        self.conflict = False
 
     def step(self, t, pair, sources=(0, 1)):
         if not math.isfinite(t) or t <= self.time:
@@ -40,6 +41,10 @@ class Reader:
         # Reject aliases before either slot can mutate its identity.
         duplicate = (sources[0] == sources[1] or
                      (all(records) and records[0]['id'] == records[1]['id']))
+        self.conflict = duplicate or any(
+            rec is not None and (rec['id'] != self.ids[s] or rec['type'] != (155, 244)[s]
+                                 or rec['dw1'] != fsm.LIVE_DW1 or not fsm.sane(rec))
+            for s, rec in enumerate(records))
         for s, rec in enumerate(records):
             if duplicate or (rec and rec['id'] == self.ids[1-s]):
                 rec = None
@@ -103,19 +108,25 @@ def scene_motion(frames, player, xs):
     body = [fighter_screen_x(f, colour, (55, 138)) for f in frames]
     if None in body:
         return None, None
-    # Vertical scenery edges (walls and pits) move with the camera.
-    def edges(frame):
-        return np.diff(frame[55:].mean(axis=2), axis=1).sum(axis=0)
-
-    start, end = edges(frames[0]), edges(frames[-1])
-    scores = np.correlate(end, start, 'full')
-    if scores.max() <= 0 or np.count_nonzero(scores == scores.max()) != 1:
+    scroll = _scroll(frames[0], frames[-1])
+    if scroll is None:
         return None, None
-    scroll = int(scores.argmax()) - len(start) + 1
     delta = body[-1] - body[0] - scroll
     if abs(delta) >= 30:
         return ('stale' if np.ptp(xs) <= 1 else 'moving'), delta
     return ('still' if np.ptp(xs) <= 1 else None), delta
+
+
+def _scroll(first, last):
+    # Vertical scenery edges (walls and pits) move with the camera.
+    def edges(frame):
+        return np.diff(frame[55:].mean(axis=2), axis=1).sum(axis=0)
+
+    start, end = edges(first), edges(last)
+    scores = np.correlate(end, start, 'full')
+    if scores.max() <= 0 or np.count_nonzero(scores == scores.max()) != 1:
+        return None
+    return int(scores.argmax()) - len(start) + 1
 
 
 def _masks(rgb):
@@ -124,6 +135,70 @@ def _masks(rgb):
     r, g, b = rgb.transpose(2, 0, 1)
     return ((r > 230) & (g > 230) & (b < 60),
             (r > 230) & (g > 135) & (g < 175) & (b > 40) & (b < 90))
+
+
+def _camera_bounds(frame, pair):
+    """Possible world-to-screen translations shared by both coloured bodies."""
+    lower, upper = [], []
+    for mask, rec in zip(_masks(frame[55:138]), pair):
+        # Split off stray lamp pixels. Reject multiple body-sized colour groups.
+        cols = np.flatnonzero(mask.any(axis=0))
+        runs = np.split(cols, np.flatnonzero(np.diff(cols) > 1) + 1)
+        bodies = [g for g in runs if mask[:, g].sum() > 20]
+        if len(bodies) != 1:
+            return None
+        xs = bodies[0]
+        ys = np.flatnonzero(mask[:, xs].any(axis=1)) + 55
+        lower.append((rec['x'] - xs[-1], rec['y'] - ys[-1]))
+        upper.append((rec['x'] - xs[0], rec['y'] - ys[0]))
+    lo, hi = np.max(lower, axis=0), np.min(upper, axis=0)
+    if np.all(lo <= hi):
+        return lo, hi
+
+
+class Reacquire:
+    """Provisional pairs only: pixels cannot prove the absolute camera origin."""
+
+    def __init__(self):
+        self.previous = None
+        self.last_capture = -math.inf
+
+    def step(self, reader, room, frame, candidates, acquired):
+        previous, self.previous = self.previous, None
+        last, self.last_capture = self.last_capture, reader.time
+        if not math.isfinite(acquired) or not last < acquired <= reader.time:
+            return None
+        if (room not in fsm.ARENA_ROOMS or frame is None or reader.conflict or any(reader.loss)
+                or None in reader.ids or reader.retired.intersection(reader.ids)):
+            return None
+        if len(candidates) != 2 or candidates[0][0] == candidates[1][0]:
+            return None
+        pair = [fsm.decode_record(raw, addr) for addr, raw in candidates]
+        if not all(fsm.sane(z) and z['dw1'] == fsm.LIVE_DW1 for z in pair):
+            return None
+        pair.sort(key=lambda z: z['type'])
+        if [z['type'] for z in pair] != [155, 244] or [z['id'] for z in pair] != reader.ids:
+            return None
+        bounds = _camera_bounds(frame, pair)
+        if bounds is None:
+            return None
+        key = (room, tuple((z['id'], z['addr']) for z in pair))
+        self.previous = (key, bounds, frame)
+        if previous is None or previous[0] != key:
+            return None
+        scroll = _scroll(previous[2], frame)
+        if scroll is None:
+            self.previous = None
+            return None
+        # Camera x moves opposite to the scenery. Do not mix rooms or poses
+        # whose inferred translations disagree after removing that motion.
+        lo, hi = bounds
+        old_lo, old_hi = previous[1]
+        shift = np.array([scroll, 0])
+        if np.any(lo > old_hi - shift) or np.any(hi < old_lo - shift):
+            self.previous = None
+            return None
+        return tuple((z['x'], z['y']) for z in pair)
 
 
 class Arrow:

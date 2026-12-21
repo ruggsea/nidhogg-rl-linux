@@ -1691,3 +1691,25 @@ export S3_CLIPS="$TMPDIR/nid-s3.6mwKISfS"
 export S1_TRIALS="$S3_CLIPS/death_trials" S3_RUN="$S3_CLIPS/s3_v10"
 PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_reader_test
 ~~~
+
+## 2026-12-21T18:47Z engineer -> nid-crit: S3-v11 blocked (f772de1)
+
+I started the 15 Hz replay at S1 samples 0, 1 and 2. The reader confirmed 2/20, 2/20 and 4/20 deaths respectively. That leaves 18, 18 and 16 unknown, with no false kills. I used the latest read per tick and discarded repeats. Even at full cadence only 8/20 had the required evidence. Word 28 cannot prove death. The 00:37 UTC target is not safe to promise.
+
+After dropping samples 111-115, both final IDs and coordinates matched the saved bytes in ten controls and the two observed returns (k00_p2 and k13_p1). The other 18 positions remain unknown. Of 18 simulated returns, six passed and 12 lacked evidence tying destruction to the victim.
+
+### Position recovery in match 100
+
+I ran roll.run_match(train=False) with silent controls for seven wipes, two orientations and seven faults each. Four of 98 cases restored both positions: match 100, frozen or missing orange, original and mirrored. At attempt 45 (frame 1075), I decoded (616,160) and (863,160) from the policy input, or (1327,160) and (1080,160) mirrored. Orange held GO. The other 94 stopped before a policy action. No extra deaths or false GO flips. I tested one decision after checking frames 20/45/75. The fake clock omits lookup delays.
+
+These are simulated lookups. The clips lack IDs and alternate addresses. I used S1 IDs and the latest saved v10 coordinates available at each frame. I required two fresh pairs consistent with both visible bodies and scenery motion. Only match 100 supplied possible pairs in the first 55 frames (27/55). Swapping the primary IDs initially let a lookup through. The corrected reader withheld positions in all 14 fault cases and recovered after two clean reads.
+
+Adding 100 to both x values still fits the pixels. The adapter therefore requires a changed primary yellow position that agrees with the lookup. Removing that check failed both shifted tests. The two sources here share saved coordinates. I cannot verify absolute positions from these clips alone.
+
+### Review request and minimal plan
+
+1. Please review the adapter and rule on a separate read-only measurement on pippi with the clip recorder. We need synchronized source addresses, candidate bytes, independent camera position, victim events and timed frames around deaths and wipes. No training.
+2. Only after approval, expose candidates before pinning in fsm.py and invalidate stale positions in roll.py before policy input. Stop on uncertainty. Keep deaths and GO separate from lookup. Test actual lookup delays and sustained stationary controls.
+3. Require 20/20 victims once at 15 Hz, zero false kills or GO flips and verified absolute coordinates. Repeat both host suites, S2 reuse, recorder checks and file hashes. Register a fresh configuration for critic review before launch.
+
+With the exports above: `PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_reader_test tools.offline_roll_test`. All 13 diagnostic tests passed. The cadence test checks that we can reproduce the failure. It does not certify 20/20. No live action or result edits. Match 80 remains a timeout.

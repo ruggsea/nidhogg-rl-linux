@@ -123,6 +123,29 @@ class Evidence(unittest.TestCase):
         self.assertEqual(len(simulated), 6)
         self.assertCountEqual(simulated + withheld, missing)
 
+    def test_return_after_injected_gap(self):
+        # Same missing interval in all 30 traces. Score against the original
+        # bytes after the gap, never against a position from before it.
+        recovered = unresolved = 0
+        for path in self.trials:
+            r = Reader()
+            with np.load(path) as z:
+                raw, times = z['raw'], z['t']
+            for k, pair in enumerate(raw):
+                feed(r, times[k], (None, None) if 111 <= k < 116 else pair)
+                if 111 <= k < 116:
+                    self.assertEqual(r.xy, [None, None])
+            label = json.loads(path.with_suffix('.json').read_text())
+            if label.get('kind') == 'free' or label['tag'] in ('k00_p2', 'k13_p1'):
+                self.assertEqual(r.xy, list(map(xy, raw[-1])))
+                self.assertEqual(r.ids, raw[-1, :, sa.ID].tolist())
+                self.assertEqual(sum(r.deaths), int(bool(label.get('killed'))))
+                recovered += 1
+            else:
+                self.assertIsNone(r.xy[label['vic']-1])
+                unresolved += 1
+        self.assertEqual((recovered, unresolved), (12, 18))
+
     def test_dead_decoy_and_unexplained_live_change(self):
         for s in (0, 1):
             a = self.a[s]
@@ -327,6 +350,10 @@ class Pixels(unittest.TestCase):
         tracks = {slot: x, 3-slot: x + d * 400 * obs[:, 0]}
         times = 90 * (1 - obs[:, 8])
         self.assertTrue((np.diff(times) >= 0).all())
+        y = 260 * obs[:, 3]
+        ys = {slot: y, 3-slot: y + 200 * obs[:, 1]}
+        coords = np.stack([np.column_stack((tracks[s], ys[s])) for s in (1, 2)], axis=1)
+        self.check_recovery(ep, frames, meta, rooms, times, coords)
         for match, player, start, end, expected in MOTION:
             if match != ep:
                 continue
@@ -347,6 +374,109 @@ class Pixels(unittest.TestCase):
             elif expected == 'stale':
                 self.assertAlmostEqual(delta, -88, delta=2)
             self.assertEqual(frozen, 'stale' if expected == 'moving' else expected)
+
+    def check_recovery(self, ep, frames, meta, rooms, times, coords):
+        from tools.offline_reader import Reacquire
+        # No raw v10 IDs survived. Use S1 envelopes, real v10 coordinates and
+        # synthetic addresses. This checks transport, not absolute ground truth.
+        with np.load(Path(os.environ['S1_TRIALS']) / 'free00.npz') as z:
+            base = z['raw'][0]
+
+        def records(j):
+            pair = base.copy()
+            pair.view('<f4')[:, sa.X:sa.Y+1] = coords[j]
+            return [z.tobytes() for z in pair]
+
+        for w, before, after in CROSSINGS[ep]:
+            r, positions, arrow = Reader(), Reacquire(), Arrow(frames[4])
+            for i in (0, 1):
+                feed(r, i, base)
+            ids = r.ids.copy()
+            capture = meta['frame_rel_t_s']
+            samples = np.searchsorted(times, capture, side='right') - 1
+            stale = records(samples[w-12])
+            accepted = []
+            for k in range(w-12, w+55):
+                j = samples[k]
+                self.assertGreaterEqual(j, 0)
+                r.step(capture[k], stale)
+                go = arrow.step(capture[k], frames[k])
+                candidates = list(enumerate(records(j), 10))
+                got = positions.step(r, rooms[j], frames[k], candidates, times[j])
+                if got is not None and k >= w:
+                    np.testing.assert_allclose(got, coords[j], atol=0.001, rtol=0)
+                    accepted.append(k)
+                self.assertEqual((r.ids, r.deaths), (ids, [0, 0]))
+                if k in (w-11, w+54):
+                    label = before if k < w else after
+                    self.assertEqual(go, (abs(label), np.sign(label)))
+            print('candidate replay', ep, w, 'accepted', len(accepted), 'first', accepted[:1])
+            from tools.offline_roll_test import check_policy
+            check_policy(self, base, frames, capture, times, rooms, coords, w, ep)
+            if ep == 100:
+                self.assertIn(1065, accepted)
+                self.assertNotIn(w, accepted)
+                self.assertEqual(len(accepted), 27)
+                self.check_faults(frames, records, samples, coords, times)
+                # Identifiability control: shifting both world x values equally
+                # leaves the inferred separation and the scroll unchanged.
+                offset, control = Reacquire(), Reader()
+                for t in (0, 1):
+                    feed(control, t, base)
+                for k in (1064, 1065):
+                    j = samples[k]
+                    control.step(capture[k], [None, None])
+                    shifted = np.array([np.frombuffer(z, '<f4') for z in records(j)])
+                    shifted[:, sa.X] += 100
+                    alternate = [(i+10, z.tobytes()) for i, z in enumerate(shifted)]
+                    out = offset.step(control, rooms[j], frames[k], alternate, times[j])
+                np.testing.assert_allclose(out, coords[j] + [100, 0], atol=0.001, rtol=0)
+            else:
+                self.assertEqual(accepted, [])
+
+    def check_faults(self, frames, records, samples, coords, times):
+        from tools.offline_reader import Reacquire
+        # Repeat a real post-wipe sequence as independent fault injections.
+        for fault in ('missing', 'hidden', 'wrong_id', 'duplicate', 'old', 'reuse',
+                      'source', 'bad_y', 'no_frame', 'ambiguous', 'repeated_time', 'pin_conflict',
+                      'dead', 'future'):
+            with self.subTest(fault=fault):
+                positions = Reacquire()
+                r = Reader()
+                for t in (0, 1):
+                    r.step(t, records(samples[1019]))
+                arrow = Arrow(frames[4])
+                for n, k in enumerate(range(1059, 1066)):
+                    j = samples[k]
+                    pair = records(j)
+                    pinned = pair[::-1] if fault == 'pin_conflict' and n == 4 else [None, None]
+                    r.step(times[j], pinned)
+                    frame, tick, room = frames[k], times[j], 29 if n < 2 else 28
+                    candidates = list(enumerate(pair, 10))
+                    if n == 4:
+                        if fault == 'missing': candidates.pop()
+                        if fault == 'dead': candidates[1] = (11, change(np.frombuffer(pair[1], '<u4'), marker=0).tobytes())
+                        if fault == 'future': tick += 1
+                        if fault == 'hidden': frame = frames[1043]
+                        if fault == 'wrong_id': candidates[1] = (11, change(np.frombuffer(pair[1], '<u4'), delta=1).tobytes())
+                        if fault == 'duplicate': candidates[1] = (11, pair[0])
+                        if fault == 'old': candidates = list(enumerate(records(samples[1019]), 10))
+                        if fault == 'reuse': candidates[1] = (10, pair[1])
+                        if fault == 'source': candidates[1] = (12, pair[1])
+                        if fault == 'bad_y':
+                            z = np.frombuffer(pair[1], '<f4').copy()
+                            z[sa.Y] = 82
+                            candidates[1] = (11, z.tobytes())
+                        if fault == 'no_frame': frame = None
+                        if fault == 'ambiguous': candidates.append((12, pair[1]))
+                        if fault == 'repeated_time': tick = times[samples[k-1]]
+                    got = positions.step(r, room, frame, candidates, tick)
+                    if n in (1, 3, 6):
+                        np.testing.assert_allclose(got, coords[j], atol=0.001, rtol=0)
+                    else:
+                        self.assertIsNone(got)
+                    self.assertIn(arrow.step(n, frame), ((0, 0), (2, -1)))
+                    self.assertEqual(r.deaths, [0, 0])
 
     def check_conflicts(self, frames, sign=1):
         arrow = Arrow(frames[4])
