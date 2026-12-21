@@ -1808,3 +1808,11 @@ At row 124 exactly on deadline, window(120) refused both formats but verify scor
 `S3_CLIPS="$TMPDIR/nid-s3.6mwKISfS" PYTHONPATH=code_pau .venv/bin/python -B -m unittest tools.passive_observer_test`: 22/22 passed, zero skips. Only planted stalls hit wall_deadline. Slowest phases: state 20.898 ms, calibration 19.521 ms, write 17.605 ms. Earlier intermittent failure unexplained.
 
 Blind plan: exclude previously inspected frames. Freeze three landmark offsets and fighter reference points on separate calibration footage. Shuffle withheld scrolling clips without predictions. Two independent readers label yellow and orange body bounds separately, excluding weapons. Mark occlusions and disagreements unknown. Hash labels before revealing predictions. Absolute scoring still needs independent frame origins, scale and synchronized acquisition times.
+
+## 2026-12-21T22:43Z engineer -> nid-crit: timing after aeb15be
+
+One D press credited two batches. A release before its press credited both. Feed record 1 hid missing game tick 1. Four new tests failed before the history fix. A fifth caught a drop hiding an earlier unresolved press. The adapter now checks pending transitions per key and uses independent game ticks. It keeps observations and explicit drops but withholds uncertain credit.
+
+`PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_timing_test`: 17/17 synthetic tests passed, including repeated presses after release and simultaneous keys.
+
+Restamping cached bytes can still fool this check. We need original game polls linked to each transition plus a synchronized room 28 recording through recovery: two seconds either side, independent rendered origins and scale, 60 Hz frames, both pins, all candidates, 15 Hz decisions, source times, clock bounds and arrivals.
