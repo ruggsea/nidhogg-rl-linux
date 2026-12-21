@@ -171,6 +171,8 @@ class ResetSession:
         self.env, self.expected_type_of, self.consecutive_failures = env, _require_types(expected_type_of), 0
         self.col_of = dict(col_of or getattr(env, "col_of", None) or {1: "yellow", 2: "orange"})
     def reset_round(self, timeout_s=25.0, fault=None):
+        idle_s, pause_s = (20, 24) if getattr(self, 'load_tolerant', False) else (4, 6)
+        if idle_s == 20 and timeout_s == 25.0: timeout_s = 90.0
         self.env.poll_log(); t0 = self.env.now(); log_events, escape_used, log_seen, missing_since, recoveries, target_since = [], False, False, None, 0, None
         fail_since, last_fr, fail_reported = t0, None, False
         stuck_since, stuck_key, nopause_since, fade_since, black_since, black_unpauses = t0, None, None, None, None, 0
@@ -228,14 +230,14 @@ class ResetSession:
             last_fr = fr; self.env._escape_used = escape_used; box = menu_box(fr); paused = pause_menu_open(fr); now = self.env.now()
             key = (rm, self.env.last_log_room(), paused, box, pause_highlight_y(fr), (round(fighter_screen_x(fr, "yellow") or 0), round(fighter_screen_x(fr, "orange") or 0)) if rm == 4 else None)
             if key != stuck_key: stuck_key, stuck_since = key, now
-            if not (rm == 29 and log_seen) and key == stuck_key and now - stuck_since > 4.0:
-                self.env._escape_used = escape_used; last_reasons = ["no_progress_4s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
+            if not (rm == 29 and log_seen) and key == stuck_key and now - stuck_since > idle_s:
+                self.env._escape_used = escape_used; last_reasons = [f"no_progress_{idle_s}s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
             if fault == "bad_black_unpause" and escape_used: send_checked("Escape", rm, fr, unpause_black=True)
             if escape_used and rm in fsm.ARENA_ROOMS and not paused and not (rm == 29 and log_seen):
                 nopause_since = nopause_since if nopause_since is not None else now
                 black_since = (black_since if black_since is not None else now) if (fault != "wrong_menu_key" and fr is not None and int(fr.max()) <= 5) else None
                 if black_since is not None and black_unpauses < 1 and now - black_since >= 1.2: send_checked("Escape", rm, fr, unpause_black=True); nopause_since = black_since = fade_since = None; stuck_since = self.env.now(); self.env.sleep(0.25); continue
-                if now - nopause_since > 6.0: self.env._escape_used = escape_used; last_reasons = ["escape_used_but_not_paused_6s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
+                if now - nopause_since > pause_s: self.env._escape_used = escape_used; last_reasons = [f"escape_used_but_not_paused_{pause_s}s"]; reset_fail_debug(self.env, fr, last_reasons, t0); fail_reported = True; break
             else: nopause_since = black_since = None
             if rm in fsm.ARENA_ROOMS and not (rm == 29 and log_seen):
                 if not paused:
