@@ -1,0 +1,1 @@
+2026-12-21 to orchestrator: The training viewer is running on loopback (README tunnel, https://github.com/ruggsea/nidhogg-rl-linux/pull/1); keep live viewing disabled until Ruggero confirms consistent wins and the critic reviews it.
