@@ -120,12 +120,16 @@ class _Frame(dict):
         return origin
 
 
-def verify(row, boxes, predictions):
-    """Never score a detached origin or use predictions to locate marks."""
-    if not isinstance(row, _Frame) or 'accepted_ns' not in row:
+def verify(rows, boxes, predictions, *, center=None, index=None):
+    """Score only inside a freshly checked event window. Detached rows are unknown."""
+    index = center if index is None else index
+    if type(center) is not int or type(index) is not int:
+        return None, None
+    bounds = window(rows, center)
+    if bounds is None or not bounds[0] <= index <= bounds[1]:
         return None, None
     try:
-        origin = row.camera()
+        origin = rows[index].camera()
     except (OSError, KeyError, TypeError, ValueError, OverflowError):
         return None, None
 
@@ -152,7 +156,7 @@ def _complete(row, i, last, start):
     if type(start) is not int or start < 0 or row['start_ns'] != start or row['seq'] != i:
         return False
     deadline = start + (i+1)*NS//HZ
-    if row['deadline_ns'] != deadline:
+    if type(row['deadline_ns']) is not int or row['deadline_ns'] != deadline:
         return False
     if row['black'] is True:
         if row['origin'] is not None or row['marks'] is not None:
@@ -199,6 +203,10 @@ def _complete(row, i, last, start):
     return True
 
 
+def _on_time(row, receipt):
+    return type(receipt) is int and row['times']['state_end'][1] <= receipt < row['deadline_ns']
+
+
 def window(rows, center):
     """Incomplete rows, including missing timing or frame indexes, cannot be scored."""
     try:
@@ -224,7 +232,7 @@ def _window(rows, center):
     for i, row in enumerate(rows[left:right+1], left):
         if row['seq'] != i or row['match'] != rows[center]['match'] or row['drops']:
             return None
-        if not row['times']['state_end'][1] <= row.get('accepted_ns', -1) < row['deadline_ns']:
+        if not _on_time(row, row.get('accepted_ns')):
             return None
         if not isinstance(row, _Frame) or not _complete(row, i, last, rows[0]['start_ns']):
             return None
@@ -263,7 +271,18 @@ class Observer:
         self.seq = self.drops = self.match = 0
         self.stopped = None
         self.slowest = {}
-        self.phase = 'capture'
+
+    @property
+    def phase(self):
+        return self._phase
+
+    @phase.setter
+    def phase(self, name):
+        now = time.monotonic_ns()
+        elapsed = now - self._phase_start
+        if elapsed > self._slow_ns:
+            self._slow_phase, self._slow_ns = self._phase, elapsed
+        self._phase, self._phase_start = name, now
 
     def _time(self):
         now = self.clock()
@@ -277,8 +296,9 @@ class Observer:
     def sample(self):
         if self.stopped:
             raise Stop(self.stopped)
-        self.phase = 'capture'
         start, cpu = time.monotonic_ns(), time.thread_time_ns()
+        self._phase, self._phase_start = 'capture', start
+        self._slow_phase, self._slow_ns = 'capture', 0
         try:
             with _bounded(1/HZ):
                 row, after = self._capture()
@@ -292,11 +312,16 @@ class Observer:
             self.stopped = 'source_failure'
             raise Stop(self.stopped) from exc
         finally:
-            elapsed = time.monotonic_ns() - start
+            final_phase = self.phase
+            self.phase = 'completed'
+            elapsed = self._phase_start - start
             if elapsed > self.slowest.get('wall_ns', 0) or self.stopped:
                 self.slowest = dict(seq=self.seq if self.stopped else self.seq-1,
                                     wall_ns=elapsed, thread_ns=time.thread_time_ns()-cpu,
-                                    phase=self.phase if self.stopped else 'completed')
+                                    slow_phase=self._slow_phase, slow_ns=self._slow_ns,
+                                    phase=final_phase if self.stopped else 'completed')
+            if self.stopped == 'wall_deadline':
+                print('wall_deadline', self.slowest, flush=True)
 
     def _capture(self):
         n = self.seq
@@ -414,7 +439,7 @@ def validated_rows(out):
             row.pixels = (out/'blind.rgb', i)
             if not _complete(row, i, last, status['start_ns']):
                 return []
-            if not row['times']['state_end'][1] <= receipt < row['deadline_ns']:
+            if not _on_time(row, receipt) or row.get('accepted_ns', receipt) != receipt:
                 return []
             row.camera()
         except (OSError, KeyError, IndexError, TypeError, ValueError, OverflowError, struct.error):

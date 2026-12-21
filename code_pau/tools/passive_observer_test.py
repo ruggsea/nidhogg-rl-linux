@@ -94,11 +94,14 @@ class Calibration(unittest.TestCase):
         # Blind boxes in pixels; neither calibration nor boxes use predictions.
         boxes = ((30, 114, 43, 128), (278, 102, 291, 128))
         rows = []
-        po.Observer(source, MAP, 10_000_000, lambda r, rgb: rows.append(r),
-                    boundary=BOUNDARY, clock=source.clock, cpu=source.cpu).sample()
-        self.assertEqual(po.verify(rows[0], boxes, ((616, 160), (863, 160))), (True, True))
-        self.assertEqual(po.verify(rows[0], boxes, ((716, 160), (963, 160))), (False, False))
-        self.assertEqual(po.verify(rows[0], (None, boxes[1]), ((716, 160), (863, 160))), (None, True))
+        obs = po.Observer(source, MAP, 10_000_000, lambda r, rgb: rows.append(r),
+                          boundary=BOUNDARY, clock=source.clock, cpu=source.cpu)
+        for i in range(241):
+            source.now = obs.start + i*po.NS//po.HZ
+            obs.sample()
+        self.assertEqual(po.verify(rows, boxes, ((616, 160), (863, 160)), center=120), (True, True))
+        self.assertEqual(po.verify(rows, boxes, ((716, 160), (963, 160)), center=120), (False, False))
+        self.assertEqual(po.verify(rows, (None, boxes[1]), ((716, 160), (863, 160)), center=120), (None, True))
         self.assertEqual(po.verify(origin, boxes, ((616, 160), (863, 160))), (None, None))
         self.assertEqual(po.verify(None, boxes, ((616, 160), (863, 160))), (None, None))
 
@@ -322,6 +325,9 @@ class Observer(unittest.TestCase):
         self.assertEqual(po.window(self.rows, 120), (0, 240))
         self.assertIsNone(self.rows[120]['origin'])
         self.assertEqual(self.rows[121]['origin'], ORIGIN)
+        args = (((0, 0, 319, 199),)*2, ((616, 160), (863, 160)))
+        self.assertEqual(po.verify(self.rows, *args, center=120), (None, None))
+        self.assertEqual(po.verify(self.rows, *args, center=120, index=121), (True, True))
 
     def test_loss_unsafe_and_skew_stop(self):
         for fault in ('frame', 'pin1', 'candidates', 'decision', 'short', 'unsafe', 'uncalibrated', 'changed'):
@@ -390,6 +396,8 @@ class Observer(unittest.TestCase):
                     with self.assertRaisesRegex(po.Stop, 'wall_deadline'):
                         self.tick(0)
                 self.assertLess(time.monotonic()-start, .5)
+                self.assertEqual(self.obs.slowest['slow_phase'],
+                                 {'read': 'state', 'locate': 'calibration', 'write': 'write'}[method])
                 self.assertEqual(self.obs.seq, 0)
                 self.assertFalse(self.rows)
 
@@ -446,6 +454,41 @@ class Observer(unittest.TestCase):
                 po.observe(out, self.source, MAP, 10_000_000, fixture=True)
             self.assertEqual(json.loads((out/'stop.json').read_text())['drops'], 1)
 
+    def test_scoring_requires_complete_window_and_integer_receipts(self):
+        for i in range(241):
+            self.tick(i)
+        args = (((0, 0, 319, 199),)*2, ((616, 160), (863, 160)))
+        unknown = (None, None)
+        with tempfile.TemporaryDirectory() as root:
+            out = Path(root) / 'receipt'
+            dry_run(out)
+            status = json.loads((out/'stop.json').read_text())
+            for kind, rows in [('capture', self.rows), ('reload', po.validated_rows(out))]:
+                row = rows[124]
+                first, end = row['times']['state_end'][1], row['deadline_ns']
+                original = row['accepted_ns']
+                row['accepted_ns'] = end
+                self.assertIsNone(po.window(rows, 120))
+                self.assertEqual(po.verify(row, *args), unknown)
+                for receipt in (first-1, first, end-1, end, end+1, float(first), True, None):
+                    with self.subTest(kind=kind, receipt=receipt):
+                        valid = type(receipt) is int and first <= receipt < end
+                        row['accepted_ns'] = receipt
+                        expected = (True, True) if valid else unknown
+                        self.assertEqual(po.verify(rows, *args, center=120, index=124), expected)
+                        self.assertEqual(po.verify(rows, *args, center=120), expected)
+                        if kind == 'reload':
+                            status['receipts'][124] = receipt
+                            (out/'stop.json').write_text(json.dumps(status))
+                            self.assertEqual(bool(po.validated_rows(out)), valid)
+                del row['accepted_ns']
+                self.assertEqual(po.verify(rows, *args, center=120), unknown)
+                row['accepted_ns'] = original
+                self.assertEqual(po.verify(row, *args), unknown)
+                self.assertEqual(po.verify(rows, *args, center=119), unknown)
+                self.assertEqual(po.verify(rows, *args, center=120, index=-1), unknown)
+                self.assertEqual(po.verify(rows, *args, center=120), (True, True))
+
     def test_saved_camera_must_match_pixels_on_reload_and_scoring(self):
         with tempfile.TemporaryDirectory() as root:
             out = Path(root) / 'camera'
@@ -456,7 +499,7 @@ class Observer(unittest.TestCase):
             self.assertEqual(po.window(rows, 120), (0, 240))
             good = rows[124]
             args = (((0, 0, 319, 199),)*2, ((616, 160), (863, 160)))
-            self.assertEqual(po.verify(good, *args), (True, True))
+            self.assertEqual(po.verify(rows, *args, center=120, index=124), (True, True))
             for fault in ('origin+100', 'mark+37', 'joint', 'absent'):
                 row = rows[124] = copy.deepcopy(good)
                 if fault == 'origin+100':
@@ -476,7 +519,7 @@ class Observer(unittest.TestCase):
                     self.assertFalse(po.validated_rows(out))
                 with self.subTest(fault=fault, check='window'):
                     self.assertIsNone(po.window(rows, 120))
-                    self.assertEqual(po.verify(row, *args), (None, None))
+                    self.assertEqual(po.verify(rows, *args, center=120, index=124), (None, None))
             trace.write_text(original)
             rows[124] = good
             with (out/'blind.rgb').open('r+b') as video:
@@ -491,7 +534,7 @@ class Observer(unittest.TestCase):
                         self.assertFalse(po.validated_rows(out))
                     with self.subTest(obscured=(x, y), check='window'):
                         self.assertIsNone(po.window(rows, 120))
-                        self.assertEqual(po.verify(good, *args), (None, None))
+                        self.assertEqual(po.verify(rows, *args, center=120, index=124), (None, None))
                     video.seek(pos)
                     video.write(colour)
             self.assertEqual(po.window(po.validated_rows(out), 120), (0, 240))

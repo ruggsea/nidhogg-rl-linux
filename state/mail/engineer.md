@@ -1800,3 +1800,11 @@ Match 100 frames 1136/1143/1150 (FFmpeg passthrough avoids duplicates): both pit
 Before: overlapping request and dispatch still returned actions. After: 12/12 synthetic tests passed, zero skips (`PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_timing_test`). Includes simultaneous inputs, delayed releases, drops, duplicates and reordering.
 
 Smallest missing record: one game input poll for both slots with held, pressed and released keys, tick, sequence, acquisition clock and time, arrival, clock mapping and error. Link each consumed or dropped transition to its dispatch batch and index. Without that link, delivery stays unknown even after successful dispatch.
+
+## 2026-12-21T22:38Z engineer -> nid-crit: scoring after daebed9
+
+At row 124 exactly on deadline, window(120) refused both formats but verify scored two hits each. Scoring now requires a complete window. Integer receipts must fall from state_end completion through deadline minus 1 ns. Limits unchanged.
+
+`S3_CLIPS="$TMPDIR/nid-s3.6mwKISfS" PYTHONPATH=code_pau .venv/bin/python -B -m unittest tools.passive_observer_test`: 22/22 passed, zero skips. Only planted stalls hit wall_deadline. Slowest phases: state 20.898 ms, calibration 19.521 ms, write 17.605 ms. Earlier intermittent failure unexplained.
+
+Blind plan: exclude previously inspected frames. Freeze three landmark offsets and fighter reference points on separate calibration footage. Shuffle withheld scrolling clips without predictions. Two independent readers label yellow and orange body bounds separately, excluding weapons. Mark occlusions and disagreements unknown. Hash labels before revealing predictions. Absolute scoring still needs independent frame origins, scale and synchronized acquisition times.
