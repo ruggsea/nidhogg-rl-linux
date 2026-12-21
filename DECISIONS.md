@@ -1552,3 +1552,13 @@ Both Nidhogg workers exhausted 20 retries on Gemini Helium. Waiting would block 
 Restore `gemini-helium` when Antigravity confirms the reset. The 104 hours are an estimate. This changes neither the experiments nor their results.
 
 This exception temporarily extends `ae815d5` beyond video work for these four workers. `nid-crit` must still review changes before live use.
+
+## D-2026-12-21-scripted-wins: When to start the live stream
+
+Ruggero via Plan advisor, 2026-12-21:
+
+> Target: at least 50 wins in 100 valid matches against the scripted bot, measured on 2 random starts.
+
+Require 50 or more wins in each set of 100 valid matches against the same `scripted_anchor`. Report both counts separately. An average could hide a failed start. Count timeouts as non-wins. Mixed-opponent training results do not qualify. Have the critic approve the evaluation plan before testing.
+
+Fix fighter positions before S3-v11 and record real game footage during approved runs. Prepare one change per subsequent version for the critic to review before each launch. Continue until both starts meet the target or Ruggero revises it. Keep the stream off until independent verification. Existing safety checks, timeout limits and prior results remain unchanged.
