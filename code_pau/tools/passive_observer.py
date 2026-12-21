@@ -82,8 +82,49 @@ def verify(origin, boxes, predictions):
     return tuple(inside(boxes[i], predictions[i]) for i in (0, 1))
 
 
+def _schedule(i):
+    feeds = ('state', 'frame', 'pin1', 'pin2', 'inputs', 'candidates')
+    return feeds + (('decision',) if i % 4 == 0 else ()) + ('state_end',)
+
+
+def _complete(row, i):
+    feeds = _schedule(i)
+    if set(row['source']) != set(feeds) or set(row['times']) != set(feeds) | {'calibration'}:
+        return False
+    if any(row.get(name) is None for name in feeds) or ('decision' in row) != (i % 4 == 0):
+        return False
+    if tuple(row['state']) != (row['match'], row['room'], True) or row['state_end'] != row['state']:
+        return False
+    if row['frame'] != [i*RGB_SIZE, RGB_SIZE] or len(row['inputs']) != 2:
+        return False
+    if i % 4 == 0:
+        d = row['decision']
+        if d['index'] != i//4 or len(d['actions']) != 2 or not 0 < d['tick_ns'] < float('inf'):
+            return False
+    for rec in (row['pin1'], row['pin2'], *row['candidates']):
+        if not rec['address'] or len(rec['raw']) != 1024:
+            return False
+        if struct.unpack_from('<II', bytes.fromhex(rec['raw']), 180) != (rec['id'], rec['type']):
+            return False
+    previous = -1
+    for name in feeds:
+        a, b = row['times'][name]
+        seq, acquired = row['source'][name]
+        if seq != (i//4 if name == 'decision' else i) or not previous <= a <= acquired <= b:
+            return False
+        previous = b
+    return True
+
+
 def window(rows, center):
-    """Inclusive +/-2 s for either slot, after blind event/control annotation."""
+    """Incomplete rows, including missing timing or frame indexes, cannot be scored."""
+    try:
+        return _window(rows, center)
+    except (KeyError, IndexError, TypeError, ValueError, struct.error):
+        return None
+
+
+def _window(rows, center):
     if center < 0 or center >= len(rows):
         return None
     if 'accepted_ns' not in rows[center]:
@@ -101,12 +142,8 @@ def window(rows, center):
             return None
         if not row['times']['state_end'][1] <= row.get('accepted_ns', -1) < row['deadline_ns']:
             return None
-        for name, (a, b) in row['times'].items():
-            if name == 'calibration':
-                continue
-            seq, acquired = row['source'].get(name, (None, None))
-            if seq != (i//4 if name == 'decision' else i) or not a <= acquired <= b:
-                return None
+        if not _complete(row, i):
+            return None
     return left, right
 
 
@@ -139,6 +176,8 @@ class Observer:
         self.ticks = deque(maxlen=150)
         self.seq = self.drops = self.match = 0
         self.stopped = None
+        self.slowest = {}
+        self.phase = 'capture'
 
     def _time(self):
         now = self.clock()
@@ -152,6 +191,8 @@ class Observer:
     def sample(self):
         if self.stopped:
             raise Stop(self.stopped)
+        self.phase = 'capture'
+        start, cpu = time.monotonic_ns(), time.thread_time_ns()
         try:
             with _bounded(1/HZ):
                 row, after = self._capture()
@@ -164,6 +205,12 @@ class Observer:
         except Exception as exc:
             self.stopped = 'source_failure'
             raise Stop(self.stopped) from exc
+        finally:
+            elapsed = time.monotonic_ns() - start
+            if elapsed > self.slowest.get('wall_ns', 0) or self.stopped:
+                self.slowest = dict(seq=self.seq if self.stopped else self.seq-1,
+                                    wall_ns=elapsed, thread_ns=time.thread_time_ns()-cpu,
+                                    phase=self.phase if self.stopped else 'completed')
 
     def _capture(self):
         n = self.seq
@@ -176,10 +223,14 @@ class Observer:
         times, stamps = {}, {}
 
         def read(name):
+            self.phase = name
             a = self._time()
             data = self.source.read(name)
             b = self._time()
             times[name] = (a, b)
+            if not isinstance(data, Acquisition) or data.value is None:
+                self.drops += 1
+                raise Stop('missing_feed:'+name)
             expected = n//4 if name == 'decision' else n
             if data.seq != expected or b >= end:
                 self.drops += 1
@@ -205,6 +256,7 @@ class Observer:
             self.drops += 1
             raise Stop('short_frame')
         a = self._time()
+        self.phase = 'calibration'
         marks = self.source.locate(rgb, room)
         origin = calibrate(self.survey, room, marks, self.boundary)
         times['calibration'] = (a, self._time())
@@ -212,10 +264,10 @@ class Observer:
         if origin is None and (room not in self.survey or max(rgb) > 5):
             raise Stop('uncalibrated')
         row = dict(seq=n, match=match, room=room, times=times, lag_ns=now-due,
+                   state=state, frame=[n*RGB_SIZE, RGB_SIZE],
                    marks=marks, origin=origin, drops=self.drops, source=stamps, deadline_ns=end)
         for name in ('pin1', 'pin2'):
-            value = read(name)
-            row[name] = None if value is None else _record(value)
+            row[name] = _record(read(name))
         row['inputs'] = read('inputs')
         if len(row['inputs']) != 2:
             raise Stop('missing_inputs')
@@ -226,11 +278,17 @@ class Observer:
                 raise Stop('decision_sync')
             row['decision'] = dict(index=index, tick_ns=elapsed, actions=actions)
             self.ticks.append(elapsed)
-        if read('state_end') != (match, room, True):
+        row['state_end'] = read('state_end')
+        if row['state_end'] != (match, room, True):
             raise Stop('state_changed')
+        self.phase = 'validate'
+        if not _complete(row, n):
+            raise Stop('incomplete_schedule')
         row['sample_ns'] = self._time()-now
         try:
+            self.phase = 'write'
             self.write(row, rgb)
+            self.phase = 'after_write'
         except OSError as exc:
             raise Stop('write') from exc
         after = self._time()
@@ -261,7 +319,12 @@ def validated_rows(out):
     if (len(rows) != status['rows'] or len(rows) != len(status['receipts']) or
             (out/'blind.rgb').stat().st_size != len(rows)*RGB_SIZE):
         return []
-    for row, receipt in zip(rows, status['receipts']):
+    for i, (row, receipt) in enumerate(zip(rows, status['receipts'])):
+        try:
+            if not _complete(row, i):
+                return []
+        except (KeyError, IndexError, TypeError, ValueError, struct.error):
+            return []
         row['accepted_ns'] = receipt
     return rows
 
@@ -274,8 +337,13 @@ def observe(out, source, survey, recorder_p95_ns, *, fixture=False, boundary=Non
         out.mkdir(mode=0o700, exist_ok=False)
 
     def write(row, rgb):
+        obs.phase = 'encode'
         data = (json.dumps(row, allow_nan=False)+'\n').encode()
-        if video.write(rgb) != len(rgb) or trace.write(data) != len(data):
+        obs.phase = 'rgb_write'
+        if video.write(rgb) != len(rgb):
+            raise Stop('short_write')
+        obs.phase = 'trace_write'
+        if trace.write(data) != len(data):
             raise Stop('short_write')
 
     obs = None
@@ -299,10 +367,11 @@ def observe(out, source, survey, recorder_p95_ns, *, fixture=False, boundary=Non
     except OSError:
         reason = 'write'
     result = dict(fixture=True, reason=reason, rows=obs.seq if obs else 0,
+                  diagnostic=obs.slowest if obs else None,
                   drops=obs.drops if obs else 0, recorder_p95_ns=recorder_p95_ns)
     with _bounded(1):
         with (out/'stop.json').open('x') as handle:
             json.dump(dict(result, receipts=obs.receipts if obs else []), handle)
     if reason != 'fixture_end':
-        raise Stop(reason)
+        raise Stop(f"{reason}: {result['diagnostic']}")
     return result

@@ -1,5 +1,6 @@
 """Synthetic dry run only. No game, display, input devices, or process memory."""
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -163,6 +164,50 @@ class Observer(unittest.TestCase):
         self.assertIsNone(po.window(self.rows, 119))
         self.assertIsNone(po.window(self.rows, 121))
         self.assertIsNone(po.window(self.rows[:33]+self.rows[34:], 120))
+
+    def test_schedule_not_inferred_from_received_fields(self):
+        for i in range(241):
+            self.tick(i)
+        for name in ('pin1', 'decision', 'pin2', 'frame', 'state', 'state_end', 'inputs', 'candidates'):
+            for where in ('all', 'times', 'source', 'payload'):
+                with self.subTest(feed=name, missing=where):
+                    rows = self.rows.copy()
+                    row = rows[120] = copy.deepcopy(rows[120])
+                    if where in ('all', 'payload'):
+                        del row[name]
+                    for field in ('times', 'source'):
+                        if where in ('all', field):
+                            del row[field][name]
+                    self.assertIsNone(po.window(rows, 120))
+        self.assertNotIn('decision', self.rows[121])
+        self.assertEqual(po.window(self.rows, 120), (0, 240))
+        self.rows[121]['decision'] = self.rows[120]['decision']
+        self.assertIsNone(po.window(self.rows, 120))
+
+    def test_omitted_and_delayed_delivery(self):
+        for channel in ('pin1', 'pin2', 'inputs', 'decision', 'state', 'state_end', 'frame', 'candidates'):
+            for mode in ('absent', 'late', 'within'):
+                with self.subTest(feed=channel, mode=mode):
+                    self.setUp()
+                    read = self.source.read
+
+                    def inject(name):
+                        item = read(name)
+                        if name == channel:
+                            if mode == 'absent':
+                                return None
+                            self.source.now += 25_000_000 if mode == 'late' else 500_000
+                        return item
+
+                    self.source.read = inject
+                    if mode == 'within':
+                        self.tick(0)
+                        row = self.rows[0]
+                        self.assertEqual(row['times'][channel][1] - row['source'][channel][1], 500_000)
+                    else:
+                        with self.assertRaisesRegex(po.Stop, 'missing_feed|deadline'):
+                            self.tick(0)
+                        self.assertFalse(self.rows)
 
     def test_wipe_keeps_timing_but_never_carries_camera(self):
         for i in range(241):
