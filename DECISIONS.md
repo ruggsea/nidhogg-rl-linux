@@ -2,6 +2,15 @@
 
 Dated forks. Format: **Chosen / Alternatives / Why / Decided by / Change if / Evidence**.
 
+## 2026-12-21: Show the latest recording, keep live viewing off
+
+Ruggero: “training comes first.” The viewer replaces opening the remote desktop to check a match.
+Use real recordings and a results table on loopback. The colour fields and pixel headings follow the game
+instead of the usual serif report style. No public page or continuous capture. The viewer can request one
+frame at a time, but the service rejects those requests until we explicitly enable it. Change only after
+Ruggero confirms consistent wins and the critic reviews live use. See `dashboard/server.py` and the README.
+Training and scoring stay unchanged.
+
 > **Pre-2026-12-06 archive:** entries from 2026-11-26 through 2026-12-05 (4561 lines, 205 `##` entries, body sha256 `23c7677b5937fabdb974449cd73da4f226e504a9118cc83dd5d9be85c0ba46c2`) were moved verbatim to `docs/history/DECISIONS-2026-12-05-and-earlier.md` (original `DECISIONS.md` at `1a90758`: 5395 lines, 231 `##` entries, sha256 `17c4e09f831c1f300c14d3bc867486e6927e99779553ddad4806488c7c5dfb9a`). This file keeps 2026-12-06 onward (26 `##` entries, body sha256 `fb83df72eb2b735c0882f6c9c7329eb9a0ba13611f4a110498c0235026050121`).
 
 ---

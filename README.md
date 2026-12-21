@@ -16,6 +16,28 @@ only; never launch or train the game here.**
 | **Work & reviews** | [`state/mail/engineer.md`](state/mail/engineer.md), [`state/mail/critic.md`](state/mail/critic.md) |
 | **Archives** | [`docs/history/INDEX.md`](docs/history/INDEX.md) (45 superseded pre-league docs/logs verbatim) |
 
+## Training results and recordings
+
+Run `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8791:127.0.0.1:8791 pippi` and open <http://127.0.0.1:8791/>.
+Leave the terminal open. The page shows the latest recording first. Choose a match to play it.
+Live viewing stays disabled until Ruggero confirms the agent wins consistently.
+
+The viewer reads completed training matches, not evaluation matches. It counts room crossings in both directions.
+Open **Counts and definitions** for the raw counts and the difference between pressing forward and moving forward.
+
+On pippi, the viewer runs from `~/nf-p/training-view`, separate from training. From there, run
+`../venv/bin/python check.py` to compare the page with the source files. Run the offline tests with
+`uv run --with numpy python -m unittest` from `dashboard/`. The server requires NumPy, Pillow,
+python-xlib and the existing recorder installation of FFmpeg. It binds only to loopback.
+
+The user service lasts until reboot. To start it again from the viewer directory on pippi:
+
+```sh
+systemd-run --user --unit=nid-training-view --collect --working-directory="$PWD" \
+  -p Nice=19 -p CPUQuota=75% -p CPUWeight=idle -p MemoryMax=384M \
+  -p NoNewPrivileges=yes -E CUDA_VISIBLE_DEVICES= "$HOME/nf-p/venv/bin/python" -B server.py
+```
+
 noVNC (`:88`): `ssh -L 6088:localhost:6088 pippi` -> <http://127.0.0.1:6088/vnc.html>
 
 ---
