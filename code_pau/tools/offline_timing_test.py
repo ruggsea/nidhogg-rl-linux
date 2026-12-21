@@ -62,6 +62,29 @@ class Timing(unittest.TestCase):
         self.assertEqual(view(ASK, SENT).delivery, ('unknown',))
         self.assertIsNone(view(ASK).dispatch)
 
+    def test_failed_dispatch_conflicts_with_consumption_only(self):
+        failed = SENT._replace(payload=SENT.payload._replace(success=False))
+        conflict = view(ASK, failed, READ)
+        self.assertEqual(conflict.sampled, READ.payload)
+        self.assertEqual(conflict.dispatch, failed.payload)
+        self.assertEqual(conflict.delivery, ('unknown',))
+        self.assertIn('dispatch_conflict:d', conflict.issues)
+        clean = view(ASK, SENT, READ)
+        self.assertEqual((clean.delivery, clean.issues), (('consumed',), ()))
+        self.assertEqual(view(ASK, failed).delivery, ('unknown',))
+        drop = Receipt(0, 0, PRESS, 'dropped')
+        rejected = view(ASK, failed, READ._replace(payload=Sample((), (), (), (drop,), 0)))
+        self.assertEqual((rejected.delivery, rejected.issues), (('dropped',), ()))
+
+    def test_dispatch_conflict_does_not_cancel_an_independent_key(self):
+        failed = SENT._replace(payload=SENT.payload._replace(success=False))
+        jump = event('dispatch', 1, 130, Batch(0, (JUMP,), ('n',), True))
+        claims = (*READ.payload.receipts, Receipt(1, 0, JUMP, 'consumed'))
+        poll = READ._replace(payload=Sample(('d', 'n'), ('d', 'n'), (), claims, 0))
+        row = view(ASK, failed, jump, poll, batch=1)
+        self.assertEqual(row.delivery, ('consumed',))
+        self.assertEqual(row.issues, ('dispatch_conflict:d',))
+
     def test_dropped_press_and_release_need_explicit_evidence(self):
         for key, held, actual in ((PRESS, ('d',), ()), (RELEASE, (), ('d',))):
             batch = SENT._replace(payload=Batch(0, (key,), held, True))

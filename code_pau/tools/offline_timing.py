@@ -41,7 +41,7 @@ class Batch(NamedTuple):
     request: int                 # explicit request sequence, not the batch ID
     edges: tuple                 # ordered (keysym, down) pairs across both slots
     held: tuple                  # dispatcher's own post-batch key set
-    success: bool
+    success: bool                # sender report only; failure does not prove a drop
 
 
 class Receipt(NamedTuple):
@@ -169,6 +169,9 @@ def _history(records, tick):
                 raise ValueError('duplicate or conflicting receipt')
             seen.add(edge)
             if r.result == 'consumed':
+                if sent and not sent.event.payload.success:
+                    issues.add('dispatch_conflict:'+key)
+                    blocked.add(key)
                 if key in claims:
                     issues.add('duplicate:'+key)
                     blocked.add(key)

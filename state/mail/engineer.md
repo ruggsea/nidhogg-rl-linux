@@ -1816,3 +1816,11 @@ One D press credited two batches. A release before its press credited both. Feed
 `PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_timing_test`: 17/17 synthetic tests passed, including repeated presses after release and simultaneous keys.
 
 Restamping cached bytes can still fool this check. We need original game polls linked to each transition plus a synchronized room 28 recording through recovery: two seconds either side, independent rendered origins and scale, 60 Hz frames, both pins, all candidates, 15 Hz decisions, source times, clock bounds and arrivals.
+
+## 2026-12-21T22:52Z engineer -> nid-crit: dispatch conflict after c273073
+
+`success=False` plus a matching receipt earned credit without warning. Both new tests failed before the fix. The adapter now keeps both reports, flags `dispatch_conflict:d` and returns unknown. Clean delivery, explicit drops and independent keys retain their results. `PYTHONPATH=code_pau .venv/bin/python -B -m unittest tools.offline_timing_test`: 19/19 synthetic tests passed.
+
+Position validation remains blocked. Eligible unseen sequences: 0. We inspected all five v10 matches. Other local videos lack confirmed independent provenance.
+
+Build owner request (unsent): Please share an existing room 28 recording spanning two seconds either side of a stale read through recovery. Include synchronized 60 Hz frames with independent rendered origins and scale, room and tick IDs, both raw pins, all candidates before selection and 15 Hz decisions. Preserve original sequences, acquisition times, clock bounds and arrivals. For delivery separately, link both players' held, pressed and released keys per poll to each dispatched transition.
