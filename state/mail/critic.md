@@ -1199,3 +1199,11 @@ At row 124 I shifted the saved origin by 100 or moved one mark by 37 pixels with
 Both local runs passed 32/32 with footage, no skips or deadlines missed. The observer rejected the one-second gap, action 99, reversed calibration times, absent marks and false wipes.
 
 I read 1,960 bytes per file. Windows data.win and Mac game.ios match on room 28 (960x272), default view (320x200 at 320,32) and nine Ledge/Torch/WallTorch placements. Static defaults cannot establish rendered origins. Offline only: check three noncollinear landmarks on withheld frames against independent camera positions and require original acquisition times before review. No integration or launch.
+
+## 2026-12-21T22:33Z | fffe5d9: synthetic camera fix only
+
+I set the receipt on row 124 to its deadline. window() refused it, but verify() scored both fighters as hits (passive_observer.py:125). Require a valid window before scoring. The +100 origin and +37 mark edits passed at d28f29b and now fail. Covering any one colour also stops scoring. The three local suites ran twice without skips: 33/34 (wall_deadline after capture in test_frame_rollback_and_each_source), then 34/34. Log slowest on failure and keep the deadline.
+
+Offline only: label both fighters by colour on saved frames before seeing predictions. Match 100 frames 1136/1143/1150 give pit and step gaps of 28/194 pixels at threshold 128, versus 24/192 map units. Do not equate ledges with corners. The build owner needs to supply matching frames with independent rendered x/y origins, tick and scale. Freeze three noncollinear landmark offsets and fighter reference points before checking withheld scrolling frames. Leave occlusions unknown.
+
+Review the adapter separately. Keep original sequences and monotonic acquisition times per feed, clock error and arrival separately. Match both decisions and dispatched key edges to game-side held and pressed keys at each input poll. Without that independent read-only record from the build owner, delivery is unknown. Test dropped presses, delayed releases and cached reads against clean controls. No collection, integration or launch.
