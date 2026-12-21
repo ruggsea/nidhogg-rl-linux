@@ -44,6 +44,7 @@ class Positions:
         self.gaps = {1: 0, 2: 0}
         self.still = {1: 0, 2: 0}
         self.destroyed = {1: False, 2: False}
+        self.awaiting = {1: False, 2: False}
         self.episode = episode
         if not all(live(last[s], bindings['type_of'][s]) for s in (1, 2)) or last[1]['id'] == last[2]['id']:
             raise RuntimeError('invalid initial fighter positions')
@@ -66,17 +67,20 @@ class Positions:
             kind = self.bindings['type_of'][sl]
             raw = states.get(sl, {}).get('rec')
             if crossing:
+                self.awaiting[sl] = True
+            if self.awaiting[sl] or self.gaps[sl] >= 3:
                 self.destroyed[sl] = False
             elif raw and raw['id'] == old['id'] and raw['type'] == kind and raw['dw1'] == 0:
                 self.destroyed[sl] = True
             rec = raw if live(raw, kind) and raw['id'] >= old['id'] else None
             if rec and rec['id'] == self.last[3-sl]['id']:
                 rec = None
-            self.gaps[sl] = 0 if rec else self.gaps[sl] + 1
-            self.drops += int(rec is None)
+            gap = self.gaps[sl] + 1
+            if self.awaiting[sl] and rec and rec['id'] == old['id'] and (rec['x'], rec['y']) == (old['x'], old['y']):
+                rec = None
             same = rec and (rec['id'], rec['x'], rec['y']) == (old['id'], old['x'], old['y'])
             self.still[sl] = self.still[sl]+1 if same and not crossing else 0
-            reason = 'room' if crossing else 'gap' if self.gaps[sl] in (20, 45, 75) else None
+            reason = 'room' if crossing else 'gap' if gap in (20, 45, 75) else None
             if self.still[sl] and self.still[sl] % 45 == 0:
                 reason = 'stationary_check'
             rebound = False
@@ -87,17 +91,19 @@ class Positions:
                 if (live(fresh, kind) and fresh['id'] >= old['id']
                         and fresh['id'] != self.last[3-sl]['id']):
                     rec, rebound = fresh, True
-                    self.gaps[sl] = 0
+            if self.awaiting[sl] and rec and (rec['id'], rec['x'], rec['y']) == (old['id'], old['x'], old['y']):
+                rec = None
             if rec and rec['id'] != old['id'] and not rebound:
                 fresh = self.env.repin(sl, rec)
                 if not live(fresh, kind) or fresh['id'] != rec['id']:
                     rec = None
-                    self.gaps[sl] += 1
-                    self.drops += 1
                 else:
                     rec = fresh
+            self.gaps[sl] = 0 if rec else gap
+            self.drops += int(rec is None)
             if rec:
-                deaths[sl] = self.destroyed[sl] and rec['id'] != old['id']
+                deaths[sl] = self.destroyed[sl] and not rebound and rec['id'] != old['id']
+                self.awaiting[sl] = False
                 self.destroyed[sl] = False
                 self.last[sl] = rec
             used = self.last[sl]

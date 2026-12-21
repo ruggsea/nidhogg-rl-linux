@@ -95,6 +95,27 @@ class PositionTest(unittest.TestCase):
             self.assertEqual(find_live(env, 1, self.reader.bindings), fresh)
         env.repin.assert_called_once_with(1, fresh)
 
+    def test_failed_repins_expire(self):
+        self.env.repin.side_effect = lambda *args: None
+        with self.assertRaisesRegex(RuntimeError, 'position'):
+            for _ in range(90):
+                self.tick(rec(100009, 155))
+        self.assertEqual(self.reader.gaps[1], 90)
+
+    def test_stale_crossing_expires(self):
+        self.tick(self.a, room=28)
+        self.assertFalse(self.reader.players[0]['valid'])
+        with self.assertRaisesRegex(RuntimeError, 'position'):
+            for _ in range(89):
+                self.tick(self.a, room=28)
+
+    def test_old_marker_then_lookup_never_scores(self):
+        self.env.rebind.return_value = rec(100009, 155)
+        self.tick(dict(self.a, dw1=0))
+        for _ in range(19):
+            self.assertFalse(any(self.tick(None).values()))
+        self.assertEqual(self.last[1]['id'], 100009)
+
     def test_bounded_unresolved_read(self):
         with self.assertRaisesRegex(RuntimeError, 'position'):
             for _ in range(92):
