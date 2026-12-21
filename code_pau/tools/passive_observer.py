@@ -1,8 +1,12 @@
 """Offline passive observer protocol. No live source, game access or control API."""
 from collections import deque
+from contextlib import ExitStack, contextmanager
 import json
 from math import ceil, isfinite
+import signal
 import struct
+import time
+from typing import NamedTuple
 
 NS = 1_000_000_000
 HZ = 60
@@ -13,14 +17,47 @@ class Stop(Exception):
     pass
 
 
-def calibrate(survey, room, marks):
+class Acquisition(NamedTuple):
+    seq: int
+    acquired_ns: int
+    clock: str
+    value: object
+
+
+@contextmanager
+def _bounded(seconds):
+    """Fixture only: POSIX main thread, interruptible I/O. Never steal an existing timer."""
+    def timeout(*_):
+        raise Stop('wall_deadline')
+
+    if any(signal.getitimer(signal.ITIMER_REAL)):
+        raise Stop('timer_busy')
+    prior = signal.signal(signal.SIGALRM, timeout)
+    started = time.monotonic()
+    try:
+        signal.setitimer(signal.ITIMER_REAL, seconds)
+        yield
+        if time.monotonic() - started >= seconds:
+            raise Stop('wall_deadline')
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, prior)
+
+
+def calibrate(survey, room, marks, boundary=None):
     """Native pixels, no zoom: three separately surveyed, noncollinear landmarks.
 
     Order is by landmark identity, never distance from either candidate fighter.
     Any missing landmark, disagreement or unregistered room means unknown.
     """
     world = survey.get(room)
-    if not world or not marks or len(world) != 3 or len(marks) != 3:
+    if not world or not marks or len(world) != 3 or len(marks) != 3 or not boundary:
+        return None
+    # An external boundary observation must fix the origin and scale independently.
+    if room not in boundary:
+        return None
+    (ox, oy), scale, pixels = boundary[room]
+    if scale != 1 or tuple((x+ox, y+oy) for x, y in pixels) != tuple(world):
         return None
     if any(p is None or len(p) != 2 or not (0 <= p[0] < 320 and 0 <= p[1] < 200) for p in marks):
         return None
@@ -49,17 +86,27 @@ def window(rows, center):
     """Inclusive +/-2 s for either slot, after blind event/control annotation."""
     if center < 0 or center >= len(rows):
         return None
-    at = rows[center]['times']['frame'][0]
+    if 'accepted_ns' not in rows[center]:
+        return None
+    at = rows[center]['source']['frame'][1]
     left = right = center
-    while left and rows[left]['times']['frame'][0] > at-2*NS:
+    while left and rows[left]['source']['frame'][1] > at-2*NS:
         left -= 1
-    while right+1 < len(rows) and rows[right]['times']['frame'][0] < at+2*NS:
+    while right+1 < len(rows) and rows[right]['source']['frame'][1] < at+2*NS:
         right += 1
-    if rows[left]['times']['frame'][0] > at-2*NS or rows[right]['times']['frame'][0] < at+2*NS:
+    if rows[left]['source']['frame'][1] > at-2*NS or rows[right]['source']['frame'][1] < at+2*NS:
         return None
-    if any(r['seq'] != i or r['match'] != rows[center]['match'] or r['drops']
-           for i, r in enumerate(rows[left:right+1], left)):
-        return None
+    for i, row in enumerate(rows[left:right+1], left):
+        if row['seq'] != i or row['match'] != rows[center]['match'] or row['drops']:
+            return None
+        if not row['times']['state_end'][1] <= row.get('accepted_ns', -1) < row['deadline_ns']:
+            return None
+        for name, (a, b) in row['times'].items():
+            if name == 'calibration':
+                continue
+            seq, acquired = row['source'].get(name, (None, None))
+            if seq != (i//4 if name == 'decision' else i) or not a <= acquired <= b:
+                return None
     return left, right
 
 
@@ -74,23 +121,27 @@ def _record(item):
 class Observer:
     """Single producer. Source clock, acquisition brackets and delay units are ns.
 
-    read returns (source sequence, data). Sequence must come from the source;
-    relabelling a cached observation with the requested index defeats sync checks.
+    read(name) returns an Acquisition stamped at production, never on dequeue.
+    This synchronous prototype refuses asynchronous feeds outside the read bracket.
     """
-    def __init__(self, source, survey, recorder_p95_ns, write):
+    def __init__(self, source, survey, recorder_p95_ns, write, *, boundary=None,
+                 clock=time.monotonic_ns, cpu=time.process_time_ns):
         if not isfinite(recorder_p95_ns) or recorder_p95_ns <= 0:
             raise ValueError('missing matched recorder timing')
         self.source, self.survey, self.write = source, survey, write
         self.reference = recorder_p95_ns
-        self.start = self.last = source.clock()
-        self.cpu_start = source.cpu()
+        self.boundary = boundary
+        self.receipts = []
+        self.clock, self.cpu = clock, cpu
+        self.start = self.last = clock()
+        self.cpu_start = cpu()
         self.cpu_wall = self.start
         self.ticks = deque(maxlen=150)
         self.seq = self.drops = self.match = 0
         self.stopped = None
 
     def _time(self):
-        now = self.source.clock()
+        now = self.clock()
         if now < self.last:
             raise Stop('clock_reversed')
         if now-self.start >= 300*NS:
@@ -102,7 +153,11 @@ class Observer:
         if self.stopped:
             raise Stop(self.stopped)
         try:
-            self._capture()
+            with _bounded(1/HZ):
+                row, after = self._capture()
+            row['accepted_ns'] = after
+            self.receipts.append(after)
+            self.seq += 1
         except Stop as exc:
             self.stopped = str(exc)
             raise
@@ -118,17 +173,23 @@ class Observer:
         if now < due or now >= end:
             self.drops += 1
             raise Stop('frame_drop')
-        times = {}
+        times, stamps = {}, {}
 
         def read(name):
             a = self._time()
-            stamp, value = self.source.read(name, n)
+            data = self.source.read(name)
             b = self._time()
             times[name] = (a, b)
-            if stamp != n or b >= end:
+            expected = n//4 if name == 'decision' else n
+            if data.seq != expected or b >= end:
                 self.drops += 1
                 raise Stop('deadline' if b >= end else 'lost_sync:'+name)
-            return value
+            if (data.clock != 'monotonic_ns' or type(data.acquired_ns) is not int
+                    or not a <= data.acquired_ns <= b):
+                self.drops += 1
+                raise Stop('source_time:'+name)
+            stamps[name] = (data.seq, data.acquired_ns)
+            return data.value
 
         state = read('state')
         if state[0] == 2 and state[3:] == ('complete',):
@@ -145,13 +206,13 @@ class Observer:
             raise Stop('short_frame')
         a = self._time()
         marks = self.source.locate(rgb, room)
-        origin = calibrate(self.survey, room, marks)
+        origin = calibrate(self.survey, room, marks, self.boundary)
         times['calibration'] = (a, self._time())
         # An intact black wipe has time but no visible camera reference.
         if origin is None and (room not in self.survey or max(rgb) > 5):
             raise Stop('uncalibrated')
         row = dict(seq=n, match=match, room=room, times=times, lag_ns=now-due,
-                   marks=marks, origin=origin, drops=self.drops)
+                   marks=marks, origin=origin, drops=self.drops, source=stamps, deadline_ns=end)
         for name in ('pin1', 'pin2'):
             value = read(name)
             row[name] = None if value is None else _record(value)
@@ -172,13 +233,12 @@ class Observer:
             self.write(row, rgb)
         except OSError as exc:
             raise Stop('write') from exc
-        self.seq += 1
         after = self._time()
         if after >= end:
             self.drops += 1
             raise Stop('write_deadline')
         if after-self.cpu_wall >= NS:
-            cpu = self.source.cpu()
+            cpu = self.cpu()
             if cpu-self.cpu_start > after-self.cpu_wall:
                 raise Stop('cpu')
             self.cpu_start, self.cpu_wall = cpu, after
@@ -186,32 +246,63 @@ class Observer:
             p95 = sorted(self.ticks)[ceil(.95*len(self.ticks))-1]
             if 10*p95 > 11*self.reference:
                 raise Stop('p95')
+        return row, after
 
 
-def observe(out, source, survey, recorder_p95_ns, *, fixture=False):
-    """Only a short synthetic dry run is wired. There is no live mode."""
+def validated_rows(out):
+    """The trace is provisional. No complete receipt means no usable windows."""
+    try:
+        status = json.loads((out/'stop.json').read_text())
+    except (OSError, ValueError):
+        return []
+    if status.get('reason') != 'fixture_end' or status.get('drops') != 0:
+        return []
+    rows = list(map(json.loads, (out/'trace.jsonl').read_text().splitlines()))
+    if (len(rows) != status['rows'] or len(rows) != len(status['receipts']) or
+            (out/'blind.rgb').stat().st_size != len(rows)*RGB_SIZE):
+        return []
+    for row, receipt in zip(rows, status['receipts']):
+        row['accepted_ns'] = receipt
+    return rows
+
+
+def observe(out, source, survey, recorder_p95_ns, *, fixture=False, boundary=None):
+    """Short synthetic dry run only. No live mode."""
     if not fixture:
         raise ValueError('fixture only')
-    out.mkdir(mode=0o700, exist_ok=False)
+    with _bounded(1):
+        out.mkdir(mode=0o700, exist_ok=False)
+
+    def write(row, rgb):
+        data = (json.dumps(row, allow_nan=False)+'\n').encode()
+        if video.write(rgb) != len(rgb) or trace.write(data) != len(data):
+            raise Stop('short_write')
+
     obs = None
     reason = 'fixture_end'
     try:
-        with (out/'blind.rgb').open('xb') as video, (out/'trace.jsonl').open('x') as trace:
-            def write(row, rgb):
-                video.write(rgb)
-                trace.write(json.dumps(row, allow_nan=False)+'\n')
-            obs = Observer(source, survey, recorder_p95_ns, write)
+        stack = ExitStack()
+        try:
+            with _bounded(1):
+                video = stack.enter_context((out/'blind.rgb').open('xb', buffering=0))
+                trace = stack.enter_context((out/'trace.jsonl').open('xb', buffering=0))
+                obs = Observer(source, survey, recorder_p95_ns, write, boundary=boundary,
+                               clock=source.clock, cpu=source.cpu)
             for i in range(241):
                 source.now = obs.start + i*NS//HZ
                 obs.sample()
+        finally:
+            with _bounded(1):
+                stack.close()
     except Stop as exc:
         reason = str(exc)
     except OSError:
         reason = 'write'
     result = dict(fixture=True, reason=reason, rows=obs.seq if obs else 0,
                   drops=obs.drops if obs else 0, recorder_p95_ns=recorder_p95_ns)
-    with (out/'stop.json').open('x') as handle:
-        json.dump(result, handle)
+    with _bounded(1):
+        with (out/'stop.json').open('x') as handle:
+            json.dump(dict(result, receipts=obs.receipts if obs else []), handle)
     if reason != 'fixture_end':
         raise Stop(reason)
     return result

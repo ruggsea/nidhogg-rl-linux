@@ -1,9 +1,13 @@
 """Synthetic dry run only. No game, display, input devices, or process memory."""
 import argparse
+import hashlib
 import json
+import os
 from pathlib import Path
+import subprocess
 import struct
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +18,8 @@ from tools import passive_observer as po
 MAP = {28: ((600, 48), (800, 48), (600, 176))}
 ORIGIN = (580, 32)
 MARKS = ((20, 16), (220, 16), (20, 144))
+# Separate test-only sighting at a known map edge. Not a castle measurement.
+BOUNDARY = {28: ((560, 0), 1, ((40, 48), (240, 48), (40, 176)))}
 
 
 def record(addr, rid, kind):
@@ -25,6 +31,7 @@ def record(addr, rid, kind):
 class Fixture:
     def __init__(self):
         self.now = 0
+        self.sequences = {}
         self.cost = 100_000
         self.cores = 0.25
         self.tick = 10_000_000
@@ -56,12 +63,14 @@ class Fixture:
             marks.append((x, y))
         return marks
 
-    def read(self, key, seq):
+    def read(self, key):
+        seq = self.sequences.get(key, 0)
+        self.sequences[key] = seq + 1
         self.now += self.cost
         values = {'state': (1, 28, True), 'state_end': (1, 28, True), 'frame': self.rgb,
                   'pin1': self.one, 'pin2': self.two, 'inputs': [0, 0],
                   'candidates': [self.two, record(12288, 125003, 244), self.one],
-                  'decision': (seq//4, self.tick, [0, 0])}
+                  'decision': (seq, self.tick, [0, 0])}
         stamp, item = seq, values[key]
         if self.fault == key:
             stamp -= 1
@@ -77,18 +86,18 @@ class Fixture:
             item = (1, 29, True)
         if self.fault == 'done' and key == 'state':
             item = (2, 28, False, 'complete')
-        return stamp, item
+        return po.Acquisition(stamp, self.now, 'monotonic_ns', item)
 
 
 def dry_run(out):
     f = Fixture()
-    return po.observe(out, f, MAP, 10_000_000, fixture=True)
+    return po.observe(out, f, MAP, 10_000_000, fixture=True, boundary=BOUNDARY)
 
 
 class Calibration(unittest.TestCase):
     def test_survey_and_blind_positions(self):
         source = Fixture()
-        origin = po.calibrate(MAP, 28, source.locate(source.rgb, 28))
+        origin = po.calibrate(MAP, 28, source.locate(source.rgb, 28), BOUNDARY)
         self.assertEqual(origin, ORIGIN)
         # Blind boxes in pixels; neither calibration nor boxes use predictions.
         boxes = ((30, 114, 43, 128), (278, 102, 291, 128))
@@ -98,17 +107,42 @@ class Calibration(unittest.TestCase):
         self.assertEqual(po.verify(None, boxes, ((616, 160), (863, 160))), (None, None))
 
     def test_missing_moved_or_misregistered_landmarks(self):
-        self.assertIsNone(po.calibrate(MAP, 29, MARKS))
+        displaced = {28: tuple((x+100, y) for x, y in MAP[28])}
+        self.assertIsNone(po.calibrate(displaced, 28, MARKS, BOUNDARY))
+        self.assertIsNone(po.calibrate(MAP, 28, MARKS))
+        self.assertIsNone(po.calibrate(MAP, 29, MARKS, BOUNDARY))
+        self.assertIsNone(po.calibrate(MAP, 28, MARKS, {28: ((560, 0), 2, BOUNDARY[28][2])}))
         for marks in ((), MARKS[:2], MARKS[:2]+((21, 144),), MARKS[::-1]):
-            self.assertIsNone(po.calibrate(MAP, 28, marks))
-        self.assertEqual(po.calibrate(MAP, 28, [(x+10, y) for x, y in MARKS]), (570, 32))
+            self.assertIsNone(po.calibrate(MAP, 28, marks, BOUNDARY))
+        self.assertEqual(po.calibrate(MAP, 28, [(x+10, y) for x, y in MARKS], BOUNDARY), (570, 32))
+
+
+@unittest.skipUnless(os.environ.get('S3_CLIPS'), 'set S3_CLIPS for the real scenery check')
+class Castle(unittest.TestCase):
+    def test_floor_motion_is_relative_only(self):
+        import numpy as np
+        video = Path(os.environ['S3_CLIPS']) / '000100.mp4'
+        digest = hashlib.sha256(video.read_bytes()).hexdigest()
+        self.assertEqual(digest, json.loads(video.with_suffix('.json').read_text())['video_sha256'])
+        # Only pixels below the platform. No memory, fighter tracks or game labels.
+        buf = subprocess.check_output(['ffmpeg', '-v', 'error', '-threads', '1', '-i', str(video),
+                                       '-vf', 'crop=320:20:0:170', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+                                      timeout=15)
+        floor = np.frombuffer(buf, np.uint8).reshape(-1, 20, 320, 3).mean(axis=(1, 3))
+        edges = [np.flatnonzero(np.diff(floor[k] >= 128)) for k in (1076, 1077, 1079, 1081)]
+        print('relative floor edges only:', [x.tolist() for x in edges])
+        for item in edges:
+            self.assertEqual(len(item), 4)
+            self.assertLessEqual(np.ptp(item-edges[0]), 1)
+        self.assertTrue(np.all(edges[-1] > edges[0]))
 
 
 class Observer(unittest.TestCase):
     def setUp(self):
         self.source = Fixture()
         self.rows = []
-        self.obs = po.Observer(self.source, MAP, 10_000_000, lambda row, rgb: self.rows.append(row))
+        self.obs = po.Observer(self.source, MAP, 10_000_000, lambda row, rgb: self.rows.append(row),
+                               boundary=BOUNDARY, clock=self.source.clock, cpu=self.source.cpu)
 
     def tick(self, seq):
         self.source.now = seq*10**9//60
@@ -155,6 +189,59 @@ class Observer(unittest.TestCase):
         with self.assertRaisesRegex(po.Stop, 'drop'):
             self.tick(2)
 
+    def test_expired_source_with_new_sequence_and_skew(self):
+        for channel in ('state', 'state_end', 'frame', 'pin1', 'pin2', 'inputs', 'decision', 'candidates'):
+            for fault in ('cached', 'future', 'wall_clock'):
+                with self.subTest(channel=channel, fault=fault):
+                    self.setUp()
+                    first = {}
+                    original = self.source.read
+
+                    def inject(name):
+                        item = original(name)
+                        first.setdefault(name, item)
+                        if name != channel or not item.seq:
+                            return item
+                        if fault == 'cached':
+                            return first[name]._replace(seq=item.seq)
+                        if fault == 'future':
+                            return item._replace(acquired_ns=item.acquired_ns+po.NS)
+                        return item._replace(clock='realtime')
+
+                    self.source.read = inject
+                    with self.assertRaisesRegex(po.Stop, 'source_time'):
+                        for n in range(5):
+                            self.tick(n)
+
+    def test_late_final_write_in_memory_and_serialized(self):
+        saved = []
+
+        def late(row, rgb):
+            saved.append(json.dumps(row))
+            self.rows.append(row)
+            if row['seq'] == 240:
+                self.source.now += 25_000_000
+
+        self.obs.write = late
+        with self.assertRaisesRegex(po.Stop, 'write_deadline'):
+            for n in range(241):
+                self.tick(n)
+        self.assertEqual(self.obs.seq, 240)
+        self.assertIsNone(po.window(self.rows, 120))
+        self.assertIsNone(po.window(list(map(json.loads, saved)), 120))
+
+    def test_interrupt_stalled_calls(self):
+        for obj, method in (('source', 'read'), ('source', 'locate'), ('obs', 'write')):
+            with self.subTest(method=method):
+                self.setUp()
+                start = time.monotonic()
+                with patch.object(getattr(self, obj), method, side_effect=lambda *a: time.sleep(1)):
+                    with self.assertRaisesRegex(po.Stop, 'wall_deadline'):
+                        self.tick(0)
+                self.assertLess(time.monotonic()-start, .5)
+                self.assertEqual(self.obs.seq, 0)
+                self.assertFalse(self.rows)
+
     def test_overload_and_matched_boundary(self):
         with self.assertRaises(ValueError):
             po.Observer(self.source, MAP, 0, None)
@@ -183,7 +270,7 @@ class Observer(unittest.TestCase):
         with self.assertRaisesRegex(po.Stop, 'match_limit'):
             self.tick(0)
         self.setUp()
-        self.source.read = lambda *a: (0, (3, 28, True))
+        self.source.read = lambda *a: po.Acquisition(0, self.source.now, 'monotonic_ns', (3, 28, True))
         with self.assertRaisesRegex(po.Stop, 'match_limit'):
             self.obs.sample()
         self.setUp()
@@ -202,6 +289,7 @@ class Observer(unittest.TestCase):
         self.assertFalse(self.rows)
         with tempfile.TemporaryDirectory() as root:
             out = Path(root) / 'lost'
+            self.source = Fixture()
             self.source.fault = 'short'
             with self.assertRaisesRegex(po.Stop, 'short_frame'):
                 po.observe(out, self.source, MAP, 10_000_000, fixture=True)
@@ -215,8 +303,14 @@ class Observer(unittest.TestCase):
                 dry_run(out)
             self.assertEqual((out/'blind.rgb').stat().st_size, 241*320*200*3)
             rows = list(map(json.loads, (out/'trace.jsonl').read_text().splitlines()))
-            self.assertEqual(po.window(rows, 120), (0, 240))
+            self.assertIsNone(po.window(rows, 120))
+            valid = po.validated_rows(out)
+            self.assertEqual(po.window(valid, 120), (0, 240))
+            valid[240]['source']['pin2'][1] = valid[239]['source']['pin2'][1]
+            self.assertIsNone(po.window(valid, 120))
             self.assertEqual(json.loads((out/'stop.json').read_text())['reason'], 'fixture_end')
+            (out/'stop.json').write_text('{')
+            self.assertEqual(po.validated_rows(out), [])
 
 
 if __name__ == '__main__':
