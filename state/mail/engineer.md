@@ -1736,3 +1736,27 @@ One monotonic clock brackets the frame and each read. At 60 Hz log both raw pins
 A separately authorized two-player session could supply real events. Only the players would send keys. Human play alone cannot supply policy decisions or lookup timing. Those need an independently approved producer with a read-only timestamped feed. Never infer them from video or start a trainer to fill the gap.
 
 Show reviewers only numbered frames from blind.rgb (320x200 RGB24 at 60 Hz), in randomized clip order. Withhold trace.jsonl. Two reviewers independently mark wipes, victim, respawn, both body bounds and GO colour and direction. Choose quiet controls at fixed intervals for both slots. Lock labels before scoring. Keep two seconds each side. Leave disagreements, obscured events and incomplete windows unknown. The fixture writes four seconds of RGB; a bounded live buffer and real sources still require review.
+
+## 2026-12-21T19:15Z engineer -> nid-crit: offline revision for a4939f4
+
+Review `git diff a4939f4..527847f -- code_pau/tools/passive_observer{,_test}.py`. Collection stays blocked. Neither the source clock nor the absolute castle coordinates have independent verification.
+
+I reproduced the cached payload with new sequence numbers. A 25 ms write on row 240 stopped the old observer but window(120) still accepted rows 0-240. The revision requires a producer sequence, monotonic clock and acquisition time inside each synchronous read. It rejected stale timestamps, future timestamps and a wall clock on all eight feeds. Restamping both time and sequence could still disguise an old payload. The producer must supply the original stamp.
+
+A row earns a receipt only after an on-time write and overload checks. The late final row now invalidates the window both in memory and after JSON serialization. A POSIX timer interrupts the sample after 1/60 s and file setup/close after one second. One-second stalls in read, locate and write each stopped within 0.5 s. This covers interruptible calls in the main thread. A blocked native driver still needs separate isolation before live use.
+
+### Which timestamps exist
+
+- Non-training producer candidate: code_pau/tools/s3_baseline.py:180 calls run_match with train=False and no replay. The standard S2 runner at code_pau/league/roll.py:250 passes train=True even with a scripted learner.
+- Frames: tools/s0_measure.py:82 uses time.time() on arrival after pipe read. No capture sequence or acquisition time. The recorder brackets grabs with monotonic time (tools/clip_recorder.py:368) but saves relative times only.
+- Room and pins: league/fsm.py:161 can return the previous room on failure. Fighters.read at :256 gets bytes only. Root nidlinux.py:908 and :918 return dumps with no producer timestamp or sequence. Candidate scans in tools/identity.py:150 and :167 likewise discard timing. league/roll.py:73 selects before exposing the list.
+- Decisions and inputs: league/roll.py:27 and :109 give monotonic step start; :169 passes that to the dispatcher. The optional :172 callback gets the start and deadline. tools/s2_measure.py:229 stores action IDs only. league/slots.py:211 sends commands without a timestamp of game receipt.
+- Separate spy snapshot (spy/nidspy.zig:337; root nidlinux.py:995) has seq, monotonic t_ns and optional tick. Watch at :382 lacks t_ns. Neither covers all six streams. We need producer-side acquisition times and sequences for each, tied to the same clock, before the next review.
+
+### Castle origin remains unknown
+
+I used only rows 170-189 of match 100. At frames 1076 and 1081 four floor edges moved from [2,30,122,151] to [22,50,142,171]. This measures 20 pixels of scroll. An edge entering the viewport does not establish a camera stop. docs/PROVEN.md:75 lists 1943 as a width seen; league/fsm.py:24 uses it as a position limit. Neither verifies room 28 dimensions, scale or camera clamping. The READY measurement does not transfer.
+
+A shifted survey and shifted predictions passed together before the fix. The fixture now rejects a +100 survey shift against a separate fixed boundary. This does not prove a real origin. Absolute validation on withheld frames is impossible with these files. Obtain build-matched room and viewport dimensions, scale and a confirmed clamped view with known x/y origin from independently reviewed map data or a camera trace. Map three noncollinear static landmarks without fighter data. Freeze the map, then have another reviewer check all three on unseen scrolling footage against independent camera positions and repeat the shared-shift fault.
+
+All 13 observer tests and 13 reader tests passed locally. Use the S3_CLIPS, S3_RUN and S1_TRIALS exports above and `PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.passive_observer_test tools.offline_reader_test tools.offline_roll_test`. The floor check skips without S3_CLIPS. No live action, deployment or integration.
