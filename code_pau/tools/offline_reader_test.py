@@ -1,4 +1,4 @@
-"""Offline only. Set S1_TRIALS and S3_CLIPS to the two saved data directories."""
+"""Offline only. Set S1_TRIALS, S3_CLIPS and S3_RUN to the saved directories."""
 import hashlib
 import json
 import os
@@ -17,6 +17,12 @@ def change(row, *, delta=0, marker=None):
     z[sa.ID] += delta
     if marker is not None:
         z[1] = marker
+    return z
+
+
+def released(row):
+    z = change(row, marker=0)
+    z[28] = 0xffffffff
     return z
 
 
@@ -43,7 +49,7 @@ class Evidence(unittest.TestCase):
         return r
 
     def test_saved_first_then_simulated(self):
-        observed, missing, simulated = [], [], []
+        observed, missing, simulated, withheld = [], [], [], []
         controls = deaths = unknown = changed = 0
         self.assertEqual(len(self.trials), 30)
         for path in self.trials:
@@ -69,11 +75,13 @@ class Evidence(unittest.TestCase):
                 continue
             self.assertTrue(trial['killed'])
             s = trial['vic'] - 1
-            expected = [int(s == j) for j in range(2)]
-            self.assertEqual(r.deaths, expected, tag)
-            deaths += 1
             j = int(np.flatnonzero(raw[:, s, 1] == 0)[0])
-            changed += int(all(raw[j, s, k] != raw[0, s, k] for k in (sa.ID, sa.TYP)))
+            lost = all(raw[j, s, k] != raw[0, s, k] for k in (sa.ID, sa.TYP))
+            changed += int(lost)
+            expected = [int(not lost and s == i) for i in range(2)]
+            self.assertEqual(r.deaths, expected, tag)
+            self.assertEqual(r.uncertain[s], lost)
+            deaths += r.deaths[s]
             self.assertEqual(history[j][0], (0, 0))
             self.assertEqual(history[j+1][0], tuple(expected))
             self.assertEqual(r.xy[1-s], xy(raw[-1, 1-s]))
@@ -97,16 +105,23 @@ class Evidence(unittest.TestCase):
                            for i, p in enumerate(r.xy)]
                     feed(r, times[-1]+n, ret, (2, 3))
                     self.assertEqual(r.deaths, expected)
-                    self.assertEqual(r.xy[s], None if n == 1 else xy(ret[s]))
+                    self.assertEqual(r.xy[s], None if n == 1 or lost else xy(ret[s]))
+                if lost:
+                    withheld.append(tag)
+                    self.assertEqual(r.ids[s], raw[0, s, sa.ID])
+                    self.assertTrue(r.uncertain[s])
+                    continue
                 self.assertEqual(r.xy, list(map(xy, ret)))
                 self.assertEqual(r.ids, [z[sa.ID] for z in ret])
                 simulated.append(tag)
         print('victims', deaths, 'overwritten', changed, 'controls', controls,
               'death unknown', unknown, 'position unknown', len(missing), 'simulated', len(simulated))
-        self.assertEqual((deaths, changed, controls, unknown), (20, 12, 10, 0))
+        print('simulated but withheld', withheld)
+        self.assertEqual((deaths, changed, controls, unknown), (8, 12, 10, 12))
         self.assertEqual(observed, ['k00_p2', 'k13_p1'])
         self.assertEqual(len(missing), 18)
-        self.assertEqual(simulated, missing)
+        self.assertEqual(len(simulated), 6)
+        self.assertCountEqual(simulated + withheld, missing)
 
     def test_dead_decoy_and_unexplained_live_change(self):
         for s in (0, 1):
@@ -129,7 +144,7 @@ class Evidence(unittest.TestCase):
             r = self.start()
             a = self.a[s]
             b = change(self.moved[s], delta=1000000)
-            for t, z in enumerate([change(a, marker=0), b, b, a, b], 2):
+            for t, z in enumerate([released(a), b, b, a, b], 2):
                 pair = list(self.a)
                 pair[s] = z
                 feed(r, t, pair)
@@ -157,6 +172,46 @@ class Evidence(unittest.TestCase):
             self.assertEqual(r.xy, list(map(xy, self.a)))
             self.assertEqual(r.deaths, [0, 0])
 
+    def test_overwrites_and_expiry(self):
+        with np.load(self.trials[0].with_name('k09_p1.npz')) as z:
+            bad = z['raw'][99, 1]
+        with np.load(self.trials[0].with_name('k13_p1.npz')) as z:
+            other = z['raw'][99, 1]
+        for s in (0, 1):
+            b = change(self.moved[s], delta=1000000)
+            dead = released(self.a[s])
+            cases = {'repeat': [bad, bad], 'distinct': [bad, other],
+                     'gap': [bad] + [None]*90 + [bad], 'reuse': [bad, b, b],
+                     'expired': [dead] + [None]*90 + [bad], 'source': [dead, other, bad],
+                     'alias': [dead, self.a[1-s], bad],
+                     'marker_only': [change(self.a[s], marker=0), bad]}
+            for name, seq in cases.items():
+                with self.subTest(slot=s+1, case=name):
+                    r = self.start()
+                    for n, z in enumerate(seq):
+                        p, src = list(self.a), [0, 1]
+                        p[s] = z
+                        if name == 'source' and n == 1:
+                            src[s] = 9
+                        feed(r, n+2, p, src)
+                        self.assertIsNone(r.xy[s])
+                        self.assertTrue(r.uncertain[s])
+                    feed(r, len(seq)+2, self.moved)
+                    self.assertEqual((r.deaths, r.xy, r.ids, r.retired),
+                                     ([0, 0], list(map(xy, self.moved)), self.a[:, sa.ID].tolist(), set()))
+
+    def test_delayed_duplicate(self):
+        with np.load(self.trials[0].with_name('k13_p1.npz')) as z:
+            raw = z['raw']
+        r = Reader()
+        for t, pair in enumerate(raw[:102]):
+            feed(r, t, pair)
+        self.assertEqual(r.deaths, [0, 1])
+        for t, n in enumerate([99, 99, 102, 103], 102):
+            feed(r, t, raw[n])
+        self.assertEqual((r.deaths, r.ids, r.xy),
+                         ([0, 1], raw[103, :, sa.ID].tolist(), list(map(xy, raw[103]))))
+
     def test_no_corroboration(self):
         for suspect in (np.zeros_like(self.a[0]), change(self.a[0], marker=0)):
             r = self.start()
@@ -168,7 +223,7 @@ class Evidence(unittest.TestCase):
             self.assertEqual(r.xy, list(map(xy, self.a)))
 
     def destroy_both(self, r, t):
-        dead = np.array([change(a, marker=0) for a in self.a])
+        dead = np.array([released(a) for a in self.a])
         feed(r, t, dead)
         dead[:, sa.ID] += 100000
         dead[:, sa.TYP] = 0
@@ -218,7 +273,22 @@ CROSSINGS = {60: [(805, 1, -2)], 70: [(772, 2, 2)],
              90: [(1230, 2, -1)], 100: [(1031, -2, -2)]}
 
 
+# Labels for scoring only, from cdc4085. Same view for both fighters at 1065.
+MOTION = [(60, 2, 839, 853, 'stale'), (100, 1, 1065, 1083, 'still'),
+          (100, 2, 1065, 1083, 'moving'), (100, 2, 1129, 1137, 'still'),
+          (80, 1, 350, 370, 'still'), (80, 1, 370, 392, 'moving'),
+          (100, 2, 931, 951, 'moving'), (60, 1, 815, 820, None),
+          (70, 1, 782, 788, None), (90, 2, 1240, 1246, None), (80, 2, 1276, 1290, None)]
+
+
 class Pixels(unittest.TestCase):
+    def test_insufficient_scene_evidence(self):
+        from tools.offline_reader import scene_motion
+        frame = np.zeros((200, 320, 3), dtype=np.uint8)
+        frame[100:120, :, :2] = 255  # Colour, but no horizontal reference.
+        for xs in ([1], [1, np.nan], [1, 1]):
+            self.assertEqual(scene_motion([frame, frame], 1, xs), (None, None))
+
     def test_saved_and_mirrored(self):
         root = Path(os.environ['S3_CLIPS'])
         for ep, crossings in CROSSINGS.items():
@@ -237,9 +307,46 @@ class Pixels(unittest.TestCase):
                 for w, before, after in crossings:
                     for i, label in ((w-12, before), (w+54, after)):
                         self.assertEqual(outputs[i-5], (abs(label), sign * np.sign(label)), (ep, i, sign))
+            self.check_motion(ep, frames, meta)
             if ep == 60:
                 self.check_conflicts(frames)
                 self.check_conflicts(frames[:, :, ::-1], -1)
+
+    def check_motion(self, ep, frames, meta):
+        from tools.offline_reader import scene_motion
+        run = Path(os.environ.get('S3_RUN', Path(os.environ['S3_CLIPS']) / 's3_v10'))
+        entry = json.loads((run / 'runner_state.json').read_text())['transitions'][ep-1]
+        path = run / entry['path']
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), entry['sha256'])
+        with np.load(path) as z:
+            obs, rooms = z['obs'].astype(float), z['room_id']
+            self.assertTrue((z['episode_id'] == ep).all())
+        slot = meta['learner_slot']
+        d = meta['dir_of'][str(slot)]
+        x = 1943 * (obs[:, 2] if d > 0 else 1 - obs[:, 2])
+        tracks = {slot: x, 3-slot: x + d * 400 * obs[:, 0]}
+        times = 90 * (1 - obs[:, 8])
+        self.assertTrue((np.diff(times) >= 0).all())
+        for match, player, start, end, expected in MOTION:
+            if match != ep:
+                continue
+            # Only observations at or before each capture; no future wipe alignment.
+            indices = np.searchsorted(times, meta['frame_rel_t_s'][start:end+1], side='right') - 1
+            self.assertGreaterEqual(indices.min(), 0)
+            self.assertEqual(len(np.unique(rooms[indices])), 1)
+            xs = tracks[player][indices]
+            clip = frames[start:end+1]
+            actual, delta = scene_motion(clip, player, xs)
+            frozen, _ = scene_motion(clip, player, np.full_like(xs, xs[0]))
+            print('scene', ep, player, start, end, delta, actual, frozen)
+            self.assertEqual(actual, expected)
+            if expected is None:
+                self.assertIsNone(delta)
+            elif expected == 'still':
+                self.assertLessEqual(abs(delta), 1)
+            elif expected == 'stale':
+                self.assertAlmostEqual(delta, -88, delta=2)
+            self.assertEqual(frozen, 'stale' if expected == 'moving' else expected)
 
     def check_conflicts(self, frames, sign=1):
         arrow = Arrow(frames[4])

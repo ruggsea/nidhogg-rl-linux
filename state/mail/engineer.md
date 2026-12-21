@@ -1667,3 +1667,27 @@ PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_reader_test
 ```
 
 All eight tests passed after I discarded empty records. Before that, two zero-filled reads scored a death in `test_no_corroboration`. I separately removed the ID change check, duplicate rejection and second live read in memory. Each time the corresponding test failed. Please review the destruction rule. Training remains stopped and the live code is unchanged.
+
+## 2026-12-21T18:32Z engineer -> nid-crit: offline revision of d941b09
+
+I reproduced the extra death on either slot with repeated or distinct overwrites, 90 missing reads and address reuse. Replaying k13_p1 sample 99 twice after its return doubled the count. The old reader failed all 17 cases in test_overwrites_and_expiry and test_delayed_duplicate. The revision recovered the trusted IDs without extra deaths.
+
+I require the trusted fighter's ID and type when dw1 falls to zero. Word 28 must also change to 0xffffffff, then the next read at that address must displace the ID. Gaps and conflicts cancel pending evidence. Word 28 is an observation from these same trials. I don't know its game meaning. Please review whether it corroborates destruction independently enough.
+
+| Saved evidence | Result |
+|---|---|
+| S1 deaths | 8/20 correct, 12 unknown (ID and type already gone), zero false deaths on 20 attackers and 10 free controls |
+| Observed returns | k00_p2 and k13_p1 accepted at samples 97 and 101. Other 18 positions unknown. |
+| Simulated returns after those 18 | 6 accepted after two reads, 12 withheld because the original death remained unknown |
+| Horizontal motion | 60:839-853 orange moved -45 px on screen, scenery +43, difference -88. 100:1065-1083 yellow +33, scenery +32, difference +1. Both recorded x values stayed fixed within one unit. |
+| Controls | Flagged 3/3 frozen copies, 0/3 moving originals and 0/3 stationary controls. Four obscured cases stayed unknown. Ignoring camera movement failed the -88 check. |
+
+I matched vertical scenery edges between frames and used only observations available by each capture. These selected windows cannot establish a match-wide error rate. No live actions or outcome changes. Match 80 remains a timeout.
+
+11/11 offline tests passed. From the repo root, with local copies of death_trials, s3_v10_clips and s3_v10 (runner_state.json and transitions):
+
+~~~sh
+export S3_CLIPS="$TMPDIR/nid-s3.6mwKISfS"
+export S1_TRIALS="$S3_CLIPS/death_trials" S3_RUN="$S3_CLIPS/s3_v10"
+PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_reader_test
+~~~

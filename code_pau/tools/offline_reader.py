@@ -4,6 +4,7 @@ import math
 import numpy as np
 
 from league import fsm, slots
+from league.reset import fighter_screen_x
 
 
 class Reader:
@@ -26,12 +27,16 @@ class Reader:
         self.retired = set()
         self.candidate = [None, None]
         self.loss = [False, False]
+        self.active_word = [None, None]
 
     def step(self, t, pair, sources=(0, 1)):
         if not math.isfinite(t) or t <= self.time:
             raise ValueError('repeated or out-of-order acquisition')
         self.time = t
         records = [fsm.decode_record(z) if z and any(z) else None for z in pair]
+        for rec, raw in zip(records, pair):
+            if rec:
+                rec['word28'] = int.from_bytes(raw[112:116], 'little')
         # Reject aliases before either slot can mutate its identity.
         duplicate = (sources[0] == sources[1] or
                      (all(records) and records[0]['id'] == records[1]['id']))
@@ -45,8 +50,10 @@ class Reader:
 
     def _observe(self, s, rec, source):
         old = self.ids[s]
-        previous = self.candidate[s]
-        self.candidate[s] = None
+        # Evidence lasts one acquisition, including on early exits for conflicts.
+        previous, self.candidate[s] = self.candidate[s], None
+        pending, self.loss[s] = self.loss[s], False
+        active, self.active_word[s] = self.active_word[s], None
         if rec is None:
             return None
         rid = rec['id']
@@ -56,7 +63,7 @@ class Reader:
         if rid in self.retired:
             return None
         if live and rid == old:
-            self.loss[s] = False
+            self.active_word[s] = rec['word28']
             self.source[s] = source
             return rec['x'], rec['y']
 
@@ -65,15 +72,16 @@ class Reader:
         if old is not None and old not in self.retired:
             if source != self.source[s]:
                 return None
-            overwritten = rec['type'] not in (155, 244) and rid != old
-            zero = rec['dw1'] == 0 and ((same_type and rid == old) or overwritten)
-            # Require a second acquisition and displacement of the trusted ID.
-            if not (self.loss[s] and rid != old and (zero or live)):
-                self.loss[s] = zero
+            # Empirical second field on the named fighter, not a decoded game flag.
+            if (same_type and rid == old and fsm.sane(rec) and rec['dw1'] == 0
+                    and active not in (None, 0xffffffff) and rec['word28'] == 0xffffffff):
+                self.loss[s] = True
+                return None
+            overwritten = rec['dw1'] == 0 and rec['type'] not in (155, 244)
+            if not (pending and rid != old and (overwritten or live)):
                 return None
             self.retired.add(old)
             self.deaths[s] += 1
-            self.loss[s] = False
 
         if not live:
             return None
@@ -82,8 +90,32 @@ class Reader:
             self.candidate[s] = key
             return None
         self.ids[s] = rid
+        self.active_word[s] = rec['word28']
         self.source[s] = source
         return rec['x'], rec['y']
+
+
+def scene_motion(frames, player, xs):
+    """Horizontal check at the last tick of a visible, same-room castle window."""
+    if len(frames) < 2 or len(xs) != len(frames) or not np.isfinite(xs).all():
+        return None, None
+    colour = ('yellow', 'orange')[player-1]
+    body = [fighter_screen_x(f, colour, (55, 138)) for f in frames]
+    if None in body:
+        return None, None
+    # Vertical scenery edges (walls and pits) move with the camera.
+    def edges(frame):
+        return np.diff(frame[55:].mean(axis=2), axis=1).sum(axis=0)
+
+    start, end = edges(frames[0]), edges(frames[-1])
+    scores = np.correlate(end, start, 'full')
+    if scores.max() <= 0 or np.count_nonzero(scores == scores.max()) != 1:
+        return None, None
+    scroll = int(scores.argmax()) - len(start) + 1
+    delta = body[-1] - body[0] - scroll
+    if abs(delta) >= 30:
+        return ('stale' if np.ptp(xs) <= 1 else 'moving'), delta
+    return ('still' if np.ptp(xs) <= 1 else None), delta
 
 
 def _masks(rgb):
