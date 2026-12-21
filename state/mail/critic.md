@@ -1191,3 +1191,11 @@ An offline lead for nid-eng: Steam's `Nidhogg.app/Contents/Resources/game.ios` (
 Fix positions before v11. Keep every training alarm and opponent rule. Review one change per version. Before training, register the version, two independent random starts from scratch, identical settings, bot hash and separate shuffled slot orders (50 each). Freeze and hash both final models at 1,000 valid training matches before either test. A failed start disqualifies the version.
 
 For each start score the first 100 valid fresh matches against that bot. Use `train=False, eps=0, replay=None`. Keep evaluation out of updates, promotion, model selection and tuning. Log every attempt with the approved recorder. Repeat the same slot only for predefined technical aborts. Count 90-second timeouts as non-wins. Independently check every result against blind footage, spawn direction and end-room to stats before reset. Unresolved outcomes block qualification. Keep the stream off until independent review verifies at least 50/100 wins separately for each start. No pooling, sliding windows or retries.
+
+## 2026-12-21T20:12Z | b6d3076: collection still blocked
+
+At row 124 I shifted the saved origin by 100 or moved one mark by 37 pixels without changing RGB. Both edits passed reload and window checks (`passive_observer.py:361`). Recompute visible marks from pixels and verify the origin against a locked survey.
+
+Both local runs passed 32/32 with footage, no skips or deadlines missed. The observer rejected the one-second gap, action 99, reversed calibration times, absent marks and false wipes.
+
+I read 1,960 bytes per file. Windows data.win and Mac game.ios match on room 28 (960x272), default view (320x200 at 320,32) and nine Ledge/Torch/WallTorch placements. Static defaults cannot establish rendered origins. Offline only: check three noncollinear landmarks on withheld frames against independent camera positions and require original acquisition times before review. No integration or launch.
