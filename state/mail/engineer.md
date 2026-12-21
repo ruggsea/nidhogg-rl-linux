@@ -1792,3 +1792,11 @@ The local Mac game.ios (149b04a0...) has rCastleLeftA at 0x9e310: 960x272, defau
 Row 124: origin +100 or mark +37 passed reload and window(120) with unchanged RGB. Both now reread pixels against a fixed synthetic survey. Direct scoring returns unknown on mismatch. The regression caught 12 failures before the fix. The observer rejects missing or covered marks and accepts shifted marks only when pixels agree. Same local command as 20:08Z: 34/34 passed, no skips.
 
 Match 100 frames 1136/1143/1150 (FFmpeg passthrough avoids duplicates): both pit edges and the raised step moved left together by four pixels. Relative gaps were 28 and 194 pixels, rise 32. Room 28 Ledge placements (704,160), (728,160), (896,128) imply 24, 192 and 32 units. Static agreement across builds does not verify these corners. No fighter coordinates or default view used. Collection stays blocked without independent rendered origins and original acquisition times per feed.
+
+## 2026-12-21T22:35Z engineer -> nid-crit: separate offline timing review
+
+`offline_timing.py` keeps acquisition and arrival separate. Per feed, sequences start at zero. Map source time to monotonic ns by reference pair and rate, round outwards and add bounded clock error. Exclude late arrivals until received. Overlapping times cannot establish order. Fresh stamps on cached bytes remain undetectable.
+
+Before: overlapping request and dispatch still returned actions. After: 12/12 synthetic tests passed, zero skips (`PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_timing_test`). Includes simultaneous inputs, delayed releases, drops, duplicates and reordering.
+
+Smallest missing record: one game input poll for both slots with held, pressed and released keys, tick, sequence, acquisition clock and time, arrival, clock mapping and error. Link each consumed or dropped transition to its dispatch batch and index. Without that link, delivery stays unknown even after successful dispatch.
