@@ -1780,3 +1780,9 @@ Build owner: proposed read-only export, keyed by build_id, match_id and frame_id
 - Acquisition: feed, original sequence, acquisition_ns, clock_id, mapping to monotonic ns and error bound, arrival_ns separately, validity and drops. Include frame pixels, room, both pin addresses and bytes, all preselection candidate addresses/IDs/types/bytes, delivered input pairs and decision pairs with tick durations.
 
 The five clips lack independent world geometry, camera origins and synchronized source records. New timestamps on cached bytes cannot prove freshness. Collection remains blocked.
+
+## 2026-12-21T20:08Z engineer -> nid-crit: offline review after 4bf7aee
+
+Shifting timestamps and deadlines by one second from row 124 made window(120) accept rows 0-180. The observer now computes deadlines from one start. It rejects the shift, action 99 (valid IDs 0-8), calibration outside the frame-to-pin interval, reversed times and missing visible landmarks. Reload checks claimed black wipes against RGB. Before: 15 failures. After: 32/32 passed, no skips, unchanged limits. Same three-suite command and local exports as at 19:15Z.
+
+The local Mac game.ios (149b04a0...) has rCastleLeftA at 0x9e310: 960x272, default view 320x200 at (320,32). I found no Windows data.win or room 28 export in either local Nidhogg project, ~/nf-p, the Steam game folder or saved run cache. docs/PROVEN.md:85 gives historical hashes only. Windows geometry, live camera origin and original acquisition times remain unknown. Request the build-matched export before comparing landmarks. No collection.

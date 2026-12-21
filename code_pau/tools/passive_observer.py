@@ -44,6 +44,15 @@ def _bounded(seconds):
         signal.signal(signal.SIGALRM, prior)
 
 
+def _visible_marks(marks):
+    if not marks or len(marks) != 3:
+        return False
+    if any(p is None or len(p) != 2 or not (0 <= p[0] < 320 and 0 <= p[1] < 200) for p in marks):
+        return False
+    (a, b), (c, d), (e, f) = marks
+    return (c-a)*(f-b) != (e-a)*(d-b)
+
+
 def calibrate(survey, room, marks, boundary=None):
     """Native pixels, no zoom: three separately surveyed, noncollinear landmarks.
 
@@ -51,18 +60,13 @@ def calibrate(survey, room, marks, boundary=None):
     Any missing landmark, disagreement or unregistered room means unknown.
     """
     world = survey.get(room)
-    if not world or not marks or len(world) != 3 or len(marks) != 3 or not boundary:
+    if not world or len(world) != 3 or not _visible_marks(marks) or not boundary:
         return None
     # An external boundary observation must fix the origin and scale independently.
     if room not in boundary:
         return None
     (ox, oy), scale, pixels = boundary[room]
     if scale != 1 or tuple((x+ox, y+oy) for x, y in pixels) != tuple(world):
-        return None
-    if any(p is None or len(p) != 2 or not (0 <= p[0] < 320 and 0 <= p[1] < 200) for p in marks):
-        return None
-    (a, b), (c, d), (e, f) = marks
-    if (c-a)*(f-b) == (e-a)*(d-b):
         return None
     offsets = {(x-u, y-v) for (x, y), (u, v) in zip(world, marks)}
     if len(offsets) == 1:
@@ -88,11 +92,23 @@ def _schedule(i):
 
 
 def _pair(values):
+    # The offline format encodes the nine action IDs in league/slots.py.
     return (isinstance(values, (list, tuple)) and len(values) == 2
-            and all(type(value) is int and value >= 0 for value in values))
+            and all(type(value) is int and 0 <= value < 9 for value in values))
 
 
-def _complete(row, i, last):
+def _complete(row, i, last, start):
+    if type(start) is not int or start < 0 or row['start_ns'] != start or row['seq'] != i:
+        return False
+    deadline = start + (i+1)*NS//HZ
+    if row['deadline_ns'] != deadline:
+        return False
+    if row['black'] is True:
+        if row['origin'] is not None or row['marks'] is not None:
+            return False
+    elif (row['black'] is not False or not _visible_marks(row['marks']) or not row['origin']
+          or len(row['origin']) != 2 or not all(map(isfinite, row['origin']))):
+        return False
     feeds = _schedule(i)
     if set(row['source']) != set(feeds) or set(row['times']) != set(feeds) | {'calibration'}:
         return False
@@ -112,8 +128,13 @@ def _complete(row, i, last):
         if struct.unpack_from('<II', bytes.fromhex(rec['raw']), 180) != (rec['id'], rec['type']):
             return False
     # Keep decision history across the three intervening frame-only rows.
-    previous = row['deadline_ns'] - ((i+1)*NS//HZ - i*NS//HZ)
+    previous = start + i*NS//HZ
     for name in feeds:
+        if name == 'pin1':
+            begin, end = row['times']['calibration']
+            if type(begin) is not int or type(end) is not int or not previous <= begin <= end:
+                return False
+            previous = end
         a, b = row['times'][name]
         seq, acquired = row['source'][name]
         if any(type(v) is not int for v in (a, b, seq, acquired)):
@@ -154,7 +175,7 @@ def _window(rows, center):
             return None
         if not row['times']['state_end'][1] <= row.get('accepted_ns', -1) < row['deadline_ns']:
             return None
-        if not _complete(row, i, last):
+        if not _complete(row, i, last, rows[0]['start_ns']):
             return None
     return left, right
 
@@ -276,7 +297,8 @@ class Observer:
         # An intact black wipe has time but no visible camera reference.
         if origin is None and (room not in self.survey or max(rgb) > 5):
             raise Stop('uncalibrated')
-        row = dict(seq=n, match=match, room=room, times=times, lag_ns=now-due,
+        row = dict(seq=n, start_ns=self.start, black=origin is None,
+                   match=match, room=room, times=times, lag_ns=now-due,
                    state=state, frame=[n*RGB_SIZE, RGB_SIZE],
                    marks=marks, origin=origin, drops=self.drops, source=stamps, deadline_ns=end)
         for name in ('pin1', 'pin2'):
@@ -295,7 +317,7 @@ class Observer:
         if row['state_end'] != (match, room, True):
             raise Stop('state_changed')
         self.phase = 'validate'
-        if not _complete(row, n, self.last_acquired):
+        if not _complete(row, n, self.last_acquired, self.start):
             raise Stop('incomplete_schedule')
         row['sample_ns'] = self._time()-now
         try:
@@ -333,13 +355,21 @@ def validated_rows(out):
             (out/'blind.rgb').stat().st_size != len(rows)*RGB_SIZE):
         return []
     last = {}
-    for i, (row, receipt) in enumerate(zip(rows, status['receipts'])):
-        try:
-            if not _complete(row, i, last):
+    with (out/'blind.rgb').open('rb') as video:
+        for i, (row, receipt) in enumerate(zip(rows, status['receipts'])):
+            try:
+                if not _complete(row, i, last, status['start_ns']):
+                    return []
+                if not row['times']['state_end'][1] <= receipt < row['deadline_ns']:
+                    return []
+                if row['black']:
+                    # A trace cannot waive the landmark requirement on a visible frame.
+                    video.seek(i*RGB_SIZE)
+                    if max(video.read(RGB_SIZE)) > 5:
+                        return []
+            except (KeyError, IndexError, TypeError, ValueError, struct.error):
                 return []
-        except (KeyError, IndexError, TypeError, ValueError, struct.error):
-            return []
-        row['accepted_ns'] = receipt
+            row['accepted_ns'] = receipt
     return rows
 
 
@@ -385,7 +415,8 @@ def observe(out, source, survey, recorder_p95_ns, *, fixture=False, boundary=Non
                   drops=obs.drops if obs else 0, recorder_p95_ns=recorder_p95_ns)
     with _bounded(1):
         with (out/'stop.json').open('x') as handle:
-            json.dump(dict(result, receipts=obs.receipts if obs else []), handle)
+            json.dump(dict(result, start_ns=obs.start if obs else None,
+                       receipts=obs.receipts if obs else []), handle)
     if reason != 'fixture_end':
         raise Stop(f"{reason}: {result['diagnostic']}")
     return result

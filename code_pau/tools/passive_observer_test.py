@@ -180,16 +180,53 @@ class Observer(unittest.TestCase):
                 row = self.rows[124]
                 stamp = row['source'][name][1]
                 for delta in (0, 1):
-                    self.assertFalse(po._complete(row, 124, {name: stamp+delta}))
-                self.assertTrue(po._complete(row, 124, {name: stamp-1}))
+                    self.assertFalse(po._complete(row, 124, {name: stamp+delta}, self.obs.start))
+                self.assertTrue(po._complete(row, 124, {name: stamp-1}, self.obs.start))
+
+    def test_shifted_suffix_against_fixed_start(self):
+        self.source.now = 17*po.NS
+        obs = po.Observer(self.source, MAP, 10_000_000, lambda row, rgb: self.rows.append(row),
+                          boundary=BOUNDARY, clock=self.source.clock, cpu=self.source.cpu)
+        for i in range(241):
+            self.source.now = obs.start + i*po.NS//po.HZ
+            obs.sample()
+        self.assertEqual(po.window(self.rows, 120), (0, 240))
+        for row in self.rows[124:]:
+            for key in ('deadline_ns', 'accepted_ns'):
+                row[key] += po.NS
+            row['times'] = {k: (a+po.NS, b+po.NS) for k, (a, b) in row['times'].items()}
+            row['source'] = {k: (n, t+po.NS) for k, (n, t) in row['source'].items()}
+        self.assertIsNone(po.window(self.rows, 120))
+        for row in self.rows[124:]:
+            row['start_ns'] += po.NS
+        self.assertIsNone(po.window(self.rows, 120))
+
+    def test_calibration_order_and_visible_landmarks(self):
+        for i in range(241):
+            self.tick(i)
+        for fault in ('reversed', 'before', 'after', 'missing', 'none', 'empty', 'partial', 'origin'):
+            with self.subTest(fault=fault):
+                rows = self.rows.copy()
+                r = rows[120] = copy.deepcopy(rows[120])
+                times = r['times']
+                if fault == 'reversed': times['calibration'] = times['calibration'][::-1]
+                if fault == 'before': times['calibration'] = times['frame']
+                if fault == 'after': times['calibration'] = times['pin1']
+                if fault == 'missing': del r['marks']
+                if fault == 'none': r['marks'] = None
+                if fault == 'empty': r['marks'] = []
+                if fault == 'partial': r['marks'] = MARKS[:2]
+                if fault == 'origin': r['origin'] = None
+                self.assertIsNone(po.window(rows, 120))
 
     def test_pairs_at_capture_and_scoring(self):
         for i in range(241):
             self.tick(i)
         for name in ('inputs', 'decision'):
-            for pair in ([None, None], [0, None], [None, 0], [False, 0], [0, 0], [1, 0], [0, 2]):
+            for pair in ([None, None], [0, None], [None, 0], [False, 0], [0, 0], [1, 0], [0, 2],
+                         [0, 8], [9, 0], [0, 99], [99, 99], [-1, 0]):
                 with self.subTest(feed=name, pair=pair):
-                    valid = all(type(x) is int for x in pair)
+                    valid = all(type(x) is int and 0 <= x <= 8 for x in pair)
                     rows = self.rows.copy()
                     row = rows[124] = copy.deepcopy(rows[124])
                     if name == 'inputs':
@@ -406,6 +443,9 @@ class Observer(unittest.TestCase):
             valid[240]['source']['pin2'][1] = valid[239]['source']['pin2'][1]
             self.assertIsNone(po.window(valid, 120))
             self.assertEqual(json.loads((out/'stop.json').read_text())['reason'], 'fixture_end')
+            rows[120].update(black=True, marks=None, origin=None)
+            (out/'trace.jsonl').write_text('\n'.join(map(json.dumps, rows)))
+            self.assertEqual(po.validated_rows(out), [])
             (out/'stop.json').write_text('{')
             self.assertEqual(po.validated_rows(out), [])
 
