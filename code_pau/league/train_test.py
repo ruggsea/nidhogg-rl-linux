@@ -128,6 +128,29 @@ def valid_rec(i, outcome="win", ko=3, kt=1, rooms=2, anchor=True, opp=None):
 
 
 class TrainTest(unittest.TestCase):
+    def test_v11_timeout_fires_without_freezing_candidate_evaluation(self):
+        for v11 in (False, True):
+            with self.subTest(v11=v11), tempfile.TemporaryDirectory() as td:
+                make_baseline(os.path.join(td, 'base'))
+                path = os.path.join(td, 'v10.npz')
+                agent.DoubleDQN(seed=17).save(path)
+                with mock.patch.object(train, 'V10_PATH', path), mock.patch.object(train, 'V10_SHA', metrics.file_sha256(path)):
+                    tr, _ = make_trainer(td, target=1000, v11=v11)
+                for n in (100, 200, 300):
+                    tr.valid_n = n
+                    tr.matches.extend(valid_rec(i, 'timeout', opp=('scripted_anchor', 's2_anchor')[i%2]) for i in range(n-100, n))
+                    tr._update_alarms()
+                    self.assertTrue(tr.tracker.state['timeouts']['active'])
+                    self.assertEqual(tr.state['freeze_promotion'], not v11)
+                    if n == 200:
+                        tr.pool.total_matches = 250
+                        self.assertEqual(tr.pool.should_snapshot() and not tr.state['freeze_promotion'], v11)
+                alarm, = [e for e in metrics.load_match_records(tr.alarms_path) if e['alarm'] == 'timeouts']
+                self.assertEqual((alarm['event'], alarm['threshold']), ('fire', .85))
+                self.assertIn(alarm, tr.state['alarms_first_500'])
+                self.assertEqual(tr.tracker.timeout_threshold, .30)
+                self.assertEqual(alarm['consequence'], 'diagnostic_only' if v11 else metrics.ALARM_CONSEQUENCES['timeouts'])
+
     def test_v11_weights_only_resume_and_alarms(self):
         with tempfile.TemporaryDirectory() as td:
             make_baseline(os.path.join(td, 'base'))
