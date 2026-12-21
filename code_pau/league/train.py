@@ -21,6 +21,7 @@ def make_learner(cfg):
 def build_config(out_dir, baseline_path, baseline_sha, baseline, git_commit, seed=SEED, matches_target=1000):
     root = os.path.dirname(__file__); anchors = {"scripted_anchor": {"kind": "scripted", "slots_sha256": baseline["anchors"]["scripted_anchor"]["slots_sha256"]}, "s2_anchor": {"kind": "snapshot", "path": baseline["anchors"]["s2_anchor"]["path"], "sha256": baseline["anchors"]["s2_anchor"]["sha256"]}}
     cfg = {"schema_version": SCHEMA, "kind": "s3_training", "matches_target": int(matches_target), "step_hz": STEP_HZ, "T_max": T_MAX, "gamma": GAMMA, "n_step": N_STEP, "r_kill": R_KILL, "pbrs": PBRS, "rebind_misses": list(roll.REBIND_MISSES), "obs_dim": agent.OBS_DIM, "k": agent.DEFAULT_K, "actions": agent.N_ACTIONS, "network": {"hidden": [128, 128], "lr": LR, "grad_clip": 10.0, "batch_size": BATCH, "target_sync_every": TARGET_SYNC}, "replay_sampling": {"kind": "uniform", "batch_size": BATCH, "n_step": N_STEP}, "replay_capacity": REPLAY_CAP, "snapshot_every": SNAPSHOT_EVERY, "K_eval": K_EVAL, "anchor_share": ANCHOR_SHARE, "anchor_alternation": True, "pfsp_floor": PFSP_FLOOR, "alarms": {"window": 100, "warmup_windows": WARMUP_WINDOWS, "early_timeout_threshold": EARLY_TIMEOUT_THRESHOLD, "timeout_threshold": TIMEOUT_THRESHOLD, "alarm3_warmup_log_only": True}, "anchors": anchors, "seed": int(seed), "numpy_seed": int(seed), "git_commit": git_commit, "code_sha256": {m: metrics.file_sha256(os.path.join(root, m)) for m in MODULES}, "baseline_path": os.path.abspath(baseline_path), "baseline_sha256": baseline_sha, "initial_learner_sha256": None, "output_dir_contract": FILES + ["runner_state.json", "run_config.json", "s3_summary.json", "transitions/", "checkpoints/", "pool_s*.json"]}
+    cfg["code_sha256"]["../tools/live_positions.py"] = metrics.file_sha256(roll.live_positions.__file__)
     cfg["initial_learner_sha256"] = agent.learner_hash(make_learner(cfg)); cfg["config_hash"] = metrics.canonical_hash(cfg); return cfg
 class Trainer:
     """S3 training driver: 15 Hz tick training, atomic resume, alarms/consequences, summaries."""
@@ -72,6 +73,7 @@ class Trainer:
         from tools import s0_measure as s0m; fs = s0m.TimedFrameStream(0); t0 = time.monotonic()
         while fs.frame is None and time.monotonic() - t0 < 3.0: time.sleep(0.02)
         self.env = roll.LiveMatchEnv(iid=0, frame_stream=fs, col_of={1: "yellow", 2: "orange"}); self.dispatcher = slots.SlotDispatcher(self.env.pid, hold_ms=slots.HOLD_MS)
+        self.env.position_dir = os.path.join(self.out, "positions")
         self.reset_sess = reset.ResetSession(self.env.reset_env, expected_type_of={1: 155, 2: 244}, col_of={1: "yellow", 2: "orange"}); self._created_env = True
     def _fault(self, point):
         if self.fault_at == point: raise RuntimeError(f"fault injected at {point}")
