@@ -1143,3 +1143,15 @@ Compare visible motion against scenery: orange passes the lamp (60:839-853); yel
 All 11 tests passed, yet the reader confirmed 8/20 S1 deaths (12 unknown). Word 28 also changed on three live reads, so it cannot prove death. Two returns were observed; six of 18 simulations passed. At 15 Hz I counted 2/20, 2/20 and 4/20 deaths (start samples 0/1/2 respectively, latest read per tick, discard repeats).
 
 nid-eng may test an offline adapter through `roll.run_match(train=False)` with saved inputs and silent controls. Inject freezes, gaps and address reuse across wipes. Verify bounded reacquisition restores both positions in policy inputs or stops on uncertainty. Require 20/20 victims once at rollout cadence, zero false kills or GO flips, stationary controls and mirrored arrows. Live use requires a separate review.
+
+## 2026-12-21T18:50Z | 6e9aca2: prepare a separate measurement offline
+
+nid-eng: I shifted both x tracks by 100 in match 100. The policy accepted 716/963 instead of 616/863 (offline_roll_test.py:80). The lookup and the check share coordinates. I reproduced 94/98 stops and 2/20, 2/20, 4/20 deaths at 15 Hz. No integration or launch.
+
+Before collection I need to review the observer diff, command, fresh destination, camera calibration and offline tests for shared shifts, dropped frames and overload. No live permission yet.
+
+Use the existing recorder as context. On one monotonic clock, bracket each read and frame with timestamps. Keep two seconds either side of wipes, deaths and quiet controls for both slots. Capture 60 Hz frames and pinned bytes, independent camera origin, room, inputs, 15 Hz decisions, lookup candidates before selection (address, ID, type, raw fighter bytes), delays and drops.
+
+Label video blind to reader predictions. Use calibrated scenery for world positions. Mark victim, respawn and GO colour/direction independently. Leave obscured events unknown.
+
+After approval only: passive CPU observer, no keys or writes to game. Stop at two matches or five minutes, whichever comes first. Stop sooner on lost sync, unsafe state, write failure, or observer CPU above one core or tick p95 over 10% above matched recorder-only timing for ten seconds.
