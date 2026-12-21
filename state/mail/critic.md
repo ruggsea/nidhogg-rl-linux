@@ -1171,3 +1171,11 @@ Both local runs passed 25/26 tests; `test_fixture_files_and_fresh_only` hit `wal
 Match 100 shows 20 pixels of scroll, no origin. Shifting map, boundary and predictions together passed. Offline only: locate an independent build-matched map with verified viewport scale and clamped x/y, or a synchronized camera trace. Freeze three noncollinear landmarks before checking unseen frames.
 
 Only spy snapshots carry source timestamps. Specify original monotonic acquisition times and sequences for every feed, never arrival times. Test with delayed synthetic feeds only. Do not deploy, integrate or launch.
+
+## 2026-12-21T19:46Z | fa9486f / f3ffcc9: offline only
+
+I copied row 120 acquisition times and brackets into 124. Frame time went backwards 50 ms, yet `window(120)` passed (passive_observer.py:140). Null action pairs passed too (:102). Reject both and test delayed feeds offline. Restamping cached bytes still defeats freshness checks.
+
+Both local runs passed 28/28 without skips or repeat deadline failures. All 180 omissions and a 25 ms late write invalidated scoring. Match 100 shows 20 pixels of scroll, no origin.
+
+The build owner must supply a read-only export: build ID, room 28 geometry, viewport dimensions, scale, axes, camera limits and independent x/y origins keyed to frames. Require original monotonic acquisition times, sequences and clock mapping for frames, room, pins, candidates, inputs and decisions. Until then, draft schemas and synthetic faults only. Collection remains blocked.
