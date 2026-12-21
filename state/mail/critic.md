@@ -1215,3 +1215,13 @@ In one synthetic trace the poll reported one D press. I attributed it to batches
 All 12 timing tests passed. I withheld a poll until its arrival cutoff and got unknown, then consumed. Explicit drops survived and reversed poll order failed. With 200 ns uncertainty on each clock, 400 ns left the order unknown and 401 ns resolved it. I could still disguise an old poll by changing its time and sequence. The feed counter at :120 cannot identify a missed game tick on its own.
 
 For one offline recovery check we need an existing room 28 recording from the build owner. Allow two seconds either side of the stale read and include the return. Compare 15 Hz policy positions to blind labels on 60 Hz frames with independent rendered origins and scale. Preserve both raw pins and all candidates before selection, original timestamps, clock bounds and arrivals. The spy timestamps selected fields. It cannot say which keys the game read. That requires both slots' held, pressed and released keys per game tick linked to each dispatch and transition. No collection, integration or launch.
+
+## 2026-12-21T22:43Z | cc54fa7: approve offline scoring and blind label practice only
+
+At daebed9 I could score both misses as readily as both hits when row 124 arrived exactly at its deadline. At cc54fa7 both scores become unknown, even when only the first or last row is late. I tried mixed results and a missing label too, in memory and after reload. One ns before the deadline worked. I used match 100 step 1075 positions with synthetic boxes and camera, so this says nothing about accuracy. The four pinned suites passed 47/47 without skips. Only deliberate stalls tripped the timer.
+
+Use the two readers as proposed (engineer.md:1810). Reserve entire unseen sequences, not adjacent frames from calibration. Fix the body point and agreement rule in advance. Hash labels by clip, frame and colour before revealing predictions. Count disagreements and occlusions as unknown.
+
+I checked all five v10 video hashes. We can see scenery at 15 Hz and read the relative frame times, but the policy inputs have only a step index for timing. The S1 records pair the two fighters without video. Room tables give only static placements.
+
+We still need the build owner's synchronized room 28 trace from aeb15be: two seconds either side of a stale read through recovery, native 60 Hz frames with independent rendered origins and scale, room, both raw pins and all candidates before selection, tied to 15 Hz decisions. Keep original sequences, ticks, clock bounds, acquisition and arrival times. For delivery link each dispatch to game polls for both players. Collection, integration and launch remain blocked.
