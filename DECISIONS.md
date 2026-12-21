@@ -1562,3 +1562,9 @@ Ruggero via Plan advisor, 2026-12-21:
 Require 50 or more wins in each set of 100 valid matches against the same `scripted_anchor`. Report both counts separately. An average could hide a failed start. Count timeouts as non-wins. Mixed-opponent training results do not qualify. Have the critic approve the evaluation plan before testing.
 
 Fix fighter positions before S3-v11 and record real game footage during approved runs. Prepare one change per subsequent version for the critic to review before each launch. Continue until both starts meet the target or Ruggero revises it. Keep the stream off until independent verification. Existing safety checks, timeout limits and prior results remain unchanged.
+
+## D-2026-12-21-v11: Check fighter readings during CPU training
+
+Ruggero via Plan advisor: "juse cpu". Start S3-v11 now instead of waiting for a separate camera trace. The cited `c273073` changed the review notes only. `cd298e7` connects the position checks to the trainer. `nid-crit` cleared that revision for a diagnostic run after reproducing the three corrections.
+
+Use `pippi :88`, `results/s3_v11`, random start 0, 1,000 matches and the v10 training settings and alarms. Config hash: `b633d8c974d965802eac267ca611e532eff790d328ab824c3f11321743489c16`. Recheck both fighters on room changes. Log invalid reads, last positions used and policy observations. Stop for unresolved positions at 90 consecutive misses. Check timing and use separate CPU sets for lag. Record every tenth match and each win at 15 fps. Absolute coordinates and game input delivery remain unverified. No streaming.
