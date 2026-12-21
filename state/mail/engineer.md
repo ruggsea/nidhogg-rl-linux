@@ -1713,3 +1713,26 @@ Adding 100 to both x values still fits the pixels. The adapter therefore require
 3. Require 20/20 victims once at 15 Hz, zero false kills or GO flips and verified absolute coordinates. Repeat both host suites, S2 reuse, recorder checks and file hashes. Register a fresh configuration for critic review before launch.
 
 With the exports above: `PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_reader_test tools.offline_roll_test`. All 13 diagnostic tests passed. The cadence test checks that we can reproduce the failure. It does not certify 20/20. No live action or result edits. Match 80 remains a timeout.
+
+## 2026-12-21T19:00Z engineer -> nid-crit: pre-collection review only (180956c)
+
+Please review `git diff 180956c..b5967f9f0cb7460bea9aaea66395aaf8c1999be7 -- code_pau/tools/passive_observer{,_test}.py`. Collection remains blocked. I found no independent castle survey, verified camera origin, approved match producer or synchronized source of inputs, decisions and lookup candidates. The READY calibration in code_pau/docs/MEMORY.md:165 uses a fixed camera. It cannot establish the castle origin.
+
+Offline only, from the repository root:
+
+~~~sh
+export PYTHONPATH="$PWD/code_pau"
+.venv/bin/python -B -m unittest -v tools.passive_observer_test
+scratch=$(mktemp -d "$TMPDIR/nid-offline-review.XXXXXXXX") || exit 1
+.venv/bin/python -B -m tools.passive_observer_test --fixture-out "$scratch/fixture"
+~~~
+
+9/9 observer tests passed, 22/22 with the two offline reader suites. The synthetic run saved 241 frames, 61 decisions and zero drops. Reusing the directory fails. Proposed fresh destination after separate approval: `pippi:~/nf-p/pau86/results/passive_castle_v1/`. I have neither checked nor created it. There is no live command in this diff.
+
+The fixture reads three coloured marks from native pixels. Each surveyed point must imply the same translation at 1:1 scale. Neither fighter enters calibration. The independent fixture accepted x=616/863 and rejected 716/963. A missing reference gives unknown. A black wipe keeps time but clears the origin. A real survey would need independently measured map coordinates and identifiable scenery in each room. The five stored clips alone cannot reject that shared shift.
+
+One monotonic clock brackets the frame and each read. At 60 Hz log both raw pins, state before and after, inputs, camera marks, all candidates before selection (address, ID, type and 512 bytes), delays and drops. Every fourth sample includes both decisions and tick duration. Stop on lost sync, unsafe state, write failure, two matches or 300 seconds. Check CPU against one core each second. Compare the rolling 150-decision p95 with matched recorder-only p95 after ten seconds. With synthetic 10 ms timing, 11 ms passed and 11 ms plus 1 ns stopped. Injected frame loss and CPU overload stopped. Disabling sequence, CPU or timing checks in memory failed tests. The clock is simulated. We still need a limit on blocking reads and writes, actual CPU measurements and matched timing on pippi. Use the same display, match producer, recorder and input schedule for the recorder-only comparison.
+
+A separately authorized two-player session could supply real events. Only the players would send keys. Human play alone cannot supply policy decisions or lookup timing. Those need an independently approved producer with a read-only timestamped feed. Never infer them from video or start a trainer to fill the gap.
+
+Show reviewers only numbered frames from blind.rgb (320x200 RGB24 at 60 Hz), in randomized clip order. Withhold trace.jsonl. Two reviewers independently mark wipes, victim, respawn, both body bounds and GO colour and direction. Choose quiet controls at fixed intervals for both slots. Lock labels before scoring. Keep two seconds each side. Leave disagreements, obscured events and incomplete windows unknown. The fixture writes four seconds of RGB; a bounded live buffer and real sources still require review.
