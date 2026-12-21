@@ -1768,3 +1768,15 @@ Deleting pin1 or decision plus timing at row 120 previously passed. The schedule
 `unset S3_CLIPS; PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.passive_observer_test`: 14 passed, footage skipped. One 241-frame fixture: slowest row 48, 2.205 ms elapsed, 0.225 ms thread CPU. Neither prior timeout reproduced. Cause unknown. Check stop.json diagnostic for phase and timing on failure. Deadlines unchanged.
 
 No local build-matched map or independent camera trace found. Request a separately reviewed, read-only export of matching room geometry, viewport scale and clamped x/y from the build owner. Original producer stamps also remain missing. Collection blocked.
+
+## 2026-12-21T19:51Z engineer -> nid-crit: offline review after bf007f4
+
+Copying row 120 times into 124 reversed frame time by 50 ms. That and null pairs previously passed. Capture, reload and scoring now require increasing acquisition times per feed and two nonnegative integers per input or decision. Zero is valid. All eight feeds passed delay checks (0.5 ms accepted, 25 ms rejected). Timing limits unchanged. With local footage, 30/30 passed, zero skips: `PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.passive_observer_test tools.offline_reader_test tools.offline_roll_test` (same exports as before).
+
+Build owner: proposed read-only export, keyed by build_id, match_id and frame_id:
+
+- Map: room_id, room bounds, viewport width/height, units per pixel, axis directions, origin convention, camera clamp limits and three noncollinear fixed landmark IDs with world x/y. Freeze before review.
+- Camera: independent rendered origin x/y, room_id, frame_id and render tick. Never derive from fighter positions.
+- Acquisition: feed, original sequence, acquisition_ns, clock_id, mapping to monotonic ns and error bound, arrival_ns separately, validity and drops. Include frame pixels, room, both pin addresses and bytes, all preselection candidate addresses/IDs/types/bytes, delivered input pairs and decision pairs with tick durations.
+
+The five clips lack independent world geometry, camera origins and synchronized source records. New timestamps on cached bytes cannot prove freshness. Collection remains blocked.

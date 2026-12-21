@@ -165,6 +165,58 @@ class Observer(unittest.TestCase):
         self.assertIsNone(po.window(self.rows, 121))
         self.assertIsNone(po.window(self.rows[:33]+self.rows[34:], 120))
 
+    def test_frame_rollback_and_each_source(self):
+        for i in range(241):
+            self.tick(i)
+        rows = self.rows.copy()
+        rows[124] = copy.deepcopy(rows[124])
+        rows[124]['times'] = rows[120]['times']
+        rows[124]['source'] = {name: (seq, rows[120]['source'][name][1])
+                               for name, (seq, _) in rows[124]['source'].items()}
+        self.assertEqual(rows[124]['source']['frame'][1] - rows[123]['source']['frame'][1], -50_000_000)
+        self.assertIsNone(po.window(rows, 120))
+        for name in po._schedule(124):
+            with self.subTest(feed=name):
+                row = self.rows[124]
+                stamp = row['source'][name][1]
+                for delta in (0, 1):
+                    self.assertFalse(po._complete(row, 124, {name: stamp+delta}))
+                self.assertTrue(po._complete(row, 124, {name: stamp-1}))
+
+    def test_pairs_at_capture_and_scoring(self):
+        for i in range(241):
+            self.tick(i)
+        for name in ('inputs', 'decision'):
+            for pair in ([None, None], [0, None], [None, 0], [False, 0], [0, 0], [1, 0], [0, 2]):
+                with self.subTest(feed=name, pair=pair):
+                    valid = all(type(x) is int for x in pair)
+                    rows = self.rows.copy()
+                    row = rows[124] = copy.deepcopy(rows[124])
+                    if name == 'inputs':
+                        row[name] = pair
+                    else:
+                        row[name]['actions'] = pair
+                    self.assertEqual(po.window(rows, 120), (0, 240) if valid else None)
+                    src = Fixture()
+                    read = src.read
+
+                    def inject(key):
+                        item = read(key)
+                        if key != name:
+                            return item
+                        value = pair if key == 'inputs' else (0, src.tick, pair)
+                        return item._replace(value=value)
+
+                    src.read = inject
+                    obs = po.Observer(src, MAP, 10_000_000, lambda *_: None,
+                                      boundary=BOUNDARY, clock=src.clock, cpu=src.cpu)
+                    if valid:
+                        obs.sample()
+                    else:
+                        with self.assertRaises(po.Stop):
+                            obs.sample()
+                        self.assertEqual(obs.seq, 0)
+
     def test_schedule_not_inferred_from_received_fields(self):
         for i in range(241):
             self.tick(i)

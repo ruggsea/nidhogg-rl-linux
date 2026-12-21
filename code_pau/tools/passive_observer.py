@@ -87,7 +87,12 @@ def _schedule(i):
     return feeds + (('decision',) if i % 4 == 0 else ()) + ('state_end',)
 
 
-def _complete(row, i):
+def _pair(values):
+    return (isinstance(values, (list, tuple)) and len(values) == 2
+            and all(type(value) is int and value >= 0 for value in values))
+
+
+def _complete(row, i, last):
     feeds = _schedule(i)
     if set(row['source']) != set(feeds) or set(row['times']) != set(feeds) | {'calibration'}:
         return False
@@ -95,24 +100,30 @@ def _complete(row, i):
         return False
     if tuple(row['state']) != (row['match'], row['room'], True) or row['state_end'] != row['state']:
         return False
-    if row['frame'] != [i*RGB_SIZE, RGB_SIZE] or len(row['inputs']) != 2:
+    if row['frame'] != [i*RGB_SIZE, RGB_SIZE] or not _pair(row['inputs']):
         return False
     if i % 4 == 0:
         d = row['decision']
-        if d['index'] != i//4 or len(d['actions']) != 2 or not 0 < d['tick_ns'] < float('inf'):
+        if d['index'] != i//4 or not _pair(d['actions']) or not 0 < d['tick_ns'] < float('inf'):
             return False
     for rec in (row['pin1'], row['pin2'], *row['candidates']):
         if not rec['address'] or len(rec['raw']) != 1024:
             return False
         if struct.unpack_from('<II', bytes.fromhex(rec['raw']), 180) != (rec['id'], rec['type']):
             return False
-    previous = -1
+    # Keep decision history across the three intervening frame-only rows.
+    previous = row['deadline_ns'] - ((i+1)*NS//HZ - i*NS//HZ)
     for name in feeds:
         a, b = row['times'][name]
         seq, acquired = row['source'][name]
-        if seq != (i//4 if name == 'decision' else i) or not previous <= a <= acquired <= b:
+        if any(type(v) is not int for v in (a, b, seq, acquired)):
+            return False
+        if seq != (i//4 if name == 'decision' else i) or acquired <= last.get(name, -1):
+            return False
+        if not previous <= a <= acquired <= b < row['deadline_ns']:
             return False
         previous = b
+    last.update((name, row['source'][name][1]) for name in feeds)
     return True
 
 
@@ -137,12 +148,13 @@ def _window(rows, center):
         right += 1
     if rows[left]['source']['frame'][1] > at-2*NS or rows[right]['source']['frame'][1] < at+2*NS:
         return None
+    last = {}
     for i, row in enumerate(rows[left:right+1], left):
         if row['seq'] != i or row['match'] != rows[center]['match'] or row['drops']:
             return None
         if not row['times']['state_end'][1] <= row.get('accepted_ns', -1) < row['deadline_ns']:
             return None
-        if not _complete(row, i):
+        if not _complete(row, i, last):
             return None
     return left, right
 
@@ -169,6 +181,7 @@ class Observer:
         self.reference = recorder_p95_ns
         self.boundary = boundary
         self.receipts = []
+        self.last_acquired = {}
         self.clock, self.cpu = clock, cpu
         self.start = self.last = clock()
         self.cpu_start = cpu()
@@ -269,12 +282,12 @@ class Observer:
         for name in ('pin1', 'pin2'):
             row[name] = _record(read(name))
         row['inputs'] = read('inputs')
-        if len(row['inputs']) != 2:
+        if not _pair(row['inputs']):
             raise Stop('missing_inputs')
         row['candidates'] = [_record(z) for z in read('candidates')]
         if n % 4 == 0:
             index, elapsed, actions = read('decision')
-            if index != n//4 or not isfinite(elapsed) or elapsed <= 0 or len(actions) != 2:
+            if index != n//4 or not isfinite(elapsed) or elapsed <= 0 or not _pair(actions):
                 raise Stop('decision_sync')
             row['decision'] = dict(index=index, tick_ns=elapsed, actions=actions)
             self.ticks.append(elapsed)
@@ -282,7 +295,7 @@ class Observer:
         if row['state_end'] != (match, room, True):
             raise Stop('state_changed')
         self.phase = 'validate'
-        if not _complete(row, n):
+        if not _complete(row, n, self.last_acquired):
             raise Stop('incomplete_schedule')
         row['sample_ns'] = self._time()-now
         try:
@@ -319,9 +332,10 @@ def validated_rows(out):
     if (len(rows) != status['rows'] or len(rows) != len(status['receipts']) or
             (out/'blind.rgb').stat().st_size != len(rows)*RGB_SIZE):
         return []
+    last = {}
     for i, (row, receipt) in enumerate(zip(rows, status['receipts'])):
         try:
-            if not _complete(row, i):
+            if not _complete(row, i, last):
                 return []
         except (KeyError, IndexError, TypeError, ValueError, struct.error):
             return []
