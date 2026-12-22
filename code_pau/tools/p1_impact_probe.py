@@ -67,7 +67,7 @@ def fields(pid, addr):
     A read whose x/y is off the screen returns None, so no recipe can steer on garbage: the same
     rule the accounting uses (`rig_gate.plausible`, 0..1943) now binds the per-tick reads too.
     """
-    raw = n.memory(pid, addr, REC, "/tmp/p1i_%x.bin" % (addr & 0xFFFF))
+    raw = n.memory(pid, addr, REC, f"/tmp/p1i_{pid}.bin")
     if not raw or len(raw) < REC:
         return None
     u = struct.unpack("<128I", raw)

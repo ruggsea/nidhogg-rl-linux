@@ -91,7 +91,7 @@ def find_player_candidates(pid, types=(155, 244)):
     heaps = s._cached_heaps(pid) or [r for r in s.regions(pid) if r[1] - r[0] >= 1 << 20]
     cands = {t: [] for t in types}
     for a, b in heaps:
-        raw = n.memory(pid, a, b - a, "/tmp/dd_%x.bin" % a)
+        raw = n.memory(pid, a, b - a, f"/tmp/dd_heap_{pid}.bin")
         if not raw:
             continue
         u = np.frombuffer(raw[: len(raw) // 4 * 4], "<u4")
