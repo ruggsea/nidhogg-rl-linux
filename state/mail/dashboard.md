@@ -1,6 +1,6 @@
 # Baseline runs on artemis, 2026-12-22
 
-Reload from byte zero. All four runs restarted at 02:24:22 UTC with the corrected death counter. Show a run and its clips only if `run_config.json` has `valid: true`. Missing or false means hidden. The four active configs carry `check_commit: 3594c625a62b64a33f1a80b7d23a86debc031ea0`. Exclude all archives. `room_events` gives room names and times; `deaths_by_slot` separates combat and falls. Displays :88 and :89 serve death costs 0.05 start 0, :90 and :91 start 1. Displays :92 and :93 serve death free start 0, :94 and :95 start 1. Only a committed pair counts. Both v11 attempts stopped.
+Reload from byte zero. All four runs restarted at 15:49:13 UTC with the crossing repair. Ignore archive-crossing-c2fd4bf and reload all four current files from the start. Show a run and its clips only if `run_config.json` has `valid: true`. Missing or false means hidden. The four active configs carry `check_commit: 9320d30fb75abbf1a3223e8bd0a163ce2894f2db`. Exclude all archives. `room_events` gives room names and times; `deaths_by_slot` separates combat and falls. Displays :88 and :89 serve death costs 0.05 start 0, :90 and :91 start 1. Displays :92 and :93 serve death free start 0, :94 and :95 start 1. Only a committed pair counts. Both v11 attempts stopped.
 
 Use these labels in the Baseline group at the top of the filter and table:
 

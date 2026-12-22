@@ -1681,3 +1681,13 @@ Use the separate Castle game on :96 with its own prefix, screenshots, CPU assign
 ### 04:07 UTC: Hold both death-cost runs pending review of repairs
 
 Start 0 repeated the 90-read failure in room 28 on the second attempt at match 97, after the crossing at step 1153 rather than step 680. Start 1 stopped at match 103 because room 32 lasted 25 seconds before the stats screen. Do not retry until the critic reviews the repairs. Keep 96 and 102 committed matches respectively. Do not credit either failed pair or interrupt the other two learners.
+
+## D-2026-12-22-crossing-restart: Start the four runs together after review
+
+Ruggero: "VPN and Astra are back (outage ~05:00-15:00 UTC). Resume: re-read status.md, check the crossing-stats repair and the critic review, restart the 4 baselines fresh only after the critic passes it. Report in status.md."
+
+Both death-free runs later stopped on 90 missing reads, at 162 and 138 committed matches. All 498 committed matches, 58 published clips, the pending clip for match 140 and the failed attempts are preserved in artemis ~/nf-p/pau86/results/archive-crossing-c2fd4bf. None counts toward the new comparison.
+
+The critic rejected the initial repair: a destroyed fighter could reappear at a slightly different position, and the placeholder for a missing position produced false progress rewards. The revised reader rejects retired fighter IDs until the next match and keeps searching past stale candidates. Progress retains the last measured value during a gap. The end room wait allows 30 seconds for the results screen, within the original 90-second match deadline. Missing fighters still stop play after 90 reads.
+
+At 15:46 UTC the critic cleared 0c6526c, including the launcher pin to 9320d30. All five recordings matched 54 deaths and 13,500 transition rewards under the two options. The reviewer also checked 25-second finishes, rejected 60 altered GO records, and reproduced the 90-read stop without replacements. All four learners started at 15:49:13 UTC with the same verified v10 weights and no imported replay or optimizer state. All four configs have valid=true and reference the reviewed 9320d30 training sources. The launch used 0c6526c. Original configs for the earlier runs remain beside their archived copies.
