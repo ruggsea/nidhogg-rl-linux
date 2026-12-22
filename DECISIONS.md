@@ -1671,3 +1671,13 @@ For context, the first 94 valid matches from 02:24:22 UTC took 61.66 and 61.89 m
 ### 2026-12-22 04:03 UTC: Recover only the stopped cost run
 
 At 03:58:55 UTC, game 0 lost the slot 1 fighter across the move from room 29 to room 28. After 90 missing reads, base-death-cost-s0 stopped. Neither match 97 nor 98 entered the learner. The critic cleared one manual resume on unchanged c2fd4bf. I verified the saved model, opponent pool, all 96 position and transition files, replay, random states, game identities and two live fighters after each reset. The learner resumed at 04:03:27 UTC from 96 matches and 129,080 updates. No other learner stopped. The full copy is in artemis ~/nf-p/pau86/results/archive-cost-s0-c2fd4bf-m97-035855. Keep the 90-read stop and review any recurrence.
+
+## D-2026-12-22-sword-state: First observation change after training
+
+Ruggero: "can u fix that next step ... think what else is missing". The plan advisor specified: "Use a spare game on artemis, never the four live games. This becomes the first one-change run after the baseline."
+
+Use the separate Castle game on :96 with its own prefix, screenshots, CPU assignment and low scheduling priority. Use normal controls and read-only object records. Keep geometry out. The first proposed change adds sword and fighter information to the ten current numbers. The offline implementation in tools/sword_obs.py gives 25 numbers per frame and preserves the old action values on expansion. See docs/SWORD_FIELDS.md for the evidence and gaps. No training launch yet. Before launch, record the measured problem, target and fallback from the winning settings as required by D-2026-12-22-baseline.
+
+### 04:07 UTC: Hold both death-cost runs pending review of repairs
+
+Start 0 repeated the 90-read failure in room 28 on the second attempt at match 97, after the crossing at step 1153 rather than step 680. Start 1 stopped at match 103 because room 32 lasted 25 seconds before the stats screen. Do not retry until the critic reviews the repairs. Keep 96 and 102 committed matches respectively. Do not credit either failed pair or interrupt the other two learners.

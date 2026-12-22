@@ -326,4 +326,8 @@ The five archived matches used to develop the counter have 31 visible combat dea
 
 ## 2026-12-22: Excluded pair in the corrected death-cost run
 
-On base-death-cost-s0, the first attempt at matches 97 and 98 did not count. In match 97 the old fighter record stayed unchanged after entering room 28, then became invalid. Neither a death nor a replacement could be confirmed. In the final comparison, disclose this exclusion: failed position reads may depend on how the fighter crosses rooms. The original data are in archive-cost-s0-c2fd4bf-m97-035855/snapshot.
+On base-death-cost-s0, the first attempt at matches 97 and 98 did not count. In match 97 the old fighter record stayed unchanged after entering room 28, then became invalid. Neither a death nor a replacement could be confirmed. In the final comparison, disclose this exclusion: failed position reads may depend on how the fighter crosses rooms. The original data are in archive-cost-s0-c2fd4bf-m97-035855/snapshot. The same crossing failed again on the second attempt at 04:05:06 UTC. In start 1, match 103 also stopped: rCastleRightEnd at 04:04:35 UTC led to rMatchStats at 04:05:00 UTC, beyond the 20-second end-room wait. The critic held both starts. No selective retries.
+
+## 2026-12-22: Spare-game observation coverage
+
+The sword and motion measurements cover two rounds on one Castle instance, not all rooms and respawns. A missing hand record cannot establish disarm. The screen check verifies six standing guard poses. Throw, punch, jump and disarm examples were checked visually. The current reader does not distinguish every roll, climb, nonfatal knockdown, respawn wait or invulnerability period. See docs/SWORD_FIELDS.md.
