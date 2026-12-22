@@ -1,0 +1,169 @@
+"""CPU-only launch of isolated Wine games or a pair of rollout workers on artemis."""
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager, ExitStack
+import multiprocessing as mp
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import time
+
+from tools import baseline_runs, v11_watch
+
+_worker_locks = ExitStack()
+import nidlinux as n
+
+# Instance 0 is the existing windowed game. Never use start_ids: it cleans the entire farm.
+GAMES = [{40,41,43,45,46,50,51,52,55,56}, {16,17,19,22,24,25,26,28},
+         {30,33,34,35,38,42,47,48}, {49,53,57,59,61,62,63,68},
+         {71,72,73,74,75,77,83,84}, {91,92,93,94,95,97,102,103},
+         {109,110,111,112,114,115,118,119}, {123,124,125,126,127,129,131,132}]
+DISPLAYS = [{65,66,67,69,70,76,78,79,80,86,89,90}, {133}, {134}, {135}, {136}, {137}, {138}, {139}]
+ACTORS = [{141,142}, {143,144}, {145,146}, {148,149}, {150,152}, {153,154}, {155,156}, {157,158}]
+LEARNERS = [{162,163,164}, {165,166,167}, {169,170,171}, {172,173,177}]
+
+
+def cpu_only():
+    expected = dict(CUDA_VISIBLE_DEVICES='', NVIDIA_VISIBLE_DEVICES='none', LIBGL_ALWAYS_SOFTWARE='1',
+                    OPENBLAS_NUM_THREADS='1', MKL_NUM_THREADS='1', OMP_NUM_THREADS='1', NID_DISPLAY_BASE='88')
+    if any(os.getenv(k) != v for k, v in expected.items()) or n.FARM != Path.home()/'nf-p/pau86':
+        raise RuntimeError('wrong CPU or farm environment')
+
+
+def pin(cpus):
+    os.sched_setaffinity(0, cpus)
+    if os.sched_getaffinity(0) != cpus:
+        raise RuntimeError('CPU assignment mismatch')
+
+
+def verified(iid):
+    display = f':{88+iid}'
+    games = [pid for pid, d in n._scan_games() if d == display]
+    if len(games) != 1 or n._display_of(iid) != display:
+        raise RuntimeError(f'{display}: missing or duplicate game')
+    pid = games[0]
+    birth = n._proc_starttime(pid)
+    env = dict(s.split('=', 1) for s in n._env_of(pid).split('\0') if '=' in s)
+    if (not birth or env.get('DISPLAY') != display or env.get('CUDA_VISIBLE_DEVICES') != ''
+            or env.get('LIBGL_ALWAYS_SOFTWARE') != '1' or os.sched_getaffinity(pid) != GAMES[iid]
+            or Path(env.get('WINEPREFIX', '')) != n.FARM/'inst'/str(iid)/'pfx'):
+        raise RuntimeError(f'{display}: wrong game ownership, prefix or CPU set')
+    return pid, birth
+
+
+def fresh(iid):
+    display = f':{88+iid}'
+    prefix = n.FARM/'inst'/str(iid)
+    if (iid not in range(1, 8) or n._display_of(iid) != display or os.path.lexists(prefix)
+            or any(d == display for _, d in n._scan_games()) or Path(f'/tmp/.X{88+iid}-lock').exists()
+            or Path(f'/tmp/.X11-unix/X{88+iid}').exists()):
+        raise RuntimeError(f'not a fresh game: {iid}')
+    return prefix
+
+
+def boot(iid):
+    prefix = fresh(iid)
+    display = f':{88+iid}'
+    spy = n._spy_path()
+    prefs = Path('pfx/drive_c/users/steamuser/AppData/Roaming/Nidhogg/prefs.ini')
+    subprocess.run(['cp', '-a', '--reflink=auto', '-T', n.FARM/'template', prefix], check=True)
+    # Only touch the new copy. The template and game 0 remain unchanged.
+    (prefix/'pfx/dosdevices/z:').unlink(missing_ok=True)
+    (prefix/prefs).unlink()
+    shutil.copy2(n.FARM/'inst/0'/prefs, prefix/prefs)
+    pin(DISPLAYS[iid])
+    n._ensure_display(display)
+    if display not in n._OWN_DISPLAYS or not Path(f'/tmp/.X11-unix/X{88+iid}').exists():
+        raise RuntimeError('display not started by this launcher')
+    pin(GAMES[iid])
+    env = dict(os.environ, DISPLAY=display, STEAM_COMPAT_CLIENT_INSTALL_PATH=os.environ['NID_STEAM_ROOT'],
+               STEAM_COMPAT_DATA_PATH=str(prefix), SteamAppId='94400', SteamGameId='94400', LD_PRELOAD=str(spy))
+    env.pop('WAYLAND_DISPLAY', None)
+    with (n.FARM/'logs'/f'py_{iid}.log').open('ab') as log:
+        wrapper = subprocess.Popen([n.PROTON, 'waitforexitandrun', n.GAME], env=env, stdout=log,
+                                   stderr=log, start_new_session=True)
+    print('BOOT', iid, display, 'wrapper', wrapper.pid, flush=True)
+    for _ in range(120):
+        if wrapper.poll() is not None:
+            raise RuntimeError(f'game wrapper exited: {wrapper.returncode}')
+        if any(d == display for _, d in n._scan_games()) and n._geometry(iid):
+            return
+        time.sleep(2)
+    raise RuntimeError('game did not open a window')
+
+
+def enter(iid):
+    import nidstate
+    pin(GAMES[iid])
+    identity = verified(iid)
+    if not nidstate.enter_match_v2(iid) or identity != verified(iid):
+        raise RuntimeError(f'game {iid} did not enter a verified match')
+    print('READY', iid, identity, n._geometry(iid), flush=True)
+
+
+@contextmanager
+def reserve(root, option, start):
+    name = baseline_runs.folder(option, start)
+    out = root/name
+    with ExitStack() as stack:
+        stack.enter_context(v11_watch.exclusive(root/f'.{name}.lock'))
+        for iid in baseline_runs.settings(option, start)['instances']:
+            stack.enter_context(v11_watch.exclusive(root/f'.game-{iid}.lock'))
+            with v11_watch.exclusive(root/f'.actor-{iid}.lock'):
+                pass  # An orphaned worker can still own this lock if its parent died.
+        if (out/'s3_failure.json').exists():
+            raise RuntimeError('previous failure needs review before restart')
+        yield out
+
+
+def init_actor(iid, identity):
+    cpu_only()
+    _worker_locks.enter_context(v11_watch.exclusive(n.FARM/'results'/f'.actor-{iid}.lock'))
+    pin(ACTORS[iid])
+    if verified(iid) != identity:
+        raise RuntimeError('game changed during worker startup')
+    print('ACTOR', iid, os.getpid(), identity, flush=True)
+
+
+def train(option, start, commit):
+    from tools.paired_train import Paired
+    ids = baseline_runs.settings(option, start)['instances']
+    pin(LEARNERS[ids[0]//2])
+    with reserve(n.FARM/'results', option, start) as out, ExitStack() as stack:
+        workers = {}
+        for iid in ids:
+            pool = ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context('spawn'),
+                                       initializer=init_actor, initargs=(iid, verified(iid)))
+            workers[iid] = stack.enter_context(pool)
+        runner = Paired(str(out), option, start, workers, git_commit=commit)
+        print('TRAIN', os.getpid(), out, runner.valid_n, runner.cfg['config_hash'], flush=True)
+        result = runner.run()
+        print('DONE', out, result['valid_training_matches'], flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest='command', required=True)
+    for command in ('boot', 'enter'):
+        commands.add_parser(command).add_argument('iid', type=int, choices=range(1, 8))
+    run = commands.add_parser('train')
+    run.add_argument('option', choices=baseline_runs.OPTIONS)
+    run.add_argument('start', type=int, choices=(0, 1))
+    run.add_argument('commit')
+    args = parser.parse_args()
+    cpu_only()
+    if args.command == 'train':
+        train(args.option, args.start, args.commit)
+        return
+    if Path(os.environ['NIDART']) != n.FARM/'art'/str(args.iid):
+        raise RuntimeError('game needs its own screenshot directory')
+    with v11_watch.exclusive(n.FARM/'results'/f'.game-{args.iid}.lock'), \
+            v11_watch.exclusive(n.FARM/'results'/f'.actor-{args.iid}.lock'):
+        if args.command == 'boot':
+            boot(args.iid)
+        enter(args.iid)
+
+
+if __name__ == '__main__':
+    main()
