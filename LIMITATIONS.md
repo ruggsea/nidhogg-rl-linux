@@ -2,6 +2,12 @@
 
 Accepted limits. Do not “fix” these by quietly ignoring them.
 
+**2026-12-21, training viewer.** Each S3 directory represents one random start, including resumes.
+Settings and opponents differ. The table describes training, not a controlled comparison.
+Forward movement uses the logged GO owner and positions, which can be wrong after a fighter changes identity.
+The frame test used the idle game window, so it cannot establish the effect on training speed.
+See `dashboard/check.py` and the viewing change in DECISIONS.
+
 
 > **Pre-2026-12-06 resolved/closed archive (2026-12-10):** 47 resolved/closed/historical items from 25–125 (sha256 `d343f971f072101dfb41428b7da608495a22a6045d9d0649cbfade0bf05880b0`) and 18 dated `##` sections from 2026-12-03 through 2026-12-05 (sha256 `3757b6aa33e42939a0b5ef466f53dae6d475de6a8a1d46c4981a4c339ef86a92`) moved verbatim to `docs/history/LIMITATIONS-2026-12-05-and-earlier.md` (original `LIMITATIONS.md` at `c5520e9`: 1016 lines, sha256 `3a8afe1e6daac9df7233cde4ef76e9bbb774120905f5f22aa02349d2878f3497`). Kept here verbatim: 24 standing items (`eaa9281e0e22`), 54 `OPEN` items (`6ae5573f8462`), and 6 `2026-12-06+` `##` sections (`10312ac279e2`).
 

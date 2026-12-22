@@ -16,6 +16,23 @@ only; never launch or train the game here.**
 | **Work & reviews** | [`state/mail/engineer.md`](state/mail/engineer.md), [`state/mail/critic.md`](state/mail/critic.md) |
 | **Archives** | [`docs/history/INDEX.md`](docs/history/INDEX.md) (45 superseded pre-league docs/logs verbatim) |
 
+## Training results and recordings
+
+Run `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8793:127.0.0.1:8793 artemis` and leave the terminal open.
+
+- <http://127.0.0.1:8793/> compares runs. Each run has a strip of results, oldest first, with 100 matches per row.
+- <http://127.0.0.1:8793/b> compares the two reward rules and shows the most recent saved result.
+
+Choose a run below the live viewer in A or beside the title in B. Both pages keep all four strips visible and highlight the selected run. The plots start at match 10 and use all matches so far, up to 50 for mean return and 100 for timeouts. Each random start has its own line.
+
+Both views show a current run only when its own `run_config.json` has `valid: true` and its configuration hash matches the saved state. Without an approved run, the pages show a restart notice with the time of the check and collapsed v3 through v10 history. Archived attempts and both v11 attempts stay hidden.
+
+The viewer reads through the last saved byte offset for each run. Five minutes without a new match marks that run as stalled. Select either game beside a run and choose Watch live. The feed stops on Stop live, when the tab hides or closes, or after three minutes. The viewer then shows the last recording for that run.
+The hosted version contains recordings only. Automatic publication is on hold until the design is chosen.
+
+Run `uv run --with numpy python -m unittest` in `dashboard/` for the offline tests. The loopback server uses NumPy, Pillow, python-xlib and FFmpeg.
+Set `NID_HISTORY` to the read-only history directory and `NID_RESULTS` to the training results directory. A current run takes precedence over an old run of the same version. The abandoned two-match attempt is excluded.
+
 noVNC (`:88`): `ssh -L 6088:localhost:6088 pippi` -> <http://127.0.0.1:6088/vnc.html>
 
 ---
