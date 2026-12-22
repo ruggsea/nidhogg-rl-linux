@@ -11,7 +11,6 @@ T_MAX, STEP_HZ = agent.T_MAX, 15.0
 
 class LiveMatchEnv:
     """Live pippi match environment wrapping reset.LiveResetEnv, fsm.Fighters, and SlotDispatcher."""
-
     def __init__(self, iid=0, frame_stream=None, col_of=None):
         self.iid, self.pid = int(iid), fsm.s.pid_of(int(iid))
         self.col_of = dict(col_of or {1: "yellow", 2: "orange"})
@@ -23,12 +22,10 @@ class LiveMatchEnv:
     def sleep(self, sec): time.sleep(sec)
     def read_room(self, prev=None): return fsm.which_room(self.iid, prev=prev)
     def close(self): self.fs.close() if (self.fs is not None and hasattr(self.fs, "close")) else None
-
     def read_arrow_owner(self):
         res = self.fs.arrow_and_dir() if (self.fs is not None and hasattr(self.fs, "arrow_and_dir")) else None
         if isinstance(res, (tuple, list)) and res and res[0] in self._slot_by_col: return int(self._slot_by_col[res[0]])
         return int(res[0]) if (isinstance(res, (tuple, list)) and res and res[0] in (1, 2)) else 0
-
     def _init_fighters(self, bindings):
         self.ft = fsm.Fighters(self.pid)
         recs_b = bindings.get("recs") or {}
@@ -47,12 +44,10 @@ class LiveMatchEnv:
                 self.ft.pin(sl, r["addr"], r["id"], r["type"])
         self.ft.bind_bodies()
         return self.ft.read()
-
     def read_fighters(self, bindings=None):
         if self.ft is None:
             return self._init_fighters(bindings) if bindings is not None else {}
         return self.ft.read()
-
     def repin(self, slot, rec):
         if self.ft is not None and rec is not None:
             prev_b = self.ft.pinned.get(slot, {}).get("body_addr")
@@ -64,7 +59,6 @@ class LiveMatchEnv:
                 st1 = self.ft.read().get(slot, {}).get("rec")
             return st1
         return rec
-
     def rebind(self, slot, bindings, *, nearby_only=False):
         if hasattr(self, 'position_dir'):
             return live_positions.find_live(self, slot, bindings, nearby_only=nearby_only)
@@ -86,28 +80,40 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
     """Run a verified match. Death costs the kill bonus unless explicitly overridden."""
     if terminal is None: terminal = {'win': R_WIN, 'loss': R_LOSS, 'timeout': R_TIMEOUT}
     r_death = -float(r_kill) if r_death is None else float(r_death)
-    r = rng if rng is not None else random
-    learner_slot, opp_slot = slots.choose_slots(rng=r, mirror=mirror)
+    r = rng if rng is not None else random; learner_slot, opp_slot = slots.choose_slots(rng=r, mirror=mirror)
     bindings = reset_sess.reset_round()
     dir_of, end_room_slot = bindings["dir_of"], bindings["end_room_slot"]
     if hasattr(env, "ft"): env.ft = None
+    if hasattr(env, 'position_dir'): live_positions.require_playable(env.read_room(prev=None), dispatcher)
     f0 = env.read_fighters(bindings)
     if not all(sl in f0 and f0[sl].get("rec") is not None for sl in (1, 2)):
         dispatcher.release_all()
         return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor), "learner_slot": int(learner_slot), "outcome": "aborted", "kills_ours": 0, "kills_theirs": 0, "room_transitions": 0, "net_rooms": 0, "duration_s": 0.0, "steps": 0, "read_drops": 1, "rebind_ms": 0.0, "return_total": 0.0, "disc_room_sum": 0.0, "phi_0": 0.0, "phi_T": 0.0, "disc_room_err": 0.0, "mean_loss": None, "room_seq": []}
 
-    last_ids = {sl: f0[sl]["rec"]["id"] for sl in (1, 2)}
-    last_recs = {sl: f0[sl]["rec"] for sl in (1, 2)}
+    last_ids = {sl: f0[sl]["rec"]["id"] for sl in (1, 2)}; last_recs = {sl: f0[sl]["rec"] for sl in (1, 2)}
     tracker = live_positions.Positions(env, episode_id, last_recs, bindings) if hasattr(env, 'position_dir') else None
     t0, step_dt, cur_room, room_seq, arrow_owner = env.now(), 1.0 / float(step_hz), 29, [29], 0
+    if tracker: tracker.start = t0
     kills_ours = kills_theirs = room_transitions = read_drops = step_idx = 0; rebind_ms = 0.0
     misses = {1: 0, 2: 0}
     me_hist, opp_hist, ep_trans, losses, prev, return_total, disc_room_sum, phi_0, phi_t = [], [], [], [], None, 0.0, 0.0, None, 0.0
 
     while True:
-        t_step = env.now()
-        elapsed = t_step - t0
-        rm, fighters = env.read_room(prev=cur_room), env.read_fighters(bindings)
+        t_step = env.now(); elapsed = t_step - t0
+        rm = env.read_room(prev=None if tracker else cur_room)
+        if tracker and (rm in live_positions.END_ROOMS or rm not in fsm.ARENA_ROOMS):
+            outcome = tracker.finish(rm, dispatcher, step_idx, learner_slot, t0, t_max)
+            room_seq.append(rm); room_transitions += 1
+            before = league.potential_cont(cur_room, prev['obs'][2], dir_of[learner_slot])
+            phi_t = before if outcome == 'timeout' else 0.
+            progress = gamma * phi_t - before
+            disc_room_sum += gamma ** prev['step_idx'] * progress
+            reward = progress + terminal[outcome]; return_total += reward
+            if train and replay is not None:
+                ep_trans.append((episode_id, prev['step_idx'], cur_room, prev['obs'], prev['action'], reward,
+                                 prev['obs'] * 0, True, learner_slot, opp.opp_id))
+            break
+        fighters = env.read_fighters(bindings)
         if tracker:
             died = tracker.update(rm, fighters)
             read_drops, rebind_ms = tracker.drops, tracker.rebind_ms
@@ -116,8 +122,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
             for sl in (1, 2):
                 rec = fighters.get(sl, {}).get("rec")
                 if rec is None:
-                    read_drops += 1
-                    misses[sl] += 1
+                    read_drops += 1; misses[sl] += 1
                     if misses[sl] in REBIND_MISSES and hasattr(env, "rebind"):
                         t_rb = time.perf_counter(); rec = env.rebind(sl, bindings); rebind_ms += (time.perf_counter() - t_rb) * 1000.0
                         if rec is not None: misses[sl] = 0
@@ -159,10 +164,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         if done:
             dispatcher.release_all()
             if tracker: tracker.close()
-            if train and replay is not None and outcome != "aborted":
-                for tr in ep_trans: replay.push(*tr)
             break
-
         me_hist.append(obs_me)
         a_me = learner.act(agent.stack_obs(me_hist, k=learner.k, obs_dim=learner.obs_dim), eps=(eps if train else 0.0), rng=r)
         obs_opp = agent.obs_vector(opp_slot, dir_of[opp_slot], last_recs[opp_slot],
@@ -178,18 +180,18 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
             losses.append(learner.train_step(replay, batch_size=batch_size, rng=r)["loss"])
         rem = deadline - env.now()
         if rem > 0.0: env.sleep(rem)
-
+    if train and replay is not None and outcome != "aborted":
+        for tr in ep_trans: replay.push(*tr)
     p0 = float(phi_0 or 0.0); err = float(disc_room_sum - ((gamma ** step_idx) * phi_t - p0))
     return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor), "learner_slot": int(learner_slot),
             "dir_of": {str(k): int(v) for k, v in dir_of.items()}, "outcome": outcome, "kills_ours": int(kills_ours), "kills_theirs": int(kills_theirs),
             "room_transitions": int(room_transitions), "net_rooms": int(slots.arena_d(room_seq[-1], dir_of[learner_slot])),
-            "duration_s": round(float(env.now() - t0), 3), "steps": int(step_idx), "read_drops": int(read_drops), "rebind_ms": round(float(rebind_ms), 3),
+            "duration_s": round(tracker.end_elapsed if tracker and tracker.end_elapsed is not None else env.now()-t0, 3), "steps": int(step_idx), "read_drops": int(read_drops), "rebind_ms": round(float(rebind_ms), 3),
             "return_total": round(float(return_total), 6), "disc_room_sum": round(float(disc_room_sum), 9), "phi_0": round(p0, 9), "phi_T": round(float(phi_t), 9),
             "disc_room_err": round(err, 9), "mean_loss": round(float(sum(losses) / len(losses)), 6) if losses else None, "room_seq": list(room_seq)}
 
 class LeagueRunner:
     """Single-process S0-S3 training loop with JSONL streaming, alarms, and K=20 snapshot evals."""
-
     def __init__(self, env, reset_sess, dispatcher, out_dir, learner=None, pool=None,
                  replay=None, alarm_tracker=None, seed=0, t_max=T_MAX, step_hz=STEP_HZ):
         self.env, self.reset_sess, self.dispatcher, self.out_dir = env, reset_sess, dispatcher, out_dir
@@ -274,7 +276,6 @@ class LeagueRunner:
         self._save_state()
         return {"metrics": metrics.compute_metrics(records), "alarms": alarm_status, "pool_active": [m.opp_id for m in self.pool.active_members()]}
 
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--iid", type=int, default=0); ap.add_argument("--matches", type=int, default=50)
@@ -284,8 +285,7 @@ def main():
     a = ap.parse_args()
     t1, t2 = [int(x) for x in a.t_types.split(",")]; c1, c2 = [x.strip() for x in a.col_of.split(",")]; col_of = {1: c1, 2: c2}
     from tools.s0_measure import TimedFrameStream
-    fs = TimedFrameStream(a.iid)
-    t_wait = time.monotonic()
+    fs = TimedFrameStream(a.iid); t_wait = time.monotonic()
     while fs.frame is None and time.monotonic() - t_wait < 2.0: time.sleep(0.02)
     env = LiveMatchEnv(iid=a.iid, frame_stream=fs, col_of=col_of)
     try:

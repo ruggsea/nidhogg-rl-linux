@@ -8,7 +8,7 @@ import random
 from uuid import uuid4
 
 from league import agent, league, metrics, slots, train
-from tools import baseline_runs, game_actor, s3_baseline as baseline
+from tools import baseline_runs, game_actor, live_positions, s3_baseline as baseline
 
 
 def _seed_for(slot):
@@ -19,6 +19,37 @@ def _seed_for(slot):
 def actor_config(cfg):
     # Submission identity is not a training hyperparameter. Never glob for the latest retry.
     return dict(cfg, _position_attempt=str(uuid4().int))
+
+
+def _check_terminal(cfg, row, initial, prev, event):
+    """Reconstruct the result from raw room observations and the reset spawn order."""
+    room, polls = event['room'], event['polls']
+    if (room not in (26, 32) or not polls or polls[0][0] != room or event['masked'] is not True
+            or any(k in event for k in ('obs', 'players', 'death', 'kills_ours', 'kills_theirs'))):
+        raise train.IntegrityError('invalid terminal event')
+    spawn = initial['spawn_x']
+    dirs, _, winners = slots.bind_match_dirs({i: spawn[str(i)] for i in (1, 2)})
+    if row['dir_of'] != {str(i): d for i, d in dirs.items()}:
+        raise train.IntegrityError('spawn direction mismatch')
+    limit = cfg['T_max']
+    previous = -1.
+    for i, (seen, elapsed) in enumerate(polls):
+        if (not math.isfinite(elapsed) or elapsed < 0 or elapsed <= previous or previous >= limit
+                or (seen != room and not (seen == 20 and i == len(polls)-1))):
+            raise train.IntegrityError('invalid terminal sequence')
+        previous = elapsed
+    if (round((initial['start_s']+polls[0][1])*1e9) < prev['monotonic_ns']
+            or event['monotonic_ns'] != round((initial['start_s']+elapsed)*1e9)
+            or row['duration_s'] != round(elapsed, 3)):
+        raise train.IntegrityError('terminal timestamp mismatch')
+    winner, outcome = None, 'timeout'
+    if elapsed < limit:
+        if seen != 20 or elapsed - polls[0][1] >= live_positions.STATS_WAIT_S:
+            raise train.IntegrityError('unverified match stats')
+        winner = winners[room]
+        outcome = 'win' if winner == row['learner_slot'] else 'loss'
+    if event['winner'] != winner or event['outcome'] != outcome or row['outcome'] != outcome:
+        raise train.IntegrityError('wrong terminal outcome')
 
 
 def check_positions(out, attempt, cfg, row, trs=None):
@@ -43,8 +74,26 @@ def check_positions(out, attempt, cfg, row, trs=None):
         for step, line in enumerate(lines):
             record = json.loads(line)
             if (record['attempt'] != attempt or record['episode_id'] != ep or record['step'] != step
-                    or record['learner_slot'] != slot or len(record['obs']) != cfg['obs_dim']):
+                    or record['learner_slot'] != slot):
                 raise train.IntegrityError('wrong position attempt or step')
+            if record.get('event') == 'terminal':
+                if not step or step != row['steps']:
+                    raise train.IntegrityError('misplaced terminal event')
+                _check_terminal(cfg, row, initial, prev, record)
+                rooms.append(record['room'])
+                before = league.potential_cont(prev['room'], prev['obs'][2], direction)
+                final = before if row['outcome'] == 'timeout' else 0.
+                reward = cfg['gamma']*final - before + cfg['terminal'][row['outcome']]
+                if trs is not None:
+                    tr = trs[step-1]
+                    if (tr[2] != prev['room'] or list(tr[3]) != prev['obs'] or tr[7] is not True
+                            or list(tr[6]) != [0.]*cfg['obs_dim'] or not abs(tr[5]-reward) < 1e-7):
+                        raise train.IntegrityError('terminal replay mismatch')
+                total += reward
+                continue
+            if (record['room'] not in (27, 28, 29, 30, 31, 33) or len(record['obs']) != cfg['obs_dim']
+                    or (step == row['steps'] and row['outcome'] in ('win', 'loss'))):
+                raise train.IntegrityError('missing terminal event or invalid playable frame')
             if record['room'] != rooms[-1]:
                 rooms.append(record['room'])
             players = record['players']
@@ -55,7 +104,7 @@ def check_positions(out, attempt, cfg, row, trs=None):
             if step == 0:
                 if kill or death:
                     raise train.IntegrityError('death before first transition')
-                prev = record
+                initial = prev = record
                 continue
             kills += kill
             deaths += death

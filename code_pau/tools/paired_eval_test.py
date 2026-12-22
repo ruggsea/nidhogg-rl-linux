@@ -21,9 +21,20 @@ def write_positions(cfg, out, row, events):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('w') as f:
         for step in range(row['steps']+1):
-            players = [dict(slot=s, death=s in events.get(step, ())) for s in (1, 2)]
-            f.write(json.dumps(dict(episode_id=ep, step=step, room=29, learner_slot=row['learner_slot'],
-                                    players=players, obs=[.5]*agent.OBS_DIM, attempt=attempt))+'\n')
+            entry = dict(episode_id=ep, step=step, room=29, learner_slot=row['learner_slot'],
+                         attempt=attempt, monotonic_ns=100000000000+step*66000000)
+            if step == 0:
+                entry.update(spawn_x={1:897., 2:1023.}, start_s=100.)
+            if step == row['steps'] and row['outcome'] in ('win', 'loss'):
+                winner = row['learner_slot'] if row['outcome'] == 'win' else 3-row['learner_slot']
+                end = 32 if winner == 1 else 26
+                row['room_seq'] = [29, end]
+                entry.update(event='terminal', room=end, masked=True, outcome=row['outcome'], winner=winner,
+                             polls=[[end, 31.], [20, 40.]], monotonic_ns=140000000000)
+            else:
+                entry.update(players=[dict(slot=s, death=s in events.get(step, ())) for s in (1, 2)],
+                             obs=[.5]*agent.OBS_DIM)
+            f.write(json.dumps(entry)+'\n')
     return path
 
 

@@ -3,7 +3,16 @@ import json
 from pathlib import Path
 import time
 
-from league import fsm
+from league import fsm, slots
+
+END_ROOMS = (26, 32)
+STATS_WAIT_S = 20.0
+
+
+def require_playable(room, dispatcher):
+    if room not in fsm.ARENA_ROOMS or room in END_ROOMS:
+        dispatcher.release_all()
+        raise RuntimeError(f'unexpected room before play: {room}')
 
 
 def live(rec, kind):
@@ -46,6 +55,7 @@ class Positions:
         self.destroyed = {1: False, 2: False}
         self.awaiting = {1: False, 2: False}
         self.episode = episode
+        self.end_elapsed = None
         if not all(live(last[s], bindings['type_of'][s]) for s in (1, 2)) or last[1]['id'] == last[2]['id']:
             raise RuntimeError('invalid initial fighter positions')
         out = Path(env.position_dir)
@@ -56,8 +66,46 @@ class Positions:
     def close(self):
         self.file.close()
 
+    def finish(self, room, dispatcher, step, slot, start, limit):
+        """Poll only rooms while the actor's capture thread continues recording."""
+        entered = self.env.now() - start
+        polls = [[room, entered]]
+        try:
+            dispatcher.release_all()
+            if not step or room not in END_ROOMS:
+                raise RuntimeError(f'unexpected room {room} without playable history')
+            directions, _, winners = slots.bind_match_dirs(self.bindings['spawn_x'])
+            if directions != self.bindings['dir_of'] or winners != self.bindings['end_room_slot']:
+                raise RuntimeError('contradictory spawn binding')
+            winner = None
+            outcome = 'timeout'
+            while polls[-1][1] < limit:
+                elapsed = self.env.now() - start
+                if elapsed < limit:
+                    self.env.sleep(min(1/15, limit-elapsed))
+                seen = self.env.read_room(prev=None)
+                elapsed = self.env.now() - start
+                polls.append([seen, elapsed])
+                if seen not in (room, 20):
+                    raise RuntimeError(f'unexpected end sequence {room} -> {seen}')
+                if elapsed - entered >= STATS_WAIT_S and elapsed < limit:
+                    raise RuntimeError('end room without match stats')
+                if seen == 20:
+                    if elapsed < limit:
+                        winner = winners[room]
+                        outcome = 'win' if winner == slot else 'loss'
+                    break
+            self.end_elapsed = polls[-1][1]
+            row = dict(event='terminal', episode_id=self.episode, attempt=self.attempt, step=step,
+                       learner_slot=slot, room=room, polls=polls, winner=winner, outcome=outcome,
+                       masked=True, monotonic_ns=round((start+polls[-1][1])*1e9))
+            self.file.write(json.dumps(row, allow_nan=False)+'\n')
+            return outcome
+        finally:
+            self.close()
+
     def update(self, room, states):
-        self.when = time.monotonic_ns()
+        self.when = round(self.env.now()*1e9) if hasattr(self, 'start') else time.monotonic_ns()
         crossing = room in fsm.ARENA_ROOMS and room != self.room
         if crossing:
             self.room = room
@@ -119,4 +167,6 @@ class Positions:
     def log(self, step, learner_slot, obs, arrow):
         row = dict(episode_id=self.episode, attempt=self.attempt, step=step, monotonic_ns=self.when, room=self.room,
                    learner_slot=learner_slot, players=self.players, obs=list(map(float, obs)), go=arrow)
+        if step == 0 and hasattr(self, 'start'):
+            row.update(start_s=self.start, spawn_x=self.bindings['spawn_x'])
         self.file.write(json.dumps(row, separators=(',', ':'), allow_nan=False) + '\n')

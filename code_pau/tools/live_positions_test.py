@@ -83,6 +83,99 @@ class PositionTest(unittest.TestCase):
         self.assertEqual(result['kills_ours'] + result['kills_theirs'], 0)
         self.assertEqual(result['outcome'], 'win')
 
+    def play_end(self, end, flip=False, delay=180, following=20, jump=0., late_read=0.):
+        from league import agent, league, roll, slots
+        from league.roll_test import MockMatchEnv, _StubResetSess
+        from tools.paired_eval import check_positions
+        from tools.baseline_runs import settings
+        self.cfg = dict(settings('base-death-free', 0), gamma=.999, T_max=90., obs_dim=agent.OBS_DIM)
+        script = [{'room': end, 'dt_extra': jump}] + [{'room': end}]*delay + [{'room': following}]
+        env = MockMatchEnv(script, flip_spawn=flip)
+        root = self.path / f'case-{len(list(self.path.iterdir()))}'
+        self.out = root
+        self.logfile = root/'game-0/positions/m00001-test.jsonl'
+        self.logfile.parent.mkdir(parents=True)
+        env.position_dir, env.position_attempt = str(self.logfile.parent), 'test'
+        disp = Mock()
+        reads = []
+        def fighters(bindings):
+            reads.append(env.room)
+            if env.room != 29:
+                raise AssertionError('fighter read during end sequence')
+            return {1: {'rec': self.a}, 2: {'rec': self.b}}
+        def room(prev=None):
+            if env.room == 20:
+                env.t += late_read
+            if env.step >= 2:
+                self.assertTrue(disp.release_all.called)
+            return env.room
+        env.read_fighters, env.read_room = fighters, room
+        env.rebind = Mock(side_effect=AssertionError('unexpected lookup'))
+        env.read_arrow_owner = Mock(return_value=0)
+        opp = league.Opponent(opp_id='scripted_anchor', kind='scripted', is_anchor=True)
+        self.proxy = agent.ReplayProxy(agent.ReplayBuffer(capacity=16))
+        self.disp = disp
+        tick = Mock()
+        row = roll.run_match(env, _StubResetSess(env), disp, 1, agent.DoubleDQN(seed=1), opp,
+                             replay=self.proxy, mirror=True, gamma=.999, tick_fn=tick, r_kill=.05, r_death=0.)
+        row['game_instance'] = 0
+        self.assertEqual((reads, disp.apply.call_count, tick.call_count, env.read_arrow_owner.call_count),
+                         ([29, 29], 1, 1, 1))
+        self.assertEqual((row['steps'], row['kills_ours'], row['kills_theirs']), (1, 0, 0))
+        self.assertEqual(len(self.proxy.trs), 1)
+        self.assertTrue(self.proxy.trs[-1][7])
+        self.assertFalse(any(self.proxy.trs[-1][6]))
+        self.assertAlmostEqual(row['disc_room_err'], 0.)
+        event = json.loads(self.logfile.read_text().splitlines()[-1])
+        self.assertEqual(event['event'], 'terminal')
+        self.assertNotIn('players', event)
+        self.assertNotIn('obs', event)
+        check_positions(root, 'test', self.cfg, row, self.proxy.trs)
+        check_positions(root, 'test', self.cfg, row)
+        return row
+
+    def test_end_without_fighters_for_twelve_seconds(self):
+        for end in (26, 32):
+            for flip in (False, True):
+                with self.subTest(end=end, flip=flip):
+                    row = self.play_end(end, flip)
+                    self.assertEqual(row['outcome'], 'win' if (end == 32) != flip else 'loss')
+                    self.assertGreaterEqual(row['duration_s'], 12.)
+
+    def test_unresolved_end_and_wrong_room_fail_closed(self):
+        for end, following in ((32, 32), (32, 26), (26, 29), (26, None), (20, 20)):
+            with self.subTest(end=end, following=following):
+                with self.assertRaises(RuntimeError): self.play_end(end, delay=0, following=following)
+                self.assertFalse(self.proxy.trs)
+                self.assertTrue(self.disp.release_all.called)
+
+    def test_stats_read_must_finish_before_deadline(self):
+        self.assertEqual(self.play_end(32, delay=0, jump=89., late_read=.85)['outcome'], 'win')
+        self.assertEqual(self.play_end(32, delay=0, jump=89., late_read=1.-2/15)['outcome'], 'timeout')
+        self.assertEqual(self.play_end(32, delay=0, jump=89., late_read=1.)['outcome'], 'timeout')
+        self.assertEqual(self.play_end(26, delay=180, jump=89.)['outcome'], 'timeout')
+
+    def test_tampered_terminal_evidence_never_scores(self):
+        from league import train
+        from tools.paired_eval import check_positions
+        row = self.play_end(32, delay=1)
+        lines = self.logfile.read_text().splitlines()
+        for change in (dict(winner=2), dict(room=26), dict(obs=[0.]*10), dict(players=[]),
+                       dict(masked=False), dict(polls=[[32, .1]]), dict(polls=[[32, .1],[20, 90.]]),
+                       dict(polls=[[32, .1],[29, .2],[20, .3]])):
+            event = dict(json.loads(lines[-1]), **change)
+            self.logfile.write_text(lines[0]+'\n'+json.dumps(event)+'\n')
+            with self.subTest(change=change), self.assertRaises(train.IntegrityError):
+                check_positions(self.out, 'test', self.cfg, row, self.proxy.trs)
+        initial = dict(json.loads(lines[0]), spawn_x={'1': 1023., '2': 897.})
+        self.logfile.write_text(json.dumps(initial)+'\n'+lines[-1]+'\n')
+        with self.assertRaises(train.IntegrityError):
+            check_positions(self.out, 'test', self.cfg, row)
+        self.logfile.write_text('\n'.join(lines)+'\n')
+        self.proxy.trs[-1][6][0] = 1.
+        with self.assertRaises(train.IntegrityError):
+            check_positions(self.out, 'test', self.cfg, row, self.proxy.trs)
+
     def test_skip_destroyed_lookup_candidate(self):
         from unittest.mock import patch
         from tools.live_positions import find_live
