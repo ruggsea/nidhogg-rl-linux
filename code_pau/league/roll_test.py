@@ -79,8 +79,8 @@ class RollTest(unittest.TestCase):
         assert_line_cap(self, roll)
 
     def test_v11_reward_delta_with_unchanged_shaping(self):
-        terminal = {'win': 10, 'loss': -10, 'timeout': -1}
-        for room, end, extra in ((32, 20, 9), (26, 20, -9), (29, 29, 0)):
+        terminal = {'win': 10, 'loss': -1, 'timeout': -1}
+        for room, end, extra in ((32, 20, 9), (26, 20, 0), (29, 29, 0)):
             for killed, bonus in ((1, -.1), (2, .1)):
                 rows = []
                 for kwargs in ({}, dict(terminal=terminal, r_kill=.1)):

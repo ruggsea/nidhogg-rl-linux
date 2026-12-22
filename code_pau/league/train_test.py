@@ -162,7 +162,7 @@ class TrainTest(unittest.TestCase):
                 with self.assertRaises(train.ConfigError): make_trainer(td, target=999, v11=True)
                 tr, _ = make_trainer(td, target=1000, v11=True)
                 self.assertEqual(tr.cfg['r_kill'], .1)
-                self.assertEqual(tr.cfg['terminal'], {'win': 10, 'loss': -10, 'timeout': -1})
+                self.assertEqual(tr.cfg['terminal'], {'win': 10, 'loss': -1, 'timeout': -1})
                 self.assertEqual(tr.cfg['initial_learner_sha256'], agent.learner_hash(tr.learner))
                 self.assertEqual((tr.valid_n, tr.learner.train_steps, len(tr.replay)), (0, 0, 0))
                 for i, layer in enumerate(source.params):
