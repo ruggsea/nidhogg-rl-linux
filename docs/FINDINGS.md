@@ -1,0 +1,1 @@
+Pointer: byte-identical to Pau's `code_pau/docs/FINDINGS.md` (md5 `37e8205f45a5d9f261d4c370e3b9fd11`, 12408 B, 232 lines), which is his file and the canonical copy; kept as a one-line pointer 2026-12-03T07:25Z by cleanup item 2 so our tree cannot drift from his. Read it there, or `git show 1483986:docs/FINDINGS.md` for the copy we removed.

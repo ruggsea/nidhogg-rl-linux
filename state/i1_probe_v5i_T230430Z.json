@@ -1,0 +1,126 @@
+{
+  "ok": false,
+  "probe": "i1_fighter_identity_v5i",
+  "step_s": 0.08,
+  "park_x": 400.0,
+  "entry_family": "enter_match_v2",
+  "game_pid": 1623686,
+  "wall_gate": {
+    "ok": true,
+    "wall": 159.5,
+    "trace": [
+      {
+        "i": 0,
+        "fighters": true,
+        "wall": 159.5,
+        "central": true,
+        "on_ready": false,
+        "fw": 320.0
+      }
+    ]
+  },
+  "entry": "enter_match_v2",
+  "bound_inst": 2,
+  "stability": {
+    "n": 40,
+    "me_eq_them": 0,
+    "head": [
+      {
+        "t": 0.0,
+        "me": [
+          1328.0,
+          160.0
+        ],
+        "them": [
+          300.0,
+          139.0
+        ],
+        "eq": false
+      },
+      {
+        "t": 0.2,
+        "me": [
+          1328.0,
+          160.0
+        ],
+        "them": [
+          300.0,
+          139.0
+        ],
+        "eq": false
+      }
+    ],
+    "tail": [
+      {
+        "t": 7.61,
+        "me": [
+          1296.0,
+          208.0
+        ],
+        "them": [
+          297.0,
+          139.0
+        ],
+        "eq": false
+      },
+      {
+        "t": 7.81,
+        "me": [
+          1296.0,
+          208.0
+        ],
+        "them": [
+          297.0,
+          139.0
+        ],
+        "eq": false
+      }
+    ]
+  },
+  "stable_ok": true,
+  "doses": [
+    {
+      "N": 5,
+      "attempt": 3,
+      "park": true,
+      "park_x": 322.010009765625,
+      "clear": true,
+      "me0": 322.010009765625,
+      "me1": 322.010009765625,
+      "dme": 0.0,
+      "them0": 672.0,
+      "them1": 672.0,
+      "dthem": 0.0,
+      "teleport": false,
+      "hold_s": 0.4,
+      "bound": 2,
+      "fail": "dme_le_0"
+    },
+    {
+      "N": 10,
+      "attempt": 3,
+      "fail": "prep_fail",
+      "park_x": 928.0
+    },
+    {
+      "N": 20,
+      "attempt": 3,
+      "park": true,
+      "park_x": 317.001953125,
+      "clear": true,
+      "me0": 317.001953125,
+      "me1": 317.001953125,
+      "dme": 0.0,
+      "them0": 966.560791015625,
+      "them1": 966.560791015625,
+      "dthem": 0.0,
+      "teleport": false,
+      "hold_s": 1.6,
+      "bound": 2,
+      "fail": "dme_le_0"
+    }
+  ],
+  "mono": false,
+  "them_uncorr": true,
+  "dose_ok": false
+}

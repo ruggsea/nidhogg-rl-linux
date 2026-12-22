@@ -1,0 +1,158 @@
+[
+ {
+  "tag": "hold D t=0.0s",
+  "png": "/home/ruggsea/nf-p/pau86/results/pairing/pair_01_hold_D_t=0.0s_1796024070.png",
+  "t": 1796024070.17,
+  "yellow_scr": 470.7,
+  "orange_scr": 404.4,
+  "x244": 1044.0,
+  "id244": 102639,
+  "x155": 1112.0,
+  "id155": 102642,
+  "x244_pre": 1044.0,
+  "x155_pre": 1112.0,
+  "yellow_box": [
+   461,
+   293,
+   478,
+   319
+  ],
+  "orange_box": [
+   397,
+   293,
+   414,
+   319
+  ],
+  "room": 29
+ },
+ {
+  "tag": "hold D t=0.8s",
+  "png": "/home/ruggsea/nf-p/pau86/results/pairing/pair_02_hold_D_t=0.8s_1796024070.png",
+  "t": 1796024070.96,
+  "yellow_scr": 471.6,
+  "orange_scr": 404.4,
+  "x244": 1044.0,
+  "id244": 102639,
+  "x155": 1112.0,
+  "id155": 102642,
+  "x244_pre": 1044.0,
+  "x155_pre": 1112.0,
+  "yellow_box": [
+   464,
+   298,
+   478,
+   318
+  ],
+  "orange_box": [
+   397,
+   294,
+   414,
+   319
+  ],
+  "room": 29
+ },
+ {
+  "tag": "hold D t=1.6s",
+  "png": "/home/ruggsea/nf-p/pau86/results/pairing/pair_03_hold_D_t=1.6s_1796024071.png",
+  "t": 1796024071.76,
+  "yellow_scr": 471.6,
+  "orange_scr": 404.5,
+  "x244": 1044.0,
+  "id244": 102639,
+  "x155": 1112.0,
+  "id155": 102642,
+  "x244_pre": 1044.0,
+  "x155_pre": 1112.0,
+  "yellow_box": [
+   464,
+   298,
+   478,
+   318
+  ],
+  "orange_box": [
+   397,
+   294,
+   414,
+   319
+  ],
+  "room": 29
+ },
+ {
+  "tag": "hold A t=0.0s",
+  "png": "/home/ruggsea/nf-p/pau86/results/pairing/pair_04_hold_A_t=0.0s_1796024072.png",
+  "t": 1796024072.9,
+  "yellow_scr": 467.8,
+  "orange_scr": 404.4,
+  "x244": 1044.0,
+  "id244": 102639,
+  "x155": 1109.0,
+  "id155": 102642,
+  "x244_pre": 1044.0,
+  "x155_pre": 1112.0,
+  "yellow_box": [
+   458,
+   292,
+   476,
+   316
+  ],
+  "orange_box": [
+   397,
+   293,
+   414,
+   319
+  ],
+  "room": 29
+ },
+ {
+  "tag": "hold A t=0.8s",
+  "png": "/home/ruggsea/nf-p/pau86/results/pairing/pair_05_hold_A_t=0.8s_1796024073.png",
+  "t": 1796024073.8,
+  "yellow_scr": 433.1,
+  "orange_scr": 404.4,
+  "x244": 1044.0,
+  "id244": 102639,
+  "x155": 1069.0,
+  "id155": 102642,
+  "x244_pre": 1044.0,
+  "x155_pre": 1078.0,
+  "yellow_box": [
+   426,
+   294,
+   444,
+   318
+  ],
+  "orange_box": [
+   397,
+   293,
+   414,
+   319
+  ],
+  "room": 29
+ },
+ {
+  "tag": "hold A t=1.7s",
+  "png": "/home/ruggsea/nf-p/pau86/results/pairing/pair_06_hold_A_t=1.7s_1796024074.png",
+  "t": 1796024074.68,
+  "yellow_scr": 428.0,
+  "orange_scr": 404.4,
+  "x244": 1044.0,
+  "id244": 102639,
+  "x155": 1069.0,
+  "id155": 102642,
+  "x244_pre": 1044.0,
+  "x155_pre": 1069.0,
+  "yellow_box": [
+   420,
+   294,
+   444,
+   318
+  ],
+  "orange_box": [
+   397,
+   294,
+   414,
+   318
+  ],
+  "room": 29
+ }
+]

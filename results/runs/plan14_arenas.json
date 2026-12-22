@@ -1,0 +1,51 @@
+{
+  "groups": {
+    "castle": {
+      "won": 1,
+      "lost": 10,
+      "fitness": -240.0,
+      "rooms": [
+        26,
+        27,
+        28,
+        29
+      ],
+      "n_events": 12
+    },
+    "wilds": {
+      "won": 0,
+      "lost": 3,
+      "fitness": -90.0,
+      "rooms": [
+        62,
+        63,
+        64,
+        65
+      ],
+      "n_events": 3
+    },
+    "mines": {
+      "won": 2,
+      "lost": 2,
+      "fitness": 60.0,
+      "rooms": [
+        44,
+        45,
+        46,
+        47
+      ],
+      "n_events": 4
+    }
+  },
+  "groups_with_matches": [
+    "castle",
+    "mines",
+    "wilds"
+  ],
+  "n_groups": 3,
+  "pass": true,
+  "coeffs": {
+    "ROUND_WIN": 60.0,
+    "ROUND_LOSS": 30.0
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "ok": false,
+  "probe": "i2_sign_dx",
+  "stamp": "20261127T144932Z",
+  "entry": "enter_match_v2",
+  "nav": "i1_nav_ready_20261127T144851Z",
+  "room": 29,
+  "bound_inst": 2,
+  "n_steps_target": 220,
+  "n_ok": 151,
+  "dt": 24.033,
+  "step_hold_s": 0.08,
+  "deadband_px": 1.5,
+  "block": 20,
+  "keys_used": {
+    "D": 85,
+    "A": 66
+  },
+  "hit_rate_me_x": 0.0265,
+  "hits_me_x": 4,
+  "majority_sign_me_x": 0,
+  "majority_baseline_me_x": 0.947,
+  "hit_rate_me_y": 0.947,
+  "hits_me_y": 143,
+  "pred_rule": "D\u2192+1 A\u2192-1 for me_x; A/D\u21920 for me_y",
+  "margin_vs_majority": -0.9205,
+  "no_park": true,
+  "no_dose_ladder": true,
+  "sample": [
+    {
+      "i": 0,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1
+    },
+    {
+      "i": 1,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1
+    },
+    {
+      "i": 2,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1
+    },
+    {
+      "i": 4,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1
+    },
+    {
+      "i": 80,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1
+    },
+    {
+      "i": 120,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1
+    },
+    {
+      "i": 160,
+      "key": "D",
+      "dx": 0.0,
+      "dy": 0.0,
+      "sx": 0,
+      "pred_x": 1
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "stamp": "20261127T012259Z",
+  "diag": "orange_park",
+  "fw": 640.0,
+  "wall": 319.5,
+  "off": 213.12,
+  "target_yel": 106.38,
+  "target_ora": 532.62,
+  "tol": 16.0,
+  "blobs0_live": {
+    "yellow": {
+      "n": 980,
+      "x": 191.06
+    },
+    "orange": {
+      "n": 968,
+      "x": 447.14
+    }
+  },
+  "err_ora0": 85.48,
+  "hold0_scaled": 0.071,
+  "hold0_noscaled": 0.142,
+  "walk_live_v5k": {
+    "ok_yel": true,
+    "ok_ora": false,
+    "dt": 12.5,
+    "blobs_after_yel": {
+      "yellow": {
+        "x": 123.16
+      },
+      "orange": {
+        "x": 439.1
+      }
+    },
+    "blobs_after_ora": {
+      "yellow": {
+        "n": 0
+      },
+      "orange": {
+        "n": 0
+      }
+    },
+    "still_ready": false,
+    "post_state": "on_stage_select"
+  },
+  "why": [
+    "READY ora_x\u2248447 target\u2248533 err\u224885 fw=640 scale=2",
+    "hold abs(off)/(600*scale) halved vs unscaled (0.071 vs 0.142)",
+    "live _walk_to_x yel=True ora=False; after orange walk fighters gone + on_stage_select=True",
+    "root: pad hitbox fires stage-select before centroid hits target\u00b1tol; walk returns False on mask_lt20; enter_match_v2 re-READY abandons stage-select screen \u2192 not on READY"
+  ],
+  "fix": "i1_orange_park_fix.diff",
+  "fix_notes": [
+    "_walk_to_x: stage-select mid-walk \u2192 True; hold no /scale cap 0.50",
+    "enter_match_v2: orange-first; accept stage-select during park; retry in-place stay READY"
+  ],
+  "no_probe": true
+}

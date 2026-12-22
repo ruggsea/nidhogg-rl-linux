@@ -1,0 +1,20 @@
+{
+  "nav_ok": true,
+  "wall_gate_ok": true,
+  "state": {
+    "ready": true,
+    "fv": true,
+    "wall": 319.5,
+    "central": true,
+    "yel": 980,
+    "ora": 980,
+    "blu": 0,
+    "match_state": "ready",
+    "room": 4,
+    "fw": 640.0
+  },
+  "screenshot": "/home/ruggsea/nf-p/pau86/art/i1_nav_ready_20261127T004530Z.png",
+  "game_pid": 2146358,
+  "stamp": "20261127T004530Z",
+  "note": "ensure_menu\u2192READY; nav_ok\u2261fv+central+on_ready; Critic 00:23 ACK"
+}

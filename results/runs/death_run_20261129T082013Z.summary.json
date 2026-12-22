@@ -1,0 +1,137 @@
+{
+ "stamp": "20261129T082013Z",
+ "episodes": 5,
+ "file": "/home/ruggsea/nf-p/pau86/results/runs/death_run_20261129T082013Z.jsonl",
+ "commit": "4cc2bf1",
+ "command": "python ~/nf-p/code_pau/tools/death_run.py --episodes 5 --seconds 45 --idle-seconds 30",
+ "seed": 0,
+ "matches_entered": 5,
+ "live_episodes": 4,
+ "dropped_episodes": [
+  2
+ ],
+ "orange_transitions_live": [
+  0,
+  0,
+  9,
+  7
+ ],
+ "yellow_transitions_live": [
+  0,
+  0,
+  0,
+  0
+ ],
+ "orange_transitions_total": 16,
+ "control_live": true,
+ "control_orange_transitions": 0,
+ "control_yellow_transitions": 1,
+ "rows": [
+  {
+   "episode": 1,
+   "entered": true,
+   "how": "already",
+   "blocker": null,
+   "phases": [
+    {
+     "mode": "idle",
+     "live": true,
+     "p1x_range": 1128.1,
+     "orange_transitions": 0,
+     "yellow_transitions": 1,
+     "collapse_onsets": 0,
+     "distinct_rooms": [
+      29
+     ]
+    },
+    {
+     "mode": "variant2",
+     "live": true,
+     "p1x_range": 1014.0,
+     "orange_transitions": 0,
+     "yellow_transitions": 0,
+     "collapse_onsets": 0,
+     "distinct_rooms": [
+      29
+     ]
+    }
+   ]
+  },
+  {
+   "episode": 2,
+   "entered": true,
+   "how": "already",
+   "blocker": null,
+   "phases": [
+    {
+     "mode": "variant2",
+     "live": false,
+     "p1x_range": 134.1,
+     "orange_transitions": 0,
+     "yellow_transitions": 0,
+     "collapse_onsets": 0,
+     "distinct_rooms": [
+      29
+     ]
+    }
+   ]
+  },
+  {
+   "episode": 3,
+   "entered": true,
+   "how": "already",
+   "blocker": null,
+   "phases": [
+    {
+     "mode": "variant2",
+     "live": true,
+     "p1x_range": 1294.3,
+     "orange_transitions": 0,
+     "yellow_transitions": 0,
+     "collapse_onsets": 0,
+     "distinct_rooms": [
+      29
+     ]
+    }
+   ]
+  },
+  {
+   "episode": 4,
+   "entered": true,
+   "how": "already",
+   "blocker": null,
+   "phases": [
+    {
+     "mode": "variant2",
+     "live": true,
+     "p1x_range": 1602.5,
+     "orange_transitions": 9,
+     "yellow_transitions": 0,
+     "collapse_onsets": 0,
+     "distinct_rooms": [
+      29
+     ]
+    }
+   ]
+  },
+  {
+   "episode": 5,
+   "entered": true,
+   "how": "already",
+   "blocker": null,
+   "phases": [
+    {
+     "mode": "variant2",
+     "live": true,
+     "p1x_range": 1552.2,
+     "orange_transitions": 7,
+     "yellow_transitions": 0,
+     "collapse_onsets": 0,
+     "distinct_rooms": [
+      29
+     ]
+    }
+   ]
+  }
+ ]
+}

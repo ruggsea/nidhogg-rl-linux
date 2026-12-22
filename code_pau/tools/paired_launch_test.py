@@ -1,0 +1,109 @@
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from tools import paired_launch as launch
+
+
+class LaunchTests(unittest.TestCase):
+    def test_disjoint_cpus(self):
+        groups = launch.GAMES + launch.DISPLAYS + launch.ACTORS + launch.LEARNERS
+        self.assertEqual(len(groups), 55)
+        self.assertEqual(launch.TRAIN_IDS, (*range(8), *range(9,17)))
+        self.assertNotIn(8, launch.TRAIN_IDS)
+        self.assertTrue(all(groups))
+        self.assertEqual(len(set.union(*groups)), sum(map(len, groups)))
+
+    def test_bound_game_never_falls_back(self):
+        n = launch.n
+        with patch.dict(n._game_pid.__globals__, _bound_game=None, _proc_starttime=lambda pid: 456,
+                        _scan_games=lambda: [(777, ':88')]):
+            n.bind_game(1, 123, 456)
+            self.assertEqual(n._game_pid(1), 123)
+            with self.assertRaises(RuntimeError): n._game_pid(0)
+            with self.assertRaises(RuntimeError): n._send(777, 'ku Return')
+            with patch.dict(n._game_pid.__globals__, _proc_starttime=lambda pid: 457):
+                with self.assertRaises(RuntimeError): n._game_pid(1)
+                with self.assertRaises(RuntimeError): n._xdo(['key', 'Return'], 1)
+                with self.assertRaises(RuntimeError): n._send(123, 'ku Return')
+
+    def test_cancel_during_infinite_retry(self):
+        from threading import Event
+        stop = Event()
+        def attempt():
+            stop.set()
+            raise launch.v11_watch.reset.ResetError("reset_round unverified: ['timeout']")
+        with patch.object(launch.v11_watch, 'cancel', stop), self.assertRaisesRegex(RuntimeError, 'cancelled'):
+            launch.v11_watch.retry(attempt)
+
+    def test_entry_pins_both_module_copies(self):
+        import nidstate
+        with patch.dict(launch.n._game_pid.__globals__, _bound_game=None, _proc_starttime=lambda pid: 456), \
+             patch.dict(nidstate.n._game_pid.__globals__, _bound_game=None, _proc_starttime=lambda pid: 456):
+            launch.bind(1, (123, 456))
+            self.assertEqual(nidstate.pid_of(1), 123)
+            with self.assertRaises(RuntimeError): nidstate.pid_of(0)
+            with self.assertRaises(RuntimeError): launch.n._game_pid(0)
+
+    def test_dashboard_only_accepts_checked_sources(self):
+        from league import metrics
+        from tools import baseline_runs, paired_train
+        from unittest.mock import patch
+        baseline = {'anchors': {'scripted_anchor': {'slots_sha256': 'x'},
+                                's2_anchor': {'path': 'x', 'sha256': 'x'}}}
+        obj = paired_train.Paired.__new__(paired_train.Paired)
+        for option in baseline_runs.OPTIONS:
+            for start in range(2):
+                obj.settings = baseline_runs.settings(option, start)
+                with patch('league.train.make_learner'), patch('league.agent.learner_hash', return_value='test'):
+                    cfg = obj._config('out', 'base', 'sha', baseline, 'launch', start, 1000, True)
+                marked = launch.checked_config(cfg)
+                self.assertIs(marked['valid'], True)
+                self.assertEqual(marked['check_commit'], '9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
+                self.assertEqual(marked.pop('config_hash'), metrics.canonical_hash(marked))
+                cfg['code_sha256']['../tools/combat.py'] = 'changed'
+                with self.assertRaisesRegex(RuntimeError, 'five-clip'):
+                    launch.checked_config(cfg)
+
+    def test_refuse_visible_gpu(self):
+        with patch.dict(os.environ, CUDA_VISIBLE_DEVICES='0'):
+            with self.assertRaises(RuntimeError):
+                launch.cpu_only()
+
+    def test_locks_and_hard_stop(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            with launch.reserve(root, 'base-death-cost', 0) as out:
+                self.assertEqual(out.name, 'base-death-cost-s0')
+                with self.assertRaises(BlockingIOError), launch.reserve(root, 'base-death-cost', 0):
+                    self.fail('duplicate trainer')
+                with launch.reserve(root, 'base-death-free', 1):
+                    pass
+                out.mkdir()
+                (out/'s3_failure.json').write_text('{}')
+            with self.assertRaisesRegex(RuntimeError, 'failure'), launch.reserve(root, 'base-death-cost', 0):
+                self.fail('unreviewed failure')
+            with self.assertRaises(ValueError), launch.reserve(root, 's3_v11', 0):
+                self.fail('wrong run')
+
+    def test_wrong_game_or_prefix(self):
+        with patch.object(launch.n, '_scan_games', return_value=[(123, ':89')]) as games, \
+             patch.object(launch.n, '_display_of', return_value=':89'), \
+             patch.object(launch.n, '_env_of', return_value=f'WINEPREFIX={launch.n.FARM}/inst/1/pfx/\0DISPLAY=:89\0CUDA_VISIBLE_DEVICES=\0LIBGL_ALWAYS_SOFTWARE=1\0') as env, \
+             patch.object(launch.n, '_proc_starttime', return_value=456), \
+             patch.object(os, 'sched_getaffinity', create=True, return_value=launch.GAMES[1]):
+            self.assertEqual(launch.verified(1), (123, 456))
+            env.return_value = env.return_value.replace('inst/1', 'inst/0')
+            with self.assertRaises(RuntimeError): launch.verified(1)
+            for mismatched in ([], [(123, ':88')], [(123, ':89'), (124, ':89')]):
+                games.return_value = mismatched
+                with self.assertRaises(RuntimeError): launch.verified(1)
+
+    def test_boot_refuses_existing_prefix_or_display(self):
+        with tempfile.TemporaryDirectory() as td, patch.object(launch.n, 'FARM', Path(td)), \
+             patch.object(launch.n, '_scan_games', return_value=[]), patch.object(launch.n, '_display_of', return_value=':89'):
+            (Path(td)/'inst/1').mkdir(parents=True)
+            with self.assertRaises(RuntimeError): launch.fresh(1)
+            with self.assertRaises(RuntimeError): launch.fresh(0)

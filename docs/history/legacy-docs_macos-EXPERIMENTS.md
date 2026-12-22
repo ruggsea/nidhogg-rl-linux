@@ -1,0 +1,1 @@
+Pointer: this was a byte-identical duplicate of `docs/EXPERIMENTS.md` (md5 `b67c3817296b92c855dffce141389051`, 4745 B, 77 lines). Moved here 2026-12-03T07:25Z by cleanup item 2; the live copy is `docs/EXPERIMENTS.md`; recover these bytes with `git show 1483986:legacy/docs_macos/EXPERIMENTS.md`.

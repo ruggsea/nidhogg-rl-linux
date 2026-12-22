@@ -1,0 +1,1 @@
+Pointer: this was a byte-identical duplicate of `code_pau/docs/LINUX.md` (md5 `5c70979e4dec181fa569a06f0072073e`, 2543 B, 50 lines). Moved here 2026-12-03T07:25Z by cleanup item 2; the live copy is `code_pau/docs/LINUX.md`; recover these bytes with `git show 1483986:legacy/docs_macos/LINUX.md`.

@@ -1,0 +1,11 @@
+{
+ "pid": 3796932,
+ "cap_s": 240.0,
+ "play_s": 240.1,
+ "distinct": [
+  29
+ ],
+ "transitions": [],
+ "samples": 9262,
+ "legs": 4
+}
