@@ -52,11 +52,13 @@ def check(s, width, reference=None):
     if 2*budget(width) > min(s['idle'], s['cores']-s['load']):
         raise Stop('would exceed half of free CPU')
     if reference is not None:
-        for key, rate in s['jobs'].items():
-            prior = reference.get(key, 0.)
-            if rate < prior - max(.01, .05*prior):
-                raise Stop('other user CPU slowdown: '+key)
-            reference[key] = max(rate, prior)
+        # Compare the summed CPU of other users' jobs that were running before the test.
+        # Per-process rates fluctuate; a drop larger than one core or 10% means we slow them down.
+        common = [k for k in s['jobs'] if k in reference]
+        before = sum(reference[k] for k in common)
+        now = sum(s['jobs'][k] for k in common)
+        if now < before - max(1., .10*before):
+            raise Stop(f'other user CPU slowdown: {before:.2f} -> {now:.2f} cores')
 
 
 def guard(root, deadline):

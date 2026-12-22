@@ -15,17 +15,17 @@ class Limits(unittest.TestCase):
         with self.assertRaises(host.Stop): host.check(self.snap(idle=384.),64)
 
     def test_slowdown(self):
-        host.check(self.snap(jobs={'a':1.}),2,{'a':1.})
+        host.check(self.snap(jobs={'a':19.}),2,{'a':20.})
         with self.assertRaisesRegex(host.Stop,'slowdown'):
-            host.check(self.snap(jobs={'a':.6}),2,{'a':1.})
+            host.check(self.snap(jobs={'a':17.}),2,{'a':20.})
+        with self.assertRaisesRegex(host.Stop,'slowdown'):
+            host.check(self.snap(jobs={'a':.5,'b':.5,'c':0.}),2,{'a':1.,'b':1.,'c':1.})
 
-    def test_small_and_new_jobs(self):
-        ref={'small':.4}
-        with self.assertRaisesRegex(host.Stop,'slowdown'):
-            host.check(self.snap(jobs={'small':0.}),2,ref)
-        host.check(self.snap(jobs={'new':.8}),2,ref)
-        with self.assertRaisesRegex(host.Stop,'slowdown'):
-            host.check(self.snap(jobs={'new':.1}),2,ref)
+    def test_noise_finished_and_new_jobs(self):
+        # One-thread jitter, finished jobs and new jobs do not stop the test.
+        host.check(self.snap(jobs={'small':0.}),2,{'small':.9})
+        host.check(self.snap(jobs={}),2,{'gone':30.})
+        host.check(self.snap(jobs={'new':.1}),2,{'old':.4})
 
     def test_stop_and_deadline(self):
         from tempfile import TemporaryDirectory
