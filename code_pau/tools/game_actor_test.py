@@ -29,9 +29,9 @@ class Actor(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.game = self.root / 'game-7'
-        self.cfg = dict(run_name='Baseline: death free', option='base-death-free', seed=3,
-                        r_kill=.05, r_death=0, pbrs='cont_trunc', gamma=.999,
-                        terminal=dict(win=1, loss=-1, timeout=-1))
+        self.cfg = dict(actor.baseline_runs.settings('base-death-free', 1), pbrs='cont_trunc', gamma=.999)
+        self.birth = self.stub(actor.n, '_proc_starttime', 456)
+        self.prefix = self.stub(actor.n, '_env_of', f'WINEPREFIX={actor.n.FARM}/inst/7/pfx/\0DISPLAY=:95\0')
         self.learner = agent.DoubleDQN(seed=1)
         self.opp = league.Opponent(opp_id='scripted_anchor', kind='scripted', is_anchor=True)
         self.fs = Mock(frame=object(), gx=160, gy=149)
@@ -84,8 +84,11 @@ class Actor(unittest.TestCase):
         self.assertTrue(self.env.dispatcher.release_all.called)
         self.fs.close.assert_called_once()
         self.grab.close.assert_called_once()
+        self.assertFalse((self.game/'clips/000011.json').exists())
+        self.actor.publish(self.root, rec)
+        self.actor.publish(self.root, rec)
         meta = json.loads((self.game/'clips/000011.json').read_text())
-        for k, v in dict(run_name=self.cfg['run_name'], option=self.cfg['option'], random_start=3,
+        for k, v in dict(run_name=self.cfg['run_name'], option=self.cfg['option'], random_start=1,
                          game_instance=7, match_number=11, display=':95').items():
             self.assertEqual(meta[k], v)
             if k != 'display': self.assertEqual(rec[k], v)
@@ -101,7 +104,7 @@ class Actor(unittest.TestCase):
             self.play(10)
             self.play(11)
         self.assertEqual(self.encode.call_count, 1)
-        path = self.game/'clips/000010.mp4'
+        path = self.game/'.pending/000010.mp4'
         self.assertEqual(path.read_bytes(), b'new')
         with patch.object(roll, 'run_match', side_effect=self.fake_match('aborted')):
             self.play(10)
@@ -131,6 +134,29 @@ class Actor(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
         self.assertEqual(self.fs.close.call_count, 2)
         self.assertEqual(self.env.dispatcher.release_all.call_count, 2)
+
+    def test_lost_game_never_falls_back_to_another_pid(self):
+        for wrong in (None, 457):
+            self.birth.return_value = 456
+            def lost(*args, **kwargs):
+                self.birth.return_value = wrong
+                roll.fsm._PID_CACHE[7] = (0, 123)
+                roll.fsm.which_room(7)
+            with patch.object(roll, 'run_match', side_effect=lost), patch.object(roll.fsm.s, 'pid_of', return_value=222) as lookup, patch.object(roll.fsm.n, 'memory') as read:
+                with self.assertRaisesRegex(RuntimeError, 'game disappeared'):
+                    self.play()
+                lookup.assert_not_called()
+                read.assert_not_called()
+                self.assertNotIn(7, roll.fsm._PINNED)
+
+    def test_wrong_prefix_and_option_refused_before_archiving(self):
+        self.prefix.return_value = 'WINEPREFIX=/other/pfx/\0DISPLAY=:95\0'
+        with patch.object(self.actor, '_archive_previous') as archive:
+            with self.assertRaises(RuntimeError): self.play()
+            self.cfg['option'] = 'base-death-cost'
+            with self.assertRaises(ValueError): self.play()
+            archive.assert_not_called()
+        self.env.dispatcher.release_all.assert_not_called()
 
     def test_wrong_game_refused_before_input(self):
         self.scan.return_value = [(124, ':95'), (123, ':88')]

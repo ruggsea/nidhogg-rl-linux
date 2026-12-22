@@ -150,7 +150,9 @@ class LogTailer:
 
 
 _PID_CACHE = {}
+_PINNED = {}
 def _pid_cached(iid):
+    if iid in _PINNED: return _PINNED[iid]()
     key, now = int(iid), time.monotonic()
     hit = _PID_CACHE.get(key)
     if hit and now - hit[0] <= 5.0: return hit[1]

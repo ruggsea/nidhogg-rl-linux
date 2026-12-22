@@ -1,5 +1,6 @@
 """One locked game per worker process. Parent owns scheduling and all learning."""
 from contextlib import ExitStack
+import json
 from pathlib import Path
 import random
 import tempfile
@@ -8,7 +9,7 @@ import time
 
 from tools import clip_recorder as clips
 from tools.s0_measure import TimedFrameStream
-from tools import v11_watch
+from tools import baseline_runs, v11_watch
 from league import agent, metrics, reset, roll
 import nidlinux as n
 
@@ -74,7 +75,7 @@ class _Capture:
             return
         if not self.frames:
             raise RuntimeError('match has no recorded ticks')
-        dest = game / 'clips'
+        dest = game / '.pending'
         dest.mkdir(exist_ok=True)
         g = self.grabber
         with tempfile.TemporaryDirectory(dir=game, prefix='.encode-') as tmp:
@@ -88,8 +89,29 @@ class _Capture:
                 (Path(tmp)/name).replace(dest/name)
 
 
+def publish(out, rec):
+    """Publish metadata last, only once the learner has committed this episode."""
+    if not clips.save_reason(rec):
+        return
+    game = Path(out) / f"game-{rec['game_instance']}"
+    dest = game / 'clips'
+    dest.mkdir(exist_ok=True)
+    stem = f"{rec['episode_id']:06d}"
+    files = [(game/'.pending'/f'{stem}.{ext}', dest/f'{stem}.{ext}') for ext in ('mp4', 'json')]
+    video, meta = [src if src.exists() else dst for src, dst in files]
+    info = json.loads(meta.read_text())
+    if any(info[k] != rec[k] for k in ('option', 'random_start', 'game_instance', 'match_number')) or \
+            info['video_sha256'] != clips.file_sha256(video):
+        raise RuntimeError('clip identity or hash mismatch')
+    for src, dst in files:
+        if src.exists():
+            if dst.exists():
+                raise RuntimeError('refusing to overwrite published clip')
+            src.rename(dst)
+
+
 def _archive_previous(game, episode):
-    previous = [game/'clips'/f'{episode:06d}.{ext}' for ext in ('json', 'mp4')]
+    previous = [game/'.pending'/f'{episode:06d}.{ext}' for ext in ('json', 'mp4')]
     if any(p.exists() for p in previous):
         archive = Path(tempfile.mkdtemp(dir=game, prefix='superseded-'))
         for p in previous:
@@ -107,13 +129,14 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
     """Return a match record and raw transitions. No replay or exploration in evaluation."""
     if type(iid) is not int or iid not in range(8) or type(episode_id) is not int or episode_id < 1:
         raise ValueError('invalid game or match number')
+    expected = baseline_runs.settings(cfg['option'], cfg['seed'])
+    if iid not in expected['instances'] or any(cfg[k] != v for k, v in expected.items()):
+        raise ValueError('game does not belong to configured run')
     game = Path(out) / f'game-{iid}'
     game.mkdir(parents=True, exist_ok=True)
     display = f':{88+iid}'
     tags = dict(run_name=cfg['run_name'], option=cfg['option'], random_start=cfg['seed'],
                 game_instance=iid, match_number=episode_id)
-    _archive_previous(game, episode_id)
-
     def attempt():
         if n._display_of(iid) != display:
             raise RuntimeError('wrong farm display')
@@ -129,7 +152,22 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
             # nidlinux._game_pid can fall back to another display. Never send there.
             if [pid for pid, d in n._scan_games() if d == display] != [env.pid] or env.reset_env.pid != env.pid:
                 raise RuntimeError('ambiguous game or display mismatch')
-            roll.fsm._PID_CACHE.pop(iid, None)
+            pid = env.pid
+            born = n._proc_starttime(pid)
+            environ = dict(s.split('=', 1) for s in n._env_of(pid).split('\0') if '=' in s)
+            prefix = Path(environ.get('WINEPREFIX', ''))
+            if not born or environ.get('DISPLAY') != display or prefix != n.FARM/'inst'/str(iid)/'pfx':
+                raise RuntimeError('wrong game prefix or display')
+
+            def pinned():
+                if n._proc_starttime(pid) != born:
+                    raise RuntimeError('game disappeared or was replaced')
+                return pid
+
+            pinned()
+            roll.fsm._PINNED[iid] = pinned
+            stack.callback(roll.fsm._PINNED.pop, iid)
+            _archive_previous(game, episode_id)
             env.position_dir = str(game/'positions')
             session = reset.ResetSession(env.reset_env, expected_type_of={1: 155, 2: 244})
             session.load_tolerant = True
@@ -139,7 +177,7 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
             if capture.crop[:2] != (fs.gx, fs.gy):
                 raise RuntimeError('policy and recording window mismatch')
             stack.callback(capture.finish)
-            stack.callback(env.dispatcher.release_all)
+            stack.callback(lambda: env.dispatcher.release_all() if n._proc_starttime(pid) == born else None)
             replay = agent.ReplayProxy(agent.ReplayBuffer(capacity=1500)) if training else None
             rec = roll.run_match(env, session, env.dispatcher, episode_id, learner, opp,
                                  opp_policy=opp_policy, replay=replay, rng=random.Random(rng_seed),
