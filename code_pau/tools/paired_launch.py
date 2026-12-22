@@ -62,7 +62,8 @@ def verified(iid):
 def fresh(iid):
     display = f':{88+iid}'
     prefix = n.FARM/'inst'/str(iid)
-    if (iid not in TRAIN_IDS[1:] or n._display_of(iid) != display or os.path.lexists(prefix)
+    allowed = range(64) if os.environ.get('NID_T1_RUN') and os.uname().nodename.split('.')[0] == 'freja' else TRAIN_IDS[1:]
+    if (iid not in allowed or n._display_of(iid) != display or os.path.lexists(prefix)
             or any(d == display for _, d in n._scan_games()) or Path(f'/tmp/.X{88+iid}-lock').exists()
             or Path(f'/tmp/.X11-unix/X{88+iid}').exists()):
         raise RuntimeError(f'not a fresh game: {iid}')
@@ -78,7 +79,8 @@ def boot(iid):
     # Only touch the new copy. The template and game 0 remain unchanged.
     (prefix/'pfx/dosdevices/z:').unlink(missing_ok=True)
     (prefix/prefs).unlink()
-    shutil.copy2(n.FARM/'inst/0'/prefs, prefix/prefs)
+    windowed = n.FARM/'windowed-prefs.ini' if os.environ.get('NID_T1_RUN') else n.FARM/'inst/0'/prefs
+    shutil.copy2(windowed, prefix/prefs)
     pin(DISPLAYS[iid])
     n._ensure_display(display)
     if display not in n._OWN_DISPLAYS or not Path(f'/tmp/.X11-unix/X{88+iid}').exists():

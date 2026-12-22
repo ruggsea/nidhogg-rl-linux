@@ -1,0 +1,63 @@
+import unittest
+from tools import t1_host as host
+
+
+class Limits(unittest.TestCase):
+    def snap(self, **kw):
+        return dict(dict(load=20.,free=150e9,cores=384,idle=280.,jobs={}),**kw)
+
+    def test_ceiling_and_reserve(self):
+        self.assertEqual(host.WIDTHS,(2,4,8,16,32,64))
+        host.check(self.snap(load=288,free=100e9),2)
+        for kw in [dict(load=289),dict(free=99e9),dict(idle=20.)]:
+            with self.assertRaises(host.Stop): host.check(self.snap(**kw),2)
+        with self.assertRaises(host.Stop): host.check(self.snap(idle=100.),16)
+        with self.assertRaises(host.Stop): host.check(self.snap(idle=384.),64)
+
+    def test_slowdown(self):
+        host.check(self.snap(jobs={'a':1.}),2,{'a':1.})
+        with self.assertRaisesRegex(host.Stop,'slowdown'):
+            host.check(self.snap(jobs={'a':.6}),2,{'a':1.})
+
+    def test_small_and_new_jobs(self):
+        ref={'small':.4}
+        with self.assertRaisesRegex(host.Stop,'slowdown'):
+            host.check(self.snap(jobs={'small':0.}),2,ref)
+        host.check(self.snap(jobs={'new':.8}),2,ref)
+        with self.assertRaisesRegex(host.Stop,'slowdown'):
+            host.check(self.snap(jobs={'new':.1}),2,ref)
+
+    def test_stop_and_deadline(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as td:
+            root=Path(td)
+            with self.assertRaisesRegex(host.Stop,'deadline'):
+                host.guard(root,0.)
+            (root/'STOP').touch()
+            with self.assertRaisesRegex(host.Stop,'operator'):
+                host.guard(root,float('inf'))
+
+    def test_cleanup_confirms_exit(self):
+        from unittest.mock import patch
+        with patch.object(host,'release',side_effect=[2,0]) as release, patch.object(host.time,'sleep'):
+            host.cleanup('tag')
+            self.assertEqual(release.call_count,2)
+        with patch.object(host,'release',return_value=1), patch.object(host.time,'sleep'):
+            with self.assertRaisesRegex(host.Stop,'survivor'):
+                host.cleanup('tag')
+
+    def test_allocation(self):
+        plan=host.allocate(list(range(384)),16)
+        used=[cpu for group in plan for cpu in group]
+        self.assertEqual(len(set(used)),len(used))
+        self.assertEqual(len(used),host.budget(16))
+        self.assertEqual(len(plan),17)
+        self.assertEqual(host.allocate(list(range(384)),2),plan[:3])
+        with self.assertRaises(host.Stop):host.allocate(list(range(8)),2)
+
+    def test_stop_first_failure(self):
+        self.assertEqual(host.last_pass([]),None)
+        self.assertEqual(host.last_pass([{'width':2,'ok':True},{'width':4,'ok':False}]),2)
+        self.assertEqual(host.last_pass([{'width':2,'ok':False}]),None)
+        with self.assertRaises(ValueError):host.last_pass([{'width':4,'ok':True}])
