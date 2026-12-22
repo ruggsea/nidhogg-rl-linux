@@ -2,6 +2,12 @@
 
 Dated forks. Format: **Chosen / Alternatives / Why / Decided by / Change if / Evidence**.
 
+## 2026-12-22: Compare two local views before further publication
+
+Ruggero requested on-demand viewing of the new run through the local page. This replaces the earlier wait for consistent wins for viewing only. The evaluation target stays unchanged. Never combine the abandoned two-match run with its replacement. A keeps the original strip, now with fixed slots. B puts the time of the last result and a comparison of equal-length openings first. See dashboard/mockups/B_CRITIQUE.md.
+
+The first protected snapshot of A finished publishing as the hold arrived. Automatic publication is off until Ruggero chooses. No live endpoint is hosted.
+
 ## 2026-12-21: Show the latest recording, keep live viewing off
 
 Ruggero: “training comes first.” The viewer replaces opening the remote desktop to check a match.

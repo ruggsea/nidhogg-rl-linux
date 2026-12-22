@@ -15,16 +15,18 @@ for key in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
 import runs
 import view
 
-ROOT = Path.home() / 'nf-p/pau86/results'
-PUBLIC = Path(__file__).parent / 'public'
-ASSETS = {'view.css': 'text/css', 'view.js': 'text/javascript',
+ROOT = runs.ROOT
+PUBLIC = Path(__file__).parent / 'assets'
+if not PUBLIC.is_dir():
+    PUBLIC = Path(__file__).parent / 'public'
+ASSETS = {'b.css': 'text/css', 'view.css': 'text/css', 'view.js': 'text/javascript',
           'Silkscreen-Regular.ttf': 'font/ttf', 'publicsans-latin.woff2': 'font/woff2'}
 
 
 def capture():
     from Xlib import X, display
     from PIL import Image
-    d = display.Display(':88')
+    d = display.Display(os.environ.get('NID_VIEW_DISPLAY', ':88'))
     try:
         for w in d.screen().root.query_tree().children:
             if not (w.get_wm_name() or '').startswith('Nidhogg') or w.get_wm_class() != ('steam_app_94400',) * 2:
@@ -44,7 +46,7 @@ def capture():
 @lru_cache(maxsize=32)
 def poster(path, stamp):
     return subprocess.check_output([
-        str(Path.home() / 'nf-p/nidroot/wrap-bin/ffmpeg'), '-v', 'error', '-nostdin',
+        os.environ.get('NID_FFMPEG', str(Path.home() / 'nf-p/nidroot/wrap-bin/ffmpeg')), '-v', 'error', '-nostdin',
         '-threads', '1', '-filter_threads', '1', '-ss', '22.5', '-i', str(path),
         '-frames:v', '1', '-threads', '1', '-f', 'image2pipe', '-vcodec', 'png', '-'], timeout=5)
 
@@ -141,11 +143,17 @@ class Handler(BaseHTTPRequestHandler):
             if self.path[1:] in ASSETS:
                 name = self.path[1:]
                 return self.send(200, (PUBLIC / name).read_bytes(), ASSETS[name])
-            if self.path == '/':
+            if self.path in ('/', '/b'):
                 with s.read_lock:
                     rows = runs.read(s.root)
                     s.movies = {(r.version, gm) for r in rows for gm in r.clips}
-                return self.send(200, view.page(rows, runs.active(s.root), s.live).encode(), 'text/html; charset=utf-8')
+                active = runs.active(s.root)
+                if self.path == '/b':
+                    import monitor
+                    html = monitor.page(s.root, rows, active, s.live)
+                else:
+                    html = view.page(rows, active, s.live)
+                return self.send(200, html.encode(), 'text/html; charset=utf-8')
             m = re.fullmatch(r'/(clip|poster)/([0-9]{1,6})/([0-9]{1,6})', self.path)
             if m and (int(m[2]), int(m[3])) in s.movies:
                 path = runs.clip_path(s.root, int(m[2]), int(m[3]))
@@ -175,8 +183,8 @@ def make(root, port, live=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--enable-live', action='store_true', help='Only after approval for consistent wins')
+    parser.add_argument('--enable-live', action='store_true', help='Allow on-demand capture on loopback only')
     args = parser.parse_args()
     runs.read(ROOT)  # Warm immutable transition counts before accepting viewers.
-    with make(ROOT, 8791, args.enable_live) as app:
+    with make(ROOT, int(os.environ.get('NID_VIEW_PORT', 8791)), args.enable_live) as app:
         app.serve_forever()

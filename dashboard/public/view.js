@@ -71,6 +71,7 @@ document.addEventListener('click', event => {
 
 // Keep the current clip, keyboard focus and open definitions across updates.
 async function refresh() {
+  if (location.pathname === '/b') return monitorRefresh();
   if (document.hidden || refreshing || viewer) return;
   refreshing = true;
   try {
@@ -84,7 +85,7 @@ async function refresh() {
       location.reload();
       return;
     }
-    for (const name of ['header b', '.intro', 'tbody', '.source', 'ul', '.heading', '#notice', '.playlist']) {
+    for (const name of ['header b', '.intro', 'tbody', '.source', 'ul', '.heading', '#notice', '.playlist', '.guide']) {
       const node = $(name), fresh = next.querySelector(name);
       if (!node || node.contains(document.activeElement)) continue;
       if (name === '.playlist' && $('video') && !$('video').played.length && $('video').paused &&
@@ -96,6 +97,27 @@ async function refresh() {
         for (const b of fresh.querySelectorAll('button')) b.setAttribute('aria-pressed', $('video').src.endsWith('/' + b.dataset.clip));
       }
       if (node.innerHTML !== fresh.innerHTML) node.replaceWith(fresh);
+    }
+  } catch { $('#refresh').hidden = false; }
+  finally { refreshing = false; }
+}
+async function monitorRefresh() {
+  if (document.hidden || refreshing) return;
+  refreshing = true;
+  try {
+    const response = await fetch('/b', {signal: AbortSignal.timeout(10000)});
+    if (!response.ok) throw Error();
+    const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+    if (!next.querySelector('#brief')) throw Error();
+    $('#refresh').hidden = true;
+    for (const selector of ['#brief', '#comparison', '.guide', '.heading', '.playlist', '#notice', '.history']) {
+      const old = $(selector), fresh = next.querySelector(selector);
+      if (!old || !fresh || old.contains(document.activeElement) || old.closest('details[open]')) continue;
+      if (viewer && ['.heading', '#notice'].includes(selector)) continue;
+      if (selector === '.playlist' && $('video')) {
+        for (const b of fresh.querySelectorAll('button')) b.setAttribute('aria-pressed', $('video').src.endsWith('/' + b.dataset.clip));
+      }
+      if (old.outerHTML !== fresh.outerHTML) old.replaceWith(fresh);
     }
   } catch { $('#refresh').hidden = false; }
   finally { refreshing = false; }

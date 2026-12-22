@@ -31,8 +31,7 @@ h1 { font-size: clamp(36px, 3.8vw, 56px); letter-spacing: -.038em; line-height: 
 .intro p { margin-top: 14px; font-size: 18px; max-width: 52ch; text-wrap: pretty }
 .meta { margin: 28px 0 10px; font-size: 14px; gap: 14px }
 .meta b { font-size: 17px }
-.strip { display: flex; gap: 1px; background: var(--ground) }
-.strip:has(i:nth-child(280)) { gap: 0 }
+.strip { display: grid; grid-template-columns: repeat(100, minmax(0, 1fr)); gap: 1px; background: var(--ground) }
 .win { --code: var(--gold) }
 .loss { --code: var(--orange) }
 .timeout { --code: var(--result) }
@@ -51,7 +50,8 @@ thead { font-size: 13px }
 th, td { padding: 9px 7px }
 tr > :first-child { text-align: left }
 tr > :nth-child(4), thead tr:last-child > :nth-child(7), tbody td:is(:nth-child(7), :nth-child(8)) { border-left: 1px solid var(--rule) }
-tbody tr:first-child { background: var(--current); font-weight: 750 }
+.reason td { font-size: 13px; color: var(--dim); padding-top: 5px }
+tbody .featured { background: var(--current); font-weight: 750 }
 tbody tr:hover { outline: 1px solid var(--dim) }
 progress { display: block; width: 100%; min-width: 46px; height: 4px; appearance: none; border: none; margin-top: 4px; background: var(--rule); color: var(--bar) }
 progress::-webkit-progress-bar { background: var(--rule) }
@@ -63,6 +63,8 @@ details p { margin: 10px 0 }
 ul { list-style: none; padding: 0 }
 li { padding: 10px 0; border-top: 1px solid var(--rule); font-size: 14px }
 .player { grid-area: player; min-width: 0 }
+.guide { margin-top: 28px; border-top: 2px solid; padding-top: 18px }
+.guide p { margin-top: 10px; max-width: 60ch; font-size: 15px }
 .heading { justify-content: space-between; margin-bottom: 16px }
 .heading h2 { margin: 0 }
 video, img { display: block; width: 100%; height: auto; aspect-ratio: 8/5; image-rendering: pixelated; background: #000 }

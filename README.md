@@ -18,25 +18,16 @@ only; never launch or train the game here.**
 
 ## Training results and recordings
 
-Run `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8791:127.0.0.1:8791 pippi` and open <http://127.0.0.1:8791/>.
-Leave the terminal open. The page shows the latest recording first. Choose a match to play it.
-Live viewing stays disabled until Ruggero confirms the agent wins consistently.
+Run `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8793:127.0.0.1:8793 artemis` and leave the terminal open.
 
-The viewer reads completed training matches, not evaluation matches. It counts room crossings in both directions.
-Open **Counts and definitions** for the raw counts and the difference between pressing forward and moving forward.
+- <http://127.0.0.1:8793/> compares runs. The strip shows up to the last 100 matches from the newest run with at least 20 completed matches.
+- <http://127.0.0.1:8793/b> checks the latest run. It compares equal numbers of opening matches and shows when training last saved a result.
 
-On pippi, the viewer runs from `~/nf-p/training-view`, separate from training. From there, run
-`../venv/bin/python check.py` to compare the page with the source files. Run the offline tests with
-`uv run --with numpy python -m unittest` from `dashboard/`. The server requires NumPy, Pillow,
-python-xlib and the existing recorder installation of FFmpeg. It binds only to loopback.
+Both pages open on real recordings. Choose **Watch live** during a run to see the game. Closing or hiding the tab stops capture. No input goes to the game.
+The hosted version contains recordings only. Automatic publication is on hold until the design is chosen.
 
-The user service lasts until reboot. To start it again from the viewer directory on pippi:
-
-```sh
-systemd-run --user --unit=nid-training-view --collect --working-directory="$PWD" \
-  -p Nice=19 -p CPUQuota=75% -p CPUWeight=idle -p MemoryMax=384M \
-  -p NoNewPrivileges=yes -E CUDA_VISIBLE_DEVICES= "$HOME/nf-p/venv/bin/python" -B server.py
-```
+Run `uv run --with numpy python -m unittest` in `dashboard/` for the offline tests. The loopback server uses NumPy, Pillow, python-xlib and FFmpeg.
+Set `NID_HISTORY` to the read-only history directory and `NID_RESULTS` to the training results directory. A current run takes precedence over an old run of the same version. The abandoned two-match attempt is excluded.
 
 noVNC (`:88`): `ssh -L 6088:localhost:6088 pippi` -> <http://127.0.0.1:6088/vnc.html>
 

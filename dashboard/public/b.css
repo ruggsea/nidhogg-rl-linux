@@ -1,0 +1,56 @@
+header { border-bottom: none }
+header a { margin-left:auto; color: white; text-underline-offset: 4px }
+main { grid-template-areas: 'status status' 'compare player' 'archive archive';
+       grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap:28px 5%; padding-top: 20px }
+#brief { grid-area: status; display: grid; grid-template-columns: 1fr 1.3fr auto; align-items:center;
+         gap:20px; padding: 8px 0 24px; border-bottom: 2px solid }
+#brief h1 { font-size:clamp(34px,3.8vw,52px); font-weight:710; letter-spacing:-.045em }
+#brief h1 span { color:var(--ink) }
+#brief.alert h1 span, #refresh { background:var(--orange); color:var(--night); padding-inline:6px }
+#brief p, #comparison p, .check { font-size:15px; color:var(--dim); margin-top:7px }
+.task b { font-size:20px; font-weight:680; letter-spacing:-.02em }
+.check { font-size:14px; text-align:right; line-height:1.75 }
+#comparison { grid-area:compare }
+.recent { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; justify-content:space-between; margin-block:8px 18px }
+.recent h2, #comparison h2 { margin:0 }
+.strip { background: var(--ground); border-bottom: 1px solid var(--rule); padding-bottom: 3px }
+.strip i { height:42px }
+.strip .timeout { background:var(--result) }
+.legend { margin:12px 0 34px }
+.table-scroll { margin-top:14px }
+#comparison thead tr:first-child { text-align:right; border-width:1px }
+#comparison thead th+th, #comparison tbody td { border-left:0 }
+#comparison th, #comparison td { padding:12px 5px }
+#comparison tbody tr:first-child { font-weight:750; background:var(--current) }
+#comparison tbody tr+tr { color:var(--dim) }
+#archive { grid-area: archive; border-block:1px solid var(--rule); padding:6px 0 }
+#archive summary { font-size:18px }
+#archive .history { margin-top:16px }
+.player { display: grid; grid-template-columns: minmax(0, 1fr) }
+.player .heading { grid-row:1 }
+.player .guide { font-size:15px }
+.guide h2 { font-size:18px }
+#notice { margin-bottom:0 }
+@media (min-width: 1031px) {
+  main { grid-template-rows:auto auto 1fr; grid-template-areas:'status status' 'compare player' 'archive player' }
+  #archive[open] .history { font-size:14px }
+  #archive[open] table { font-size:14px }
+  #archive[open] td, #archive[open] th { padding-inline:4px }
+}
+@media (max-width: 1030px) {
+  main { grid-template-columns:minmax(0,1fr); grid-template-areas:'status' 'compare' 'player' 'archive'; gap:20px }
+  #brief { grid-template-columns:1fr; gap:14px; padding-bottom:16px }
+  .check { text-align:left; margin:0; font-size:13px }
+  .check br { display:none }
+  .task b { font-size:18px }
+  .legend { margin-bottom:20px }
+  .recent { margin:0 0 10px }
+}
+@media (max-width: 560px) {
+  #brief p, #comparison p { font-size:14px }
+  #comparison td, #comparison th { padding:9px 2px }
+  .strip i { height:28px }
+  #brief { gap:10px }
+  .check br { display:block }
+  .recent b { font-size:14px }
+}
