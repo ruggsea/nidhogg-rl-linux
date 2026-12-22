@@ -1676,6 +1676,12 @@ This supersedes the earlier wait for 1,000 matches. Run one separate learner on 
 
 Leave the four training runs unchanged during the test. Only after the critic accepts the measured limit, scale all four to the same safe width. Prefer continuation of the same learners. If that is not supported, archive and hide the previous attempts before starting fresh. Record the time, match number and rates before and after the change. The first report uses 300 matches per start with wins, losses, timeouts and room transitions per match, checked against clips by the critic. Update the estimates for 300 and 1,000 in status.md.
 
+### 2026-12-22 17:11 UTC: T1 stopped before the first game
+
+On Freja, the critic cleared 3a94f02 for an isolated test. All 17 tests passed locally and on the host. At 17:11:05 UTC the load was 4.49 on 384 logical CPUs, with 288.45 GB free. At 17:11:08 the guard detected a decrease in another user's CPU consumption before starting the two games. That decrease does not establish that the test slowed anyone down. No game or learner started. No level passed, so maximum capacity and matches per hour are unknown.
+
+The critic confirmed that the stop rule applies. Do not retry the failed level, switch hosts automatically or increase the four learners. Freja evidence: ~/nf-p/pau86/results/t1-3a94f02/status.json and before.json. The game directory and display list were empty and the test lock was free after exit.
+
 ### 2026-12-22 04:03 UTC: Recover only the stopped cost run
 
 At 03:58:55 UTC, game 0 lost the slot 1 fighter across the move from room 29 to room 28. After 90 missing reads, base-death-cost-s0 stopped. Neither match 97 nor 98 entered the learner. The critic cleared one manual resume on unchanged c2fd4bf. I verified the saved model, opponent pool, all 96 position and transition files, replay, random states, game identities and two live fighters after each reset. The learner resumed at 04:03:27 UTC from 96 matches and 129,080 updates. No other learner stopped. The full copy is in artemis ~/nf-p/pau86/results/archive-cost-s0-c2fd4bf-m97-035855. Keep the 90-read stop and review any recurrence.

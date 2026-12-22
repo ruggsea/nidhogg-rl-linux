@@ -2,7 +2,7 @@ updated=2026-12-22T15:50Z
 goal=50 wins in 100 matches against scripted_anchor on each of two independent random starts.
 stage=Four fresh runs with corrected fighter recovery and end-room timing. No comparison until 1000 valid matches for each option and random start.
 next_change=Baseline + swords and fighter state. Read-only tests on separate game :96 only. See docs/SWORD_FIELDS.md and D-2026-12-22-sword-state.
-queued=After all four reach 1000 and the critic picks the better settings, run the separate parallel stress test (D-2026-12-22-parallel-stress). Do not interrupt these runs.
+capacity=T1 stopped before game startup at 17:11:08 UTC on Freja. No measured maximum or rate. Critic confirmed no retry or scaling. See DECISIONS.md D-2026-12-22-parallel-stress.
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2); S1 (ea6c605/s1_reset: 50/50 across 10x5 states, med 9.322s, p90 13.860s, 0 manual, 50/50 {897.0,1023.0}, 5/5+7/7 faults rc=2); S2 (s2_v8/e54dd99: 50/50 matches 15 win/1 loss/34 timeout, all 7 gates true PASS, blind/event 50/50 decided_n=16, false_live=0, streams 57532 each identical=0, anchors 12 0.24, control aborted, exit rc=0; --reuse rc=0 6/6 --fault rc=2)
 i1_i4=legacy I1-I4 hold superseded for nid-league by S-1..S4 gates in DECISIONS.md (e5b0d2f); PLAN.md/state/plan.json 02/03 remain open pending S3 live run
 farm=pippi ~/nf-p/pau86/results/s3_v10: commit_seq=100, train_steps=124572, replay=133407, freeze_promotion=true. Recorder exited 0 at 02:33:16Z. Five s3_v10_clips MP4/JSON pairs unchanged (60/70/80/90/100).

@@ -13,4 +13,4 @@ Read `/home/ruggsea/nf-p/pau86/results/<option>-s<random_start>/` on artemis. Ea
 
 Collapse v3 through v10 under “Earlier runs (before the position fix)”. Hide both v11 attempts and invalid archives. Keep historical paths intact. Never show a bare version number as the only label. Later runs use “Baseline + <change>”.
 
-After all four runs reach 1,000, the training team will test parallel game capacity separately. Keep those matches out of the training plots. When the result is available, show the last stable game count per learner, matches per hour and what stopped the increase. See D-2026-12-22-parallel-stress.
+Capacity check, 2026-12-22 17:11 UTC: Freja stopped before the two-game test because CPU use by another user fell. No game started. Show maximum games and matches per hour as unmeasured, not zero. Keep this check separate from training. See D-2026-12-22-parallel-stress.
