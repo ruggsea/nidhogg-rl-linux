@@ -137,8 +137,24 @@ def init_actor(iid, identity, cancel):
     print('ACTOR', iid, os.getpid(), identity, flush=True)
 
 
+def checked_config(cfg):
+    from league import metrics
+    # Pin the 20 source hashes replayed against the five labelled recordings.
+    if metrics.canonical_hash(cfg['code_sha256']) != '429af62e8ed79b0248d83bcd548e52dbab7643fed01a5f87ebb16808378bd7ff':
+        raise RuntimeError('training sources differ from the five-clip check')
+    marked = dict(cfg, valid=True, check_commit='3594c625a62b64a33f1a80b7d23a86debc031ea0')
+    marked.pop('config_hash')
+    marked['config_hash'] = metrics.canonical_hash(marked)
+    return marked
+
+
 def train(option, start, commit):
     from tools.paired_train import Paired
+
+    class CheckedRun(Paired):
+        def _config(self, *args):
+            return checked_config(super()._config(*args))
+
     ids = baseline_runs.settings(option, start)['instances']
     pin(LEARNERS[ids[0]//2])
     with reserve(n.FARM/'results', option, start) as out, ExitStack() as stack:
@@ -150,7 +166,7 @@ def train(option, start, commit):
                                        initializer=init_actor, initargs=(iid, verified(iid), cancel))
             workers[iid] = stack.enter_context(pool)
         stack.callback(cancel.set)  # Wake retrying actors before waiting for shutdown.
-        runner = Paired(str(out), option, start, workers, git_commit=commit)
+        runner = CheckedRun(str(out), option, start, workers, git_commit=commit)
         print('TRAIN', os.getpid(), out, runner.valid_n, runner.cfg['config_hash'], flush=True)
         result = runner.run()
         print('DONE', out, result['valid_training_matches'], flush=True)

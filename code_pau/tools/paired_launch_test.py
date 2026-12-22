@@ -45,6 +45,26 @@ class LaunchTests(unittest.TestCase):
             with self.assertRaises(RuntimeError): nidstate.pid_of(0)
             with self.assertRaises(RuntimeError): launch.n._game_pid(0)
 
+    def test_dashboard_only_accepts_checked_sources(self):
+        from league import metrics
+        from tools import baseline_runs, paired_train
+        from unittest.mock import patch
+        baseline = {'anchors': {'scripted_anchor': {'slots_sha256': 'x'},
+                                's2_anchor': {'path': 'x', 'sha256': 'x'}}}
+        obj = paired_train.Paired.__new__(paired_train.Paired)
+        for option in baseline_runs.OPTIONS:
+            for start in range(2):
+                obj.settings = baseline_runs.settings(option, start)
+                with patch('league.train.make_learner'), patch('league.agent.learner_hash', return_value='test'):
+                    cfg = obj._config('out', 'base', 'sha', baseline, 'launch', start, 1000, True)
+                marked = launch.checked_config(cfg)
+                self.assertIs(marked['valid'], True)
+                self.assertEqual(marked['check_commit'], '3594c625a62b64a33f1a80b7d23a86debc031ea0')
+                self.assertEqual(marked.pop('config_hash'), metrics.canonical_hash(marked))
+                cfg['code_sha256']['../tools/combat.py'] = 'changed'
+                with self.assertRaisesRegex(RuntimeError, 'five-clip'):
+                    launch.checked_config(cfg)
+
     def test_refuse_visible_gpu(self):
         with patch.dict(os.environ, CUDA_VISIBLE_DEVICES='0'):
             with self.assertRaises(RuntimeError):
