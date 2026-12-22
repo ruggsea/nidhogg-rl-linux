@@ -74,7 +74,7 @@ def check_positions(out, attempt, cfg, row, trs=None):
         direction = row['dir_of'][str(slot)]
         rooms = [29]
         detector = Combat()
-        awaiting = {}
+        awaiting, retired = {}, set()
         owner = 0
         causes = {1: {}, 2: {}}
         timeline = []
@@ -93,7 +93,7 @@ def check_positions(out, attempt, cfg, row, trs=None):
                 for seen, elapsed in record['polls']:
                     room_event(seen, elapsed)
                 rooms.append(record['room'])
-                before = league.potential_cont(prev['room'], prev['obs'][2], direction)
+                before = last_phi
                 final = before if row['outcome'] == 'timeout' else 0.
                 reward = cfg['gamma']*final - before + cfg['terminal'][row['outcome']]
                 if trs is not None:
@@ -117,9 +117,13 @@ def check_positions(out, attempt, cfg, row, trs=None):
             if step:
                 for p, prior in zip(players, prev['players']):
                     pin, old = p['raw'], prior['used']
-                    if record['room'] != prev['room'] or (pin and pin.get('dw1') == 0
-                            and pin['id'] == old['id'] and pin['type'] == old['type']):
+                    destroyed = (pin and pin.get('dw1') == 0 and pin['id'] == old['id'] and pin['type'] == old['type'])
+                    if destroyed:
+                        retired.add(old['id'])
+                    if record['room'] != prev['room'] or destroyed:
                         awaiting[p['slot']] = old
+                if any(p['valid'] and p['used']['id'] in retired for p in players):
+                    raise train.IntegrityError('stale fighter: retired identity')
             if awaiting:
                 for p in players:
                     if p['slot'] in awaiting and p['valid']:
@@ -153,12 +157,15 @@ def check_positions(out, attempt, cfg, row, trs=None):
                 if kill or death:
                     raise train.IntegrityError('death before first transition')
                 initial = prev = record
+                last_phi = league.potential_cont(record['room'], record['obs'][2], direction)
                 continue
             kills += kill
             deaths += death
             done = step == row['steps']
-            progress = league.pbrs_cont_reward(prev['room'], prev['obs'][2], record['room'], record['obs'][2],
-                                               direction, done=done, outcome=row['outcome'], gamma=cfg['gamma'])
+            measured = league.potential_cont(record['room'], record['obs'][2], direction, done=done, outcome=row['outcome'])
+            phi = measured if players[slot-1]['valid'] else last_phi
+            progress = cfg['gamma'] * phi - last_phi
+            last_phi = phi
             reward = progress + (cfg['r_kill']*kill + cfg['r_death']*death)
             if done:
                 reward += cfg['terminal'].get(row['outcome'], 0.)

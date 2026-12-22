@@ -103,9 +103,8 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         if tracker and (rm in live_positions.END_ROOMS or rm not in fsm.ARENA_ROOMS):
             outcome = tracker.finish(rm, dispatcher, step_idx, learner_slot, t0, t_max)
             room_seq.append(rm); room_transitions += 1
-            before = league.potential_cont(cur_room, prev['obs'][2], dir_of[learner_slot])
-            phi_t = before if outcome == 'timeout' else 0.
-            progress = gamma * phi_t - before
+            phi_t = prev['phi'] if outcome == 'timeout' else 0.
+            progress = gamma * phi_t - prev['phi']
             disc_room_sum += gamma ** prev['step_idx'] * progress
             reward = progress + terminal[outcome]; return_total += reward
             if train and replay is not None:
@@ -150,13 +149,14 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         obs_me = agent.obs_vector(learner_slot, dir_of[learner_slot], last_recs[learner_slot],
                                   last_recs[opp_slot], cur_room, arrow_owner=arrow_owner, t_remaining=t_rem, t_max=t_max)
         if tracker: tracker.log(step_idx, learner_slot, obs_me, arrow_owner)
-        if phi_0 is None:
-            phi_0 = league.potential_cont(cur_room, float(obs_me[2]), dir_of[learner_slot]) if pbrs == "cont_trunc" else slots.potential(cur_room, dir_of[learner_slot])
+        # Hold the last measured potential across gaps, not the policy's missing-value marker.
+        phi = (league.potential_cont(cur_room, float(obs_me[2]), dir_of[learner_slot], done=done, outcome=outcome)
+               if pbrs == 'cont_trunc' else slots.potential(cur_room, dir_of[learner_slot], done=done))
+        if tracker and prev and tracker.gaps[learner_slot]: phi = prev['phi']
+        if phi_0 is None: phi_0 = phi
         if prev is not None:
-            rn = cur_room if outcome == "timeout" else (20 if done else cur_room)
-            r_room = (league.pbrs_cont_reward(prev["room"], float(prev["obs"][2]), rn, float(obs_me[2]), dir_of[learner_slot], done=done, outcome=outcome, gamma=gamma)
-                      if pbrs == "cont_trunc" else slots.pbrs_room_reward(prev["room"], 20 if done else cur_room, dir_of[learner_slot], done=done, gamma=gamma))
-            if done: phi_t = (league.potential_cont(rn, float(obs_me[2]), dir_of[learner_slot], done=True, outcome=outcome) if pbrs == "cont_trunc" else 0.0)
+            r_room = gamma * phi - prev['phi']
+            if done: phi_t = phi
             r_t = terminal.get(outcome, 0.0) if done else 0.0
             reward = r_room + (float(r_kill) * d_ours + r_death * d_theirs) + r_t; return_total += reward
             disc_room_sum += (gamma ** prev["step_idx"]) * r_room
@@ -174,7 +174,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         a_opp = (slots.scripted_action(obs_opp, step_idx) if (opp.kind == "scripted" or opp_policy is None)
                  else opp_policy.act(agent.stack_obs(opp_hist, k=opp_policy.k, obs_dim=opp_policy.obs_dim), eps=0.0, rng=r))
         dispatcher.apply({learner_slot: a_me, opp_slot: a_opp}, dir_of, now=t_step)
-        prev = {"obs": obs_me, "action": a_me, "room": cur_room, "step_idx": step_idx}
+        prev = {"obs": obs_me, "action": a_me, "room": cur_room, "step_idx": step_idx, "phi": phi}
         step_idx += 1; deadline = t0 + step_idx * step_dt
         if tick_fn is not None: tick_fn(t_step, deadline, step_dt, replay)
         elif train and replay is not None and len(replay) >= batch_size:

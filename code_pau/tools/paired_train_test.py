@@ -119,6 +119,54 @@ class PairTests(unittest.TestCase):
                 self.assertFalse(tr.matches)
                 self.assertEqual(tr.learner.train_steps, 0)
 
+    def test_missing_position_never_becomes_progress(self):
+        from unittest.mock import Mock
+        from league import league, roll
+        from league.roll_test import MockMatchEnv, _StubResetSess
+        from tools.live_positions_test import rec
+        from tools.paired_eval import check_positions
+        tr = self.trainer()
+        for ep, end in enumerate((True, False), 1):
+            env = MockMatchEnv([{'room':28}, {}, {}, {}, {'room':26}, {'room':20}])
+            env.position_dir = str(Path(tr.out)/'game-0/positions')
+            Path(env.position_dir).mkdir(parents=True, exist_ok=True)
+            env.position_attempt = 'held'
+            env.rebind = Mock(return_value=None)
+            def fighters(_):
+                a = rec(100001, 155, x=1900) if env.step < 3 else rec(100007, 155, x=740)
+                if env.step == 4: a = dict(a, dw1=0)
+                return {1:{'rec':a}, 2:{'rec':rec(100003, 244, x=820+env.step)}}
+            env.read_fighters = fighters
+            env.repin = lambda slot, rec: rec
+            buf = agent.ReplayProxy(agent.ReplayBuffer(capacity=16))
+            row = roll.run_match(env, _StubResetSess(env), Mock(), ep, tr.learner,
+                                 tr.pool.members['scripted_anchor'], replay=buf, mirror=True,
+                                 tick_fn=Mock(), gamma=.999, t_max=90. if end else .26)
+            row['game_instance'] = 0
+            prev = row['phi_0']
+            for i in [0,1]:
+                self.assertEqual(buf.trs[i][6][2], .5)
+                self.assertAlmostEqual(buf.trs[i][5], -.001*prev, places=7)
+            recovered = league.potential_cont(28, buf.trs[2][6][2], 1)
+            self.assertAlmostEqual(buf.trs[2][5], .999*recovered-prev, places=7)
+            self.assertAlmostEqual(row['phi_T'], 0 if end else recovered, places=7)
+            self.assertAlmostEqual(row['disc_room_err'], 0., places=7)
+            check_positions(tr.out, 'held', tr.cfg, row, buf.trs)
+            log = Path(env.position_dir) / f'm{ep:05d}-held.jsonl'
+            lines = log.read_text().splitlines()
+            bad = json.loads(lines[4])
+            victim = bad['players'][0]
+            victim['valid'] = True
+            victim['used']['x'] += 1
+            log.write_text('\n'.join([*lines[:4],json.dumps(bad),*lines[5:]])+'\n')
+            with self.assertRaisesRegex(train.IntegrityError, 'retired identity'):
+                check_positions(tr.out, 'held', tr.cfg, row)
+            log.write_text('\n'.join(lines)+'\n')
+            t = buf.trs[0]
+            buf.trs[0] = (*t[:5], .999*league.potential_cont(28,.5,1)-prev, *t[6:])
+            with self.assertRaises(train.IntegrityError):
+                check_positions(tr.out, 'held', tr.cfg, row, buf.trs)
+
     def test_actual_position_writer_and_slot_two(self):
         from league import roll, slots
         from league.roll_test import MockMatchEnv, _StubResetSess
