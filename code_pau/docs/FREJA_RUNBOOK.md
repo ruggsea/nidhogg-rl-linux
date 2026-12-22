@@ -39,3 +39,19 @@ existing prefixes); keep failed attempts.
 ## Not yet
 - The dashboard reads artemis results; Freja runs do not appear there until synced.
 - More than 2 games per learner needs the four-game training code (00a5745) and a critic review.
+
+## More random starts, and more games per run (2026-12-22)
+
+- Two games per run, starts 2 to 15: `bash ~/nf-p/base_<commit>/code_pau/tools/freja_add.sh <commit> <starts...>`.
+- Many games per run: `bash ~/nf-p/base_<commit>/code_pau/tools/freja_wide.sh <commit> 8 <starts...>`.
+  Results go to `results/base-death-{cost,free}-w8-s<start>`. Death costs uses games 10-35, death free 38-63,
+  so 8 games allow starts 0 to 2. All games of a round play one frozen policy; the learner then trains on the
+  matches in order and saves the whole round or nothing. Rounds are shorter at matches 100, 200, 250 and so on.
+- Run both in the background with `nohup ... > log 2>&1 < /dev/null &`. They extend `freja-layout.json`
+  (a `-before-<time>` copy is kept) and never change CPUs that are in use.
+- Wine keeps a game inside CPUs 0-63. `boot` moves all threads to the game's own CPUs once its window is open.
+- A game that falls back to the title screen: from commit 44597d1 the actor enters a match again by itself after
+  two failed resets (`REENTER` in the run log). In older runs, stop that learner and its two actors by PID,
+  run `paired_launch enter <game>`, then start the learner again; it resumes from the last saved round.
+- Check a run: `results/<run>/matches.jsonl` grows, timeout matches have 1350 steps (15 per second), and
+  `logs/freja-<run>.exit.log` has no `run_exit`, `run_not_started` or repeated `RESET_RETRY`.

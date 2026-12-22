@@ -48,11 +48,17 @@ one_run() {
   local opt=$1 start=$2 name=$3; shift 3
   local L=$LOGS/freja-$name.exit.log i t
   say() { echo "$(date -u +%FT%TZ) $*" >> "$L"; }
+  # Opening one game takes about 80 s of waiting, so the games of a run open together, 5 s apart.
+  local pids=() failed=0
   for i in "$@"; do
     mkdir -p "$NIDFARM/art/$i"
-    NIDART=$NIDFARM/art/$i nice -n 15 $PY -m tools.paired_launch boot $i >> "$LOGS/freja-boot-$i.log" 2>&1 \
-      || { say "run_not_started game $i did not open"; return 1; }
+    NIDART=$NIDFARM/art/$i nice -n 15 $PY -m tools.paired_launch boot $i >> "$LOGS/freja-boot-$i.log" 2>&1 &
+    pids+=("$!:$i"); sleep 5
   done
+  for i in "${pids[@]}"; do
+    wait "${i%%:*}" || { say "game ${i##*:} did not open"; failed=1; }
+  done
+  [ $failed = 0 ] || { say "run_not_started"; return 1; }
   for i in "$@"; do
     for t in 1 2 3; do
       NIDART=$NIDFARM/art/$i nice -n 15 $PY -m tools.paired_launch enter $i >> "$LOGS/freja-enter-$i.log" 2>&1 && break
