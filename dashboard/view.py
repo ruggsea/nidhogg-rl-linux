@@ -1,4 +1,5 @@
 """Results view and shared controls. Only allow-listed run names reach HTML."""
+from datetime import datetime, timezone
 from statistics import fmean
 import charts
 from runs import OPTIONS, EARLIER
@@ -23,24 +24,38 @@ def select(rows, selected, route):
       <nav aria-label="Choose a run"><a href="{route}">All</a>{groups}</nav></details>'''
 
 
-def lead(rows, selected=False):
-    r = next((row for row in rows if row.n >= 20), None)
-    if not r and selected and rows and rows[0].n:
-        r = rows[0]
-    if not r:
+def match_line(r, selected, status=''):
+    marks = ''.join(f'<i class="{outcome}" title="Match {i}: {outcome}"></i>'
+                    for i,outcome in enumerate(r.outcomes,1))
+    chosen = ' chosen' if str(r.version) == selected else ''
+    return f'''<div class="match-line{chosen}" data-strip="{r.version}">
+      <div class="line-label"><b>{r.name}</b>
+      <span>{r.n} matches · {r.wins} W / {r.losses} L / {r.timeouts} T</span></div>{status}
+      <div class="strip" aria-hidden="true">{marks}</div></div>'''
+
+
+def key():
+    return '''<div class="legend"><span class="win">Win</span><span class="loss">Loss</span>
+      <span class="timeout">Timeout</span><small>100 matches per row</small></div>'''
+
+
+def lead(rows, selected=''):
+    paired = [r for r in rows if r.baseline]
+    chosen = next((r for r in rows if str(r.version)==selected), None)
+    if chosen and not chosen.baseline:
+        paired.append(chosen)
+    if not paired:
+        paired = [r for r in rows if r.n>=20][:1]
+    if not paired:
         return '<div class="intro"><h1>Waiting for more matches.</h1></div>'
-    recent = r.outcomes[-100:]
-    wins, losses, timeouts = (recent.count(k) for k in ('win', 'loss', 'timeout'))
-    title = 'Most matches time out.' if timeouts * 2 > len(recent) else 'How often does the agent win?'
-    if r.n < 20:
+    sample = [chosen] if chosen else paired
+    total = sum(r.n for r in sample)
+    title = 'Most matches time out.' if sum(r.timeouts for r in sample)*2 > total else 'How often does the agent win?'
+    if total < 20:
         title = 'Opening matches'
-    strip = ''.join(f'<i class="{o}" title="{o}"></i>' for o in recent)
-    label = 'Last ' if r.n > len(recent) else ''
-    return f'''<div class="intro"><h1>{title}</h1><p>These are separate training runs, not a test against a fixed opponent.</p>
-      <div class="meta"><b>{r.label}</b> {label}{len(recent)} matches &middot; start {r.seed}</div>
-      <div class="strip" aria-hidden="true">{strip}</div>
-      <div class="legend"><span class="win">{wins} win{'s' if wins != 1 else ''}</span>
-      <span class="loss">{losses} loss{'es' if losses != 1 else ''}</span><span class="timeout">{timeouts} timeout{'s' if timeouts != 1 else ''}</span></div></div>'''
+    strips = ''.join(match_line(r, selected) for r in paired)
+    return f'''<div class="intro"><h1>{title}</h1><p>These are separate training runs, not a test against a fixed opponent.</p></div>
+      <div class="sequence">{strips}{key()}</div>'''
 
 
 def results(rows, active, selected):
@@ -95,10 +110,16 @@ def history(rows, active, selected):
 
 
 def player(rows, active, enabled, hosted, control=''):
-    watch = '<button id="watch">Watch live</button>' if enabled and active and not hosted else ''
-    status = 'No game is running here.' if not active and not any(r.running for r in rows) else 'Training in progress.'
-    if hosted:
-        status += ' Recordings only.'
+    controls = ''
+    if enabled and not hosted:
+        for r in rows:
+            if not r.running:
+                continue
+            first, second = r.games
+            controls += f'''<div class="camera" data-name="{r.name}" data-clip-run="{r.version}">
+              <span>{r.name}</span><select aria-label="Game for {r.name}"><option value="{first}">Game {first}</option>
+              <option value="{second}">Game {second}</option></select>
+              <button class="watch" aria-label="Watch live: {r.name}">Watch live</button></div>'''
     live = '' if hosted else '<img id="live" alt="Live game" hidden width="320" height="200">'
     video_ext, image_ext = ('.mp4', '.png') if hosted else ('', '')
     media, groups = '', ''
@@ -110,7 +131,7 @@ def player(rows, active, enabled, hosted, control=''):
             key = f'{r.version}/{clip}'
             game, _, match = str(clip).rpartition('-')
             prefix = f'Game {game} · ' if game else ''
-            caption = f'{r.name} · {prefix}Match {match} · {result}'
+            caption = f'{r.name} · {prefix}Match {match} · recorded · {result}'
             sel = 'false' if media else 'true'
             if not media:
                 media = f'''<video controls playsinline preload="none" width="320" height="200" aria-label="Game recording"
@@ -119,22 +140,46 @@ def player(rows, active, enabled, hosted, control=''):
               <img alt="" loading="lazy" src="/poster/{key}{image_ext}" width="320" height="200">
               <span>Match {match}</span><small>{prefix}{result}</small></button>'''
         groups += f'<h3>{r.name}</h3><div class="playlist">{buttons}</div>'
-    return f'''<section class="player"><div class="heading"><h2 id="mode">Recordings</h2>{watch}</div>{control}
+    return f'''<section class="player"><div class="livebox">
+      <h2 id="mode">{'Live &amp; recorded' if controls else 'Recordings'}</h2>
       <div id="saved">{media or '<p>No recordings for this selection yet.</p>'}</div>{live}
-      <p id="notice" role="status">{status}</p><div class="groups">{groups}</div></section>'''
+      <p id="notice" role="status" hidden></p><div class="cameras">{controls}</div></div>{control}
+      <div class="groups">{groups}</div></section>'''
+
+
+def training_status(rows):
+    paired = [r for r in rows if r.baseline]
+    if not paired:
+        return 'Training stopped'
+    running = sum(r.running for r in paired)
+    last = max((r.saved for r in paired if r.n), default=None)
+    if not last:
+        return 'Waiting for the first match'
+    age = max(0, int((datetime.now(timezone.utc)-last).total_seconds()))
+    stalled = sum(bool(r.n and not r.running) for r in paired)
+    message = f'{running} run{"s" if running != 1 else ""} training'
+    if stalled:
+        message += f' · {stalled} stalled'
+    return f'{message} · last match {age} s ago'
 
 
 def guide(rows, strip=True):
     rewards = ''
+    seen = set()
     for r in rows:
-        if not r.reward:
+        if not r.reward or (r.baseline or r.label, r.reward) in seen:
             continue
+        seen.add((r.baseline or r.label, r.reward))
         win, loss, timeout, kill, death = r.reward
-        rewards += (f'<p class="reward"><b>{r.name}</b><br>{win:+g} for a win, {loss:+g} for a loss and {timeout:+g} for a timeout. '
-                    f'Each kill adds {kill:g}; each death {death:g}.</p>')
+        rewards += (f'<tr class="reward"><th scope="row">{r.label}</th><td>{win:+g}</td>'
+                    f'<td>{loss:+g}</td><td>{timeout:+g}</td><td>{kill:+g}</td><td>{death:g}</td></tr>')
+    if rewards:
+        rewards = f'''<div class="table-scroll" tabindex="0"><table class="rewards">
+          <thead><tr><th>Scoring rule</th><th>Win</th><th>Loss</th><th>Timeout</th><th>Kill</th><th>Death</th></tr></thead>
+          <tbody>{rewards}</tbody></table></div>'''
     return f'''<section class="guide"><h2>What you are watching</h2>
-      <p>The agent faces a scripted bot or an earlier model. To win, it has to fight its way to the far end of the arena and finish the match.</p>
-      <p>{'Each mark is one match, oldest first. ' if strip else ''}A fighter with GO can enter the next room. Return is the sum of rewards in a match. The agent earns some of that reward by moving toward the goal.</p>
+      <p>The agent fights a scripted bot or an earlier model. With GO it can enter the next room. To win, it has to get past the other fighter and reach the far end of the arena.</p>
+      <p>Each mark stands for one match, oldest first. Return is the total reward for that match. Moving toward the goal also earns a small reward.</p>
       {rewards or '<p>Reward settings unavailable for these records.</p>'}</section>'''
 
 
@@ -152,9 +197,7 @@ def shell(body, status, b=False):
 
 def page(rows, active, enabled, hosted=False, selected='', catalog=None):
     control = select(catalog or rows, selected, '/')
-    status = 'Training stopped' if not active else f'Training v{active}'
-    if any(r.running for r in rows):
-        status = 'Training in progress'
-    left = lead(rows, bool(selected)) + charts.plots(rows) + history(rows, active, selected)
+    status = training_status(rows)
+    left = lead(catalog or rows, selected) + charts.plots(catalog or rows, selected) + history(catalog or rows, active, selected)
     right = player(rows, active, enabled, hosted, control)
     return shell(f'<div class="results">{left}</div><div class="film">{right}{guide(rows)}</div>', status)

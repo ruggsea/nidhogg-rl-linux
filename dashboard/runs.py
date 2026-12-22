@@ -39,7 +39,11 @@ class Run:
     target: int
     saved: datetime
     limit: float
-    running: bool = False
+    games: tuple = ()
+
+    @property
+    def running(self):
+        return bool(self.games and self.n and freshness(self.saved) == 'Running')
 
     @property
     def baseline(self):
@@ -83,30 +87,11 @@ def order(version):
     return 1, -float('10.5' if version == '11_try1' else version)
 
 
-def active(root, proc_root=Path('/proc')):
-    # Only the single game attached to this viewer has a known display.
-    if not root.is_dir():
-        return None
-    for version, path in folders(root):
-        if version != 11:
-            continue
-        try:
-            event = json.loads((path / 'resume.jsonl').read_bytes().splitlines()[-1])
-            proc = proc_root / str(int(event['pid']))
-            if event['validation'] != 'ok' or proc.stat().st_uid != os.getuid():
-                continue
-            args = (proc / 'cmdline').read_text().split('\0')
-            target = args[args.index('--out') + 1]
-            if '-m' in args:
-                i = args.index('-m') + 1
-                trainer = args[i] == 'tools.v11_watch' or args[i:i+2] == ['league.train', 'run']
-            else:
-                trainer = 'run' in args and args[args.index('run')-1].endswith('league/train.py')
-            if trainer and (proc / 'cwd' / target).resolve() == path.resolve():
-                return version
-        except (OSError, KeyError, IndexError, ValueError):
-            continue
-    return None
+def freshness(saved, now=None):
+    age = ((now or datetime.now(timezone.utc)) - saved).total_seconds()
+    if age < -5:
+        return 'Unknown'
+    return 'Running' if age < 300 else 'Stalled'
 
 
 def require(ok):
@@ -204,6 +189,14 @@ def read_matches(src, state, cfg):
     return matches
 
 
+@lru_cache(maxsize=2048)
+def valid_video(path, signature, digest):
+    if not digest:
+        return False
+    with path.open('rb') as src:
+        return hashlib.sha256(src.read()).hexdigest() == digest
+
+
 def parallel_clips(path, data):
     clips = {}
     for key, row in data.items():
@@ -214,26 +207,12 @@ def parallel_clips(path, data):
         if any(f.is_symlink() for f in (movie, meta, movie.parent, movie.parent.parent)):
             continue
         info = json.loads(meta.read_bytes())
+        if not valid_video(movie, stamp(movie), info.get('video_sha256')):
+            continue
         if all(info.get(k) == row[k] for k in ('option','random_start','game_instance','match_number','outcome')):
             if info.get('window_name','').startswith('Nidhogg') and info.get('crop_box',[])[2:] == [320,200]:
                 clips[key] = row['outcome']
     return clips
-
-
-def paired_running(path):
-    try:
-        event = json.loads((path / 'resume.jsonl').read_bytes().splitlines()[-1])
-        proc = Path('/proc') / str(int(event['pid']))
-        if proc.stat().st_uid != os.getuid() or event['validation'] != 'ok':
-            return False
-        args = (proc / 'cmdline').read_text().split('\0')
-        if '--out' in args:
-            return (proc / 'cwd' / args[args.index('--out')+1]).resolve() == path.resolve()
-        if '--option' in args and '--start' in args:
-            return path.name == args[args.index('--option')+1] + '-s' + args[args.index('--start')+1]
-    except (OSError, KeyError, ValueError, IndexError):
-        pass
-    return False
 
 
 @lru_cache(maxsize=24)
@@ -269,13 +248,19 @@ def parallel_data(path, signature):
         require(np.isfinite(row['return']) and all(type(row[k]) is int and row[k]>=0 for k in ('kills','deaths')))
         data[key] = {k: row[k] for k in ('option','random_start','game_instance','match_number','outcome','kills','deaths','return')}
         data[key]['room_transitions'] = row.get('room_transitions')
+        data[key]['finished_at'] = row.get('finished_at')
     require(len(data) == state['valid_n'])
     return cfg, state, data, len(lines)-len(data)
 
 
 def parallel_run(path, signature):
     cfg, state, data, aborted = parallel_data(path, signature)
-    end = state.get('finished_at') or state.get('started_at')
+    end = data[next(reversed(data))]['finished_at'] if data else state.get('started_at')
+    games = tuple(cfg['instances'])
+    first = (0 if cfg['option'] == 'base-death-cost' else 4) + 2 * cfg['random_start']
+    require(games == (first, first + 1))
+    if data and not end:
+        games = ()
     saved = (datetime.fromisoformat(end.replace('Z', '+00:00')).astimezone(timezone.utc) if end
              else datetime.fromtimestamp((path/'runner_state.json').stat().st_mtime, timezone.utc))
     scores = tuple(float(cfg['terminal'][k]) for k in ('win','loss','timeout')) + (float(cfg['r_kill']),float(cfg['r_death']))
@@ -295,7 +280,7 @@ def parallel_run(path, signature):
                *(outcomes.count(k) for k in ('win','loss','timeout')),
                sum(rooms) if None not in rooms else None, *go_stats,parallel_clips(path,data),outcomes,scores,False,tuple(movement_rows),
                cfg['random_start'],path,tuple(r['return'] for r in data.values()),sum(r['kills'] for r in data.values()),
-               sum(r['deaths'] for r in data.values()),cfg.get('matches_target'),saved,cfg.get('T_max'),paired_running(path))
+               sum(r['deaths'] for r in data.values()),cfg.get('matches_target'),saved,cfg.get('T_max'),games)
 
 
 def read(root):

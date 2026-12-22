@@ -46,15 +46,11 @@ class View(unittest.TestCase):
     def save(self, name, obj):
         (self.run / name).write_text(json.dumps(obj) + '\n')
 
-    def test_live_requires_trainer_and_same_destination(self):
-        proc = self.root / 'proc' / '99'
-        proc.mkdir(parents=True)
-        self.save('resume.jsonl', dict(pid=99, validation='ok'))
-        args = ['python', '-u', '-m', 'league.train', 'run', '--out', str(self.run)]
-        for command, expected in [(args, 11), (args[:3]+['tools.v11_watch']+args[5:], 11),
-                                  (args[:-1]+['wrong'], None), (['python','other.py'], None)]:
-            (proc / 'cmdline').write_text('\0'.join(command))
-            self.assertEqual(runs.active(self.root, proc.parent), expected)
+    def test_freshness_boundary(self):
+        from datetime import datetime, timezone, timedelta
+        now = datetime.now(timezone.utc)
+        for age, expected in ((299, 'Running'), (300, 'Stalled'), (600, 'Stalled'), (-999, 'Unknown')):
+            self.assertEqual(runs.freshness(now-timedelta(seconds=age), now), expected)
 
     def test_zero_matches(self):
         self.save('runner_state.json', dict(self.state, global_match=0, valid_n=0, transitions=[]))
@@ -77,7 +73,7 @@ class View(unittest.TestCase):
     def test_hosted_page_has_only_recordings(self):
         import view
         html = view.page(runs.read(self.root), 11, False, hosted=True)
-        self.assertIn('Training v11', html)
+        self.assertIn('Training stopped', html)
         self.assertIn('What you are watching', html)
         self.assertIn('/clip/11/1.mp4', html)
         for private in ('Watch live', 'id="live"', '/frame', '127.0.0.1', 'ssh'):
@@ -93,38 +89,16 @@ class View(unittest.TestCase):
             html = view.page([short, previous], None, False)
             self.assertIn('stopped after 2 matches (crash)', html)
             self.assertIn('These are separate training runs, not a test against a fixed opponent.', html)
-            self.assertIn('v10</b>', html.split('class="strip"')[0])
-            self.assertEqual(html.count('<i class="timeout"'), min(n,100))
+            self.assertIn('Earlier run v10 · start 0', html.split('class="strip"')[0])
+            self.assertEqual(html.count('<i class="timeout"'), n)
         self.assertNotIn('(crash)', view.page([short], 11, False))
 
-    def test_monitor_on_same_server(self):
+    def test_no_live_for_archived_games(self):
         self.start(True)
-        with patch('runs.active', return_value=11):
-            html = self.get('/b', 200)
-            self.assertIn(b'Watch live', html)
-            self.assertIn(b'Stale', html)
-            self.assertIn(b'/clip/11/1', html)
-            self.assertNotIn(b'Last result', self.get('/', 200))
+        html = self.get('/b', 200)
+        self.assertNotIn(b'Watch live', html)
+        self.assertIn(b'/clip/11/1', html)
         self.get('/b.css', 200)
-
-    def test_status_changes_without_replacing_results(self):
-        import monitor
-        from datetime import datetime, timezone
-        row, = runs.read(self.root)
-        now = datetime(2026, 12, 20, 1, 47, tzinfo=timezone.utc)
-        self.assertIn('Running', monitor.state_of(self.root, 11, row, 11, now))
-        self.assertIn('Unknown', monitor.state_of(self.root, 11, row, None, now))
-        report = dict(commit_seq=1, config_hash='abc', valid_training_matches=1)
-        self.save('s3_summary.json', report)
-        self.assertIn('Stopped', monitor.state_of(self.root, 11, row, None, now))
-        self.save('s3_summary.json', dict(report, error={'type':'ResetError'}))
-        crashed, = runs.read(self.root)
-        self.assertIn('Crashed', monitor.state_of(self.root, 11, crashed, None, now))
-        self.assertIn('Running', monitor.state_of(self.root, 11, crashed, 11, now))
-        html = monitor.page(self.root, [row], 11, True, now=now)
-        self.assertIn('50.0%', html)
-        self.assertIn('100.0%', html)
-        self.assertIn('Whole runs', html)
 
     def test_rewards_change_on_restart_before_first_match(self):
         self.start()
@@ -140,14 +114,30 @@ class View(unittest.TestCase):
             self.save('run_config.json', cfg)
             for path in ('/', '/b'):
                 html = self.get(path, 200).decode()
-                self.assertIn(f'+10 for a win, {loss} for a loss and -1 for a timeout', html)
-                self.assertIn('Each kill adds 0.1', html)
+                self.assertIn(f'<td>+10</td><td>{loss}</td><td>-1</td>', html)
+                self.assertIn('<td>+0.1</td><td>-0.1</td>', html)
+
+    def test_full_strips_keep_other_runs_and_wrap_at_100(self):
+        import view, monitor, re
+        from dataclasses import replace
+        row, = runs.read(self.root)
+        rows = [replace(row, version=f'{opt}-s{start}', seed=start, n=n, wins=1,
+                        timeouts=n-1, outcomes=('win',)+('timeout',)*(n-1), returns=(0.,)*n)
+                for (opt,start),n in zip(((o,s) for o in runs.OPTIONS for s in (0,1)), (10,100,380,1000))]
+        for page in [view.page([rows[2]],None,False,selected=rows[2].version,catalog=rows),
+                     monitor.page(self.root,[rows[2]],None,False,selected=rows[2].version,catalog=rows)]:
+            strips = re.findall(r'data-strip="(.*?)".*?class="strip"[^>]*>(.*?)</div>', page, re.S)
+            self.assertEqual([k for k,_ in strips], [r.version for r in rows])
+            self.assertEqual([marks.count('<i ') for _,marks in strips], [10,100,380,1000])
+            self.assertEqual(page.count('class="match-line chosen"'),1)
+            self.assertEqual(page.count('class="reward"'),0)
 
     def test_fixed_rolling_windows(self):
         import charts
-        self.assertEqual(charts.rolling(range(49), 50), [])
-        self.assertEqual(charts.rolling(range(51), 50), [24.5, 25.5])
-        self.assertEqual(charts.rolling([1]+[0]*100, 100, 100), [1, 0])
+        self.assertEqual(charts.rolling(range(9), 50), [])
+        self.assertEqual(charts.rolling(range(11), 50), [4.5, 5])
+        self.assertEqual(charts.rolling(range(51), 50)[-2:], [24.5, 25.5])
+        self.assertEqual(charts.rolling([1]+[0]*100, 100, 100)[-2:], [1, 0])
 
     def test_options_have_separate_lines_and_shared_scales(self):
         import charts
@@ -156,7 +146,7 @@ class View(unittest.TestCase):
         rows = [replace(row, version=f'{opt}-s{seed}', seed=seed, n=101, outcomes=('timeout',)*101,
                         returns=tuple((idx%7 - 3) * .1 for idx in range(101)))
                 for opt in runs.OPTIONS for seed in range(2)]
-        html = charts.plots(rows)
+        html = charts.plots(rows, paired=True)
         for r in rows:
             self.assertEqual(html.count(f'data-series="{r.version}"'), 2)
         self.assertEqual(html.count('<figure>'), 2)
@@ -171,7 +161,7 @@ class View(unittest.TestCase):
         cfg.update(seed=1, random_start=1, option='base-death-free', run_name='Baseline: death free', instances=[6,7],
                    r_kill=.05, r_death=0, terminal=dict(win=1, loss=-1, timeout=-1))
         data = dict(run_name=cfg['run_name'], option=cfg['option'], random_start=1, game_instance=6,
-                    outcome='win', match_number=1, kills=2, deaths=1, **{'return': .08})
+                    outcome='win', match_number=1, kills=2, deaths=1, finished_at='2026-12-20T01:46:04Z', **{'return': .08})
         raw = (json.dumps(data)+'\n').encode()
         (dest/'matches.jsonl').write_bytes(raw+raw+b'{')
         state = dict(self.state, transitions=[], offsets={'matches.jsonl': {'bytes':len(raw),'lines':1}})
@@ -187,7 +177,7 @@ class View(unittest.TestCase):
             self.assertIn('start 1', page)
             self.assertNotIn('/clip/11/1', page)
             self.assertIn('No recordings', page)
-            self.assertIn('death 0', page)
+            self.assertIn('<td>+0.05</td><td>0</td>', page)
             self.get(path+'?run=../../', 404)
         row = runs.read(self.root)[0]
         self.assertEqual((row.n, row.returns, row.kills, row.deaths), (1, (.08,), 2, 1))
@@ -195,7 +185,7 @@ class View(unittest.TestCase):
         folder.mkdir(parents=True)
         (folder/'000001.mp4').write_bytes(b'clip')
         meta = folder/'000001.json'
-        data.update(crop_box=[0,0,320,200], window_name='Nidhogg')
+        data.update(crop_box=[0,0,320,200], window_name='Nidhogg', video_sha256=hashlib.sha256(b'clip').hexdigest())
         meta.write_text(json.dumps(dict(data, game_instance=7)))
         self.assertEqual(runs.read(self.root)[0].clips, {})
         meta.write_text(json.dumps(data))
@@ -210,7 +200,7 @@ class View(unittest.TestCase):
         row, = runs.read(self.root)
         self.assertEqual((row.n, row.rooms, row.wins, row.moves, row.go, row.keys), (1, 3, 1, 1, 2, 2))
         self.assertEqual(row.clips, {1: 'win'})
-        self.assertIsNone(runs.active(self.root))
+        self.assertFalse(row.running)
 
     def test_wrong_report_and_corrupt_transition(self):
         self.save('s3_summary.json', dict(config_hash='abc', commit_seq=1, valid_training_matches=4))
@@ -245,7 +235,7 @@ class View(unittest.TestCase):
 
     def test_off_means_off_and_seeking(self):
         self.start()
-        with patch('server.capture', side_effect=AssertionError), patch('runs.active', return_value=11):
+        with patch('server.capture', side_effect=AssertionError):
             page = self.get('/', 200)
             self.assertIn(b'Match 1', page)
             self.assertNotIn(b'Watch live', page)
@@ -264,12 +254,17 @@ class View(unittest.TestCase):
 
     def test_capture_is_pull_only(self):
         self.start(True)
-        with patch('server.capture', return_value=b'jpeg') as capture, patch('runs.active', return_value=11) as active:
+        from datetime import datetime, timezone, timedelta
+        from dataclasses import replace
+        row, = runs.read(self.root)
+        new = replace(row, version='base-death-free-s1', seed=1, games=(6,7), saved=datetime.now(timezone.utc))
+        with patch('server.capture', return_value=b'jpeg') as capture, patch('runs.read', return_value=[new]):
             self.assertIn(b'Watch live', self.get('/', 200))
             self.get('/frame', 404)
+            self.get('/frame', 404, **{'X-Viewer':'5'})
             capture.assert_not_called()
-            self.assertEqual(self.get('/frame', 200, **{'X-Viewer':'1'}), b'jpeg')
-            self.get('/frame', 429, **{'X-Viewer':'1'})
-            active.return_value = None
-            self.get('/frame', 404, **{'X-Viewer':'1'})
-            capture.assert_called_once()
+            self.assertEqual(self.get('/frame', 200, **{'X-Viewer':'6'}), b'jpeg')
+            self.get('/frame', 429, **{'X-Viewer':'7'})
+            new.saved -= timedelta(minutes=5)
+            self.get('/frame', 404, **{'X-Viewer':'6'})
+            capture.assert_called_once_with(6)

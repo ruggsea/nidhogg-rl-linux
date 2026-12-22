@@ -1,7 +1,19 @@
 const $ = selector => document.querySelector(selector);
 const screenImage = $('#live');
-let viewer, url, refreshing;
-
+let viewer, url, refreshing, selectedCamera;
+function notice(text) {
+  $('#notice').hidden = !text;
+  $('#notice').textContent = text;
+}
+function recording(button, play) {
+  const video = $('video');
+  if (!video || !button) return;
+  for (const b of document.querySelectorAll('[data-clip]')) b.setAttribute('aria-pressed', b === button);
+  video.poster = '/poster/' + button.dataset.clip;
+  video.src = '/clip/' + button.dataset.clip;
+  $('#caption').textContent = button.getAttribute('aria-label');
+  if (play) video.play().catch(() => notice('Cannot play this recording.'));
+}
 function stop(message) {
   viewer?.abort();
   viewer = null;
@@ -10,24 +22,36 @@ function stop(message) {
   if (url) URL.revokeObjectURL(url);
   url = null;
   $('#saved').hidden = false;
-  $('#mode').textContent = 'Recordings';
-  if ($('#watch')) $('#watch').textContent = 'Watch live';
-  if (message) $('#notice').textContent = message;
+  if (selectedCamera) {
+    const button = selectedCamera.querySelector('button');
+    button.textContent = 'Watch live';
+    button.removeAttribute('aria-pressed');
+    button.setAttribute('aria-label', 'Watch live: ' + selectedCamera.dataset.name);
+    const saved = $('[data-clip^="' + selectedCamera.dataset.clipRun + '/"]');
+    if (saved) recording(saved, false);
+    selectedCamera = null;
+  }
+  notice(message);
 }
 
-// No background encoder. One outstanding request, only while this tab is visible.
-async function watch() {
-  if (viewer) return stop('Live viewing stopped.');
+async function watch(camera, change=false) {
+  if (viewer && camera === selectedCamera && !change) return stop('');
+  if (viewer) stop('');
   if (document.hidden) return;
   $('video')?.pause();
   const session = viewer = new AbortController();
-  $('#watch').textContent = 'Stop live';
-  $('#notice').textContent = 'Connecting to the game...';
+  selectedCamera = camera;
+  const game = camera.querySelector('select').value;
+  const button = camera.querySelector('button');
+  button.textContent = 'Stop live';
+  button.setAttribute('aria-label', 'Stop live: ' + camera.dataset.name);
+  button.setAttribute('aria-pressed','true');
+  notice('Connecting to the game...');
   const until = performance.now() + 180000;
   try {
     while (viewer === session && !document.hidden && performance.now() < until) {
       const next = performance.now() + 165;
-      const response = await fetch('/frame', {headers: {'X-Viewer':'1'}, signal: session.signal});
+      const response = await fetch('/frame', {headers: {'X-Viewer':game}, signal: session.signal});
       if (response.ok) {
         const image = await response.blob();
         if (viewer !== session || document.hidden) return;
@@ -35,8 +59,9 @@ async function watch() {
         url = screenImage.src = URL.createObjectURL(image);
         screenImage.hidden = false;
         $('#saved').hidden = true;
-        $('#mode').textContent = 'Live game';
-        $('#notice').textContent = 'Live viewing stops when you leave this tab.';
+        const match = response.headers.get('X-Match');
+        const label = camera.dataset.name + ' · Game ' + game + ' · ' + (match ? 'Match ' + match : 'Match not confirmed') + ' · live';
+        if ($('#notice').textContent !== label) notice(label);
       } else if (response.status !== 429) throw Error();
       await new Promise(resolve => setTimeout(resolve, Math.max(10, next - performance.now())));
     }
@@ -47,7 +72,7 @@ async function watch() {
 }
 
 function hide() {
-  if (viewer) stop('Live viewing stopped.');
+  if (viewer) stop('');
   $('video')?.pause();
 }
 window.addEventListener('pagehide', hide);
@@ -56,16 +81,15 @@ document.addEventListener('visibilitychange', () => document.hidden ? hide() : r
 document.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.id === 'watch') return watch();
+  if (button.matches('.watch')) return watch(button.closest('.camera'));
   if (!button.dataset.clip) return;
-  if (viewer) stop('Live viewing stopped.');
-  const clip = button.dataset.clip;
-  const video = $('video');
-  for (const b of document.querySelectorAll('[data-clip]')) b.setAttribute('aria-pressed', b === button);
-  video.poster = '/poster/' + clip;
-  video.src = '/clip/' + clip;
-  $('#caption').textContent = button.getAttribute('aria-label');
-  video.play().catch(() => { $('#notice').textContent = 'Cannot play this recording.'; });
+  if (viewer) stop('');
+  notice('');
+  recording(button, true);
+});
+document.addEventListener('change', event => {
+  const camera = event.target.closest('.camera');
+  if (camera && camera === selectedCamera) watch(camera, true);
 });
 
 async function refresh() {
@@ -79,10 +103,10 @@ async function refresh() {
     $('#refresh').hidden = true;
     if (document.hidden) return;
     if (!$('video') && next.querySelector('video') && !viewer) location.reload();
-    for (const selector of ['header b','h1','.activity','.intro','.trends','.ledger','.filter','.history','.guide','.heading','.groups','#notice']) {
+    for (const selector of ['header b','h1','.activity','.intro','.sequence','.trends','.ledger','.filter','.history','.guide','.cameras','.groups']) {
       const old = $(selector), fresh = next.querySelector(selector);
       if (!old || !fresh || old.contains(document.activeElement) || old.closest('details[open]') || old.querySelector('details[open]')) continue;
-      if (viewer && ['.heading','#notice'].includes(selector)) continue;
+      if (viewer && selector === '.cameras') continue;
       if (selector === '.groups' && $('video')) {
         for (const b of fresh.querySelectorAll('button')) b.setAttribute('aria-pressed', $('video').src.endsWith('/' + b.dataset.clip));
       }

@@ -23,10 +23,12 @@ ASSETS = {'b.css': 'text/css', 'view.css': 'text/css', 'view.js': 'text/javascri
           'Silkscreen-Regular.ttf': 'font/ttf', 'publicsans-latin.woff2': 'font/woff2'}
 
 
-def capture():
+def capture(game):
     from Xlib import X, display
     from PIL import Image
-    d = display.Display(os.environ.get('NID_VIEW_DISPLAY', ':88'))
+    if game not in range(8):
+        raise ValueError('invalid game')
+    d = display.Display(f':{88 + game}')
     try:
         for w in d.screen().root.query_tree().children:
             if not (w.get_wm_name() or '').startswith('Nidhogg') or w.get_wm_class() != ('steam_app_94400',) * 2:
@@ -47,7 +49,7 @@ def capture():
 def poster(path, stamp):
     return subprocess.check_output([
         os.environ.get('NID_FFMPEG', str(Path.home() / 'nf-p/nidroot/wrap-bin/ffmpeg')), '-v', 'error', '-nostdin',
-        '-threads', '1', '-filter_threads', '1', '-ss', '22.5', '-i', str(path),
+        '-threads', '1', '-filter_threads', '1', '-ss', '6', '-i', str(path),
         '-frames:v', '1', '-threads', '1', '-f', 'image2pipe', '-vcodec', 'png', '-'], timeout=5)
 
 
@@ -63,6 +65,17 @@ def byte_range(header, size):
     if start >= end:
         raise ValueError
     return start, end
+
+
+def live_number(folder, game):
+    # The trainer opens a position log per match. Never predict the next number.
+    directory = folder / f'game-{game}' / 'positions'
+    latest = max(directory.glob('m*.jsonl'), key=lambda p:p.stat().st_mtime, default=None)
+    if latest and time.time() - latest.stat().st_mtime < 4:
+        found = re.fullmatch(r'm([0-9]+)(?:-[0-9]+)?[.]jsonl', latest.name)
+        if found:
+            return str(int(found[1]))
+    return ''
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -114,8 +127,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def frame(self):
         s = self.server
-        if (not s.live or self.command != 'GET' or self.headers.get('X-Viewer') != '1'
-                or runs.active(s.root) is None):
+        camera = self.headers.get('X-Viewer')
+        row = s.cameras.get(camera)
+        if not s.live or self.command != 'GET' or not row or not row.running:
             return self.send(404)
         if not s.camera.acquire(False):
             return self.send(429)
@@ -123,12 +137,14 @@ class Handler(BaseHTTPRequestHandler):
             if time.monotonic() < s.next_frame:
                 return self.send(429)
             s.next_frame = time.monotonic() + 0.125
-            data = capture()
+            game = int(camera)
+            data = capture(game)
+            match = live_number(row.folder, game)
         except Exception:  # Xlib also raises protocol errors on window changes.
             return self.send(503)
         finally:
             s.camera.release()
-        self.send(200, data, 'image/jpeg')
+        self.send(200, data, 'image/jpeg', **{'X-Match': match})
 
     def do_GET(self):
         s = self.server
@@ -152,9 +168,8 @@ class Handler(BaseHTTPRequestHandler):
                 rows = [r for r in catalog if str(r.version) == selected] if selected else catalog
                 if query and (not selected or not rows):
                     return self.send(404)
-                active = runs.active(s.root)
-                if selected and str(active) != selected:
-                    active = None
+                s.cameras = {str(game):r for r in catalog if r.running for game in r.games}
+                active = None
                 if route == '/b':
                     import monitor
                     html = monitor.page(s.root, rows, active, s.live, selected=selected, catalog=catalog)
@@ -183,7 +198,7 @@ def make(root, port, live=False):
     app = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     app.root, app.live = root, live
     app.read_lock, app.camera = threading.Lock(), threading.Lock()
-    app.movies = {}
+    app.movies, app.cameras = {}, {}
     app.next_frame = 0
     return app
 

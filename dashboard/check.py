@@ -12,9 +12,9 @@ import numpy as np
 import runs
 
 
-def records(folder):
+def records(folder, states):
     cfg = json.loads((folder/'run_config.json').read_bytes())
-    state = json.loads((folder/'runner_state.json').read_bytes())
+    state = json.loads(states[folder] if states else (folder/'runner_state.json').read_bytes())
     offset = state['offsets']['matches.jsonl']
     limit = offset['bytes'] if isinstance(offset, dict) else offset
     raw = []
@@ -67,17 +67,16 @@ def check_plots(html, groups):
     for group in groups:
         if not group:
             continue
-        xmax = max(100, max(len(data[0]) for data in group.values()))
-        means = {k:[fsum(v[i-50:i])/50 for i in range(50,len(v)+1)] for k,(_,v) in group.items()}
+        xmax = max(len(data[0]) for data in group.values())
+        means = {k:[fsum(v[max(0,i-50):i])/min(50,i) for i in range(10,len(v)+1)] for k,(_,v) in group.items()}
         ys = [0]+[y for seq in means.values() for y in seq]
         low, high = floor(min(ys)*2)/2, ceil(max(ys)*2)/2
         for key,(out,_) in group.items():
             if means[key]:
-                expected[key,50] = [((i/xmax)*363+43,143-121*(v-low)/(high-low or 1))
-                                    for i,v in enumerate(means[key],50)]
-            if len(out)>=100:
-                expected[key,100] = [((i/xmax)*363+43,243-.57*out[i-100:i].count('timeout'))
-                                     for i in range(100,len(out)+1)]
+                expected[key,50] = [((i/xmax)*363+43,266-242*(v-low)/(high-low or 1))
+                                    for i,v in enumerate(means[key],10)]
+                expected[key,100] = [((i/xmax)*363+43,417-108*out[max(i-100,0):i].count('timeout')/min(100,i))
+                                     for i in range(10,len(out)+1)]
     assert actual.keys()==expected.keys()
     for key, points in expected.items():
         coords = np.array([p.split(',') for p in actual[key].split()],float)
@@ -85,19 +84,19 @@ def check_plots(html, groups):
     return sum(map(len,expected.values()))
 
 
-def verify(html, root, history=None, hosted=False):
+def verify(html, root, history=None, hosted=False, states=None):
     dirs = {str(k):path for parent in (history,root) if parent for k,path in runs.folders(parent)
             if (path/'runner_state.json').exists()}
     tables = [values(row) for row in re.findall('<tr[^>]*>(.*?)</tr>',html,re.S)]
     old, new, clips = {}, {}, set()
     for k, d in dirs.items():
-        cfg,s,rows,aborted = records(d)
+        cfg,s,rows,aborted = records(d,states)
         base = k.startswith('base-')
         if cfg.get('terminal'):
             term = cfg['terminal']
             scores = [term['win'],term['loss'],term['timeout'],cfg['r_kill'],cfg.get('r_death',-cfg['r_kill'])]
-            texts = re.findall('<p class="reward">.*?<br>(.*?)</p>',html)
-            assert scores in [[float(x) for x in re.findall(r'[-+]?[0-9]+(?:[.][0-9]+)?',t)] for t in texts]
+            rows_of_scores = re.findall('<tr class="reward">(.*?)</tr>',html)
+            assert scores in [[float(x) for x in values(t)] for t in rows_of_scores]
         if not rows:
             continue
         (new if base else old)[k] = check_rows(tables,d,cfg,s,rows,aborted,base)
@@ -113,10 +112,12 @@ def verify(html, root, history=None, hosted=False):
                     assert all(meta[key]==row[key] for key in ('option','game_instance','random_start','match_number'))
                 clips.add(f'{k}/'+(game+'-' if base else '')+str(gm))
     assert set(re.findall('data-clip="(.*?)"',html)) == clips
-    if 'class="intro"' in html:
-        eligible = [r for key in sorted(dirs,key=runs.order) if (r:=(old|new).get(key)) and len(r[0])>=20]
-        strip = eligible[0][0][-100:] if eligible else []
-        assert re.findall('<i class="([a-z]+)"',html) == strip
+    strips = re.findall(r'data-strip="(.*?)".*?class="strip"[^>]*>(.*?)</div>', html, re.S)
+    assert {k for k,_ in strips} == set(new)
+    for key, marks in strips:
+        assert re.findall('<i class="([a-z]+)"',marks) == new[key][0]
+        w,l,t = [new[key][0].count(x) for x in ('win','loss','timeout')]
+        assert f'{w+l+t} matches · {w} W / {l} L / {t} T' in html
     assert old or new
     points = check_plots(html,[old,new])
     print(f'{len(dirs)} runs, {len(clips)} clips, {points} plotted points agree')
@@ -126,6 +127,18 @@ if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Run without -O')
     port = int(os.environ.get('NID_VIEW_PORT',8793))
+    def snapshot():
+        return {d: (d/'runner_state.json').read_bytes() for src in (runs.HISTORY,runs.ROOT) if src
+                for _,d in runs.folders(src) if (d/'runner_state.json').exists()}
+
     for path in ('/', '/b'):
-        with urlopen(f'http://127.0.0.1:{port}'+path,timeout=30) as response:
-            verify(response.read().decode(), runs.ROOT, runs.HISTORY)
+        # Read exactly the bytes the page saw, even when a new pair arrives during verification.
+        for attempt in range(3):
+            before = snapshot()
+            with urlopen(f'http://127.0.0.1:{port}'+path,timeout=30) as response:
+                html = response.read().decode()
+            if before == snapshot():
+                verify(html, runs.ROOT, runs.HISTORY, states=before)
+                break
+        else:
+            raise SystemExit('Run changed during every page fetch. Check again.')

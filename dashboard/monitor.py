@@ -1,7 +1,7 @@
 """Operational comparison. A selected run never borrows results from another run."""
 from datetime import datetime, timezone
 from statistics import fmean
-import json
+import runs
 
 import charts
 import view
@@ -10,13 +10,13 @@ import view
 def state_of(root, version, current, active, now):
     if current is None:
         return 'Unknown', 'No results yet.'
-    if (current.running or active == version) and current.limit:
-        delay = (now - current.saved).total_seconds()
-        if delay < -5:
-            return 'Unknown', 'Check the clock on the training computer.'
-        if delay > 3 * current.limit:
-            return 'Stale', 'Ask the training engineer to check the reset or evaluation.'
-        return ('Running' if current.n else 'Starting'), 'Next: check the latest match.'
+    if current.baseline:
+        if not current.n or not current.games:
+            return 'Waiting', 'No match time yet.'
+        status = runs.freshness(current.saved, now)
+        if status == 'Stalled':
+            return status, 'Check for a delayed reset or evaluation.'
+        return status, ''
     if current.crashed:
         return 'Crashed', 'Ask the training engineer to check the last failure.'
     if (current.target and current.n >= current.target) or (current.folder / 's3_summary.json').is_file():
@@ -29,20 +29,18 @@ def state_of(root, version, current, active, now):
     return 'Unknown', 'The training engineer can confirm whether this run ended.'
 
 
-def activity(rows, active, now):
+def activity(rows, active, now, selected):
     lines = ''
     for r in rows:
         status, advice = state_of(r.folder.parent, r.version, r, active, now)
         last = r.outcomes[-1] if r.n else 'none yet'
-        warning = status in ('Unknown', 'Crashed', 'Stale')
-        goal = f' of {r.target:,}' if r.target else ''
+        warning = status in ('Unknown', 'Crashed', 'Stalled')
         stamp = 'Last result' if r.n else 'Started'
-        lines += f'''<article class="{'alert' if warning else 'quiet'}">
-        <div><h2>{r.name}</h2><strong>{status}</strong></div>
-        <div><b>{r.n:,}{goal} matches</b><br>{stamp}: {r.saved:%d %b %H:%M:%S} UTC</div>
-        <div><b>Last: {last}</b><br>{advice}</div></article>'''
-    return f'''<section class="activity">{lines or '<p>Waiting for results.</p>'}
-      <p class="hint">Checked {now:%H:%M:%S} UTC. If a match takes three times the usual time limit, check for a delayed reset.</p></section>'''
+        detail = f'''<div class="run-state {'alert' if warning else 'quiet'}">
+          <b>{status}</b> · {stamp}: {r.saved:%H:%M:%S} UTC · Last: {last} {advice}</div>'''
+        lines += view.match_line(r, selected, detail)
+    return f'''<section class="activity">{lines or '<p>Waiting for results.</p>'}{view.key()}
+      <p class="hint">Checked {now:%H:%M:%S} UTC. A run stalls after five minutes without a new match result.</p></section>'''
 
 
 def compare(rows):
@@ -65,11 +63,14 @@ def page(root, rows, active, enabled, now=None, selected='', catalog=None):
     now = now or datetime.now(timezone.utc)
     baseline = [r for r in rows if r.baseline]
     current = baseline or rows[:1]
-    title = 'Do higher rewards lead to fewer timeouts?'
+    strips = [r for r in (catalog or rows) if r.baseline]
+    if selected and not baseline:
+        strips.extend(current)
+    title = 'Does charging 0.05 per death help the agent win?'
     if not baseline:
         title = 'Earlier results' if selected else 'Waiting for baseline results'
     body = f'''<div class="mast"><h1>{title}</h1>{view.select(catalog or rows, selected, '/b')}</div>
-      {activity(current, active, now)}{charts.plots(rows)}{compare(current)}
+      {activity(strips or current, active, now, selected)}{charts.plots(rows, selected, paired=True)}{compare(current)}
       <details class="archive"><summary>All match counts</summary>{view.history(rows,active,selected)}</details>
       <div class="evidence">{view.player(rows,active,enabled,False)}{view.guide(rows,False)}</div>'''
-    return view.shell(body, 'Training in progress' if active or any(r.running for r in rows) else 'No active trainer detected', True)
+    return view.shell(body, view.training_status(rows), True)
