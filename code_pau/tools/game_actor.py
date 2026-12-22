@@ -126,14 +126,26 @@ def _close_stream(stream):
     stream.proc.stdout.close()
 
 
+def stress_settings(width):
+    if width not in (2, 4, 8, 16, 32, 64):
+        raise ValueError('invalid stress width')
+    return dict(baseline_runs.settings('base-death-cost', 0), kind='t1_stress', valid=False,
+                run_name=f'T1 stress {width}', instances=list(range(width)))
+
+
+def playable_seconds(rec):
+    return next((e['elapsed_s'] for e in rec['room_events'] if e['room'] in (26, 32)), rec['duration_s'])
+
+
 def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, training=True):
     """Return a match record and raw transitions. No replay or exploration in evaluation."""
-    if type(iid) is not int or iid not in range(17) or iid == 8 or type(episode_id) is not int or episode_id < 1:
+    stress = cfg.get('kind') == 't1_stress'
+    if type(iid) is not int or type(episode_id) is not int or episode_id < 1:
         raise ValueError('invalid game or match number')
     ids = cfg.get('instances')
     if not isinstance(ids, list) or any(type(i) is not int for i in ids):
         raise ValueError('invalid game assignment')
-    expected = baseline_runs.settings(cfg['option'], cfg['seed'], width=len(ids))
+    expected = stress_settings(len(ids)) if stress else baseline_runs.settings(cfg['option'], cfg['seed'], width=len(ids))
     if iid not in expected['instances'] or any(cfg[k] != v for k, v in expected.items()):
         raise ValueError('game does not belong to configured run')
     game = Path(out) / f'game-{iid}'
@@ -142,6 +154,7 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
     tags = dict(run_name=cfg['run_name'], option=cfg['option'], random_start=cfg['seed'],
                 game_instance=iid, match_number=episode_id)
     def attempt():
+        started = time.monotonic()
         if n._display_of(iid) != display:
             raise RuntimeError('wrong farm display')
         with ExitStack() as stack:
@@ -190,13 +203,28 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
             stack.callback(capture.finish)
             stack.callback(lambda: env.dispatcher.release_all() if n._proc_starttime(pid) == born else None)
             replay = agent.ReplayProxy(agent.ReplayBuffer(capacity=1500)) if training else None
+            overruns = ticks = 0
+            def timed_tick(start, deadline, dt, buffer):
+                nonlocal overruns, ticks
+                if v11_watch.cancel is not None and v11_watch.cancel.is_set():
+                    raise RuntimeError('T1 cancelled')
+                capture.tick(start, deadline, dt, buffer)
+                ticks += 1
+                overruns += int(time.monotonic() > deadline)
             rec = roll.run_match(env, session, env.dispatcher, episode_id, learner, opp,
                                  opp_policy=opp_policy, replay=replay, rng=random.Random(rng_seed),
-                                 train=training, eps=eps if training else 0., tick_fn=capture.tick,
+                                 train=training, eps=eps if training else 0., tick_fn=timed_tick if stress else capture.tick,
                                  r_kill=cfg['r_kill'], r_death=cfg['r_death'], terminal=cfg['terminal'],
                                  gamma=cfg['gamma'], pbrs=cfg['pbrs'])
         rec.update(tags, config_hash=cfg.get('config_hash'))
+        if stress:
+            seconds = playable_seconds(rec)
+            if not seconds > 0 or ticks != rec['steps'] or ticks / seconds < 14:
+                raise RuntimeError(f'T1 game {iid} episode {episode_id} below 14 Hz: {ticks} ticks in {seconds}s')
+            rec.update(valid=False, playable_s=seconds, tick_overruns=overruns, tick_skips=rec['steps']-ticks)
         capture.save(game, rec, tags)
+        if stress:
+            rec['game_wall_s'] = time.monotonic() - started
         return rec, replay.trs if training else []
 
-    return v11_watch.retry(attempt)
+    return attempt() if stress else v11_watch.retry(attempt)
