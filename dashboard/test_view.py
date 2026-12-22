@@ -319,10 +319,17 @@ class View(unittest.TestCase):
             self.get('/frame', 404, **{'X-Viewer':'5'})
             capture.assert_not_called()
             self.assertEqual(self.get('/frame', 200, **{'X-Viewer':'6'}), b'jpeg')
-            self.get('/frame', 429, **{'X-Viewer':'7'})
+            # Two viewers on the same display share a capture, not a 429 loop.
+            self.assertEqual(self.get('/frame', 200, **{'X-Viewer':'6'}), b'jpeg')
+            capture.assert_called_once_with(6)
+            # Another display waits for its turn and never gets game 6's picture.
+            capture.return_value = b'seven'
+            self.assertEqual(self.get('/frame', 200, **{'X-Viewer':'7'}), b'seven')
+            self.assertEqual(capture.call_count, 2)
+            capture.assert_called_with(7)
             decision.write_text('{"valid":false}')
             self.get('/frame', 404, **{'X-Viewer':'6'})
             decision.write_text('{"valid":true,"config_hash":"test"}')
             new.saved -= timedelta(minutes=5)
             self.get('/frame', 404, **{'X-Viewer':'6'})
-            capture.assert_called_once_with(6)
+            self.assertEqual(capture.call_count, 2)

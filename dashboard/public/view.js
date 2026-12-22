@@ -1,6 +1,6 @@
 const $ = selector => document.querySelector(selector);
 const screenImage = $('#live');
-let viewer, url, refreshing, selectedCamera;
+let viewer, url, refreshing, selectedCamera, deadline;
 function notice(text) {
   $('#notice').hidden = !text;
   $('#notice').textContent = text;
@@ -15,6 +15,7 @@ function recording(button, play) {
   if (play) video.play().catch(() => notice('Cannot play this recording.'));
 }
 function stop(message) {
+  clearTimeout(deadline);
   viewer?.abort();
   viewer = null;
   screenImage.hidden = true;
@@ -47,27 +48,55 @@ async function watch(camera, change=false) {
   button.setAttribute('aria-label', 'Stop live: ' + camera.dataset.name);
   button.setAttribute('aria-pressed','true');
   notice('Connecting to the game...');
-  const until = performance.now() + 180000;
-  try {
-    while (viewer === session && !document.hidden && performance.now() < until) {
-      const next = performance.now() + 165;
+  deadline = setTimeout(() => {
+    if (viewer === session) stop('Three minutes elapsed. Choose Watch live to continue.');
+  }, 180000);
+  let first = true, failures = 0;
+  while (viewer === session && !document.hidden) {
+    const next = performance.now() + 165;
+    try {
       const response = await fetch('/frame', {headers: {'X-Viewer':game}, signal: session.signal});
-      if (response.ok) {
-        const image = await response.blob();
+      if (viewer !== session || document.hidden) return;
+      if (response.status === 404) return stop('This game is no longer available.');
+      if (response.status === 429) {
+        notice('The camera is busy. Retrying...');
+        await new Promise(resolve => setTimeout(resolve, 750 + Math.random()*500));
+        continue;
+      }
+      if (!response.ok) throw Error();
+      const blob = await response.blob();
+      if (viewer !== session || document.hidden) return;
+      // Do not discard the displayed frame until WebKit has decoded its replacement.
+      const pending = URL.createObjectURL(blob);
+      try {
+        const image = new Image();
+        image.src = pending;
+        await image.decode();
         if (viewer !== session || document.hidden) return;
-        if (url) URL.revokeObjectURL(url);
-        url = screenImage.src = URL.createObjectURL(image);
+        const previous = url;
+        screenImage.src = url = pending;
         screenImage.hidden = false;
         $('#saved').hidden = true;
-        const match = response.headers.get('X-Match');
-        const label = camera.dataset.name + ' · Game ' + game + ' · ' + (match ? 'Match ' + match : 'Match not confirmed') + ' · live';
-        if ($('#notice').textContent !== label) notice(label);
-      } else if (response.status !== 429) throw Error();
-      await new Promise(resolve => setTimeout(resolve, Math.max(10, next - performance.now())));
+        if (previous) URL.revokeObjectURL(previous);
+      } finally {
+        if (url !== pending) URL.revokeObjectURL(pending);
+      }
+      const match = response.headers.get('X-Match');
+      const label = camera.dataset.name + ' · Game ' + game + (match ? ' · Match ' + match : '') + ' · live';
+      if ($('#notice').textContent !== label) notice(label);
+      if (first) {
+        const rect = screenImage.getBoundingClientRect();
+        if (rect.top < 0 || rect.bottom > innerHeight) screenImage.scrollIntoView({block:'center'});
+        first = false;
+      }
+      failures = 0;
+    } catch {
+      if (viewer !== session) return;
+      if (++failures >= 4) return stop('Live game unavailable.');
+      notice('Reconnecting to the game...');
+      await new Promise(resolve => setTimeout(resolve, failures*300));
     }
-    if (viewer === session) stop('Live viewing stopped.');
-  } catch {
-    if (viewer === session) stop('Live game unavailable.');
+    await new Promise(resolve => setTimeout(resolve, Math.max(10, next - performance.now())));
   }
 }
 

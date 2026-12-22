@@ -131,15 +131,22 @@ class Handler(BaseHTTPRequestHandler):
         row = s.cameras.get(camera)
         if not s.live or self.command != 'GET' or not row or not row.running or not runs.approved(row.folder, row.config_hash):
             return self.send(404)
-        if not s.camera.acquire(False):
-            return self.send(429)
+        if not s.camera.acquire(timeout=0.5):
+            return self.send(429, **{'Retry-After': '1'})
         try:
-            if time.monotonic() < s.next_frame:
-                return self.send(429)
-            s.next_frame = time.monotonic() + 0.125
-            game = int(camera)
-            data = capture(game)
-            match = live_number(row.folder, game)
+            # Keep the global rate cap. Share a fresh JPEG only for the same game and run.
+            key = (row.config_hash, camera)
+            remaining = s.next_frame - time.monotonic()
+            if remaining > 0 and key == s.last_camera:
+                data, match = s.last_image
+            else:
+                if remaining > 0:
+                    time.sleep(remaining)
+                game = int(camera)
+                data = capture(game)
+                match = live_number(row.folder, game)
+                s.last_camera, s.last_image = key, (data, match)
+                s.next_frame = time.monotonic() + 0.125
         except Exception:  # Xlib also raises protocol errors on window changes.
             return self.send(503)
         finally:
@@ -208,6 +215,7 @@ def make(root, port, live=False):
     app.read_lock, app.camera = threading.Lock(), threading.Lock()
     app.movies, app.cameras = {}, {}
     app.next_frame = 0
+    app.last_camera = app.last_image = None
     return app
 
 
