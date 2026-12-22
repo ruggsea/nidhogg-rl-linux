@@ -23,6 +23,13 @@ DISPLAYS = [{65,66,67,69,70,76,78,79,80,86,89,90}, {133}, {134}, {135}, {136}, {
 ACTORS = [{141,142}, {143,144}, {145,146}, {148,149}, {150,152}, {153,154}, {155,156}, {157,158}]
 LEARNERS = [{162,163,164}, {165,166,167}, {169,170,171}, {172,173,177}]
 
+# Reserve index 8 and its CPU budget for the separate :96 observation game.
+TRAIN_IDS = (*range(8), *range(9,17))
+GAMES += [{13,36,39,54,60,87,159,182}, {99,130,282,292,301,302,347}, {300,308,310,315,318,330,340}, {195,216,222,307,317,321,382},
+          {185,287,293,299,305,311,362}, {221,244,280,281,286,360,372}, {121,160,212,245,297,320,337}, {220,269,298,303,319,324,336}, {37,241,265,266,285,294,366}]
+DISPLAYS += [{44}, {309}, {218}, {296}, {361}, {258}, {210}, {64}, {335}]
+ACTORS += [{140,151}, {267,312}, {270,232}, {242,223}, {283,355}, {248,353}, {364,314}, {284,331}, {217,316}]
+
 
 def cpu_only():
     expected = dict(CUDA_VISIBLE_DEVICES='', NVIDIA_VISIBLE_DEVICES='none', LIBGL_ALWAYS_SOFTWARE='1',
@@ -55,7 +62,7 @@ def verified(iid):
 def fresh(iid):
     display = f':{88+iid}'
     prefix = n.FARM/'inst'/str(iid)
-    if (iid not in range(1, 8) or n._display_of(iid) != display or os.path.lexists(prefix)
+    if (iid not in TRAIN_IDS[1:] or n._display_of(iid) != display or os.path.lexists(prefix)
             or any(d == display for _, d in n._scan_games()) or Path(f'/tmp/.X{88+iid}-lock').exists()
             or Path(f'/tmp/.X11-unix/X{88+iid}').exists()):
         raise RuntimeError(f'not a fresh game: {iid}')
@@ -176,7 +183,7 @@ def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest='command', required=True)
     for command in ('boot', 'enter'):
-        commands.add_parser(command).add_argument('iid', type=int, choices=range(1, 8))
+        commands.add_parser(command).add_argument('iid', type=int, choices=TRAIN_IDS[1:])
     run = commands.add_parser('train')
     run.add_argument('option', choices=baseline_runs.OPTIONS)
     run.add_argument('start', type=int, choices=(0, 1))

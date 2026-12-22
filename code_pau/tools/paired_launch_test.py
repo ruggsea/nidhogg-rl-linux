@@ -10,7 +10,9 @@ from tools import paired_launch as launch
 class LaunchTests(unittest.TestCase):
     def test_disjoint_cpus(self):
         groups = launch.GAMES + launch.DISPLAYS + launch.ACTORS + launch.LEARNERS
-        self.assertEqual(len(groups), 28)
+        self.assertEqual(len(groups), 55)
+        self.assertEqual(launch.TRAIN_IDS, (*range(8), *range(9,17)))
+        self.assertNotIn(8, launch.TRAIN_IDS)
         self.assertTrue(all(groups))
         self.assertEqual(len(set.union(*groups)), sum(map(len, groups)))
 
