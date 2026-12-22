@@ -78,6 +78,20 @@ class RollTest(unittest.TestCase):
     def test_line_cap(self):
         assert_line_cap(self, roll)
 
+    def test_v11_reward_delta_with_unchanged_shaping(self):
+        terminal = {'win': 10, 'loss': -10, 'timeout': -1}
+        for room, end, extra in ((32, 20, 9), (26, 20, -9), (29, 29, 0)):
+            for killed, bonus in ((1, -.1), (2, .1)):
+                rows = []
+                for kwargs in ({}, dict(terminal=terminal, r_kill=.1)):
+                    env = MockMatchEnv(script=[{'room':29}, {'room':room, 'kill_slots':(killed,)}, {'room':end, 'dt_extra':2}])
+                    disp = slots.SlotDispatcher(pid=1, send_fn=lambda cmds: None)
+                    opp = league.Opponent(opp_id='scripted_anchor', kind='scripted', is_anchor=True)
+                    rows.append(roll.run_match(env, _StubResetSess(env), disp, 1, agent.DoubleDQN(seed=1), opp,
+                                               rng=random.Random(1), mirror=True, train=False, t_max=1., **kwargs))
+                self.assertEqual(rows[1]['disc_room_sum'], rows[0]['disc_room_sum'])
+                self.assertAlmostEqual(rows[1]['return_total'] - rows[0]['return_total'], extra + bonus, places=5)
+
     def test_pbrs_telescoping_zero_across_win_loss_and_timeout(self):
         dqn = agent.DoubleDQN(seed=0)
         self.assertEqual(roll.R_TIMEOUT, -1.0); self.assertEqual(roll.R_TIMEOUT, roll.R_LOSS)

@@ -1,5 +1,6 @@
 """Synthetic dry run only. No game, display, input devices, or process memory."""
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -15,11 +16,11 @@ from tools import passive_observer as po
 
 
 # Fixture map coordinates are fixed before generating either fighter track.
-MAP = {28: ((600, 48), (800, 48), (600, 176))}
+MAP = po.FIXTURE_MAP
 ORIGIN = (580, 32)
 MARKS = ((20, 16), (220, 16), (20, 144))
 # Separate test-only sighting at a known map edge. Not a castle measurement.
-BOUNDARY = {28: ((560, 0), 1, ((40, 48), (240, 48), (40, 176)))}
+BOUNDARY = po.FIXTURE_EDGE
 
 
 def record(addr, rid, kind):
@@ -52,16 +53,7 @@ class Fixture:
     def locate(self, rgb, room):
         # Synthetic colour fiducials only. No detector for the real castle.
         self.now += self.cost
-        marks = []
-        for colour in (b'\xff\0\0', b'\0\xff\0', b'\0\0\xff'):
-            start = rgb.find(colour)
-            while start >= 0 and start % 3:
-                start = rgb.find(colour, start+1)
-            if start < 0:
-                return None
-            y, x = divmod(start//3, 320)
-            marks.append((x, y))
-        return marks
+        return po.fixture_marks(rgb)
 
     def read(self, key):
         seq = self.sequences.get(key, 0)
@@ -101,9 +93,16 @@ class Calibration(unittest.TestCase):
         self.assertEqual(origin, ORIGIN)
         # Blind boxes in pixels; neither calibration nor boxes use predictions.
         boxes = ((30, 114, 43, 128), (278, 102, 291, 128))
-        self.assertEqual(po.verify(origin, boxes, ((616, 160), (863, 160))), (True, True))
-        self.assertEqual(po.verify(origin, boxes, ((716, 160), (963, 160))), (False, False))
-        self.assertEqual(po.verify(origin, (None, boxes[1]), ((716, 160), (863, 160))), (None, True))
+        rows = []
+        obs = po.Observer(source, MAP, 10_000_000, lambda r, rgb: rows.append(r),
+                          boundary=BOUNDARY, clock=source.clock, cpu=source.cpu)
+        for i in range(241):
+            source.now = obs.start + i*po.NS//po.HZ
+            obs.sample()
+        self.assertEqual(po.verify(rows, boxes, ((616, 160), (863, 160)), center=120), (True, True))
+        self.assertEqual(po.verify(rows, boxes, ((716, 160), (963, 160)), center=120), (False, False))
+        self.assertEqual(po.verify(rows, (None, boxes[1]), ((716, 160), (863, 160)), center=120), (None, True))
+        self.assertEqual(po.verify(origin, boxes, ((616, 160), (863, 160))), (None, None))
         self.assertEqual(po.verify(None, boxes, ((616, 160), (863, 160))), (None, None))
 
     def test_missing_moved_or_misregistered_landmarks(self):
@@ -136,6 +135,28 @@ class Castle(unittest.TestCase):
             self.assertLessEqual(np.ptp(item-edges[0]), 1)
         self.assertTrue(np.all(edges[-1] > edges[0]))
 
+    def test_pit_and_step_are_not_exact_ledge_anchors(self):
+        import numpy as np
+        video = Path(os.environ['S3_CLIPS']) / '000100.mp4'
+        buf = subprocess.check_output(['ffmpeg', '-v', 'error', '-threads', '1', '-i', str(video),
+                                       '-vf', "select='eq(n,1136)+eq(n,1143)+eq(n,1150)'",
+                                       '-fps_mode', 'passthrough', '-f', 'rawvideo',
+                                       '-pix_fmt', 'rgb24', '-'], timeout=15)
+        frames = np.frombuffer(buf, np.uint8).reshape(3, 200, 320, 3).mean(axis=-1)
+
+        def edges(profile):
+            return (np.flatnonzero(np.diff(profile >= 128))+1).tolist()
+
+        for frame in frames:
+            _, left, right = edges(frame[170:190].mean(0))
+            step, = edges(np.median(frame[100:124, 250:], axis=0))
+            top, = edges(np.median(frame[:, 314:], axis=1))
+            floor, = edges(np.median(frame[:, 153:175], axis=1))
+            # Compare displacements, never fit an origin to these points.
+            measured = (right-left, step+250-left, floor-top)
+            self.assertEqual(measured, (28, 194, 32))
+            self.assertNotEqual(measured, (728-704, 896-704, 160-128))
+
 
 class Observer(unittest.TestCase):
     def setUp(self):
@@ -164,6 +185,139 @@ class Observer(unittest.TestCase):
         self.assertIsNone(po.window(self.rows, 121))
         self.assertIsNone(po.window(self.rows[:33]+self.rows[34:], 120))
 
+    def test_frame_rollback_and_each_source(self):
+        for i in range(241):
+            self.tick(i)
+        rows = self.rows.copy()
+        rows[124] = copy.deepcopy(rows[124])
+        rows[124]['times'] = rows[120]['times']
+        rows[124]['source'] = {name: (seq, rows[120]['source'][name][1])
+                               for name, (seq, _) in rows[124]['source'].items()}
+        self.assertEqual(rows[124]['source']['frame'][1] - rows[123]['source']['frame'][1], -50_000_000)
+        self.assertIsNone(po.window(rows, 120))
+        for name in po._schedule(124):
+            with self.subTest(feed=name):
+                row = self.rows[124]
+                stamp = row['source'][name][1]
+                for delta in (0, 1):
+                    self.assertFalse(po._complete(row, 124, {name: stamp+delta}, self.obs.start))
+                self.assertTrue(po._complete(row, 124, {name: stamp-1}, self.obs.start))
+
+    def test_shifted_suffix_against_fixed_start(self):
+        self.source.now = 17*po.NS
+        obs = po.Observer(self.source, MAP, 10_000_000, lambda row, rgb: self.rows.append(row),
+                          boundary=BOUNDARY, clock=self.source.clock, cpu=self.source.cpu)
+        for i in range(241):
+            self.source.now = obs.start + i*po.NS//po.HZ
+            obs.sample()
+        self.assertEqual(po.window(self.rows, 120), (0, 240))
+        for row in self.rows[124:]:
+            for key in ('deadline_ns', 'accepted_ns'):
+                row[key] += po.NS
+            row['times'] = {k: (a+po.NS, b+po.NS) for k, (a, b) in row['times'].items()}
+            row['source'] = {k: (n, t+po.NS) for k, (n, t) in row['source'].items()}
+        self.assertIsNone(po.window(self.rows, 120))
+        for row in self.rows[124:]:
+            row['start_ns'] += po.NS
+        self.assertIsNone(po.window(self.rows, 120))
+
+    def test_calibration_order_and_visible_landmarks(self):
+        for i in range(241):
+            self.tick(i)
+        for fault in ('reversed', 'before', 'after', 'missing', 'none', 'empty', 'partial', 'origin'):
+            with self.subTest(fault=fault):
+                rows = self.rows.copy()
+                r = rows[120] = copy.deepcopy(rows[120])
+                times = r['times']
+                if fault == 'reversed': times['calibration'] = times['calibration'][::-1]
+                if fault == 'before': times['calibration'] = times['frame']
+                if fault == 'after': times['calibration'] = times['pin1']
+                if fault == 'missing': del r['marks']
+                if fault == 'none': r['marks'] = None
+                if fault == 'empty': r['marks'] = []
+                if fault == 'partial': r['marks'] = MARKS[:2]
+                if fault == 'origin': r['origin'] = None
+                self.assertIsNone(po.window(rows, 120))
+
+    def test_pairs_at_capture_and_scoring(self):
+        for i in range(241):
+            self.tick(i)
+        for name in ('inputs', 'decision'):
+            for pair in ([None, None], [0, None], [None, 0], [False, 0], [0, 0], [1, 0], [0, 2],
+                         [0, 8], [9, 0], [0, 99], [99, 99], [-1, 0]):
+                with self.subTest(feed=name, pair=pair):
+                    valid = all(type(x) is int and 0 <= x <= 8 for x in pair)
+                    rows = self.rows.copy()
+                    row = rows[124] = copy.deepcopy(rows[124])
+                    if name == 'inputs':
+                        row[name] = pair
+                    else:
+                        row[name]['actions'] = pair
+                    self.assertEqual(po.window(rows, 120), (0, 240) if valid else None)
+                    src = Fixture()
+                    read = src.read
+
+                    def inject(key):
+                        item = read(key)
+                        if key != name:
+                            return item
+                        value = pair if key == 'inputs' else (0, src.tick, pair)
+                        return item._replace(value=value)
+
+                    src.read = inject
+                    obs = po.Observer(src, MAP, 10_000_000, lambda *_: None,
+                                      boundary=BOUNDARY, clock=src.clock, cpu=src.cpu)
+                    if valid:
+                        obs.sample()
+                    else:
+                        with self.assertRaises(po.Stop):
+                            obs.sample()
+                        self.assertEqual(obs.seq, 0)
+
+    def test_schedule_not_inferred_from_received_fields(self):
+        for i in range(241):
+            self.tick(i)
+        for name in ('pin1', 'decision', 'pin2', 'frame', 'state', 'state_end', 'inputs', 'candidates'):
+            for where in ('all', 'times', 'source', 'payload'):
+                with self.subTest(feed=name, missing=where):
+                    rows = self.rows.copy()
+                    row = rows[120] = copy.deepcopy(rows[120])
+                    if where in ('all', 'payload'):
+                        del row[name]
+                    for field in ('times', 'source'):
+                        if where in ('all', field):
+                            del row[field][name]
+                    self.assertIsNone(po.window(rows, 120))
+        self.assertNotIn('decision', self.rows[121])
+        self.assertEqual(po.window(self.rows, 120), (0, 240))
+        self.rows[121]['decision'] = self.rows[120]['decision']
+        self.assertIsNone(po.window(self.rows, 120))
+
+    def test_omitted_and_delayed_delivery(self):
+        for channel in ('pin1', 'pin2', 'inputs', 'decision', 'state', 'state_end', 'frame', 'candidates'):
+            for mode in ('absent', 'late', 'within'):
+                with self.subTest(feed=channel, mode=mode):
+                    self.setUp()
+                    read = self.source.read
+
+                    def inject(name):
+                        item = read(name)
+                        if name == channel:
+                            if mode == 'absent':
+                                return None
+                            self.source.now += 25_000_000 if mode == 'late' else 500_000
+                        return item
+
+                    self.source.read = inject
+                    if mode == 'within':
+                        self.tick(0)
+                        row = self.rows[0]
+                        self.assertEqual(row['times'][channel][1] - row['source'][channel][1], 500_000)
+                    else:
+                        with self.assertRaisesRegex(po.Stop, 'missing_feed|deadline'):
+                            self.tick(0)
+                        self.assertFalse(self.rows)
+
     def test_wipe_keeps_timing_but_never_carries_camera(self):
         for i in range(241):
             self.source.fault = 'wipe' if i == 120 else None
@@ -171,6 +325,9 @@ class Observer(unittest.TestCase):
         self.assertEqual(po.window(self.rows, 120), (0, 240))
         self.assertIsNone(self.rows[120]['origin'])
         self.assertEqual(self.rows[121]['origin'], ORIGIN)
+        args = (((0, 0, 319, 199),)*2, ((616, 160), (863, 160)))
+        self.assertEqual(po.verify(self.rows, *args, center=120), (None, None))
+        self.assertEqual(po.verify(self.rows, *args, center=120, index=121), (True, True))
 
     def test_loss_unsafe_and_skew_stop(self):
         for fault in ('frame', 'pin1', 'candidates', 'decision', 'short', 'unsafe', 'uncalibrated', 'changed'):
@@ -239,6 +396,8 @@ class Observer(unittest.TestCase):
                     with self.assertRaisesRegex(po.Stop, 'wall_deadline'):
                         self.tick(0)
                 self.assertLess(time.monotonic()-start, .5)
+                self.assertEqual(self.obs.slowest['slow_phase'],
+                                 {'read': 'state', 'locate': 'calibration', 'write': 'write'}[method])
                 self.assertEqual(self.obs.seq, 0)
                 self.assertFalse(self.rows)
 
@@ -295,6 +454,103 @@ class Observer(unittest.TestCase):
                 po.observe(out, self.source, MAP, 10_000_000, fixture=True)
             self.assertEqual(json.loads((out/'stop.json').read_text())['drops'], 1)
 
+    def test_scoring_requires_complete_window_and_integer_receipts(self):
+        for i in range(241):
+            self.tick(i)
+        args = (((0, 0, 319, 199),)*2, ((616, 160), (863, 160)))
+        unknown = (None, None)
+        with tempfile.TemporaryDirectory() as root:
+            out = Path(root) / 'receipt'
+            dry_run(out)
+            status = json.loads((out/'stop.json').read_text())
+            for kind, rows in [('capture', self.rows), ('reload', po.validated_rows(out))]:
+                row = rows[124]
+                first, end = row['times']['state_end'][1], row['deadline_ns']
+                original = row['accepted_ns']
+                row['accepted_ns'] = end
+                self.assertIsNone(po.window(rows, 120))
+                self.assertEqual(po.verify(row, *args), unknown)
+                for receipt in (first-1, first, end-1, end, end+1, float(first), True, None):
+                    with self.subTest(kind=kind, receipt=receipt):
+                        valid = type(receipt) is int and first <= receipt < end
+                        row['accepted_ns'] = receipt
+                        expected = (True, True) if valid else unknown
+                        self.assertEqual(po.verify(rows, *args, center=120, index=124), expected)
+                        self.assertEqual(po.verify(rows, *args, center=120), expected)
+                        if kind == 'reload':
+                            status['receipts'][124] = receipt
+                            (out/'stop.json').write_text(json.dumps(status))
+                            self.assertEqual(bool(po.validated_rows(out)), valid)
+                del row['accepted_ns']
+                self.assertEqual(po.verify(rows, *args, center=120), unknown)
+                row['accepted_ns'] = original
+                self.assertEqual(po.verify(row, *args), unknown)
+                self.assertEqual(po.verify(rows, *args, center=119), unknown)
+                self.assertEqual(po.verify(rows, *args, center=120, index=-1), unknown)
+                self.assertEqual(po.verify(rows, *args, center=120), (True, True))
+
+    def test_saved_camera_must_match_pixels_on_reload_and_scoring(self):
+        with tempfile.TemporaryDirectory() as root:
+            out = Path(root) / 'camera'
+            dry_run(out)
+            trace = out/'trace.jsonl'
+            original = trace.read_text()
+            rows = po.validated_rows(out)
+            self.assertEqual(po.window(rows, 120), (0, 240))
+            good = rows[124]
+            args = (((0, 0, 319, 199),)*2, ((616, 160), (863, 160)))
+            self.assertEqual(po.verify(rows, *args, center=120, index=124), (True, True))
+            for fault in ('origin+100', 'mark+37', 'joint', 'absent'):
+                row = rows[124] = copy.deepcopy(good)
+                if fault == 'origin+100':
+                    row['origin'][0] += 100
+                elif fault == 'mark+37':
+                    row['marks'][0][0] += 37
+                elif fault == 'joint':
+                    row['origin'][0] -= 10
+                    for p in row['marks']:
+                        p[0] += 10
+                else:
+                    del row['marks']
+                lines = original.splitlines()
+                lines[124] = json.dumps(row)
+                trace.write_text('\n'.join(lines))
+                with self.subTest(fault=fault, check='reload'):
+                    self.assertFalse(po.validated_rows(out))
+                with self.subTest(fault=fault, check='window'):
+                    self.assertIsNone(po.window(rows, 120))
+                    self.assertEqual(po.verify(rows, *args, center=120, index=124), (None, None))
+            trace.write_text(original)
+            rows[124] = good
+            with (out/'blind.rgb').open('r+b') as video:
+                for x, y in MARKS:
+                    pos = 124*po.RGB_SIZE + 3*(320*y+x)
+                    video.seek(pos)
+                    colour = video.read(3)
+                    video.seek(pos)
+                    video.write(b'\x44'*3)
+                    video.flush()
+                    with self.subTest(obscured=(x, y), check='reload'):
+                        self.assertFalse(po.validated_rows(out))
+                    with self.subTest(obscured=(x, y), check='window'):
+                        self.assertIsNone(po.window(rows, 120))
+                        self.assertEqual(po.verify(rows, *args, center=120, index=124), (None, None))
+                    video.seek(pos)
+                    video.write(colour)
+            self.assertEqual(po.window(po.validated_rows(out), 120), (0, 240))
+            # A genuine shift of all three pixels and their metadata remains valid.
+            row = rows[124]
+            row['origin'][0] -= 10
+            for mark in row['marks']:
+                mark[0] += 10
+            with (out/'blind.rgb').open('r+b') as video:
+                video.seek(124*po.RGB_SIZE)
+                video.write(bytes(30) + self.source.rgb[:-30])
+            lines = original.splitlines()
+            lines[124] = json.dumps(row)
+            trace.write_text('\n'.join(lines))
+            self.assertEqual(po.window(po.validated_rows(out), 120), (0, 240))
+
     def test_fixture_files_and_fresh_only(self):
         with tempfile.TemporaryDirectory() as root:
             out = Path(root) / 'new'
@@ -309,6 +565,9 @@ class Observer(unittest.TestCase):
             valid[240]['source']['pin2'][1] = valid[239]['source']['pin2'][1]
             self.assertIsNone(po.window(valid, 120))
             self.assertEqual(json.loads((out/'stop.json').read_text())['reason'], 'fixture_end')
+            rows[120].update(black=True, marks=None, origin=None)
+            (out/'trace.jsonl').write_text('\n'.join(map(json.dumps, rows)))
+            self.assertEqual(po.validated_rows(out), [])
             (out/'stop.json').write_text('{')
             self.assertEqual(po.validated_rows(out), [])
 

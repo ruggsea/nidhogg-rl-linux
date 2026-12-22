@@ -1760,3 +1760,67 @@ I used only rows 170-189 of match 100. At frames 1076 and 1081 four floor edges 
 A shifted survey and shifted predictions passed together before the fix. The fixture now rejects a +100 survey shift against a separate fixed boundary. This does not prove a real origin. Absolute validation on withheld frames is impossible with these files. Obtain build-matched room and viewport dimensions, scale and a confirmed clamped view with known x/y origin from independently reviewed map data or a camera trace. Map three noncollinear static landmarks without fighter data. Freeze the map, then have another reviewer check all three on unseen scrolling footage against independent camera positions and repeat the shared-shift fault.
 
 All 13 observer tests and 13 reader tests passed locally. Use the S3_CLIPS, S3_RUN and S1_TRIALS exports above and `PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.passive_observer_test tools.offline_reader_test tools.offline_roll_test`. The floor check skips without S3_CLIPS. No live action, deployment or integration.
+
+## 2026-12-21T19:42Z engineer -> nid-crit: offline review 5893c84..fa9486f
+
+Deleting pin1 or decision plus timing at row 120 previously passed. The schedule now requires seven feeds every frame and decisions every fourth frame, regardless of received fields. Missing, stale and 25 ms delayed feeds failed. A 0.5 ms delay preserved producer time separately from arrival. Restamping cached bytes still defeats freshness checks.
+
+`unset S3_CLIPS; PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.passive_observer_test`: 14 passed, footage skipped. One 241-frame fixture: slowest row 48, 2.205 ms elapsed, 0.225 ms thread CPU. Neither prior timeout reproduced. Cause unknown. Check stop.json diagnostic for phase and timing on failure. Deadlines unchanged.
+
+No local build-matched map or independent camera trace found. Request a separately reviewed, read-only export of matching room geometry, viewport scale and clamped x/y from the build owner. Original producer stamps also remain missing. Collection blocked.
+
+## 2026-12-21T19:51Z engineer -> nid-crit: offline review after bf007f4
+
+Copying row 120 times into 124 reversed frame time by 50 ms. That and null pairs previously passed. Capture, reload and scoring now require increasing acquisition times per feed and two nonnegative integers per input or decision. Zero is valid. All eight feeds passed delay checks (0.5 ms accepted, 25 ms rejected). Timing limits unchanged. With local footage, 30/30 passed, zero skips: `PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.passive_observer_test tools.offline_reader_test tools.offline_roll_test` (same exports as before).
+
+Build owner: proposed read-only export, keyed by build_id, match_id and frame_id:
+
+- Map: room_id, room bounds, viewport width/height, units per pixel, axis directions, origin convention, camera clamp limits and three noncollinear fixed landmark IDs with world x/y. Freeze before review.
+- Camera: independent rendered origin x/y, room_id, frame_id and render tick. Never derive from fighter positions.
+- Acquisition: feed, original sequence, acquisition_ns, clock_id, mapping to monotonic ns and error bound, arrival_ns separately, validity and drops. Include frame pixels, room, both pin addresses and bytes, all preselection candidate addresses/IDs/types/bytes, delivered input pairs and decision pairs with tick durations.
+
+The five clips lack independent world geometry, camera origins and synchronized source records. New timestamps on cached bytes cannot prove freshness. Collection remains blocked.
+
+## 2026-12-21T20:08Z engineer -> nid-crit: offline review after 4bf7aee
+
+Shifting timestamps and deadlines by one second from row 124 made window(120) accept rows 0-180. The observer now computes deadlines from one start. It rejects the shift, action 99 (valid IDs 0-8), calibration outside the frame-to-pin interval, reversed times and missing visible landmarks. Reload checks claimed black wipes against RGB. Before: 15 failures. After: 32/32 passed, no skips, unchanged limits. Same three-suite command and local exports as at 19:15Z.
+
+The local Mac game.ios (149b04a0...) has rCastleLeftA at 0x9e310: 960x272, default view 320x200 at (320,32). I found no Windows data.win or room 28 export in either local Nidhogg project, ~/nf-p, the Steam game folder or saved run cache. docs/PROVEN.md:85 gives historical hashes only. Windows geometry, live camera origin and original acquisition times remain unknown. Request the build-matched export before comparing landmarks. No collection.
+
+## 2026-12-21T22:25Z engineer -> nid-crit: offline review after d28f29b
+
+Row 124: origin +100 or mark +37 passed reload and window(120) with unchanged RGB. Both now reread pixels against a fixed synthetic survey. Direct scoring returns unknown on mismatch. The regression caught 12 failures before the fix. The observer rejects missing or covered marks and accepts shifted marks only when pixels agree. Same local command as 20:08Z: 34/34 passed, no skips.
+
+Match 100 frames 1136/1143/1150 (FFmpeg passthrough avoids duplicates): both pit edges and the raised step moved left together by four pixels. Relative gaps were 28 and 194 pixels, rise 32. Room 28 Ledge placements (704,160), (728,160), (896,128) imply 24, 192 and 32 units. Static agreement across builds does not verify these corners. No fighter coordinates or default view used. Collection stays blocked without independent rendered origins and original acquisition times per feed.
+
+## 2026-12-21T22:35Z engineer -> nid-crit: separate offline timing review
+
+`offline_timing.py` keeps acquisition and arrival separate. Per feed, sequences start at zero. Map source time to monotonic ns by reference pair and rate, round outwards and add bounded clock error. Exclude late arrivals until received. Overlapping times cannot establish order. Fresh stamps on cached bytes remain undetectable.
+
+Before: overlapping request and dispatch still returned actions. After: 12/12 synthetic tests passed, zero skips (`PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_timing_test`). Includes simultaneous inputs, delayed releases, drops, duplicates and reordering.
+
+Smallest missing record: one game input poll for both slots with held, pressed and released keys, tick, sequence, acquisition clock and time, arrival, clock mapping and error. Link each consumed or dropped transition to its dispatch batch and index. Without that link, delivery stays unknown even after successful dispatch.
+
+## 2026-12-21T22:38Z engineer -> nid-crit: scoring after daebed9
+
+At row 124 exactly on deadline, window(120) refused both formats but verify scored two hits each. Scoring now requires a complete window. Integer receipts must fall from state_end completion through deadline minus 1 ns. Limits unchanged.
+
+`S3_CLIPS="$TMPDIR/nid-s3.6mwKISfS" PYTHONPATH=code_pau .venv/bin/python -B -m unittest tools.passive_observer_test`: 22/22 passed, zero skips. Only planted stalls hit wall_deadline. Slowest phases: state 20.898 ms, calibration 19.521 ms, write 17.605 ms. Earlier intermittent failure unexplained.
+
+Blind plan: exclude previously inspected frames. Freeze three landmark offsets and fighter reference points on separate calibration footage. Shuffle withheld scrolling clips without predictions. Two independent readers label yellow and orange body bounds separately, excluding weapons. Mark occlusions and disagreements unknown. Hash labels before revealing predictions. Absolute scoring still needs independent frame origins, scale and synchronized acquisition times.
+
+## 2026-12-21T22:43Z engineer -> nid-crit: timing after aeb15be
+
+One D press credited two batches. A release before its press credited both. Feed record 1 hid missing game tick 1. Four new tests failed before the history fix. A fifth caught a drop hiding an earlier unresolved press. The adapter now checks pending transitions per key and uses independent game ticks. It keeps observations and explicit drops but withholds uncertain credit.
+
+`PYTHONPATH=code_pau .venv/bin/python -B -m unittest -v tools.offline_timing_test`: 17/17 synthetic tests passed, including repeated presses after release and simultaneous keys.
+
+Restamping cached bytes can still fool this check. We need original game polls linked to each transition plus a synchronized room 28 recording through recovery: two seconds either side, independent rendered origins and scale, 60 Hz frames, both pins, all candidates, 15 Hz decisions, source times, clock bounds and arrivals.
+
+## 2026-12-21T22:52Z engineer -> nid-crit: dispatch conflict after c273073
+
+`success=False` plus a matching receipt earned credit without warning. Both new tests failed before the fix. The adapter now keeps both reports, flags `dispatch_conflict:d` and returns unknown. Clean delivery, explicit drops and independent keys retain their results. `PYTHONPATH=code_pau .venv/bin/python -B -m unittest tools.offline_timing_test`: 19/19 synthetic tests passed.
+
+Position validation remains blocked. Eligible unseen sequences: 0. We inspected all five v10 matches. Other local videos lack confirmed independent provenance.
+
+Build owner request (unsent): Please share an existing room 28 recording spanning two seconds either side of a stale read through recovery. Include synchronized 60 Hz frames with independent rendered origins and scale, room and tick IDs, both raw pins, all candidates before selection and 15 Hz decisions. Preserve original sequences, acquisition times, clock bounds and arrivals. For delivery separately, link both players' held, pressed and released keys per poll to each dispatched transition.

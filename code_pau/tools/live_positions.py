@@ -1,0 +1,121 @@
+"""CPU position checks for S3-v11, with one diagnostic stream per match attempt."""
+import json
+from pathlib import Path
+import time
+
+from league import fsm
+
+
+def live(rec, kind):
+    return bool(rec and rec['type'] == kind and rec['dw1'] == fsm.LIVE_DW1 and fsm.sane(rec))
+
+
+def find_live(env, slot, bindings, *, nearby_only=False):
+    """Validate candidates before changing the pin. Never select a discarded record by ID alone."""
+    from tools import identity
+    old = env.ft.pinned[slot]
+    kind = bindings['type_of'][slot]
+    candidates = identity.find_type_near(env.pid, old['addr'], kind)
+    for attempt in range(2):
+        if attempt:
+            if nearby_only:
+                break
+            candidates = identity.find_type_anywhere(env.pid, kind)
+        for c in sorted(candidates, key=lambda x: x['id'], reverse=True)[:12]:
+            if c['id'] < old['id'] or c['id'] == env.ft.pinned[3-slot]['id']:
+                continue
+            rec = fsm.read_record(env.pid, c['addr'])
+            if not live(rec, kind) or rec['id'] != c['id']:
+                continue
+            if (rec['addr'], rec['id']) == (old['addr'], old['id']):
+                return (env.ft.read().get(slot) or {}).get('rec')
+            fresh = env.repin(slot, rec)
+            if live(fresh, kind) and fresh['id'] == rec['id']:
+                return fresh
+            env.ft.pinned[slot] = old
+    return None
+
+
+class Positions:
+    def __init__(self, env, episode, last, bindings):
+        self.env, self.last, self.bindings = env, last, bindings
+        self.room = 29
+        self.drops = self.rebind_ms = 0
+        self.gaps = {1: 0, 2: 0}
+        self.still = {1: 0, 2: 0}
+        self.destroyed = {1: False, 2: False}
+        self.awaiting = {1: False, 2: False}
+        self.episode = episode
+        if not all(live(last[s], bindings['type_of'][s]) for s in (1, 2)) or last[1]['id'] == last[2]['id']:
+            raise RuntimeError('invalid initial fighter positions')
+        out = Path(env.position_dir)
+        out.mkdir(exist_ok=True)
+        self.file = (out / f'm{episode:05d}-{time.time_ns()}.jsonl').open('x', buffering=1)
+
+    def close(self):
+        self.file.close()
+
+    def update(self, room, states):
+        self.when = time.monotonic_ns()
+        crossing = room in fsm.ARENA_ROOMS and room != self.room
+        if crossing:
+            self.room = room
+        self.players = []
+        deaths = {1: False, 2: False}
+        for sl in (1, 2):
+            old = self.last[sl]
+            kind = self.bindings['type_of'][sl]
+            raw = states.get(sl, {}).get('rec')
+            if crossing:
+                self.awaiting[sl] = True
+            if self.awaiting[sl] or self.gaps[sl] >= 3:
+                self.destroyed[sl] = False
+            elif raw and raw['id'] == old['id'] and raw['type'] == kind and raw['dw1'] == 0:
+                self.destroyed[sl] = True
+            rec = raw if live(raw, kind) and raw['id'] >= old['id'] else None
+            if rec and rec['id'] == self.last[3-sl]['id']:
+                rec = None
+            gap = self.gaps[sl] + 1
+            if self.awaiting[sl] and rec and rec['id'] == old['id'] and (rec['x'], rec['y']) == (old['x'], old['y']):
+                rec = None
+            same = rec and (rec['id'], rec['x'], rec['y']) == (old['id'], old['x'], old['y'])
+            self.still[sl] = self.still[sl]+1 if same and not crossing else 0
+            reason = 'room' if crossing else 'gap' if gap in (20, 45, 75) else None
+            if self.still[sl] and self.still[sl] % 45 == 0:
+                reason = 'stationary_check'
+            rebound = False
+            if reason:
+                start = time.monotonic_ns()
+                fresh = self.env.rebind(sl, self.bindings, nearby_only=reason != 'gap')
+                self.rebind_ms += (time.monotonic_ns() - start) / 1e6
+                if (live(fresh, kind) and fresh['id'] >= old['id']
+                        and fresh['id'] != self.last[3-sl]['id']):
+                    rec, rebound = fresh, True
+            if self.awaiting[sl] and rec and (rec['id'], rec['x'], rec['y']) == (old['id'], old['x'], old['y']):
+                rec = None
+            if rec and rec['id'] != old['id'] and not rebound:
+                fresh = self.env.repin(sl, rec)
+                if not live(fresh, kind) or fresh['id'] != rec['id']:
+                    rec = None
+                else:
+                    rec = fresh
+            self.gaps[sl] = 0 if rec else gap
+            self.drops += int(rec is None)
+            if rec:
+                deaths[sl] = self.destroyed[sl] and not rebound and rec['id'] != old['id']
+                self.awaiting[sl] = False
+                self.destroyed[sl] = False
+                self.last[sl] = rec
+            used = self.last[sl]
+            self.players.append(dict(slot=sl, valid=bool(rec), gap=self.gaps[sl], reason=reason,
+                                     still=self.still[sl], death=deaths[sl], raw=raw, used=used))
+        if max(self.gaps.values()) >= 90:
+            self.log(None, None, [], None)
+            self.close()
+            raise RuntimeError('position unavailable for 90 consecutive reads')
+        return deaths
+
+    def log(self, step, learner_slot, obs, arrow):
+        row = dict(episode_id=self.episode, step=step, monotonic_ns=self.when, room=self.room,
+                   learner_slot=learner_slot, players=self.players, obs=list(map(float, obs)), go=arrow)
+        self.file.write(json.dumps(row, separators=(',', ':'), allow_nan=False) + '\n')

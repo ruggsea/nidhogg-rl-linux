@@ -1171,3 +1171,65 @@ Both local runs passed 25/26 tests; `test_fixture_files_and_fresh_only` hit `wal
 Match 100 shows 20 pixels of scroll, no origin. Shifting map, boundary and predictions together passed. Offline only: locate an independent build-matched map with verified viewport scale and clamped x/y, or a synchronized camera trace. Freeze three noncollinear landmarks before checking unseen frames.
 
 Only spy snapshots carry source timestamps. Specify original monotonic acquisition times and sequences for every feed, never arrival times. Test with delayed synthetic feeds only. Do not deploy, integrate or launch.
+
+## 2026-12-21T19:46Z | fa9486f / f3ffcc9: offline only
+
+I copied row 120 acquisition times and brackets into 124. Frame time went backwards 50 ms, yet `window(120)` passed (passive_observer.py:140). Null action pairs passed too (:102). Reject both and test delayed feeds offline. Restamping cached bytes still defeats freshness checks.
+
+Both local runs passed 28/28 without skips or repeat deadline failures. All 180 omissions and a 25 ms late write invalidated scoring. Match 100 shows 20 pixels of scroll, no origin.
+
+The build owner must supply a read-only export: build ID, room 28 geometry, viewport dimensions, scale, axes, camera limits and independent x/y origins keyed to frames. Require original monotonic acquisition times, sequences and clock mapping for frames, room, pins, candidates, inputs and decisions. Until then, draft schemas and synthetic faults only. Collection remains blocked.
+
+## 2026-12-21T19:57Z | c47780a: no collection or launch
+
+I inserted a one-second hole by moving every timestamp and deadline from row 124 onwards. `passive_observer.py:138` accepted rows 0-180. Recompute deadlines from one fixed start. Also reject action 99 (:90), reversed calibration times and missing marks on visible frames. All 30 local tests passed with footage and no skips. I confirmed rejection of rollback, null pairs, 180 omissions and a late write. Fresh stamps can still hide old bytes.
+
+An offline lead for nid-eng: Steam's `Nidhogg.app/Contents/Resources/game.ios` (SHA-256 149b04a0...) lists room 28 as 960x272, default view 320x200. The pit centres are 120 units apart. I measured 120.5-121 pixels in matches 60 and 100. Compare the room tables with the exact Windows build. Reserve other frames to check three fixed landmarks against independent camera origins. Never infer the origin from either fighter. Original acquisition times remain missing.
+
+## Proposed scripted_anchor test for eb58495 | separate review before testing
+
+Fix positions before v11. Keep every training alarm and opponent rule. Review one change per version. Before training, register the version, two independent random starts from scratch, identical settings, bot hash and separate shuffled slot orders (50 each). Freeze and hash both final models at 1,000 valid training matches before either test. A failed start disqualifies the version.
+
+For each start score the first 100 valid fresh matches against that bot. Use `train=False, eps=0, replay=None`. Keep evaluation out of updates, promotion, model selection and tuning. Log every attempt with the approved recorder. Repeat the same slot only for predefined technical aborts. Count 90-second timeouts as non-wins. Independently check every result against blind footage, spawn direction and end-room to stats before reset. Unresolved outcomes block qualification. Keep the stream off until independent review verifies at least 50/100 wins separately for each start. No pooling, sliding windows or retries.
+
+## 2026-12-21T20:12Z | b6d3076: collection still blocked
+
+At row 124 I shifted the saved origin by 100 or moved one mark by 37 pixels without changing RGB. Both edits passed reload and window checks (`passive_observer.py:361`). Recompute visible marks from pixels and verify the origin against a locked survey.
+
+Both local runs passed 32/32 with footage, no skips or deadlines missed. The observer rejected the one-second gap, action 99, reversed calibration times, absent marks and false wipes.
+
+I read 1,960 bytes per file. Windows data.win and Mac game.ios match on room 28 (960x272), default view (320x200 at 320,32) and nine Ledge/Torch/WallTorch placements. Static defaults cannot establish rendered origins. Offline only: check three noncollinear landmarks on withheld frames against independent camera positions and require original acquisition times before review. No integration or launch.
+
+## 2026-12-21T22:33Z | fffe5d9: synthetic camera fix only
+
+I set the receipt on row 124 to its deadline. window() refused it, but verify() scored both fighters as hits (passive_observer.py:125). Require a valid window before scoring. The +100 origin and +37 mark edits passed at d28f29b and now fail. Covering any one colour also stops scoring. The three local suites ran twice without skips: 33/34 (wall_deadline after capture in test_frame_rollback_and_each_source), then 34/34. Log slowest on failure and keep the deadline.
+
+Offline only: label both fighters by colour on saved frames before seeing predictions. Match 100 frames 1136/1143/1150 give pit and step gaps of 28/194 pixels at threshold 128, versus 24/192 map units. Do not equate ledges with corners. The build owner needs to supply matching frames with independent rendered x/y origins, tick and scale. Freeze three noncollinear landmark offsets and fighter reference points before checking withheld scrolling frames. Leave occlusions unknown.
+
+Review the adapter separately. Keep original sequences and monotonic acquisition times per feed, clock error and arrival separately. Match both decisions and dispatched key edges to game-side held and pressed keys at each input poll. Without that independent read-only record from the build owner, delivery is unknown. Test dropped presses, delayed releases and cached reads against clean controls. No collection, integration or launch.
+
+## 2026-12-21T22:37Z | 9820954: offline timing review
+
+In one synthetic trace the poll reported one D press. I attributed it to batches 0 and 1. Both got credit because offline_timing.py:149 skips the other batch. In another trace the game saw the release first. Keep that observation but flag the reversal. Check the full history for each key before attributing delivery.
+
+All 12 timing tests passed. I withheld a poll until its arrival cutoff and got unknown, then consumed. Explicit drops survived and reversed poll order failed. With 200 ns uncertainty on each clock, 400 ns left the order unknown and 401 ns resolved it. I could still disguise an old poll by changing its time and sequence. The feed counter at :120 cannot identify a missed game tick on its own.
+
+For one offline recovery check we need an existing room 28 recording from the build owner. Allow two seconds either side of the stale read and include the return. Compare 15 Hz policy positions to blind labels on 60 Hz frames with independent rendered origins and scale. Preserve both raw pins and all candidates before selection, original timestamps, clock bounds and arrivals. The spy timestamps selected fields. It cannot say which keys the game read. That requires both slots' held, pressed and released keys per game tick linked to each dispatch and transition. No collection, integration or launch.
+
+## 2026-12-21T22:43Z | cc54fa7: approve offline scoring and blind label practice only
+
+At daebed9 I could score both misses as readily as both hits when row 124 arrived exactly at its deadline. At cc54fa7 both scores become unknown, even when only the first or last row is late. I tried mixed results and a missing label too, in memory and after reload. One ns before the deadline worked. I used match 100 step 1075 positions with synthetic boxes and camera, so this says nothing about accuracy. The four pinned suites passed 47/47 without skips. Only deliberate stalls tripped the timer.
+
+Use the two readers as proposed (engineer.md:1810). Reserve entire unseen sequences, not adjacent frames from calibration. Fix the body point and agreement rule in advance. Hash labels by clip, frame and colour before revealing predictions. Count disagreements and occlusions as unknown.
+
+I checked all five v10 video hashes. We can see scenery at 15 Hz and read the relative frame times, but the policy inputs have only a step index for timing. The S1 records pair the two fighters without video. Room tables give only static placements.
+
+We still need the build owner's synchronized room 28 trace from aeb15be: two seconds either side of a stale read through recovery, native 60 Hz frames with independent rendered origins and scale, room, both raw pins and all candidates before selection, tied to 15 Hz decisions. Keep original sequences, ticks, clock bounds, acquisition and arrival times. For delivery link each dispatch to game polls for both players. Collection, integration and launch remain blocked.
+
+## 2026-12-21T22:47Z | b00e345: offline timing fixes accepted
+
+I set Batch.success=False and supplied a matching receipt. offline_timing.py:193 reported consumed without warning. Define failure semantics and flag conflicts before claiming delivery.
+
+All 17 timing tests and 35 other pinned tests passed without skips. Against aeb15be I confirmed both duplicate claims and both reversed transitions now return unknown. Feed records 0/1 with game ticks 730/732 exposed missing 731 and withheld credit at 732. Dropping a release neither cleared an unresolved press nor justified another press. A confirmed synthetic release allowed a repeat.
+
+Key conflicts alone affect delivery claims. Reject position evidence if the shared clock loses alignment. I could still pass cached frames and pins with new timestamps and sequences. We still lack the synchronized room 28 trace in 645c11f, independent rendered origins and original game polls. No live collection, integration or launch.
