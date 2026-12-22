@@ -163,6 +163,8 @@ def boot(i, plan):
 def release(marker):
     # Only this invocation's tagged descendants, never a lookup by process name.
     found = 0
+    fields = marker.split('-')
+    start_tick = int(fields[1]) if len(fields)==3 and fields[0]=='t1' and fields[1].isdigit() else 0
     for p in Path('/proc').iterdir():
         if not p.name.isdigit(): continue
         fd=None
@@ -170,6 +172,10 @@ def release(marker):
             if p.stat().st_uid!=os.getuid() or int(p.name)==os.getpid():
                 continue
             fd=os.pidfd_open(int(p.name))
+            # Login services can have unreadable environments. Only skip proven pre-run PIDs.
+            born=launch.n._proc_starttime(int(p.name))
+            if born is not None and 0 < born < start_tick:
+                continue
             if os.fsencode('NID_T1_RUN='+marker) not in (p/'environ').read_bytes().split(bytes([0])):
                 continue
             found += 1
@@ -234,7 +240,9 @@ def run_tag():
     if 'NID_T1_RUN' in os.environ: raise Stop('inherited T1 tag')
     # The parent's shared resource tracker ignores SIGTERM until the parent exits.
     resource_tracker.ensure_running()
-    token='t1-'+str(time.time_ns())
+    boot_clock=getattr(time,'CLOCK_BOOTTIME',time.CLOCK_MONOTONIC)
+    start_tick=int(time.clock_gettime(boot_clock)*os.sysconf('SC_CLK_TCK'))
+    token=f't1-{start_tick}-{time.time_ns()}'
     os.environ['NID_T1_RUN']=token
     try:
         yield token

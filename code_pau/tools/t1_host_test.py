@@ -57,6 +57,21 @@ class Limits(unittest.TestCase):
             with self.assertRaisesRegex(host.Stop,'survivor|inspection'):
                 host.cleanup('tag')
 
+    def test_only_proven_older_process_is_excluded(self):
+        from unittest.mock import patch, Mock
+        p = Mock()
+        p.name = '12345'
+        p.stat.return_value.st_uid = host.os.getuid()
+        with patch.object(host.Path,'iterdir',return_value=[p]), \
+             patch.object(host.os,'pidfd_open',create=True,return_value=7), \
+             patch.object(host.os,'close'),patch.object(host.launch.n,'_proc_starttime') as born, \
+             patch('builtins.print'):
+            p.__truediv__ = Mock(return_value=Mock())
+            (p/'environ').read_bytes.side_effect = PermissionError('cannot inspect')
+            for tick, unresolved in ((90,0),(100,1),(110,1),(None,1)):
+                born.return_value = tick
+                self.assertEqual(host.release('t1-100-42'),unresolved)
+
     def test_tracker_precedes_tag(self):
         from unittest.mock import patch
         seen = []
