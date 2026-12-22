@@ -54,6 +54,35 @@ def freja_layout(idle_cpus):
     return dict(games=games, displays=displays, actors=actors, learners=learners)
 
 
+FREJA_EXTRA_GAME_CPUS = 3  # measured 1.8 CPUs per game on Freja with 8 games (2026-12-22 21:38 UTC)
+
+
+def freja_extend(layout, idle_cpus, iids, learners):
+    """Add games `iids` and learners to a frozen layout without touching existing entries.
+
+    Extra games may sit above CPU 63: `boot` re-pins them after Wine has started."""
+    out = {k: [list(c) for c in layout[k]] for k in ('games', 'displays', 'actors', 'learners')}
+    for k, size in (('games', 64), ('displays', 64), ('actors', 64), ('learners', 32)):
+        out[k] += [[] for _ in range(size - len(out[k]))]
+    used = {c for k in out for g in out[k] for c in g}
+    rest = iter([c for c in dict.fromkeys(idle_cpus) if c not in used])
+    try:
+        grab = lambda k: sorted(next(rest) for _ in range(k))
+        for i in iids:
+            if out['games'][i]:
+                raise RuntimeError(f'game {i} already has CPUs')
+            out['games'][i] = grab(FREJA_EXTRA_GAME_CPUS)
+            out['displays'][i] = grab(1)
+            out['actors'][i] = grab(1)
+        for j in learners:
+            if out['learners'][j]:
+                raise RuntimeError(f'learner {j} already has CPUs')
+            out['learners'][j] = grab(2)
+    except StopIteration:
+        raise RuntimeError('not enough idle CPUs to extend the Freja layout') from None
+    return out
+
+
 if FREJA and FREJA_LAYOUT.exists():
     import json
     _layout = json.loads(FREJA_LAYOUT.read_text())
@@ -94,7 +123,7 @@ def verified(iid):
 def fresh(iid):
     display = f':{88+iid}'
     prefix = n.FARM/'inst'/str(iid)
-    if (iid not in (range(8) if FREJA else range(1, 8)) or n._display_of(iid) != display or os.path.lexists(prefix)
+    if (iid not in (range(64) if FREJA else range(1, 8)) or n._display_of(iid) != display or os.path.lexists(prefix)
             or any(d == display for _, d in n._scan_games()) or Path(f'/tmp/.X{88+iid}-lock').exists()
             or Path(f'/tmp/.X11-unix/X{88+iid}').exists()):
         raise RuntimeError(f'not a fresh game: {iid}')
@@ -127,9 +156,26 @@ def boot(iid):
         if wrapper.poll() is not None:
             raise RuntimeError(f'game wrapper exited: {wrapper.returncode}')
         if any(d == display for _, d in n._scan_games()) and n._geometry(iid):
+            if FREJA:
+                repin(iid)
             return
         time.sleep(2)
     raise RuntimeError('game did not open a window')
+
+
+def repin(iid):
+    """Wine confines a game to CPUs 0-63; move every thread of the game onto its own CPU set."""
+    display = f':{88+iid}'
+    games = [pid for pid, d in n._scan_games() if d == display]
+    if len(games) != 1:
+        raise RuntimeError(f'{display}: missing or duplicate game')
+    for task in Path(f'/proc/{games[0]}/task').iterdir():
+        try:
+            os.sched_setaffinity(int(task.name), GAMES[iid])
+        except ProcessLookupError:
+            pass  # a thread that ended meanwhile
+    if os.sched_getaffinity(games[0]) != GAMES[iid]:
+        raise RuntimeError(f'{display}: could not move the game to its CPU set')
 
 
 def bind(iid, identity):
@@ -179,7 +225,10 @@ def init_actor(iid, identity, cancel):
 def checked_config(cfg):
     from league import metrics
     # Pin the 20 source hashes replayed against the five labelled recordings.
-    if metrics.canonical_hash(cfg['code_sha256']) != '207a9efdb9e29de75e7e7eaa948897a1295ec569618dbfc7473930fd9f3506cb':
+    # 207a9e... = the five-clip check (0c6526c). b815d3... = the same sources with only the run identities
+    # widened to 16 random starts and games 0-63 (baseline_runs.py, game_actor.py range check).
+    if metrics.canonical_hash(cfg['code_sha256']) not in ('207a9efdb9e29de75e7e7eaa948897a1295ec569618dbfc7473930fd9f3506cb',
+                                                          'b815d3d1cc2f9ebfe44abcc6e182875ea806e7e06e4f84f0b77f2d8b19d51f4d'):
         raise RuntimeError('training sources differ from the five-clip check')
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')
@@ -215,10 +264,10 @@ def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest='command', required=True)
     for command in ('boot', 'enter'):
-        commands.add_parser(command).add_argument('iid', type=int, choices=range(8) if FREJA else range(1, 8))
+        commands.add_parser(command).add_argument('iid', type=int, choices=range(64) if FREJA else range(1, 8))
     run = commands.add_parser('train')
     run.add_argument('option', choices=baseline_runs.OPTIONS)
-    run.add_argument('start', type=int, choices=(0, 1))
+    run.add_argument('start', type=int, choices=range(baseline_runs.STARTS) if FREJA else (0, 1))
     run.add_argument('commit')
     args = parser.parse_args()
     cpu_only()

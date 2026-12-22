@@ -25,8 +25,15 @@ class BaselineNames(unittest.TestCase):
         self.assertEqual(paths, {'base-death-cost-s0', 'base-death-cost-s1',
                                  'base-death-free-s0', 'base-death-free-s1'})
 
+    def test_sixteen_starts_use_games_0_to_63_once(self):
+        games = [i for o in runs.OPTIONS for s in range(runs.STARTS) for i in runs.settings(o, s)['instances']]
+        self.assertEqual(sorted(games), list(range(64)))
+        self.assertEqual(runs.settings('base-death-cost', 2)['instances'], [8, 9])
+        self.assertEqual(runs.settings('base-death-free', 15)['instances'], [62, 63])
+        self.assertEqual(runs.folder('base-death-free', 7), 'base-death-free-s7')
+
     def test_reject_old_ids_or_wrong_game(self):
-        for option, start in [('v12a', 0), ('v12b', 1), ('base-death-cost', 2)]:
+        for option, start in [('v12a', 0), ('v12b', 1), ('base-death-cost', 16), ('base-death-free', -1)]:
             with self.assertRaises(ValueError):
                 runs.folder(option, start)
         with self.assertRaises(ValueError):

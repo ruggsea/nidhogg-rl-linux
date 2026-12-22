@@ -25,6 +25,18 @@ class LaunchTests(unittest.TestCase):
         with self.assertRaises(RuntimeError): launch.freja_layout(range(50))
         with self.assertRaises(RuntimeError): launch.freja_layout([1]*200)
 
+    def test_freja_extend_keeps_existing_entries(self):
+        base = launch.freja_layout(range(384))
+        out = launch.freja_extend(base, range(384), range(8, 32), range(4, 16))
+        for k in ('games', 'displays', 'actors', 'learners'):
+            self.assertEqual(out[k][:len(base[k])], base[k])
+        groups = [set(g) for k in out for g in out[k] if g]
+        self.assertEqual(len(set.union(*groups)), sum(map(len, groups)))
+        self.assertEqual(len(out['games']), 64)
+        self.assertEqual(len(out['games'][31]), launch.FREJA_EXTRA_GAME_CPUS)
+        with self.assertRaises(RuntimeError): launch.freja_extend(out, range(384), [8], [])
+        with self.assertRaises(RuntimeError): launch.freja_extend(base, range(120), range(8, 64), range(4, 32))
+
     def test_bound_game_never_falls_back(self):
         n = launch.n
         with patch.dict(n._game_pid.__globals__, _bound_game=None, _proc_starttime=lambda pid: 456,
