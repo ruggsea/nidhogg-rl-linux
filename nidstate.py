@@ -232,7 +232,7 @@ def sprite_bbox(i):
 def pin(i, pid, addr, value, width=4, ms=400):
     """Pin a value across frames (spy writes at 2 kHz) and return the frame it caused."""
     fmt = "<f" if width == 4 else "<d"
-    Path(f"/tmp/nid_cmd_{pid}").write_text(
+    n._box(pid, f"nid_cmd_{pid}").write_text(
         f"hold {addr:x} {struct.pack(fmt, value).hex()} {ms}\n")
     time.sleep(0.2)
     return frame(i, f"pin{addr:x}")

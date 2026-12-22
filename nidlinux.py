@@ -860,20 +860,20 @@ def stable_change(base, after):
 
 def press(i, keysym, tries=6, wait=0.9, thresh=60):
     """Press until the screen really changes — keys are dropped mid-transition."""
-    b1 = frame(i, "/tmp/nid_b1.png")
+    b1 = frame(i, f"/tmp/nid_b1_{i}.png")
     time.sleep(0.35)
-    b2 = frame(i, "/tmp/nid_b2.png")
+    b2 = frame(i, f"/tmp/nid_b2_{i}.png")
     for _ in range(tries):
         key(i, keysym)
         time.sleep(wait)
-        if stable_change((b1, b2), frame(i, "/tmp/nid_b3.png")) > thresh:
+        if stable_change((b1, b2), frame(i, f"/tmp/nid_b3_{i}.png")) > thresh:
             return True
     return False
 
 
 def in_menu(i):
     """A menu is on screen: the dialogue box is a big block of near-black pixels."""
-    a = frame(i, "/tmp/nid_menu.png")
+    a = frame(i, f"/tmp/nid_menu_{i}.png")
     if a is None:
         return False
     lum = a.mean(2)[100:175, 100:295]
@@ -895,6 +895,23 @@ def ensure_menu(i, tries=8):
 _tmp_seq = 0
 
 
+def _box(pid, name):
+    """Path of an exchange file with game `pid`: the game's own folder in memory, made by its spy.
+
+    With one shared /tmp every key press and memory read of every game queued on one folder lock (60 games:
+    7-12 steps per second instead of 15, Freja 2026-12-22), and fixed names such as /tmp/id_rec.bin were
+    shared between games. Games started with an older spy have no folder and keep using /tmp."""
+    own = f"/dev/shm/nid-{os.getuid()}/{pid}"
+    return Path(own if os.path.isdir(own) else "/tmp", name)
+
+
+def _boxed(pid, path):
+    """(path to use, whether it is ours to delete). Only plain /tmp/<name> paths move."""
+    p = Path(path)
+    q = _box(pid, p.name) if str(p.parent) == "/tmp" else p
+    return q, q != p
+
+
 def _send(pid, text):
     """Post command(s) to the spy ATOMICALLY.
 
@@ -907,9 +924,9 @@ def _send(pid, text):
     if _bound_game is not None:
         _check_game(target=pid)
     _tmp_seq += 1
-    tmp = Path(f"/tmp/nid_cmd_{pid}.{os.getpid()}.{_tmp_seq}")
+    tmp = _box(pid, f"nid_cmd_{pid}.{os.getpid()}.{_tmp_seq}")
     tmp.write_text(text if text.endswith("\n") else text + "\n")
-    os.replace(tmp, f"/tmp/nid_cmd_{pid}")
+    os.replace(tmp, tmp.with_name(f"nid_cmd_{pid}"))
 
 
 def _wait_idle(pid, timeout):
@@ -919,8 +936,8 @@ def _wait_idle(pid, timeout):
     while a 30 MB dump is still being written — that reads back a truncated file. The spy
     deletes <cmd>.done only after the whole batch has run, so wait for both.
     """
-    cmd = Path(f"/tmp/nid_cmd_{pid}")
-    done = Path(f"/tmp/nid_cmd_{pid}.done")
+    cmd = _box(pid, f"nid_cmd_{pid}")
+    done = cmd.with_name(f"nid_cmd_{pid}.done")
     t0 = time.time()
     while (cmd.exists() or done.exists()) and time.time() - t0 < timeout:
         time.sleep(0.0002)
@@ -929,12 +946,21 @@ def _wait_idle(pid, timeout):
 
 def memory(pid, addr, size, path="/tmp/nid_dump.bin"):
     """Ask the in-process spy for a byte range (it reads its own memory)."""
-    out = Path(path)
+    out, ours = _boxed(pid, path)
     out.unlink(missing_ok=True)
-    _send(pid, f"dump {addr:x} {size:x} {path}")
+    _send(pid, f"dump {addr:x} {size:x} {out}")
     if not _wait_idle(pid, 10):        # a 112 MB dump takes ~0.2 s idle, more under load
         return None
-    return out.read_bytes() if out.exists() else None
+    return _take(out, ours)
+
+
+def _take(path, delete):
+    if not path.exists():
+        return None
+    raw = path.read_bytes()
+    if delete:
+        path.unlink(missing_ok=True)   # the folder is in memory: do not let dumps pile up
+    return raw
 
 
 def memory_many(pid, requests, timeout=15.0):
@@ -944,18 +970,14 @@ def memory_many(pid, requests, timeout=15.0):
     interval and then pure copy time — batching is free (measured: 3 requests == 1 request).
     """
     lines = []
-    for addr, size, path in requests:
-        cmd_out = Path(path)
+    boxes = [_boxed(pid, path) for _, _, path in requests]
+    for (addr, size, _), (cmd_out, _) in zip(requests, boxes):
         cmd_out.unlink(missing_ok=True)
-        lines.append(f"dump {addr:x} {size:x} {path}")
+        lines.append(f"dump {addr:x} {size:x} {cmd_out}")
     _send(pid, "\n".join(lines))
     if not _wait_idle(pid, timeout):
         return [None] * len(requests)
-    out = []
-    for addr, size, path in requests:
-        p = Path(path)
-        out.append(p.read_bytes() if p.exists() else None)
-    return out
+    return [_take(p, ours) for p, ours in boxes]
 
 
 # ---------------------------------------------------------------- pushed state file
@@ -1017,7 +1039,7 @@ def untrack(pid):
 def state(pid):
     """Latest pushed sample, or None if nothing is tracked / the spy is not there."""
     try:
-        raw = Path(f"/tmp/nid_state_{pid}").read_bytes()
+        raw = _box(pid, f"nid_state_{pid}").read_bytes()
     except OSError:
         return None
     if len(raw) != STATE_SIZE:
@@ -1069,7 +1091,7 @@ def accumulate(pid, addr, delta, width=4, ms=400):
 
 
 def ping(pid):
-    res = Path(f"/tmp/nid_res_{pid}")
+    res = _box(pid, f"nid_res_{pid}")
     res.unlink(missing_ok=True)
     _send(pid, "ping")
     t0 = time.time()

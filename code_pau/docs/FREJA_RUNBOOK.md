@@ -57,5 +57,8 @@ existing prefixes); keep failed attempts.
   `logs/freja-<run>.exit.log` has no `run_exit`, `run_not_started` or repeated `RESET_RETRY`.
 - Speed with many games: at 60 games every game fell to 7 steps per second although only 127 of 384 CPUs were
   busy. The key-press helper (`spy/nidspy.zig`) polled by renaming a file in `/tmp`, which locks the folder.
-  It now looks for the file first. After every increase compare `steps / duration_s` of timeout matches with 15;
+  It now looks for the file first, and each game keeps its exchange files in its own folder in memory
+  (`/dev/shm/nid-<uid>/<pid>`), because the real traffic of 60 games in one `/tmp` still cost speed. After every increase compare `steps / duration_s` of timeout matches with 15;
   the trainer itself does not refuse slow matches.
+- `position unavailable for 90 consecutive reads`: `freja_wide.sh` drops that unsaved round, keeps the failure
+  file in `results-failures/` and restarts the learner, at most 5 times. Count these files when reporting a run.

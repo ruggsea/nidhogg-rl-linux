@@ -66,8 +66,17 @@ one_run() {
     done
   done
   say "run_start pid=$BASHPID commit=$COMMIT games=$*"
-  local rc=0
-  nice -n 15 $PY -m tools.paired_launch train "$opt" "$start" "$COMMIT" --games "$WIDTH" >> "$L" 2>&1 || rc=$?
+  # One match with an unreadable fighter stops the learner before anything of that round is saved. For that
+  # error only, keep the evidence and continue from the last saved round, at most 5 times.
+  local rc fail=$NIDFARM/results/$name/s3_failure.json kept=$NIDFARM/results-failures
+  for t in 0 1 2 3 4 5; do
+    rc=0
+    nice -n 15 $PY -m tools.paired_launch train "$opt" "$start" "$COMMIT" --games "$WIDTH" >> "$L" 2>&1 || rc=$?
+    [ $rc != 0 ] && [ $t -lt 5 ] && grep -q "position unavailable for 90 consecutive reads" "$fail" 2>/dev/null || break
+    mkdir -p "$kept"; mv "$fail" "$kept/$name-$(date -u +%Y%m%dT%H%M%SZ).json"
+    say "round dropped: a fighter could not be read 90 times in a row; restart $((t+1)) of 5"
+    sleep 20
+  done
   say "run_exit rc=$rc"
 }
 export -f one_run

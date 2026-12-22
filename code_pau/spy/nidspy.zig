@@ -2,7 +2,8 @@
 //! the proven state fields at tick rate. No ptrace, no permissions — the process
 //! reads itself.
 //!
-//! Command file /tmp/nid_cmd_<pid>, one command per line, drained every `poll_ns`:
+//! All files live in /dev/shm/nid-<uid>/<pid>/ (or /tmp if that folder cannot be made).
+//! Command file nid_cmd_<pid>, one command per line, drained every `poll_ns`:
 //!   dump <hexa> <hexlen> <path>   write len bytes from addr to path
 //!   poke <hexa> <hexbytes>        write bytes
 //!   hold <hexa> <hexbytes> <ms>   pin a value across frames
@@ -560,13 +561,22 @@ const cmd_buf = 1 << 20;     // 1 MiB: matches the client's per-send cap in nidl
 
 fn boot() callconv(.c) void {
     g_pid = @intCast(linux.getpid());
-    cmd_path = std.mem.printSentinel(&cmd_path_buf, "/tmp/nid_cmd_{d}", .{g_pid}, 0) catch return;
-    res_path = std.mem.printSentinel(&res_path_buf, "/tmp/nid_res_{d}", .{g_pid}, 0) catch return;
-    done_path = std.mem.printSentinel(&done_path_buf, "/tmp/nid_cmd_{d}.done", .{g_pid}, 0) catch return;
-    state_path = std.mem.printSentinel(&state_path_buf, "/tmp/nid_state_{d}", .{g_pid}, 0) catch return;
-    state_tmp = std.mem.printSentinel(&state_tmp_buf, "/tmp/nid_state_{d}.tmp", .{g_pid}, 0) catch return;
-    watch_path = std.mem.printSentinel(&watch_path_buf, "/tmp/nid_watch_{d}", .{g_pid}, 0) catch return;
-    watch_tmp = std.mem.printSentinel(&watch_tmp_buf, "/tmp/nid_watch_{d}.tmp", .{g_pid}, 0) catch return;
+    // One folder in memory per process, so that games never queue on each other's folder lock.
+    // nidlinux._box looks for this folder; if it cannot be made, both sides use /tmp.
+    var root_buf: [64:0]u8 = undefined;
+    var dir_buf: [64:0]u8 = undefined;
+    const root = std.mem.printSentinel(&root_buf, "/dev/shm/nid-{d}", .{linux.getuid()}, 0) catch return;
+    _ = linux.mkdirat(linux.AT.FDCWD, root, 0o700);
+    var dir: [:0]const u8 = std.mem.printSentinel(&dir_buf, "{s}/{d}", .{ root, g_pid }, 0) catch return;
+    _ = linux.mkdirat(linux.AT.FDCWD, dir, 0o700);
+    if (!ok(linux.faccessat(linux.AT.FDCWD, dir, linux.W_OK, 0))) dir = "/tmp";
+    cmd_path = std.mem.printSentinel(&cmd_path_buf, "{s}/nid_cmd_{d}", .{ dir, g_pid }, 0) catch return;
+    res_path = std.mem.printSentinel(&res_path_buf, "{s}/nid_res_{d}", .{ dir, g_pid }, 0) catch return;
+    done_path = std.mem.printSentinel(&done_path_buf, "{s}/nid_cmd_{d}.done", .{ dir, g_pid }, 0) catch return;
+    state_path = std.mem.printSentinel(&state_path_buf, "{s}/nid_state_{d}", .{ dir, g_pid }, 0) catch return;
+    state_tmp = std.mem.printSentinel(&state_tmp_buf, "{s}/nid_state_{d}.tmp", .{ dir, g_pid }, 0) catch return;
+    watch_path = std.mem.printSentinel(&watch_path_buf, "{s}/nid_watch_{d}", .{ dir, g_pid }, 0) catch return;
+    watch_tmp = std.mem.printSentinel(&watch_tmp_buf, "{s}/nid_watch_{d}.tmp", .{ dir, g_pid }, 0) catch return;
     if (std.Thread.spawn(.{}, loop, .{})) |t| t.detach() else |_| {}
     if (std.Thread.spawn(.{}, publisher, .{})) |t| t.detach() else |_| {}
 }
