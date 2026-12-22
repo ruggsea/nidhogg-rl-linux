@@ -1076,7 +1076,7 @@ def _all_record_xs(pid, heap=None):
     """{record_addr: x} for every 0x200 record with a plausible coordinate."""
     heaps = [heap] if heap else (_cached_heaps(pid) or
                                  [r for r in regions(pid) if r[1] - r[0] >= (1 << 20)])
-    reqs = [(a, b - a, f"/tmp/ax_{i}.bin") for i, (a, b) in enumerate(heaps)]
+    reqs = [(a, b - a, f"/tmp/ax_{pid}_{i}.bin") for i, (a, b) in enumerate(heaps)]
     out = {}
     for (a, b), raw in zip(heaps, n.memory_many(pid, reqs)):
         if raw is None:

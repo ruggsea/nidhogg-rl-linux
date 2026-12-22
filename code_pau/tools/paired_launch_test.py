@@ -14,6 +14,37 @@ class LaunchTests(unittest.TestCase):
         self.assertTrue(all(groups))
         self.assertEqual(len(set.union(*groups)), sum(map(len, groups)))
 
+    def test_bound_game_never_falls_back(self):
+        n = launch.n
+        with patch.dict(n._game_pid.__globals__, _bound_game=None, _proc_starttime=lambda pid: 456,
+                        _scan_games=lambda: [(777, ':88')]):
+            n.bind_game(1, 123, 456)
+            self.assertEqual(n._game_pid(1), 123)
+            with self.assertRaises(RuntimeError): n._game_pid(0)
+            with self.assertRaises(RuntimeError): n._send(777, 'ku Return')
+            with patch.dict(n._game_pid.__globals__, _proc_starttime=lambda pid: 457):
+                with self.assertRaises(RuntimeError): n._game_pid(1)
+                with self.assertRaises(RuntimeError): n._xdo(['key', 'Return'], 1)
+                with self.assertRaises(RuntimeError): n._send(123, 'ku Return')
+
+    def test_cancel_during_infinite_retry(self):
+        from threading import Event
+        stop = Event()
+        def attempt():
+            stop.set()
+            raise launch.v11_watch.reset.ResetError("reset_round unverified: ['timeout']")
+        with patch.object(launch.v11_watch, 'cancel', stop), self.assertRaisesRegex(RuntimeError, 'cancelled'):
+            launch.v11_watch.retry(attempt)
+
+    def test_entry_pins_both_module_copies(self):
+        import nidstate
+        with patch.dict(launch.n._game_pid.__globals__, _bound_game=None, _proc_starttime=lambda pid: 456), \
+             patch.dict(nidstate.n._game_pid.__globals__, _bound_game=None, _proc_starttime=lambda pid: 456):
+            launch.bind(1, (123, 456))
+            self.assertEqual(nidstate.pid_of(1), 123)
+            with self.assertRaises(RuntimeError): nidstate.pid_of(0)
+            with self.assertRaises(RuntimeError): launch.n._game_pid(0)
+
     def test_refuse_visible_gpu(self):
         with patch.dict(os.environ, CUDA_VISIBLE_DEVICES='0'):
             with self.assertRaises(RuntimeError):

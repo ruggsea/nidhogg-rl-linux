@@ -437,6 +437,22 @@ def stop_id(i):
     time.sleep(2)
 
 
+_bound_game = None
+
+def bind_game(iid, pid, birth):
+    """Pin one entry or rollout process to one game for its entire lifetime."""
+    global _bound_game
+    if _bound_game is not None or not birth or _proc_starttime(pid) != birth:
+        raise RuntimeError('invalid game binding')
+    _bound_game = (iid, pid, birth)
+
+def _check_game(iid=None, target=None):
+    game, pid, birth = _bound_game
+    if ((iid is not None and iid != game) or (target is not None and target != pid)
+            or _proc_starttime(pid) != birth):
+        raise RuntimeError('wrong game, missing game or replaced game')
+    return pid
+
 def _game_pid(i):
     """The wine process for instance i: the Nidhogg.exe whose DISPLAY matches.
 
@@ -444,6 +460,8 @@ def _game_pid(i):
     farm is one game per instance and a probe that cannot find it dies at startup (see
     `_display_of`). Ambiguity is still refused — two games and no registry entry returns None.
     """
+    if _bound_game is not None:
+        return _check_game(iid=i)
     disp = _display_of(i)
     games = _scan_games()
     for pid, d in games:
@@ -530,6 +548,8 @@ XDO_TIMEOUT = float(os.environ.get("NID_XDO_TIMEOUT", "10.0"))
 
 def _xdo(args, i, timeout=None, text=False):
     """One xdotool call, or None when it fails or runs past the deadline."""
+    if _bound_game is not None:
+        _check_game(iid=i)
     try:
         return subprocess.run(["xdotool"] + list(args), env=_env(i), capture_output=True,
                               text=text, timeout=XDO_TIMEOUT if timeout is None else timeout)
@@ -884,6 +904,8 @@ def _send(pid, text):
     into place: rename is atomic, so the spy sees either nothing or the whole thing.
     """
     global _tmp_seq
+    if _bound_game is not None:
+        _check_game(target=pid)
     _tmp_seq += 1
     tmp = Path(f"/tmp/nid_cmd_{pid}.{os.getpid()}.{_tmp_seq}")
     tmp.write_text(text if text.endswith("\n") else text + "\n")

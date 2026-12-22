@@ -93,10 +93,19 @@ def boot(iid):
     raise RuntimeError('game did not open a window')
 
 
+def bind(iid, identity):
+    # nidstate loads a separate copy of the input module by path. Pin both.
+    import nidstate
+    n.bind_game(iid, *identity)
+    if nidstate.n.bind_game is not n.bind_game:
+        nidstate.n.bind_game(iid, *identity)
+
+
 def enter(iid):
     import nidstate
     pin(GAMES[iid])
     identity = verified(iid)
+    bind(iid, identity)
     if not nidstate.enter_match_v2(iid) or identity != verified(iid):
         raise RuntimeError(f'game {iid} did not enter a verified match')
     print('READY', iid, identity, n._geometry(iid), flush=True)
@@ -117,7 +126,9 @@ def reserve(root, option, start):
         yield out
 
 
-def init_actor(iid, identity):
+def init_actor(iid, identity, cancel):
+    v11_watch.cancel = cancel
+    bind(iid, identity)
     cpu_only()
     _worker_locks.enter_context(v11_watch.exclusive(n.FARM/'results'/f'.actor-{iid}.lock'))
     pin(ACTORS[iid])
@@ -132,10 +143,13 @@ def train(option, start, commit):
     pin(LEARNERS[ids[0]//2])
     with reserve(n.FARM/'results', option, start) as out, ExitStack() as stack:
         workers = {}
+        ctx = mp.get_context('spawn')
+        cancel = ctx.Event()
         for iid in ids:
-            pool = ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context('spawn'),
-                                       initializer=init_actor, initargs=(iid, verified(iid)))
+            pool = ProcessPoolExecutor(max_workers=1, mp_context=ctx,
+                                       initializer=init_actor, initargs=(iid, verified(iid), cancel))
             workers[iid] = stack.enter_context(pool)
+        stack.callback(cancel.set)  # Wake retrying actors before waiting for shutdown.
         runner = Paired(str(out), option, start, workers, git_commit=commit)
         print('TRAIN', os.getpid(), out, runner.valid_n, runner.cfg['config_hash'], flush=True)
         result = runner.run()
@@ -162,7 +176,8 @@ def main():
             v11_watch.exclusive(n.FARM/'results'/f'.actor-{args.iid}.lock'):
         if args.command == 'boot':
             boot(args.iid)
-        enter(args.iid)
+        else:
+            enter(args.iid)
 
 
 if __name__ == '__main__':

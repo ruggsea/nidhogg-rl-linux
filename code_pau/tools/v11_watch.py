@@ -22,15 +22,22 @@ def retryable(exc):
         reason in str(exc) for reason in ('no_progress_', 'escape_used_but_not_paused_', "['timeout']"))
 
 
+cancel = None  # Shared by the two spawned workers only.
+
 def retry(attempt, pause=time.sleep):
     while True:
+        if cancel is not None and cancel.is_set():
+            raise RuntimeError('paired attempt cancelled')
         try:
             return attempt()
         except reset.ResetError as exc:
             if not retryable(exc):
                 raise
             print(metrics.now_iso(), 'RESET_RETRY in 30s:', exc, flush=True)
-        pause(30)
+        if cancel is None:
+            pause(30)
+        elif cancel.wait(30):
+            raise RuntimeError('paired attempt cancelled')
 
 
 def main():
