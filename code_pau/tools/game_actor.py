@@ -94,14 +94,15 @@ def publish(out, rec):
     if not clips.save_reason(rec):
         return
     game = Path(out) / f"game-{rec['game_instance']}"
-    dest = game / 'clips'
+    dest = game / ('eval_clips' if rec.get('eval_type') else 'clips')
     dest.mkdir(exist_ok=True)
     stem = f"{rec['episode_id']:06d}"
     files = [(game/'.pending'/f'{stem}.{ext}', dest/f'{stem}.{ext}') for ext in ('mp4', 'json')]
     video, meta = [src if src.exists() else dst for src, dst in files]
     info = json.loads(meta.read_text())
-    if any(info[k] != rec[k] for k in ('option', 'random_start', 'game_instance', 'match_number')) or \
-            info['video_sha256'] != clips.file_sha256(video):
+    keys = ('run_name', 'option', 'random_start', 'game_instance', 'match_number', 'episode_id', 'outcome', 'config_hash')
+    if (any(info.get(k) != rec.get(k) for k in keys) or info['display'] != f":{88+rec['game_instance']}"
+            or info['video_sha256'] != clips.file_sha256(video)):
         raise RuntimeError('clip identity or hash mismatch')
     for src, dst in files:
         if src.exists():
@@ -176,6 +177,12 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
             capture = _Capture(grabber)
             if capture.crop[:2] != (fs.gx, fs.gy):
                 raise RuntimeError('policy and recording window mismatch')
+            def dispatch(commands):
+                n._wait_idle(pid, 1.0)
+                roll.fsm.send_pinned(pid, '\n'.join(commands))
+                n._wait_idle(pid, 1.0)
+
+            env.dispatcher = roll.slots.SlotDispatcher(pid, hold_ms=roll.slots.HOLD_MS, send_fn=dispatch)
             stack.callback(capture.finish)
             stack.callback(lambda: env.dispatcher.release_all() if n._proc_starttime(pid) == born else None)
             replay = agent.ReplayProxy(agent.ReplayBuffer(capacity=1500)) if training else None
@@ -184,7 +191,7 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
                                  train=training, eps=eps if training else 0., tick_fn=capture.tick,
                                  r_kill=cfg['r_kill'], r_death=cfg['r_death'], terminal=cfg['terminal'],
                                  gamma=cfg['gamma'], pbrs=cfg['pbrs'])
-        rec.update(tags)
+        rec.update(tags, config_hash=cfg.get('config_hash'))
         capture.save(game, rec, tags)
         return rec, replay.trs if training else []
 

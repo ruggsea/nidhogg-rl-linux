@@ -15,16 +15,6 @@ def _seed_for(slot):
     return next(s for s in range(100) if slots.choose_slots(random.Random(s))[0] == slot)
 
 
-def _separate_clip(out, iid, episode):
-    game = Path(out) / f'game-{iid}'
-    for suffix in ('json', 'mp4'):
-        src = game / 'clips' / f'{episode:06d}.{suffix}'
-        if src.exists():
-            dest = game / 'eval_clips'
-            dest.mkdir(exist_ok=True)
-            src.replace(dest / src.name)
-
-
 class EvalMixin:
     def _eval_instances(self):
         ids = self.cfg['instances']
@@ -58,7 +48,6 @@ class EvalMixin:
                     or rec['outcome'] not in metrics.VALID_OUTCOMES | {'aborted'}
                     or not abs(rec['disc_room_err']) < 1e-5 or not math.isfinite(rec['return_total'])):
                 raise train.IntegrityError('invalid evaluation result')
-            _separate_clip(self.out, iid, ep)
             row.update(config_hash=self.cfg['config_hash'], actor_seed=seed, eps=0., train=False, replay=False)
             rows.append(row)
         return rows

@@ -151,6 +151,9 @@ class LogTailer:
 
 _PID_CACHE = {}
 _PINNED = {}
+def send_pinned(pid, payload):
+    if _PINNED and pid not in [check() for check in _PINNED.values()]: raise RuntimeError('wrong game PID')
+    n._send(pid, payload)
 def _pid_cached(iid):
     if iid in _PINNED: return _PINNED[iid]()
     key, now = int(iid), time.monotonic()
@@ -159,7 +162,6 @@ def _pid_cached(iid):
     pid = s.pid_of(iid)
     if pid: _PID_CACHE[key] = (now, pid)
     return pid
-
 
 def room(iid=0, prev=None, filter_zero=True):
     """Read ROOM_OFF using a pid-scoped /tmp path; filters transient 0 (__Setup) when enabled."""

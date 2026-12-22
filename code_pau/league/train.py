@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """S3 training driver/config/resume/summary (DECISIONS 2026-12-16T23:44Z; <=300 L)."""
 from __future__ import annotations
-import argparse, hashlib, io, json, os, random, shutil, time
+import argparse, hashlib, io, json, os, pathlib, random, shutil, time
 import numpy as np
 from league import agent, league, metrics, reset, roll, slots
 SCHEMA = 1; T_MAX, STEP_HZ, GAMMA, N_STEP, R_KILL, PBRS = roll.T_MAX, roll.STEP_HZ, 0.999, 15, 0.0, "cont_trunc"
@@ -41,12 +41,12 @@ def build_config(out_dir, baseline_path, baseline_sha, baseline, git_commit, see
                    terminal={'win': 10., 'loss': -1., 'timeout': -1.}, early_check_log_only=True, timeout_freezes_promotion=False)
     cfg["initial_learner_sha256"] = agent.learner_hash(make_learner(cfg)); cfg["config_hash"] = metrics.canonical_hash(cfg); return cfg
 class Trainer:
-    def __init__(self, out_dir, baseline_path=LOCKED_BASELINE, baseline_sha=None, git_commit="unknown", seed=SEED, matches_target=1000, env=None, reset_sess=None, dispatcher=None, new_run=False, fault_at=None, v11=False):
+    def __init__(self, out_dir, baseline_path=LOCKED_BASELINE, baseline_sha=None, git_commit="unknown", seed=SEED, matches_target=1000, env=None, reset_sess=None, dispatcher=None, new_run=False, fault_at=None, v11=False, config_factory=build_config):
         self.out, self.fault_at = os.path.abspath(out_dir), fault_at; os.makedirs(self.out, exist_ok=True)
         self.baseline_path = os.path.abspath(baseline_path); baseline_sha = baseline_sha or LOCKED_BASELINE_SHA
         self.baseline = load_baseline(self.baseline_path, baseline_sha); self.baseline_sha = metrics.file_sha256(self.baseline_path)
         self.cfg_path, self.state_path, self.matches_path, self.eval_path, self.alarms_path, self.resume_path, self.log_path = (os.path.join(self.out, f) for f in ['run_config.json', 'runner_state.json', *FILES])
-        exp = build_config(self.out, self.baseline_path, self.baseline_sha, self.baseline, git_commit, seed, matches_target, v11)
+        exp = config_factory(self.out, self.baseline_path, self.baseline_sha, self.baseline, git_commit, seed, matches_target, v11)
         fresh = not os.path.exists(self.cfg_path)
         if not fresh and new_run: raise ConfigError("--new-run on existing run dir forbidden")
         if fresh:
@@ -56,12 +56,12 @@ class Trainer:
             self.cfg = exp
             self._make_fresh(); metrics.atomic_json(self.cfg_path, self.cfg); self._record_start("clean_start")
         else:
-            try: self.cfg = json.load(open(self.cfg_path))
+            try: self.cfg = json.loads(pathlib.Path(self.cfg_path).read_text())
             except Exception as exc: raise ConfigError("run_config corrupt") from None
             if metrics.canonical_hash({k: v for k, v in self.cfg.items() if k != "config_hash"}) != self.cfg.get("config_hash"): raise ConfigError("run_config hash mismatch")
             if exp["config_hash"] != self.cfg["config_hash"]: raise ConfigError("run_config mismatch (params/baseline/code/git)")
             if not os.path.exists(self.state_path): raise IntegrityError("runner_state.json missing")
-            try: self.state = json.load(open(self.state_path))
+            try: self.state = json.loads(pathlib.Path(self.state_path).read_text())
             except Exception as exc: raise IntegrityError("runner_state corrupt") from None
             self._resume(); self._record_start("resume")
         self.matches, self.eval_rows = metrics.load_match_records(self.matches_path), metrics.load_match_records(self.eval_path)
@@ -226,10 +226,11 @@ class Trainer:
             if i == K_EVAL // 2 - 1: self._fault("mid_eval")
         self.pool.evaluate_candidate(cid, cpath, wins, eval_games=K_EVAL, prev_id=(prev.opp_id if prev else None))
         self._pending_transition = None; self._log(f"candidate {cid} wins={wins}/{K_EVAL} decision={self.pool.history[-1].get('decision')}"); self._commit()
+    def _pending_episodes(self): return [self._pending_transition] if self._pending_transition else []
     def _commit(self):
         seq = int(self.state["commit_seq"]) + 1; st = self.state
-        if self._pending_transition:
-            gm, trs = self._pending_transition; tp = os.path.join(self.out, "transitions", f"m{gm:05d}.npz")
+        for gm, trs in self._pending_episodes():
+            tp = os.path.join(self.out, "transitions", f"m{gm:05d}.npz")
             agent.write_transitions(tp, trs)
             st["transitions"].append({"path": os.path.relpath(tp, self.out), "sha256": metrics.file_sha256(tp), "frames": len(trs), "global_match": int(gm)})
             self._fault("transition")
@@ -256,8 +257,7 @@ class Trainer:
         self._pending_transition = None; self._commit()
     def _early_check(self):
         self.state["early_check_done"] = True; val = [r for r in self.matches if r.get("outcome") in metrics.VALID_OUTCOMES][:100]
-        qs = [r["q_mean"] for r in val if r.get("q_mean") is not None]; ls = [r["mean_loss"] for r in val if r.get("mean_loss") is not None]; ge = [r["greedy_entropy"] for r in val if r.get("greedy_entropy") is not None]
-        sp = [r["action_spread"] for r in val if r.get("action_spread") is not None]
+        qs, ls, ge, sp = ([r[k] for r in val if r.get(k) is not None] for k in ('q_mean', 'mean_loss', 'greedy_entropy', 'action_spread'))
         wt20 = [r["q_t20"] for r in val if r.get("outcome") == "win" and r.get("q_t20") is not None]; nwt20 = [r["q_t20"] for r in val if r.get("outcome") != "win" and r.get("q_t20") is not None]
         reasons = []
         if qs and abs(sum(qs) / len(qs)) > 5.0: reasons.append("abs_q_mean_gt_5")

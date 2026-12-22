@@ -1,0 +1,122 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+from league import agent, metrics, train
+from league.train_test import make_baseline, valid_rec
+from tools import paired_train as paired
+
+
+class PairTests(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        self.base = make_baseline(str(self.root / 'base'))
+        parent = str(self.root / 'parent.npz')
+        agent.DoubleDQN(seed=27).save(parent)
+        stack.enter_context(patch.multiple(train, V10_PATH=parent, V10_SHA=metrics.file_sha256(parent)))
+        self.workers = {i: stack.enter_context(ThreadPoolExecutor(1)) for i in range(8)}
+        self.first = 0
+        self.events = {}
+        self.corrupt = None
+        self.seen = []
+        stack.enter_context(patch.object(paired.game_actor, 'play', self.play))
+
+    def trainer(self, name='run', option='base-death-cost', start=0, **kwargs):
+        return paired.Paired(str(self.root / name), option, start, self.workers,
+                             baseline_path=self.base, baseline_sha=metrics.file_sha256(self.base),
+                             git_commit='test', **kwargs)
+
+    def play(self, cfg, iid, episode_id, learner, opp, policy, eps, rng_seed, out, training=True):
+        event = self.events.setdefault((out, (episode_id-1)//2), threading.Event())
+        if iid % 2 != self.first:
+            self.assertTrue(event.wait(3))
+        self.seen.append((iid, episode_id, agent.learner_hash(learner), rng_seed))
+        event.set()
+        n = 66
+        obs = np.full(agent.OBS_DIM, .5, dtype=np.float32)
+        trs = [(episode_id, j, 29, obs, j % agent.N_ACTIONS, -1. if j == n-1 else 0., obs, j == n-1, 1, opp.opp_id)
+               for j in range(n)]
+        row = dict(valid_rec(episode_id, 'timeout', opp=opp.opp_id), episode_id=episode_id,
+                   learner_slot=1, steps=n, return_total=-1., disc_room_err=0., game_instance=iid,
+                   kills_ours=0, kills_theirs=0, dir_of={'1': 1, '2': -1}, room_seq=[29],
+                   run_name=cfg['run_name'], option=cfg['option'], random_start=cfg['seed'], match_number=episode_id)
+        if self.corrupt and iid % 2:
+            self.corrupt(row, trs)
+        return row, trs
+
+    def test_reverse_completion_resume_and_replay(self):
+        a = self.trainer()
+        a._match_once()
+        self.assertEqual(self.seen[0][2], self.seen[1][2])
+        self.assertEqual(a.valid_n, 2)
+        self.assertEqual(a.state['commit_seq'], 1)
+        self.assertEqual([r['game_instance'] for r in a.matches], [0, 1])
+        self.assertEqual([r['match_number'] for r in a.matches], [1, 2])
+        self.assertEqual(a.learner.train_steps, 132)
+        a._match_once()
+        self.first = 1
+        self.trainer('other')._match_once()
+        b = self.trainer('other')
+        self.assertEqual(self.seen[4][0], 1)
+        self.assertEqual(len(b.replay), 132)
+        self.assertEqual(b.replay.nstep_at(65, n_step=15)[3], 1.)
+        b._match_once()
+        self.assertEqual(agent.learner_hash(a.learner), agent.learner_hash(b.learner))
+        self.assertEqual(a.state['np_rng_state'], b.state['np_rng_state'])
+        self.assertEqual(a.rng.getstate(), b.rng.getstate())
+        self.assertEqual(a.state['transitions'], b.state['transitions'])
+        self.assertEqual(a.cfg['gamma'], .999)
+        self.assertEqual(a.cfg['pbrs'], 'cont_trunc')
+        self.assertEqual(a.cfg['r_death'], -.05)
+        free = self.trainer('free', 'base-death-free')
+        self.assertEqual(free.cfg['r_death'], 0.)
+        self.assertEqual(a.cfg['initial_learner_sha256'], free.cfg['initial_learner_sha256'])
+        with self.assertRaises(train.ConfigError):
+            self.trainer(option='base-death-free')
+
+    def test_crash_rolls_back_both_or_neither(self):
+        for fault in ('after_episode', 'jsonl_fsync', 'transition', 'checkpoint', 'pool', 'state_replace'):
+            with self.subTest(fault=fault):
+                tr = self.trainer(fault, fault_at=fault)
+                with self.assertRaisesRegex(RuntimeError, 'fault injected'):
+                    tr._match_once()
+                resumed = self.trainer(fault)
+                n = 2 if fault == 'state_replace' else 0
+                self.assertEqual((resumed.valid_n, len(resumed.matches), len(resumed.replay)), (n, n, 66*n))
+                if not n:
+                    resumed._match_once()
+                self.assertEqual([r['episode_id'] for r in resumed.matches], [1, 2])
+                self.assertEqual(len(resumed.state['transitions']), 2)
+
+    def test_reject_bad_actor_before_learning(self):
+        def change(index, value):
+            def corrupt(row, trs):
+                trs[0] = (*trs[0][:index], value, *trs[0][index+1:])
+            return corrupt
+        def redistribute(row, trs):
+            trs[0] = (*trs[0][:5], 50., *trs[0][6:])
+            trs[1] = (*trs[1][:5], -50., *trs[1][6:])
+        for i, corrupt in enumerate((lambda r, t: r.update(game_instance=0),
+                                     lambda r, t: r.update(kills_ours=-1),
+                                     lambda r, t: r.update(learner_slot=3),
+                                     change(4, .5), change(2, 900), change(7, 2), redistribute,
+                                     change(6, np.zeros(agent.OBS_DIM)),
+                                     lambda r, t: r.update(outcome='aborted'),
+                                     lambda r, t: r.update(return_total=float('nan')),
+                                     lambda r, t: t.pop(),
+                                     lambda r, t: t.reverse(),
+                                     lambda r, t: t[0][3].fill(float('inf')))):
+            self.corrupt = corrupt
+            tr = self.trainer(str(i))
+            with self.assertRaises(train.IntegrityError):
+                tr._match_once()
+            self.assertEqual(tr.learner.train_steps, 0)
+            self.assertEqual(json.loads(Path(tr.state_path).read_text())['valid_n'], 0)

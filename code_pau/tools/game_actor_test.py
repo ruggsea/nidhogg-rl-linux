@@ -39,6 +39,7 @@ class Actor(unittest.TestCase):
         self.env.pid = 123
         self.env.reset_env = Mock(pid=123)
         self.env.dispatcher = Mock()
+        self.stub(roll.slots, 'SlotDispatcher', self.env.dispatcher)
         self.session = _StubResetSess(self.env)
         self.grab = Mock(x=160, y=149, w=320, h=200, window_name='Nidhogg', display_name=':95')
         self.grab.grab_rgb.return_value = bytes(320*200*3)
@@ -85,6 +86,8 @@ class Actor(unittest.TestCase):
         self.fs.close.assert_called_once()
         self.grab.close.assert_called_once()
         self.assertFalse((self.game/'clips/000011.json').exists())
+        with self.assertRaisesRegex(RuntimeError, 'clip identity'):
+            self.actor.publish(self.root, dict(rec, game_instance=7, config_hash='different'))
         self.actor.publish(self.root, rec)
         self.actor.publish(self.root, rec)
         meta = json.loads((self.game/'clips/000011.json').read_text())
@@ -149,6 +152,16 @@ class Actor(unittest.TestCase):
                 read.assert_not_called()
                 self.assertNotIn(7, roll.fsm._PINNED)
 
+    def test_replacement_after_room_check_prevents_input(self):
+        def lost(*args, **kwargs):
+            self.assertEqual(roll.fsm._pid_cached(7), 123)
+            self.birth.return_value = 457
+            reset.LiveResetEnv.press_key(self.env.reset_env, 'Return')
+        with patch.object(roll, 'run_match', side_effect=lost), patch.object(roll.fsm.n, '_wait_idle'), patch.object(roll.fsm.n, '_send') as send:
+            with self.assertRaisesRegex(RuntimeError, 'game disappeared'):
+                self.play()
+            send.assert_not_called()
+
     def test_wrong_prefix_and_option_refused_before_archiving(self):
         self.prefix.return_value = 'WINEPREFIX=/other/pfx/\0DISPLAY=:95\0'
         with patch.object(self.actor, '_archive_previous') as archive:
@@ -198,5 +211,10 @@ class Actor(unittest.TestCase):
     def test_eval_is_greedy_and_empty(self):
         with patch.object(roll, 'run_match', side_effect=self.fake_match('loss')) as run:
             self.assertEqual(self.play(training=False)[1], [])
+        with patch.object(roll, 'run_match', side_effect=self.fake_match('win')):
+            rec, _ = self.play(ep=900001, training=False)
+        self.actor.publish(self.root, dict(rec, eval_type='candidate'))
+        self.assertTrue((self.game/'eval_clips/900001.json').is_file())
+        self.assertFalse((self.game/'clips/900001.json').exists())
         kw = run.call_args.kwargs
         self.assertEqual((kw['train'], kw['eps'], kw['replay']), (False, 0, None))

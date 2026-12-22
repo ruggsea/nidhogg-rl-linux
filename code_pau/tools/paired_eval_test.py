@@ -151,17 +151,20 @@ class PairEvalTests(unittest.TestCase):
             tr._candidate_group()
         self.assertFalse(self.seen)
 
-    def test_eval_clips_leave_training_directory(self):
+    def test_eval_clips_stay_private_until_commit(self):
         tr = self.trainer()
-        clips = self.root/'run/game-6/clips'
-        clips.mkdir(parents=True)
-        for name in ('900001.mp4', '900001.json', '000010.mp4'):
-            (clips/name).write_bytes(b'test')
+        game = self.root/'run/game-6'
+        staged = game/'.pending'
+        staged.mkdir(parents=True)
+        for name in ('900001.mp4', '900001.json'):
+            (staged/name).write_bytes(b'test')
         tr.pool.total_matches = 250
-        tr._candidate_group()
-        self.assertEqual(list(clips.iterdir()), [clips/'000010.mp4'])
-        self.assertEqual(sorted(p.name for p in (clips.parent/'eval_clips').iterdir()),
-                         ['900001.json', '900001.mp4'])
+        tr.fault_at = 'mid_eval'
+        with self.assertRaisesRegex(RuntimeError, 'mid_eval'):
+            tr._candidate_group()
+        self.assertFalse((game/'clips').exists())
+        self.assertFalse((game/'eval_clips').exists())
+        self.assertEqual(sorted(p.name for p in staged.iterdir()), ['900001.json', '900001.mp4'])
 
     def test_bad_worker_rejected_before_publication(self):
         tr = self.trainer()
