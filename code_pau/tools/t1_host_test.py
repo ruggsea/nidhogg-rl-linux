@@ -47,6 +47,43 @@ class Limits(unittest.TestCase):
             with self.assertRaisesRegex(host.Stop,'survivor'):
                 host.cleanup('tag')
 
+    def test_inaccessible_process_is_not_confirmed_gone(self):
+        from unittest.mock import patch, Mock
+        p = Mock()
+        p.name = '12345'
+        p.stat.side_effect = PermissionError('cannot inspect')
+        with patch.object(host.Path, 'iterdir', return_value=[p]), patch.object(host.Path,'glob',return_value=[p]), \
+             patch.object(host.time,'sleep'), patch('builtins.print'):
+            with self.assertRaisesRegex(host.Stop,'survivor|inspection'):
+                host.cleanup('tag')
+
+    def test_tracker_precedes_tag(self):
+        from unittest.mock import patch
+        seen = []
+        with patch.dict(host.os.environ, clear=True), \
+             patch('multiprocessing.resource_tracker.ensure_running',side_effect=lambda:seen.append(host.os.getenv('NID_T1_RUN'))):
+            with host.run_tag() as token:
+                self.assertEqual(host.os.getenv('NID_T1_RUN'),token)
+            self.assertEqual(seen,[None])
+            self.assertIsNone(host.os.getenv('NID_T1_RUN'))
+
+    def test_both_host_checks(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as td, patch.dict(host.os.environ,NID_T1_RUN='test'), \
+             patch.object(host.launch.n,'FARM',Path(td)), patch.object(host.launch.n,'_scan_games',return_value=[]), \
+             patch.object(host.launch.n,'_display_of',return_value=':88'),patch.object(Path,'exists',return_value=False):
+            for name in ('freja','hel','artemis','mokosh','callisto','other'):
+                with self.subTest(name=name),patch.object(host.os,'uname',return_value=SimpleNamespace(nodename=name)):
+                    if name in ('freja','hel'):
+                        host.launch.check_t1_host()
+                        self.assertEqual(host.launch.fresh(0),Path(td)/'inst/0')
+                    else:
+                        with self.assertRaises(RuntimeError):host.launch.check_t1_host()
+                        with self.assertRaises(RuntimeError):host.launch.fresh(1)
+
     def test_allocation(self):
         plan=host.allocate(list(range(384)),16)
         used=[cpu for group in plan for cpu in group]

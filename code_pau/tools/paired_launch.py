@@ -59,10 +59,18 @@ def verified(iid):
     return pid, birth
 
 
+def check_t1_host():
+    if os.uname().nodename.split('.')[0] not in ('freja', 'hel'):
+        raise RuntimeError('T1 requires an isolated Freja or Hel farm')
+
+
 def fresh(iid):
     display = f':{88+iid}'
     prefix = n.FARM/'inst'/str(iid)
-    allowed = range(64) if os.environ.get('NID_T1_RUN') and os.uname().nodename.split('.')[0] == 'freja' else TRAIN_IDS[1:]
+    allowed = TRAIN_IDS[1:]
+    if os.environ.get('NID_T1_RUN'):
+        check_t1_host()
+        allowed = range(64)
     if (iid not in allowed or n._display_of(iid) != display or os.path.lexists(prefix)
             or any(d == display for _, d in n._scan_games()) or Path(f'/tmp/.X{88+iid}-lock').exists()
             or Path(f'/tmp/.X11-unix/X{88+iid}').exists()):

@@ -6,7 +6,7 @@ import multiprocessing as mp
 import os
 from pathlib import Path
 import signal
-import socket
+from multiprocessing import resource_tracker
 import subprocess
 import sys
 import time
@@ -163,7 +163,8 @@ def boot(i, plan):
 def release(marker):
     # Only this invocation's tagged descendants, never a lookup by process name.
     found = 0
-    for p in Path('/proc').glob('[0-9]*'):
+    for p in Path('/proc').iterdir():
+        if not p.name.isdigit(): continue
         fd=None
         try:
             if p.stat().st_uid!=os.getuid() or int(p.name)==os.getpid():
@@ -179,8 +180,16 @@ def release(marker):
                 continue
             print('releasing',p,cwd,cmd[0],flush=True)
             signal.pidfd_send_signal(fd,signal.SIGTERM)
-        except (OSError,ValueError):
+        except ProcessLookupError:
             continue
+        except (OSError,ValueError) as exc:
+            # Disappearance is expected; any other inspection failure is unresolved.
+            if isinstance(exc,FileNotFoundError):
+                try: p.stat()
+                except FileNotFoundError: continue
+                except OSError: pass
+            print('unverified process',p,exc,flush=True)
+            found += 1
         finally:
             if fd is not None: os.close(fd)
     return found
@@ -220,14 +229,26 @@ def supervise(root, out, width, fn, args, reference, cancel):
             proc.join(5)
 
 
-def ramp(root,commit,locks):
+@contextlib.contextmanager
+def run_tag():
+    if 'NID_T1_RUN' in os.environ: raise Stop('inherited T1 tag')
+    # The parent's shared resource tracker ignores SIGTERM until the parent exits.
+    resource_tracker.ensure_running()
+    token='t1-'+str(time.time_ns())
+    os.environ['NID_T1_RUN']=token
+    try:
+        yield token
+    finally:
+        os.environ.pop('NID_T1_RUN',None)
+
+
+def ramp(root,commit,locks,token):
     from tools.t1_run import run_level
     from league import train
     if not callable(run_level) or not train.load_baseline(train.LOCKED_BASELINE):raise Stop('invalid test installation')
     if metrics.file_sha256(train.V10_PATH) != train.V10_SHA:raise Stop('unverified v10')
     root.mkdir(exist_ok=False)
     rows=[];first=0;ctx=mp.get_context('spawn')
-    token='t1-'+str(time.time_ns());os.environ['NID_T1_RUN']=token
     try:
         before=counters();time.sleep(4);now=counters();initial,idle=snapshot(before,now)
         cpus=sorted(os.sched_getaffinity(0),key=lambda c:idle[c],reverse=True)
@@ -262,7 +283,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--boot',type=int);parser.add_argument('--plan',type=Path);parser.add_argument('--commit')
     args=parser.parse_args();launch.cpu_only()
-    if socket.gethostname().split('.')[0]!='freja':raise Stop('T1 only on freja')
+    launch.check_t1_host()
     if args.boot is not None:
         if not os.environ.get('NID_T1_RUN'):raise Stop('missing T1 tag')
         boot(args.boot,json.loads(args.plan.read_text()));return
@@ -270,7 +291,8 @@ def main():
     with v11_watch.exclusive(root/'.t1.lock'),contextlib.ExitStack() as locks:
         if not args.commit or launch.n._scan_games() or list(root.glob('base-death-*-s?')):
             raise Stop('not an isolated test farm')
-        ramp(root/f't1-{args.commit}',args.commit,locks)
+        with run_tag() as token:
+            ramp(root/f't1-{args.commit}',args.commit,locks,token)
 
 
 if __name__=='__main__':main()
