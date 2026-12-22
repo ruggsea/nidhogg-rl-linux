@@ -26,6 +26,10 @@ main { padding-block: 42px; display: grid; grid-template-columns: minmax(0, 58fr
        gap: 38px 4%; align-items: start }
 .results, .film { min-width: 0 }
 .results > section, .guide { margin-top: 32px }
+.restart { grid-column:1/-1; width:min(100%, 950px); padding:4vh 0 }
+.restart h1 { max-width:24ch }
+.restart > p { color:var(--dim); margin:16px 0 36px }
+.restart > details { border-block:1px solid var(--rule) }
 main > *, header div > * { min-width: 0; overflow-wrap: anywhere }
 .intro { grid-area: intro }
 h1, h2, p { margin: 0 }

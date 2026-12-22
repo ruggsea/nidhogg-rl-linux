@@ -40,6 +40,7 @@ class Run:
     saved: datetime
     limit: float
     games: tuple = ()
+    config_hash: str = ''
 
     @property
     def running(self):
@@ -53,8 +54,6 @@ class Run:
     def label(self):
         if self.baseline:
             return OPTIONS[self.baseline]
-        if self.version == '11_try1':
-            return 'Earlier run v11 (first attempt)'
         return f'Earlier run v{self.version}'
 
     @property
@@ -70,21 +69,38 @@ ROOT = Path(os.environ.get('NID_RESULTS', Path.home() / 'nf-p/pau86/results'))
 HISTORY = Path(os.environ['NID_HISTORY']) if os.environ.get('NID_HISTORY') else None
 
 
+def approved(path, expected=None):
+    # The trainer marks the config after its hand count. Never infer approval from valid_n.
+    if path.is_symlink() or not re.fullmatch(r'base-death-(?:cost|free)-s[01]', path.name):
+        return False
+    try:
+        config, state = path / 'run_config.json', path / 'runner_state.json'
+        if config.is_symlink() or state.is_symlink():
+            return False
+        cfg = json.loads(config.read_bytes())
+        saved = json.loads(state.read_bytes())
+        return (cfg.get('valid') is True and saved.get('valid', True) is True
+                and bool(cfg.get('config_hash')) and cfg['config_hash'] == saved.get('config_hash')
+                and (expected is None or expected == cfg['config_hash']))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def folders(root):
     for path in root.iterdir():
         if path.is_symlink() or not path.is_dir():
             continue
-        m = re.fullmatch(r's3_v([3-9]|10|11|11_try1)', path.name)
+        m = re.fullmatch(r's3_v([3-9]|10)', path.name)
         if m:
-            yield int(m[1]) if m[1].isdigit() else m[1], path
-        if re.fullmatch(r'base-death-(?:cost|free)-s[01]', path.name):
+            yield int(m[1]), path
+        elif root != HISTORY and approved(path):
             yield path.name, path
 
 
 def order(version):
     if str(version).startswith('base-death-'):
         return 0, str(version)
-    return 1, -float('10.5' if version == '11_try1' else version)
+    return 1, -int(version)
 
 
 def freshness(saved, now=None):
@@ -222,7 +238,7 @@ def parallel_data(path, signature):
     opt, start = cfg['option'], cfg['random_start']
     require(opt in OPTIONS and cfg['run_name'] == OPTIONS[opt] and type(start) is int)
     require(path.name == f'{opt}-s{start}')
-    require(state.get('config_hash') == cfg.get('config_hash'))
+    require(cfg.get('valid') is True and state.get('config_hash') == cfg['config_hash'])
     offset = state['offsets']['matches.jsonl']
     size = int(offset['bytes'] if isinstance(offset, dict) else offset)
     require(size >= 0)
@@ -280,7 +296,7 @@ def parallel_run(path, signature):
                *(outcomes.count(k) for k in ('win','loss','timeout')),
                sum(rooms) if None not in rooms else None, *go_stats,parallel_clips(path,data),outcomes,scores,False,tuple(movement_rows),
                cfg['random_start'],path,tuple(r['return'] for r in data.values()),sum(r['kills'] for r in data.values()),
-               sum(r['deaths'] for r in data.values()),cfg.get('matches_target'),saved,cfg.get('T_max'),games)
+               sum(r['deaths'] for r in data.values()),cfg.get('matches_target'),saved,cfg.get('T_max'),games,cfg['config_hash'])
 
 
 def read(root):
@@ -297,7 +313,9 @@ def snapshot(root):
         sig = tuple(stamp(path / name) if (path / name).exists() else None for name in
                     ('runner_state.json', 'matches.jsonl', 'run_config.json', 's3_summary.json'))
         if path.name.startswith('base-death-'):
-            rows.append(parallel_run(path, sig))
+            run = parallel_run(path, sig)
+            if approved(path, run.config_hash):
+                rows.append(run)
             continue
         matches, state, cfg, saved, reward, crashed = committed(path, sig)
         transitions = state['transitions']

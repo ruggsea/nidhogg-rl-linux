@@ -92,7 +92,10 @@ def verify(html, root, history=None, hosted=False, states=None):
     for k, d in dirs.items():
         cfg,s,rows,aborted = records(d,states)
         base = k.startswith('base-')
-        if cfg.get('terminal'):
+        if base:
+            assert cfg.get('valid') is True and cfg['config_hash'] == s['config_hash']
+            new[k] = ([], [])
+        if base and cfg.get('terminal'):
             term = cfg['terminal']
             scores = [term['win'],term['loss'],term['timeout'],cfg['r_kill'],cfg.get('r_death',-cfg['r_kill'])]
             rows_of_scores = re.findall('<tr class="reward">(.*?)</tr>',html)
@@ -100,9 +103,11 @@ def verify(html, root, history=None, hosted=False, states=None):
         if not rows:
             continue
         (new if base else old)[k] = check_rows(tables,d,cfg,s,rows,aborted,base)
+        if not base:
+            continue
         for row in rows:
-            gm = row['match_number'] if base else row['global_match']
-            game = str(row['game_instance']) if base else ''
+            gm = row['match_number']
+            game = str(row['game_instance'])
             parent = d/('game-'+game)/'clips' if base else d.with_name(d.name+'_clips')
             movie = parent / f'{gm:06}.mp4'
             if movie.exists():
@@ -111,6 +116,13 @@ def verify(html, root, history=None, hosted=False, states=None):
                 if base:
                     assert all(meta[key]==row[key] for key in ('option','game_instance','random_start','match_number'))
                 clips.add(f'{k}/'+(game+'-' if base else '')+str(gm))
+    assert 'v11' not in html and '/clip/11' not in html
+    if not new:
+        assert 'Baseline restarting after a counting fix' in html and 'UTC' in html
+        assert '<details class="earlier"><summary>Earlier runs (before the position fix)' in html
+        assert not re.search(r'data-clip=|<video|<svg|data-strip=|base-death-|v11|Watch live',html)
+        print(f'Restart notice and {len(old)} collapsed historical runs verified')
+        return
     assert set(re.findall('data-clip="(.*?)"',html)) == clips
     strips = re.findall(r'data-strip="(.*?)".*?class="strip"[^>]*>(.*?)</div>', html, re.S)
     assert {k for k,_ in strips} == set(new)
@@ -119,7 +131,7 @@ def verify(html, root, history=None, hosted=False, states=None):
         w,l,t = [new[key][0].count(x) for x in ('win','loss','timeout')]
         assert f'{w+l+t} matches · {w} W / {l} L / {t} T' in html
     assert old or new
-    points = check_plots(html,[old,new])
+    points = check_plots(html,[old,new] if 'class="intro"' in html else [new])
     print(f'{len(dirs)} runs, {len(clips)} clips, {points} plotted points agree')
 
 

@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from statistics import fmean
 import charts
-from runs import OPTIONS, EARLIER
+from runs import EARLIER
 
 
 def pct(num, den):
@@ -15,9 +15,7 @@ def select(rows, selected, route):
     for baseline, name in [(True, 'Baseline'), (False, EARLIER)]:
         links = ''.join(f'<a href="{route}?run={r.version}">{r.name}</a>' for r in rows if bool(r.baseline) == baseline)
         if baseline:
-            pending = ''.join(f'<small>{label} · waiting for results</small>' for key,label in OPTIONS.items()
-                              if not any(r.baseline == key for r in rows))
-            groups += '<b>Baseline</b>' + links + pending
+            groups += '<b>Baseline</b>' + links
         else:
             groups += f'<details><summary>{name}</summary>{links}</details>'
     return f'''<details class="filter"><summary>Run &nbsp; <b>{chosen}</b></summary>
@@ -97,12 +95,9 @@ def history(rows, active, selected):
     new = [r for r in rows if r.baseline]
     old = [r for r in rows if not r.baseline]
     base = results(new, active, selected) if new else ''
-    if not selected:
-        base += ''.join(f'<p class="pending">{label} · waiting for results</p>' for k,label in OPTIONS.items()
-                        if not any(r.baseline == k for r in new))
     earlier = ''
     if old:
-        opened = ' open' if selected else ''
+        opened = ' open' if selected and not new else ''
         earlier = f'<details class="earlier"{opened}><summary>{EARLIER}</summary>{results(old,active,selected)}</details>'
     return f'''<section class="history"><h2>Training runs</h2>
       {f'<h3>Baseline</h3>{base}' if new or not selected else ''}{earlier}
@@ -195,7 +190,19 @@ def shell(body, status, b=False):
       <main>{body}</main></body></html>'''
 
 
+def waiting(rows, b=False):
+    stamp = datetime.now(timezone.utc).strftime('%d %b %Y, %H:%M:%S UTC')
+    old = [r for r in rows if not r.baseline]
+    archive = ''
+    if old:
+        archive = f'<details class="earlier"><summary>{EARLIER}</summary>{results(old, None, "")}</details>'
+    return shell(f'''<section class="restart"><h1>Baseline restarting after a counting fix</h1>
+        <p>Checked <time>{stamp}</time></p>{archive}</section>''', 'Waiting for verification', b)
+
+
 def page(rows, active, enabled, hosted=False, selected='', catalog=None):
+    if not selected and not any(r.baseline for r in (catalog or rows)):
+        return waiting(catalog or rows)
     control = select(catalog or rows, selected, '/')
     status = training_status(rows)
     left = lead(catalog or rows, selected) + charts.plots(catalog or rows, selected) + history(catalog or rows, active, selected)

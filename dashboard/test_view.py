@@ -20,8 +20,8 @@ class View(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.run = self.root / 's3_v11'
-        self.clips = self.root / 's3_v11_clips'
+        self.run = self.root / 's3_v9'
+        self.clips = self.root / 's3_v9_clips'
         self.clips.mkdir()
         (self.run / 'transitions').mkdir(parents=True)
         self.record = dict(global_match=1, config_hash='abc', outcome='win', room_transitions=3,
@@ -56,7 +56,7 @@ class View(unittest.TestCase):
         self.save('runner_state.json', dict(self.state, global_match=0, valid_n=0, transitions=[]))
         (self.run / 'matches.jsonl').unlink()
         self.start()
-        self.assertIn(b'Waiting', self.get('/', 200))
+        self.assertIn(b'Baseline restarting after a counting fix', self.get('/', 200))
         self.assertIn(b'visibilitychange', self.get('/view.js', 200))
 
     def test_go_columns_use_the_same_steps(self):
@@ -72,10 +72,10 @@ class View(unittest.TestCase):
 
     def test_hosted_page_has_only_recordings(self):
         import view
-        html = view.page(runs.read(self.root), 11, False, hosted=True)
+        html = view.page(runs.read(self.root), None, False, hosted=True, selected='9')
         self.assertIn('Training stopped', html)
         self.assertIn('What you are watching', html)
-        self.assertIn('/clip/11/1.mp4', html)
+        self.assertIn('/clip/9/1.mp4', html)
         for private in ('Watch live', 'id="live"', '/frame', '127.0.0.1', 'ssh'):
             self.assertNotIn(private, html)
 
@@ -86,24 +86,24 @@ class View(unittest.TestCase):
         short = replace(row, n=2, crashed=True, outcomes=('timeout',)*2, wins=0, timeouts=2)
         for n in (20, 100, 107):
             previous = replace(row, version=10, n=n, wins=0, timeouts=n, outcomes=('timeout',)*n)
-            html = view.page([short, previous], None, False)
+            html = view.page([short, previous], None, False, selected='10')
             self.assertIn('stopped after 2 matches (crash)', html)
             self.assertIn('These are separate training runs, not a test against a fixed opponent.', html)
             self.assertIn('Earlier run v10 · start 0', html.split('class="strip"')[0])
             self.assertEqual(html.count('<i class="timeout"'), n)
-        self.assertNotIn('(crash)', view.page([short], 11, False))
+        self.assertNotIn('(crash)', view.page([short], 9, False, selected='9'))
 
     def test_no_live_for_archived_games(self):
         self.start(True)
-        html = self.get('/b', 200)
+        html = self.get('/b?run=9', 200)
         self.assertNotIn(b'Watch live', html)
-        self.assertIn(b'/clip/11/1', html)
+        self.assertIn(b'/clip/9/1', html)
         self.get('/b.css', 200)
 
     def test_rewards_change_on_restart_before_first_match(self):
         self.start()
         cfg = json.loads((self.run / 'run_config.json').read_text())
-        for path in ('/', '/b'):
+        for path in ('/?run=9', '/b?run=9'):
             self.assertIn(b'Reward settings unavailable', self.get(path, 200))
         for loss in (-10, -1):
             cfg.update(terminal=dict(win=10, loss=loss, timeout=-1), r_kill=.1)
@@ -112,7 +112,7 @@ class View(unittest.TestCase):
                                                    transitions=[], config_hash='restart'))
                 cfg['config_hash'] = 'restart'
             self.save('run_config.json', cfg)
-            for path in ('/', '/b'):
+            for path in ('/?run=9', '/b?run=9'):
                 html = self.get(path, 200).decode()
                 self.assertIn(f'<td>+10</td><td>{loss}</td><td>-1</td>', html)
                 self.assertIn('<td>+0.1</td><td>-0.1</td>', html)
@@ -158,13 +158,13 @@ class View(unittest.TestCase):
         dest = self.root / 'base-death-free-s1'
         copytree(self.run, dest)
         cfg = json.loads((dest/'run_config.json').read_text())
-        cfg.update(seed=1, random_start=1, option='base-death-free', run_name='Baseline: death free', instances=[6,7],
+        cfg.update(valid=True, seed=1, random_start=1, option='base-death-free', run_name='Baseline: death free', instances=[6,7],
                    r_kill=.05, r_death=0, terminal=dict(win=1, loss=-1, timeout=-1))
         data = dict(run_name=cfg['run_name'], option=cfg['option'], random_start=1, game_instance=6,
                     outcome='win', match_number=1, kills=2, deaths=1, finished_at='2026-12-20T01:46:04Z', **{'return': .08})
         raw = (json.dumps(data)+'\n').encode()
         (dest/'matches.jsonl').write_bytes(raw+raw+b'{')
-        state = dict(self.state, transitions=[], offsets={'matches.jsonl': {'bytes':len(raw),'lines':1}})
+        state = dict(self.state, valid=True, transitions=[], offsets={'matches.jsonl': {'bytes':len(raw),'lines':1}})
         (dest/'runner_state.json').write_text(json.dumps(state))
         (dest/'run_config.json').write_text(json.dumps(cfg))
         self.start()
@@ -172,10 +172,10 @@ class View(unittest.TestCase):
             page = self.get(path, 200).decode()
             self.assertIn('Baseline: death free', page)
             self.assertIn('Earlier runs (before the position fix)', page)
-            self.assertIn('/clip/11/1', page)
+            self.assertNotIn('/clip/9/1', page)
             page = self.get(path+'?run=base-death-free-s1', 200).decode()
             self.assertIn('start 1', page)
-            self.assertNotIn('/clip/11/1', page)
+            self.assertNotIn('/clip/9/1', page)
             self.assertIn('No recordings', page)
             self.assertIn('<td>+0.05</td><td>0</td>', page)
             self.get(path+'?run=../../', 404)
@@ -193,6 +193,38 @@ class View(unittest.TestCase):
         self.assertIn('Game 6', page)
         self.assertEqual(self.get('/clip/base-death-free-s1/6-1', 200), b'clip')
         self.get('/clip/base-death-free-s1/7-1', 404)
+
+        # Revoke while URLs are still cached. A page refresh must not be required.
+        (dest/'runner_state.json').write_text(json.dumps(dict(state, valid=False)))
+        self.get('/clip/base-death-free-s1/6-1', 404)
+        self.get('/poster/base-death-free-s1/6-1', 404)
+        self.assertIn(b'Baseline restarting after a counting fix', self.get('/', 200))
+
+    def test_validity_is_explicit_and_never_read_from_an_archive(self):
+        from shutil import copytree
+        for name in ('s3_v11', 's3_v11_try1', 'archive-kill-count-e0a6885/base-death-free-s1'):
+            copytree(self.run, self.root/name)
+        dest = self.root/'base-death-free-s1'
+        copytree(self.run, dest)
+        # Unapproved data must not even be parsed as a match.
+        (dest/'matches.jsonl').write_text('not a match')
+        self.start(True)
+        for flag in (None, False, 'true', 1, {'valid': True}):
+            record = self.state if flag is None else dict(self.state, valid=flag)
+            (dest/'run_config.json').write_text(json.dumps(record))
+            for path in ('/', '/b', '/?run=base-death-free-s1', '/b?run=base-death-free-s1'):
+                html = self.get(path, 200).decode()
+                self.assertIn('Baseline restarting after a counting fix', html)
+                self.assertIn('UTC', html)
+                self.assertIn('<details class="earlier"><summary>Earlier runs (before the position fix)', html)
+                for token in ('v11', 'base-death-', 'Watch live', 'data-strip=', '<svg', '<video', 'class="reward"'):
+                    self.assertNotIn(token, html)
+        for bad in ('{', '{"valid": true, "config_hash":"another-run"}'):
+            (dest/'run_config.json').write_text(bad)
+            self.assertFalse(runs.approved(dest))
+        self.get('/?run=11', 404)
+        self.get('/clip/11/1', 404)
+        self.get('/frame', 404, **{'X-Viewer':'6'})
 
     def test_committed_only(self):
         with (self.run / 'matches.jsonl').open('a') as f:
@@ -236,28 +268,33 @@ class View(unittest.TestCase):
     def test_off_means_off_and_seeking(self):
         self.start()
         with patch('server.capture', side_effect=AssertionError):
-            page = self.get('/', 200)
+            page = self.get('/?run=9', 200)
             self.assertIn(b'Match 1', page)
             self.assertNotIn(b'Watch live', page)
             self.get('/frame', 404, **{'X-Viewer':'1'})
         self.get('/', 403, Host='elsewhere')
         self.get('/frame', 403, **{'Sec-Fetch-Site':'cross-site'})
         self.get('/../server.py', 404)
-        self.get('/clip/11/2', 404)
+        self.get('/clip/9/2', 404)
         with patch('server.poster', return_value=b'png'):
-            self.assertEqual(self.get('/poster/11/1', 200), b'png')
-        self.assertEqual(self.get('/clip/11/1', 200), self.movie.read_bytes())
+            self.assertEqual(self.get('/poster/9/1', 200), b'png')
+        self.assertEqual(self.get('/clip/9/1', 200), self.movie.read_bytes())
         for query, answer in [('bytes=1-3', b'123'), ('bytes=-2', b'89'), ('bytes=5-', b'56789')]:
-            self.assertEqual(self.get('/clip/11/1', 206, Range=query), answer)
+            self.assertEqual(self.get('/clip/9/1', 206, Range=query), answer)
         for query in ('bytes=11-', 'bytes=3-1', 'bytes=-0', 'bytes=0-1,4-5'):
-            self.get('/clip/11/1', 416, Range=query)
+            self.get('/clip/9/1', 416, Range=query)
 
     def test_capture_is_pull_only(self):
         self.start(True)
         from datetime import datetime, timezone, timedelta
         from dataclasses import replace
         row, = runs.read(self.root)
-        new = replace(row, version='base-death-free-s1', seed=1, games=(6,7), saved=datetime.now(timezone.utc))
+        folder = self.root / 'base-death-free-s1'
+        folder.mkdir()
+        (folder/'runner_state.json').write_text('{"config_hash":"test"}')
+        decision = folder/'run_config.json'
+        decision.write_text('{"valid":true,"config_hash":"test"}')
+        new = replace(row, version=folder.name, folder=folder, config_hash='test', seed=1, games=(6,7), saved=datetime.now(timezone.utc))
         with patch('server.capture', return_value=b'jpeg') as capture, patch('runs.read', return_value=[new]):
             self.assertIn(b'Watch live', self.get('/', 200))
             self.get('/frame', 404)
@@ -265,6 +302,9 @@ class View(unittest.TestCase):
             capture.assert_not_called()
             self.assertEqual(self.get('/frame', 200, **{'X-Viewer':'6'}), b'jpeg')
             self.get('/frame', 429, **{'X-Viewer':'7'})
+            decision.write_text('{"valid":false}')
+            self.get('/frame', 404, **{'X-Viewer':'6'})
+            decision.write_text('{"valid":true,"config_hash":"test"}')
             new.saved -= timedelta(minutes=5)
             self.get('/frame', 404, **{'X-Viewer':'6'})
             capture.assert_called_once_with(6)

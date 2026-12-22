@@ -129,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
         s = self.server
         camera = self.headers.get('X-Viewer')
         row = s.cameras.get(camera)
-        if not s.live or self.command != 'GET' or not row or not row.running:
+        if not s.live or self.command != 'GET' or not row or not row.running or not runs.approved(row.folder, row.config_hash):
             return self.send(404)
         if not s.camera.acquire(False):
             return self.send(429)
@@ -163,11 +163,16 @@ class Handler(BaseHTTPRequestHandler):
             if route in ('/', '/b'):
                 with s.read_lock:
                     catalog = runs.read(s.root)
-                    s.movies = {(str(r.version), str(gm)): runs.clip_path(r.folder, gm) for r in catalog for gm in r.clips}
+                    s.movies = {(str(r.version), str(gm)): (r, runs.clip_path(r.folder, gm)) for r in catalog for gm in r.clips}
                 selected = query[4:] if query.startswith('run=') else ''
                 rows = [r for r in catalog if str(r.version) == selected] if selected else catalog
-                if query and (not selected or not rows):
+                if not rows and re.fullmatch(r'base-death-(?:cost|free)-s[01]', selected):
+                    rows = catalog
+                    selected = ''
+                elif query and (not selected or not rows):
                     return self.send(404)
+                if not selected:
+                    rows = [r for r in catalog if r.baseline]
                 s.cameras = {str(game):r for r in catalog if r.running for game in r.games}
                 active = None
                 if route == '/b':
@@ -177,8 +182,11 @@ class Handler(BaseHTTPRequestHandler):
                     html = view.page(rows, active, s.live, selected=selected, catalog=catalog)
                 return self.send(200, html.encode(), 'text/html; charset=utf-8')
             m = re.fullmatch(r'/(clip|poster)/([a-z0-9_-]{1,60})/([0-9-]{1,16})', self.path)
-            path = s.movies.get((m[2], m[3])) if m else None
-            if path:
+            entry = s.movies.get((m[2], m[3])) if m else None
+            if entry:
+                row, path = entry
+                if row.baseline and not runs.approved(row.folder, row.config_hash):
+                    return self.send(404)
                 if path.is_file() and not path.is_symlink() and not path.parent.is_symlink():
                     if m[1] == 'clip':
                         return self.movie(path)

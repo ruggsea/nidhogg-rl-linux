@@ -24,8 +24,6 @@ def state_of(root, version, current, active, now):
     exit_record = current.folder.with_name(current.folder.name + '.exit.log')
     if exit_record.is_file() and 'run_exit rc=' in exit_record.read_text()[-500:]:
         return 'Stopped', 'Review the recorded matches.' if current.n else 'The run ended before the first match finished.'
-    if current.folder.name.endswith('_try1'):
-        return 'Stopped', 'Archived attempt.'
     return 'Unknown', 'The training engineer can confirm whether this run ended.'
 
 
@@ -60,6 +58,8 @@ def compare(rows):
 
 
 def page(root, rows, active, enabled, now=None, selected='', catalog=None):
+    if not selected and not any(r.baseline for r in (catalog or rows)):
+        return view.waiting(catalog or rows, b=True)
     now = now or datetime.now(timezone.utc)
     baseline = [r for r in rows if r.baseline]
     current = baseline or rows[:1]
@@ -71,6 +71,6 @@ def page(root, rows, active, enabled, now=None, selected='', catalog=None):
         title = 'Earlier results' if selected else 'Waiting for baseline results'
     body = f'''<div class="mast"><h1>{title}</h1>{view.select(catalog or rows, selected, '/b')}</div>
       {activity(strips or current, active, now, selected)}{charts.plots(rows, selected, paired=True)}{compare(current)}
-      <details class="archive"><summary>All match counts</summary>{view.history(rows,active,selected)}</details>
+      <details class="archive"><summary>All match counts</summary>{view.history(catalog or rows,active,selected)}</details>
       <div class="evidence">{view.player(rows,active,enabled,False)}{view.guide(rows,False)}</div>'''
     return view.shell(body, view.training_status(rows), True)

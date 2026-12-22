@@ -36,7 +36,7 @@ def panel(rows, title, xmax, ymin, ymax, selected):
             css += ' muted'
         short = ('Death free' if r.baseline == 'base-death-free' else 'Cost 0.05') + f' · {r.seed}'
         if not r.baseline:
-            short = f'Run v{r.version}' if r.version != '11_try1' else 'Run v11 first'
+            short = f'Run v{r.version}'
         if r.baseline:
             labels.append(f'<span>{short} · n={r.n}</span>')
         else:

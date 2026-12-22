@@ -102,6 +102,16 @@ async function refresh() {
     if (!next.querySelector('main')) throw Error();
     $('#refresh').hidden = true;
     if (document.hidden) return;
+    const runs = doc => [...doc.querySelectorAll('[data-strip]')].map(e => e.dataset.strip).join();
+    if (!!$('.restart') !== !!next.querySelector('.restart') || runs(document) !== runs(next)) {
+      hide();
+      location.reload();
+      return;
+    }
+    if ($('.restart')) {
+      $('.restart time').textContent = next.querySelector('.restart time').textContent;
+      return;
+    }
     if (!$('video') && next.querySelector('video') && !viewer) location.reload();
     for (const selector of ['header b','h1','.activity','.intro','.sequence','.trends','.ledger','.filter','.history','.guide','.cameras','.groups']) {
       const old = $(selector), fresh = next.querySelector(selector);
