@@ -55,3 +55,7 @@ existing prefixes); keep failed attempts.
   run `paired_launch enter <game>`, then start the learner again; it resumes from the last saved round.
 - Check a run: `results/<run>/matches.jsonl` grows, timeout matches have 1350 steps (15 per second), and
   `logs/freja-<run>.exit.log` has no `run_exit`, `run_not_started` or repeated `RESET_RETRY`.
+- Speed with many games: at 60 games every game fell to 7 steps per second although only 127 of 384 CPUs were
+  busy. The key-press helper (`spy/nidspy.zig`) polled by renaming a file in `/tmp`, which locks the folder.
+  It now looks for the file first. After every increase compare `steps / duration_s` of timeout matches with 15;
+  the trainer itself does not refuse slow matches.

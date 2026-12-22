@@ -533,6 +533,10 @@ fn loop() void {
     var file: [cmd_buf]u8 = undefined;
     while (true) {
         sleepNs(poll_ns);
+        // Look before claiming. A rename takes the write lock of /tmp even when there is no file, and every
+        // Wine process of every game polls here: at 60 games they queued on that lock and play fell from
+        // 15 to 7 steps per second (Freja, 2026-12-22). A lookup of a missing file takes no lock.
+        if (!ok(linux.faccessat(linux.AT.FDCWD, cmd_path, linux.F_OK, 0))) continue;
         // CLAIM FIRST, then read. Reading first and renaming afterwards loses a command
         // written in between (rename moves whatever is at the path now). After a
         // successful rename the file is ours alone and a new write survives.
