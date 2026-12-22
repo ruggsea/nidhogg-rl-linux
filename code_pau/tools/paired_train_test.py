@@ -11,6 +11,7 @@ import numpy as np
 from league import agent, metrics, train
 from league.train_test import make_baseline, valid_rec
 from tools import paired_train as paired
+from tools.paired_eval_test import write_positions
 
 
 class PairTests(unittest.TestCase):
@@ -26,6 +27,8 @@ class PairTests(unittest.TestCase):
         self.first = 0
         self.events = {}
         self.corrupt = None
+        self.log_fault = None
+        self.event_test = False
         self.seen = []
         stack.enter_context(patch.object(paired.game_actor, 'play', self.play))
 
@@ -40,7 +43,7 @@ class PairTests(unittest.TestCase):
             self.assertTrue(event.wait(3))
         self.seen.append((iid, episode_id, agent.learner_hash(learner), rng_seed))
         event.set()
-        n = 66
+        n = 201 if self.event_test else 66
         obs = np.full(agent.OBS_DIM, .5, dtype=np.float32)
         trs = [(episode_id, j, 29, obs, j % agent.N_ACTIONS, -1. if j == n-1 else 0., obs, j == n-1, 1, opp.opp_id)
                for j in range(n)]
@@ -48,9 +51,77 @@ class PairTests(unittest.TestCase):
                    learner_slot=1, steps=n, return_total=-1., disc_room_err=0., game_instance=iid,
                    kills_ours=0, kills_theirs=0, dir_of={'1': 1, '2': -1}, room_seq=[29],
                    run_name=cfg['run_name'], option=cfg['option'], random_start=cfg['seed'], match_number=episode_id)
+        row['config_hash'] = cfg['config_hash']
+        events = {1: (2,), 10: (1,), n: (1, 2)} if self.event_test else {}
+        for step, victims in events.items():
+            t = trs[step-1]
+            bonus = (2 in victims)*cfg['r_kill'] + (1 in victims)*cfg['r_death']
+            trs[step-1] = (*t[:5], t[5]+bonus, *t[6:])
+            row['kills_ours'] += int(2 in victims)
+            row['kills_theirs'] += int(1 in victims)
+            row['return_total'] += bonus
+        path = write_positions(cfg, out, row, events)
+        if self.log_fault and iid % 2:
+            self.log_fault(path)
         if self.corrupt and iid % 2:
             self.corrupt(row, trs)
         return row, trs
+
+    def test_actor_config_and_event_alignment_before_learning(self):
+        def move(row, trs):
+            a, b = trs[:2]
+            trs[:2] = [(*a[:5], b[5], *a[6:]), (*b[:5], a[5], *b[6:])]
+        self.event_test = True
+        for i, corrupt in enumerate((move, lambda r,t: r.update(kills_theirs=200),
+                                     lambda r,t: r.pop('config_hash'), lambda r,t: r.update(config_hash='wrong'))):
+            self.corrupt = corrupt
+            tr = self.trainer(str(i), option='base-death-free')
+            with self.subTest(case=i):
+                with self.assertRaises(train.IntegrityError): tr._match_once()
+                self.assertEqual((tr.learner.train_steps, len(tr.replay), tr.matches), (0, 0, []))
+        self.corrupt = None
+        for option in ('base-death-free', 'base-death-cost'):
+            tr = self.trainer(option, option=option)
+            self.assertEqual([(r['kills'],r['deaths']) for r, _ in tr._collect()], [(2,2)]*2)
+
+    def test_no_missing_partial_or_substituted_position_log(self):
+        def wrong(path):
+            lines = path.read_text().splitlines()
+            lines[1] = json.dumps(dict(json.loads(lines[1]), attempt='previous'))
+            path.write_text('\n'.join(lines)+'\n')
+        for i, fault in enumerate((lambda p: p.rename(p.with_name('m00002-previous.jsonl')),
+                                   lambda p: p.write_bytes(p.read_bytes()[:-6]), wrong,
+                                   lambda p: p.write_text(p.read_text().split('\n', 1)[1]))):
+            self.log_fault = fault
+            tr = self.trainer(str(i))
+            with self.subTest(case=i):
+                with self.assertRaises(train.IntegrityError): tr._match_once()
+                self.assertFalse(tr.matches)
+                self.assertEqual(tr.learner.train_steps, 0)
+
+    def test_actual_position_writer_and_slot_two(self):
+        from league import roll, slots
+        from league.roll_test import MockMatchEnv, _StubResetSess
+        from tools.live_positions_test import rec
+        tr = self.trainer()
+        env = MockMatchEnv([{}, {}, {'room': 30}, {'room': 31}, {'room': 32}, {'room': 20}])
+        env.position_dir = str(Path(tr.out)/'game-0/positions')
+        Path(env.position_dir).mkdir(parents=True)
+        env.position_attempt = '12345'
+        env.read_fighters = lambda bindings: {
+            1: {'rec': rec(100001 + int(env.step >= 2), 155, live=env.step != 1)},
+            2: {'rec': rec(100003, 244)}}
+        env.repin = lambda slot, r: r
+        env.rebind = lambda slot, bindings, **kw: rec(100010+slot, bindings['type_of'][slot], 200*slot)
+        proxy = agent.ReplayProxy(agent.ReplayBuffer(capacity=10))
+        opp = tr.pool.members['scripted_anchor']
+        row = roll.run_match(env, _StubResetSess(env), slots.SlotDispatcher(1, send_fn=lambda cmds: None),
+                             1, tr.learner, opp, replay=proxy, rng=roll.random.Random(0), eps=0.,
+                             gamma=.999, r_kill=.05, r_death=-.05, terminal=tr.cfg['terminal'])
+        self.assertEqual((row['learner_slot'], row['kills_ours'], row['kills_theirs']), (2, 1, 0))
+        row = paired.baseline_runs.match_row(tr.cfg, 0, dict(row, config_hash=tr.cfg['config_hash']))
+        result, _ = paired.validate(tr.cfg, 0, 1, opp, (row, proxy.trs), out=tr.out, attempt=env.position_attempt)
+        self.assertEqual(result['position_sha256'], metrics.file_sha256(Path(tr.out)/result['position_log']))
 
     def test_reverse_completion_resume_and_replay(self):
         a = self.trainer()

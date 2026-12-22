@@ -14,6 +14,19 @@ from league.train_test import FakeEnv, make_baseline, valid_rec
 from tools import baseline_runs, game_actor, s3_baseline
 
 
+def write_positions(cfg, out, row, events):
+    iid, ep = row['game_instance'], row['episode_id']
+    attempt = cfg.get('_position_attempt', 'fixture')
+    path = Path(out)/f'game-{iid}'/'positions'/f'm{ep:05d}-{attempt}.jsonl'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('w') as f:
+        for step in range(row['steps']+1):
+            players = [dict(slot=s, death=s in events.get(step, ())) for s in (1, 2)]
+            f.write(json.dumps(dict(episode_id=ep, step=step, room=29, learner_slot=row['learner_slot'],
+                                    players=players, obs=[.5]*agent.OBS_DIM, attempt=attempt))+'\n')
+    return path
+
+
 class PairEvalTests(unittest.TestCase):
     def setUp(self):
         from tools.paired_eval import EvalMixin
@@ -53,7 +66,10 @@ class PairEvalTests(unittest.TestCase):
             outcome = 'win' if (ep-1) % 20 < self.wins else 'timeout'
         rec = dict(valid_rec(ep, outcome, opp=opp.opp_id, anchor=opp.is_anchor), episode_id=ep, learner_slot=slot,
                    game_instance=iid, return_total=1., steps=10, disc_room_err=0., run_name=cfg['run_name'],
-                   option=cfg['option'], random_start=cfg['seed'], match_number=ep)
+                   option=cfg['option'], random_start=cfg['seed'], match_number=ep, config_hash=cfg['config_hash'],
+                   dir_of={'1': 1, '2': -1}, room_seq=[29], kills_ours=0, kills_theirs=0)
+        rec['return_total'] = cfg['terminal'].get(outcome, 0.)
+        write_positions(cfg, out, rec, {})
         if self.bad and iid == 7:
             return self.bad(rec)
         return rec, []
@@ -107,7 +123,7 @@ class PairEvalTests(unittest.TestCase):
         self.assertEqual(len(rows), 50)
         self.assertEqual(tr.rng.getstate(), before)
         self.assertFalse(tr.state['rebaseline_pending'])
-        self.assertTrue(all(r['baseline_seq']==1 and r['eval_type']=='baseline' and r['kills']==3 for r in rows))
+        self.assertTrue(all(r['baseline_seq']==1 and r['eval_type']=='baseline' and r['kills']==0 for r in rows))
         self.assertEqual([(r['opp_id'],r['learner_slot']) for r in rows],
                          [(s['anchor_id'],s['learner_slot']) for s in s3_baseline.build_schedule(50, 1001)])
         self.assertEqual([s[-1] for s in sorted(self.seen)[:4]], [1,1,11,11])
@@ -165,6 +181,20 @@ class PairEvalTests(unittest.TestCase):
         self.assertFalse((game/'clips').exists())
         self.assertFalse((game/'eval_clips').exists())
         self.assertEqual(sorted(p.name for p in staged.iterdir()), ['900001.json', '900001.mp4'])
+
+    def test_reject_eval_config_and_false_death_count(self):
+        tr = self.trainer()
+        for kind in ('missing', 'wrong', 'count'):
+            def corrupt(r):
+                if kind == 'missing': del r['config_hash']
+                if kind == 'wrong': r['config_hash'] = 'wrong'
+                if kind == 'count': r['kills_theirs'] = 2
+                return r, []
+            self.bad = corrupt
+            with self.subTest(kind=kind), self.assertRaises(train.IntegrityError):
+                tr._candidate_group()
+            self.assertFalse(tr.eval_rows)
+            self.assertFalse(tr.pool.history)
 
     def test_bad_worker_rejected_before_publication(self):
         tr = self.trainer()

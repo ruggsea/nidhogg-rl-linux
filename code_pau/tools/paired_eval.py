@@ -5,14 +5,80 @@ import json
 import math
 from pathlib import Path
 import random
+from uuid import uuid4
 
-from league import agent, metrics, slots, train
+from league import agent, league, metrics, slots, train
 from tools import baseline_runs, game_actor, s3_baseline as baseline
 
 
 def _seed_for(slot):
     # game_actor builds random.Random(seed); choose_slots is its first draw.
     return next(s for s in range(100) if slots.choose_slots(random.Random(s))[0] == slot)
+
+
+def actor_config(cfg):
+    # Submission identity is not a training hyperparameter. Never glob for the latest retry.
+    return dict(cfg, _position_attempt=str(uuid4().int))
+
+
+def check_positions(out, attempt, cfg, row, trs=None):
+    ep, iid, slot = row['episode_id'], row['game_instance'], row['learner_slot']
+    relative = Path(f'game-{iid}')/'positions'/f'm{ep:05d}-{attempt}.jsonl'
+    path = Path(out)/relative
+    if any(type(row[k]) is not int or row[k] < 0 for k in ('steps', 'kills_ours', 'kills_theirs')):
+        raise train.IntegrityError('invalid event counts')
+    if row['outcome'] == 'aborted' and row['steps'] == 0 and not path.exists():
+        if row['kills_ours'] or row['kills_theirs'] or row['return_total']:
+            raise train.IntegrityError('events before initial position')
+        return
+    try:
+        raw = path.read_bytes()
+        lines = raw.splitlines()
+        if not raw.endswith(b'\n') or len(lines) != row['steps']+1:
+            raise train.IntegrityError('partial position log')
+        kills = deaths = 0
+        total = 0.
+        direction = row['dir_of'][str(slot)]
+        rooms = [29]
+        for step, line in enumerate(lines):
+            record = json.loads(line)
+            if (record['attempt'] != attempt or record['episode_id'] != ep or record['step'] != step
+                    or record['learner_slot'] != slot or len(record['obs']) != cfg['obs_dim']):
+                raise train.IntegrityError('wrong position attempt or step')
+            if record['room'] != rooms[-1]:
+                rooms.append(record['room'])
+            players = record['players']
+            if ([p['slot'] for p in players] != [1, 2] or any(type(p['death']) is not bool for p in players)):
+                raise train.IntegrityError('invalid death evidence')
+            victims = {p['slot'] for p in players if p['death']}
+            kill, death = 3-slot in victims, slot in victims
+            if step == 0:
+                if kill or death:
+                    raise train.IntegrityError('death before first transition')
+                prev = record
+                continue
+            kills += kill
+            deaths += death
+            done = step == row['steps']
+            progress = league.pbrs_cont_reward(prev['room'], prev['obs'][2], record['room'], record['obs'][2],
+                                               direction, done=done, outcome=row['outcome'], gamma=cfg['gamma'])
+            reward = progress + (cfg['r_kill']*kill + cfg['r_death']*death)
+            if done:
+                reward += cfg['terminal'].get(row['outcome'], 0.)
+            if trs is not None:
+                tr = trs[step-1]
+                if (tr[2] != prev['room'] or list(tr[3]) != prev['obs'] or list(tr[6]) != record['obs']
+                        or not abs(tr[5]-reward) < 1e-7):
+                    raise train.IntegrityError(f'position or reward mismatch at step {step}')
+            total += reward
+            prev = record
+        if rooms != row['room_seq']:
+            raise train.IntegrityError('position room sequence mismatch')
+        if (kills, deaths) != (row['kills_ours'], row['kills_theirs']) or not abs(total-row['return_total']) < 1e-6:
+            raise train.IntegrityError('position event counts or return mismatch')
+    except (OSError, ValueError, IndexError, KeyError, TypeError) as exc:
+        raise train.IntegrityError(f'invalid position log: {relative}') from exc
+    row.update(position_log=str(relative), position_sha256=hashlib.sha256(raw).hexdigest())
 
 
 class EvalMixin:
@@ -29,17 +95,20 @@ class EvalMixin:
         before = agent.learner_hash(self.learner)
         for iid, ep, learner, opp, slot in jobs:
             seed = _seed_for(slot)
-            fut = self.workers[iid].submit(game_actor.play, self.cfg, iid, ep, learner, opp,
+            cfg = actor_config(self.cfg)
+            fut = self.workers[iid].submit(game_actor.play, cfg, iid, ep, learner, opp,
                                            self._opp_policy(opp), 0., seed, self.out, False)
-            pending.append((iid, ep, opp, slot, seed, fut))
+            pending.append((iid, ep, opp, slot, seed, cfg['_position_attempt'], fut))
         done, _ = wait([p[-1] for p in pending], return_when=FIRST_EXCEPTION)
         for future in done:
             future.result()
         if agent.learner_hash(self.learner) != before:
             raise train.IntegrityError('evaluation changed learner')
         rows = []
-        for iid, ep, opp, slot, seed, future in pending:
+        for iid, ep, opp, slot, seed, attempt, future in pending:
             rec, trs = future.result()
+            if not rec.get('config_hash') or rec['config_hash'] != self.cfg['config_hash']:
+                raise train.IntegrityError('wrong evaluation config hash')
             row = baseline_runs.match_row(self.cfg, iid, rec)
             if (trs != [] or rec['episode_id'] != ep or rec['opp_id'] != opp.opp_id
                     or rec['learner_slot'] != slot or rec['is_anchor'] != opp.is_anchor
@@ -48,7 +117,8 @@ class EvalMixin:
                     or rec['outcome'] not in metrics.VALID_OUTCOMES | {'aborted'}
                     or not abs(rec['disc_room_err']) < 1e-5 or not math.isfinite(rec['return_total'])):
                 raise train.IntegrityError('invalid evaluation result')
-            row.update(config_hash=self.cfg['config_hash'], actor_seed=seed, eps=0., train=False, replay=False)
+            check_positions(self.out, attempt, self.cfg, row)
+            row.update(actor_seed=seed, eps=0., train=False, replay=False)
             rows.append(row)
         return rows
 

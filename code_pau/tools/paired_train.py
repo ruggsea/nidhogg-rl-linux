@@ -5,9 +5,9 @@ from pathlib import Path
 
 import numpy as np
 
-from league import agent, fsm, league, metrics, train
+from league import agent, fsm, metrics, train
 from tools import baseline_runs, game_actor
-from tools.paired_eval import EvalMixin
+from tools.paired_eval import EvalMixin, actor_config, check_positions
 
 
 def require(ok, message):
@@ -15,8 +15,9 @@ def require(ok, message):
         raise train.IntegrityError(message)
 
 
-def validate(cfg, iid, episode, opp, result):
+def validate(cfg, iid, episode, opp, result, *, out=None, attempt=None):
     rec, trs = result
+    require(rec.get('config_hash') and rec['config_hash'] == cfg['config_hash'], 'wrong actor config hash')
     row = baseline_runs.match_row(cfg, iid, rec)
     require(all(row[k] == rec[k] for k in ('option', 'run_name', 'game_instance', 'match_number', 'random_start')),
             'wrong actor identity')
@@ -28,7 +29,6 @@ def validate(cfg, iid, episode, opp, result):
             for k in ('kills_ours', 'kills_theirs')), 'invalid slot or counts')
     direction = rec['dir_of'][str(rec['learner_slot'])]
     require(direction in (-1, 1) and rec['room_seq'][-1] in fsm.ARENA_ROOMS, 'invalid direction or final room')
-    events = 0.
     for j, (ep, step, room, obs, action, reward, nxt, done, slot, opponent) in enumerate(trs):
         require(ep == episode and step == j and type(done) is bool and done == (j == len(trs)-1)
                 and slot == rec['learner_slot'] and opponent == opp.opp_id, 'episode boundary mismatch')
@@ -36,15 +36,8 @@ def validate(cfg, iid, episode, opp, result):
                 and isinstance(action, (int, np.integer)) and 0 <= action < cfg['actions']
                 and np.isfinite(obs).all() and np.isfinite(nxt).all() and np.isfinite(reward), 'invalid transition')
         require(not j or np.array_equal(obs, trs[j-1][6]), 'observation discontinuity')
-        room_next = rec['room_seq'][-1] if done else trs[j+1][2]
-        progress = league.pbrs_cont_reward(room, obs[2], room_next, nxt[2], direction,
-                                           done=done, outcome=rec['outcome'], gamma=cfg['gamma'])
-        event = reward - progress - (cfg['terminal'][rec['outcome']] if done else 0.)
-        require(any(abs(event - k - d) < 1e-7 for k in (0., cfg['r_kill']) for d in (0., cfg['r_death'])),
-                'invalid step reward')
-        events += event
-    require(abs(events - rec['kills_ours']*cfg['r_kill'] - rec['kills_theirs']*cfg['r_death']) < 1e-6,
-            'kill and death rewards disagree with counts')
+    require(out and attempt, 'missing position attempt')
+    check_positions(out, attempt, cfg, row, trs)
     require(abs(sum(t[5] for t in trs) - rec['return_total']) < 1e-6, 'episode return mismatch')
     return row, trs
 
@@ -100,18 +93,19 @@ class Paired(EvalMixin, train.Trainer):
             eps = metrics.epsilon_for(self.valid_n + i)
             opp = self.pool.sample_opponent(rng=self.rng)
             rng_seed = self.rng.getrandbits(63)
-            fut = self.workers[iid].submit(game_actor.play, self.cfg, iid, episode, self.learner, opp,
+            cfg = actor_config(self.cfg)
+            fut = self.workers[iid].submit(game_actor.play, cfg, iid, episode, self.learner, opp,
                                            self._opp_policy(opp), eps, rng_seed, self.out, True)
-            jobs.append((iid, episode, opp, eps, rng_seed, fut))
+            jobs.append((iid, episode, opp, eps, rng_seed, cfg['_position_attempt'], fut))
         done, _ = wait([j[-1] for j in jobs], return_when=FIRST_EXCEPTION)
         for f in done:
             f.result()
         require(agent.learner_hash(self.learner) == policy_hash, 'actor changed parent model')
         batch = []
-        for iid, episode, opp, eps, rng_seed, fut in jobs:
-            row, trs = validate(self.cfg, iid, episode, opp, fut.result())
+        for iid, episode, opp, eps, rng_seed, attempt, fut in jobs:
+            row, trs = validate(self.cfg, iid, episode, opp, fut.result(), out=self.out, attempt=attempt)
             row.update(global_match=episode, eps=eps, actor_seed=rng_seed, policy_sha256=policy_hash,
-                       config_hash=self.cfg['config_hash'], opp_sha256=self._opp_sha(opp),
+                       opp_sha256=self._opp_sha(opp),
                        reportable=not self.state['mutual_pacifism_active'])
             batch.append((row, trs))
         return batch

@@ -50,7 +50,8 @@ class Positions:
             raise RuntimeError('invalid initial fighter positions')
         out = Path(env.position_dir)
         out.mkdir(exist_ok=True)
-        self.file = (out / f'm{episode:05d}-{time.time_ns()}.jsonl').open('x', buffering=1)
+        self.attempt = getattr(env, 'position_attempt', None) or str(time.time_ns())
+        self.file = (out / f'm{episode:05d}-{self.attempt}.jsonl').open('x', buffering=1)
 
     def close(self):
         self.file.close()
@@ -116,6 +117,6 @@ class Positions:
         return deaths
 
     def log(self, step, learner_slot, obs, arrow):
-        row = dict(episode_id=self.episode, step=step, monotonic_ns=self.when, room=self.room,
+        row = dict(episode_id=self.episode, attempt=self.attempt, step=step, monotonic_ns=self.when, room=self.room,
                    learner_slot=learner_slot, players=self.players, obs=list(map(float, obs)), go=arrow)
         self.file.write(json.dumps(row, separators=(',', ':'), allow_nan=False) + '\n')

@@ -170,6 +170,7 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
             stack.callback(roll.fsm._PINNED.pop, iid)
             _archive_previous(game, episode_id)
             env.position_dir = str(game/'positions')
+            env.position_attempt = cfg.get('_position_attempt')
             session = reset.ResetSession(env.reset_env, expected_type_of={1: 155, 2: 244})
             session.load_tolerant = True
             grabber = clips.X11Grabber(display_name=display)
