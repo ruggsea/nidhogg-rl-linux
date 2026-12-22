@@ -319,7 +319,7 @@ class PositionTest(unittest.TestCase):
         old = dict(self.a, id=220528, x=1921, y=158)
         self.a.update(id=old['id'])
         dead = dict(old, dw1=0)
-        stale_copy = dict(old, addr=4096)
+        stale_copy = dict(old, addr=4096, x=1920)
         fresh = rec(220548, 155, 115)
         env = self.env
         env.pid = 1
@@ -339,6 +339,54 @@ class PositionTest(unittest.TestCase):
         self.assertIs(self.last[1], fresh)
         env.repin.assert_called_once_with(1, fresh)
         self.assertEqual(self.reader.causes, {1: {}, 2: {}})
+
+    def test_retired_ids_block_moved_raw_and_rebind_in_both_slots_until_90(self):
+        moved = [dict(self.a, x=200), dict(self.b, y=180, addr=4096)]
+        self.env.rebind.side_effect = lambda sl, *a, **kw: moved[sl-1]
+        self.tick(dict(self.a, dw1=0), dict(self.b, dw1=0))
+        for gap in range(2, 90):
+            self.assertFalse(any(self.tick(*moved, room=28 if gap >= 12 else 29).values()))
+            self.assertEqual(self.reader.gaps, {1: gap, 2: gap})
+        with self.assertRaisesRegex(RuntimeError, '90 consecutive reads'):
+            self.tick(*moved, room=28)
+        self.env.repin.assert_not_called()
+        self.assertEqual(self.reader.causes, {1: {}, 2: {}})
+
+    def test_retirement_direct_replacement_once_and_new_episode(self):
+        a, b = rec(100015, 155), rec(100017, 244)
+        self.tick(dict(self.a, dw1=0), dict(self.b, dw1=0))
+        self.tick(dict(self.a, x=200), dict(self.b, x=310))
+        self.assertEqual(self.tick(a, b), {1: True, 2: True})
+        self.assertEqual(self.reader.causes, {1: {'destroyed': 1}, 2: {'destroyed': 1}})
+        self.assertFalse(any(self.tick(a, b).values()))
+        self.tick(dict(a, dw1=0), dict(b, dw1=0))
+        self.tick(dict(a, x=501), dict(b, y=181))
+        self.assertEqual(self.reader.gaps, {1: 2, 2: 2})
+        other = Positions(self.env, 57, {1: a, 2: b}, self.reader.bindings)
+        self.addCleanup(other.close)
+        other.update(29, {1: {'rec': a}, 2: {'rec': b}})
+        self.assertEqual(other.gaps, {1: 0, 2: 0})
+
+    def test_retired_repin_race_restores_pin_until_new_identity_verified(self):
+        env = self.env
+        env.ft = SimpleNamespace(pinned={1: self.a, 2: self.b})
+        self.tick(dict(self.a, dw1=0))
+        fresh = rec(100018, 155)
+        def race(slot, r):
+            env.ft.pinned[slot] = r
+            return dict(self.a, x=777, addr=r['addr'])
+        env.repin.side_effect = race
+        self.assertFalse(any(self.tick(fresh).values()))
+        self.assertIs(env.ft.pinned[1], self.a)
+        self.assertTrue(self.reader.awaiting[1])
+        env.repin.side_effect = lambda slot, r: r
+        self.assertTrue(self.tick(fresh)[1])
+        self.assertIs(self.last[1], fresh)
+
+    def test_unrelated_zero_marker_does_not_retire_trusted_records(self):
+        self.tick(dict(self.a, type=244, dw1=0), dict(self.b, id=100008, dw1=0))
+        self.assertFalse(any(self.tick(self.a, self.b).values()))
+        self.assertEqual(self.reader.gaps, {1: 0, 2: 0})
 
     def test_crossing_masks_old_coordinates_in_both_policies_and_replay(self):
         from league import agent, league, roll, slots, train

@@ -30,10 +30,11 @@ def find_live(env, slot, bindings, *, nearby_only=False, stale=None):
     from tools import identity
     old = env.ft.pinned[slot]
     kind = bindings['type_of'][slot]
+    retired = getattr(env, 'retired_fighter_ids', ())
 
     def verified(r, candidate):
         return (live(r, kind) and r['id'] == candidate['id'] and r['addr'] == candidate['addr']
-                and not unchanged(r, stale))
+                and r['id'] not in retired and not unchanged(r, stale))
 
     candidates = identity.find_type_near(env.pid, old['addr'], kind)
     for attempt in range(2):
@@ -41,7 +42,8 @@ def find_live(env, slot, bindings, *, nearby_only=False, stale=None):
             if nearby_only:
                 break
             candidates = identity.find_type_anywhere(env.pid, kind)
-        for c in sorted(candidates, key=lambda x: x['id'], reverse=True)[:12]:
+        eligible = (c for c in candidates if c['id'] not in retired)
+        for c in sorted(eligible, key=lambda x: x['id'], reverse=True)[:12]:
             if c['id'] < old['id'] or c['id'] == env.ft.pinned[3-slot]['id']:
                 continue
             rec = fsm.read_record(env.pid, c['addr'])
@@ -65,6 +67,7 @@ class Positions:
         self.gaps = {1: 0, 2: 0}
         self.still = {1: 0, 2: 0}
         self.events = Combat(last)
+        self.retired = env.retired_fighter_ids = set()
         self.causes = {1: {}, 2: {}}
         self.rooms = []
         self.awaiting = {1: False, 2: False}
@@ -139,11 +142,13 @@ class Positions:
             old = self.last[sl]
             kind = self.bindings['type_of'][sl]
             raw = states.get(sl, {}).get('rec')
-            # A pin can become invalid well after a crossing appeared to succeed.
-            if crossing or (raw and raw['id'] == old['id'] and raw['type'] == kind and raw['dw1'] == 0):
+            # A destroyed identity cannot return even if a copy moves or changes address.
+            if raw and raw['id'] == old['id'] and raw['type'] == kind and raw['dw1'] == 0:
+                self.retired.add(old['id'])
+            if crossing or old['id'] in self.retired:
                 self.awaiting[sl] = True
             rec = raw if live(raw, kind) and raw['id'] >= old['id'] else None
-            if rec and rec['id'] == self.last[3-sl]['id']:
+            if rec and (rec['id'] in self.retired or rec['id'] == self.last[3-sl]['id']):
                 rec = None
             gap = self.gaps[sl] + 1
             stale = old if self.awaiting[sl] else None
@@ -159,12 +164,16 @@ class Positions:
                 start = time.monotonic_ns()
                 fresh = self.env.rebind(sl, self.bindings, nearby_only=reason != 'gap', stale=stale)
                 self.rebind_ms += (time.monotonic_ns() - start) / 1e6
-                if (live(fresh, kind) and fresh['id'] >= old['id']
+                if (live(fresh, kind) and fresh['id'] >= old['id'] and fresh['id'] not in self.retired
                         and fresh['id'] != self.last[3-sl]['id'] and not unchanged(fresh, stale)):
                     rec, rebound = fresh, True
             if rec and rec['id'] != old['id'] and not rebound:
+                pins = getattr(getattr(self.env, 'ft', None), 'pinned', {})
+                previous = pins.get(sl)
                 fresh = self.env.repin(sl, rec)
-                if not live(fresh, kind) or fresh['id'] != rec['id']:
+                if not live(fresh, kind) or fresh['id'] != rec['id'] or fresh['id'] in self.retired:
+                    if previous is not None:
+                        pins[sl] = previous
                     rec = None
                 else:
                     rec = fresh
