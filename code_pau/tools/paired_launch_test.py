@@ -59,7 +59,7 @@ class LaunchTests(unittest.TestCase):
                     cfg = obj._config('out', 'base', 'sha', baseline, 'launch', start, 1000, True)
                 marked = launch.checked_config(cfg)
                 self.assertIs(marked['valid'], True)
-                self.assertEqual(marked['check_commit'], '3594c625a62b64a33f1a80b7d23a86debc031ea0')
+                self.assertEqual(marked['check_commit'], 'c9a5293fc399c4428a710e59f73a816a40727ba9')
                 self.assertEqual(marked.pop('config_hash'), metrics.canonical_hash(marked))
                 cfg['code_sha256']['../tools/combat.py'] = 'changed'
                 with self.assertRaisesRegex(RuntimeError, 'five-clip'):
