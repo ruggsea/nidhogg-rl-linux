@@ -44,7 +44,7 @@ def freja_layout(idle_cpus):
     return dict(games=games, displays=displays, actors=actors, learners=learners)
 
 
-if FREJA:
+if FREJA and FREJA_LAYOUT.exists():
     import json
     _layout = json.loads(FREJA_LAYOUT.read_text())
     GAMES, DISPLAYS, ACTORS, LEARNERS = ([set(c) for c in _layout[k]]
@@ -56,6 +56,8 @@ def cpu_only():
                     OPENBLAS_NUM_THREADS='1', MKL_NUM_THREADS='1', OMP_NUM_THREADS='1', NID_DISPLAY_BASE='88')
     if any(os.getenv(k) != v for k, v in expected.items()) or n.FARM != Path.home()/'nf-p/pau86':
         raise RuntimeError('wrong CPU or farm environment')
+    if FREJA and not FREJA_LAYOUT.exists():
+        raise RuntimeError('Freja needs its frozen CPU layout first: run tools/freja_start.sh')
 
 
 def pin(cpus):
