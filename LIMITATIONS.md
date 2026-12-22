@@ -319,3 +319,7 @@ In the first parallel run, the reader stopped in room 32 about two seconds befor
 ## 2026-12-22: One excluded pair after a missing position during play
 
 On base-death-free-s0 game 4, the learner record was missing for 90 consecutive reads in room 29. The other fighter remained visible to the reader. A missing record does not establish a death. The cause remains unknown. Neither match in that pair counted. Report this exclusion when comparing the runs because the chance of losing a position may depend on how a fighter moves. Evidence: archive-free-s0-e0a6885-m13-011955/base-death-free-s0/game-4/positions/m00013-241717750849198678155625573991695754914.jsonl.
+
+## 2026-12-22: The first five recordings are diagnostic material
+
+The five archived matches used to develop the counter have 31 visible combat deaths and 23 falls. The original rows reported none. We checked the revision on the same recordings used to identify the death animations and falls. Agreement there does not give an accuracy estimate on new matches. The reward uses opponent deaths, not just confirmed sword kills. Report falls separately. See D-2026-12-22-kill-count and code_pau/tools/combat_labels.json.

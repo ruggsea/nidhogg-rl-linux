@@ -1627,3 +1627,31 @@ On the critic's recommendation, stop all four runs and keep them separate from t
 Game 4 lost the learner record in room 29 at step 550 of match 13. After 90 missing reads, the worker stopped at 01:19:55 UTC. Game 5 finished match 14, but the pair did not enter replay. The critic cleared one manual resume with unchanged e0a6885. Keep the 90-read stop. Any recurrence needs review.
 
 Before resuming, I verified both games reset with two live fighters, the run settings, saved model, opponent pool, all 12 transition and position files, and committed file offsets. The original state, failed attempts, logs and reports are under artemis ~/nf-p/pau86/results/archive-free-s0-e0a6885-m13-011955. The learner resumed at 01:33:26 UTC from 12 valid matches and 16,200 updates. No match rows were truncated. Replay matches 13 and 14 as a new pair. Leave the other three learners running.
+
+## D-2026-12-22-kill-count: Exclude e0a6885 and count each death once
+
+Ruggero via plan advisor: "Stop the four runs now (own PIDs), keep their files as archive, fix kill detection (use the GO-owner flip and the death event, test on these clips: count by hand vs counter on 5 clips, must match), fix the room log too, then restart all four fresh from v10. nid-crit checks the 5-clip comparison before restart."
+
+All four trainers stopped via their verified process IDs. The last worker exited at 02:00:49 UTC. Keep the 198 committed matches and 19 clips under artemis ~/nf-p/pau86/results/archive-kill-count-e0a6885. Do not compare reward options using these runs. All five checked matches recorded zero deaths for both fighters. A destroyed record often disappears before the next read, and a later lookup alone cannot prove a death. GO can also stay with the same fighter across several kills.
+
+Use a stable GO change to confirm the new owner and corroborate a death animation. Count a sustained death animation even if GO does not change. Check for a fall below the floor followed by disappearance or removal. Keep combat and fall counts separate in deaths_by_slot. The original reward rule counts the other fighter's death, including a fall, as +0.05 and the learner's own death as -0.05 or 0. No reward from a bare GO flip or a room change. Retain the playable-room 90-read stop and the verified end sequence.
+
+The five hand counts below give yellow/orange deaths, split into combat and falls. The counter must match each victim, cause and time window. Slot 1 is yellow, slot 2 orange. The last two columns give opponent deaths and learner deaths under the reward rule.
+
+| Option, start, game, match | Combat | Falls | Opponent | Learner |
+| --- | --- | --- | ---: | ---: |
+| cost 0, game 1, match 10 | 2/0 | 6/10 | 8 | 10 |
+| free 0, game 5, match 10 | 4/2 | 0/0 | 4 | 2 |
+| free 1, game 7, match 20 | 3/4 | 1/1 | 4 | 5 |
+| cost 0, game 1, match 40 | 2/2 | 5/0 | 2 | 7 |
+| cost 1, game 3, match 20 | 4/8 | 0/0 | 4 | 8 |
+
+The engineer and critic independently agreed on the first three clips. The critic reviewed all five. In match 40, a second look at frames 1252 to 1259 found a yellow fall omitted on the first viewing. Yellow returned at frame 1279. The original game log records rCastleRightA at 01:44:27 and rCastleRightB at 01:45:09 UTC. The lava scene is room 31. It never entered rCastleRightEnd (32). Log names and elapsed times alongside room numbers.
+
+Reproduce from the archive with PYTHONPATH=code_pau .venv/bin/python -B -m tools.combat_audit <archive> code_pau/tools/combat_labels.json. Compare frame times with the recorded capture timestamps, not the nominal 15 Hz clock. Only after independent review may all four runs start again from the same v10 weights.
+
+At 02:24:22 UTC, all four started from the same verified v10 weights. The critic cleared 3594c62 after matching all 54 death events in five clips, checking 13,500 transition rewards under the two options, and rejecting 60 altered GO records or policy inputs. Five detections landed one to three frames outside the labelled windows, within the five-frame tolerance.
+
+Ruggero: 'For the dashboard: when the restarted baseline passes the 5-clip kill-count check, write "valid": true (with the check commit) into each run's run_config.json; mark the archived first attempt "valid": false. The dashboard shows only valid runs.'
+
+Launcher c2fd4bf verifies the reviewed source hashes before adding valid and check_commit to the hashed training config. All four fresh configs have valid=true and check_commit=3594c625a62b64a33f1a80b7d23a86debc031ea0. Each of the nine archived configs has valid=false. The archived match hashes refer to the unmodified run_config.original.json beside each file. This flag covers counter review only. It does not qualify the learner against the scripted opponent.
