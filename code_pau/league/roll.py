@@ -115,7 +115,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
             break
         fighters = env.read_fighters(bindings)
         if tracker:
-            died = tracker.update(rm, fighters)
+            died = tracker.update(rm, fighters, env.read_arrow_owner())
             read_drops, rebind_ms = tracker.drops, tracker.rebind_ms
         else:
             died = {1: False, 2: False}
@@ -134,8 +134,9 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
                     last_recs[sl] = rec
         d_ours, d_theirs = int(died[opp_slot]), int(died[learner_slot])
         kills_ours, kills_theirs = kills_ours + d_ours, kills_theirs + d_theirs
-        hud_arrow = env.read_arrow_owner()
-        if died[opp_slot] and not died[learner_slot]: arrow_owner = learner_slot
+        hud_arrow = tracker.events.owner if tracker else env.read_arrow_owner()
+        if tracker and hud_arrow: arrow_owner = hud_arrow
+        elif died[opp_slot] and not died[learner_slot]: arrow_owner = learner_slot
         elif died[learner_slot] and not died[opp_slot]: arrow_owner = opp_slot
         elif (died[learner_slot] and died[opp_slot]) or (arrow_owner == 0 and hud_arrow in (1, 2)): arrow_owner = hud_arrow
         if rm != cur_room and rm in fsm.ARENA_ROOMS:
@@ -178,12 +179,11 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         if tick_fn is not None: tick_fn(t_step, deadline, step_dt, replay)
         elif train and replay is not None and len(replay) >= batch_size:
             losses.append(learner.train_step(replay, batch_size=batch_size, rng=r)["loss"])
-        rem = deadline - env.now()
-        if rem > 0.0: env.sleep(rem)
+        if (rem := deadline - env.now()) > 0.: env.sleep(rem)
     if train and replay is not None and outcome != "aborted":
         for tr in ep_trans: replay.push(*tr)
     p0 = float(phi_0 or 0.0); err = float(disc_room_sum - ((gamma ** step_idx) * phi_t - p0))
-    return {"episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor), "learner_slot": int(learner_slot),
+    return {**(dict(room_events=tracker.rooms, deaths_by_slot=tracker.causes) if tracker else {}), "episode_id": int(episode_id), "opp_id": opp.opp_id, "is_anchor": bool(opp.is_anchor), "learner_slot": int(learner_slot),
             "dir_of": {str(k): int(v) for k, v in dir_of.items()}, "outcome": outcome, "kills_ours": int(kills_ours), "kills_theirs": int(kills_theirs),
             "room_transitions": int(room_transitions), "net_rooms": int(slots.arena_d(room_seq[-1], dir_of[learner_slot])),
             "duration_s": round(tracker.end_elapsed if tracker and tracker.end_elapsed is not None else env.now()-t0, 3), "steps": int(step_idx), "read_drops": int(read_drops), "rebind_ms": round(float(rebind_ms), 3),

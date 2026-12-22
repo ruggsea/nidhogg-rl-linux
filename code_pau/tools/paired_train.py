@@ -77,7 +77,7 @@ class Paired(EvalMixin, train.Trainer):
         if cfg['matches_target'] % 2:
             raise train.ConfigError('paired training needs an even target')
         for file in ('baseline_runs', 'game_actor', 'paired_train', 'paired_eval', 'clip_recorder',
-                     'v11_watch', 'death_detector', 'p1_impact_probe', 'identity', 's0_measure'):
+                     'v11_watch', 'combat', 'death_detector', 'p1_impact_probe', 'identity', 's0_measure'):
             cfg['code_sha256'][f'../tools/{file}.py'] = metrics.file_sha256(Path(__file__).with_name(file+'.py'))
         cfg['config_hash'] = metrics.canonical_hash(cfg)
         return cfg

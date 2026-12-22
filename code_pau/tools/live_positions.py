@@ -4,6 +4,7 @@ from pathlib import Path
 import time
 
 from league import fsm, slots
+from tools.combat import Combat
 
 END_ROOMS = (26, 32)
 STATS_WAIT_S = 20.0
@@ -52,7 +53,9 @@ class Positions:
         self.drops = self.rebind_ms = 0
         self.gaps = {1: 0, 2: 0}
         self.still = {1: 0, 2: 0}
-        self.destroyed = {1: False, 2: False}
+        self.events = Combat(last)
+        self.causes = {1: {}, 2: {}}
+        self.rooms = []
         self.awaiting = {1: False, 2: False}
         self.episode = episode
         self.end_elapsed = None
@@ -96,6 +99,9 @@ class Positions:
                         outcome = 'win' if winner == slot else 'loss'
                     break
             self.end_elapsed = polls[-1][1]
+            self.note_room(room, entered)
+            if polls[-1][0] == 20:
+                self.note_room(20, self.end_elapsed)
             row = dict(event='terminal', episode_id=self.episode, attempt=self.attempt, step=step,
                        learner_slot=slot, room=room, polls=polls, winner=winner, outcome=outcome,
                        masked=True, monotonic_ns=round((start+polls[-1][1])*1e9))
@@ -104,23 +110,25 @@ class Positions:
         finally:
             self.close()
 
-    def update(self, room, states):
+    def note_room(self, room, elapsed):
+        if not self.rooms or self.rooms[-1]['room'] != room:
+            self.rooms.append(dict(room=room, name=fsm.ROOM_MAP[room], elapsed_s=round(elapsed, 6)))
+
+    def update(self, room, states, hud=0):
         self.when = round(self.env.now()*1e9) if hasattr(self, 'start') else time.monotonic_ns()
         crossing = room in fsm.ARENA_ROOMS and room != self.room
         if crossing:
             self.room = room
         self.players = []
-        deaths = {1: False, 2: False}
+        self.hud = hud
+        if hasattr(self, 'start'):
+            self.note_room(self.room, self.when / 1e9 - self.start)
         for sl in (1, 2):
             old = self.last[sl]
             kind = self.bindings['type_of'][sl]
             raw = states.get(sl, {}).get('rec')
             if crossing:
                 self.awaiting[sl] = True
-            if self.awaiting[sl] or self.gaps[sl] >= 3:
-                self.destroyed[sl] = False
-            elif raw and raw['id'] == old['id'] and raw['type'] == kind and raw['dw1'] == 0:
-                self.destroyed[sl] = True
             rec = raw if live(raw, kind) and raw['id'] >= old['id'] else None
             if rec and rec['id'] == self.last[3-sl]['id']:
                 rec = None
@@ -151,22 +159,27 @@ class Positions:
             self.gaps[sl] = 0 if rec else gap
             self.drops += int(rec is None)
             if rec:
-                deaths[sl] = self.destroyed[sl] and not rebound and rec['id'] != old['id']
                 self.awaiting[sl] = False
-                self.destroyed[sl] = False
                 self.last[sl] = rec
             used = self.last[sl]
             self.players.append(dict(slot=sl, valid=bool(rec), gap=self.gaps[sl], reason=reason,
-                                     still=self.still[sl], death=deaths[sl], raw=raw, used=used))
+                                     still=self.still[sl], raw=raw, used=used))
+        events = self.events.step(self.room, self.players, hud)
+        for p in self.players:
+            cause = events.get(p['slot'])
+            p.update(death=cause is not None, cause=cause)
+            if cause:
+                totals = self.causes[p['slot']]
+                totals[cause] = totals.get(cause, 0) + 1
         if max(self.gaps.values()) >= 90:
             self.log(None, None, [], None)
             self.close()
             raise RuntimeError('position unavailable for 90 consecutive reads')
-        return deaths
+        return {s: s in events for s in (1, 2)}
 
     def log(self, step, learner_slot, obs, arrow):
         row = dict(episode_id=self.episode, attempt=self.attempt, step=step, monotonic_ns=self.when, room=self.room,
-                   learner_slot=learner_slot, players=self.players, obs=list(map(float, obs)), go=arrow)
+                   learner_slot=learner_slot, players=self.players, obs=list(map(float, obs)), go=arrow, hud_owner=self.hud)
         if step == 0 and hasattr(self, 'start'):
             row.update(start_s=self.start, spawn_x=self.bindings['spawn_x'])
         self.file.write(json.dumps(row, separators=(',', ':'), allow_nan=False) + '\n')

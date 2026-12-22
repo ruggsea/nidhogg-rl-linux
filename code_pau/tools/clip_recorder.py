@@ -252,6 +252,8 @@ def write_clip_pair(
         "learner_slot": rec.get("learner_slot"),
         "dir_of": rec.get("dir_of"),
         "room_seq": rec.get("room_seq"),
+        "room_events": rec.get("room_events"),
+        "deaths_by_slot": rec.get("deaths_by_slot"),
         "kills_ours": rec.get("kills_ours"),
         "kills_theirs": rec.get("kills_theirs"),
         "net_rooms": rec.get("net_rooms"),

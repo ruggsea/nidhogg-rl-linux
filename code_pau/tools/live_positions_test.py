@@ -30,6 +30,16 @@ class PositionTest(unittest.TestCase):
     def tick(self, a, b=None, room=29):
         return self.reader.update(room, {1: {'rec': a}, 2: {'rec': b or self.b}})
 
+    def test_real_death_before_long_gap_and_same_owner_second_kill(self):
+        self.reader.update(29, {1:{'rec':self.a}, 2:{'rec':self.b}}, hud=2)
+        dead = dict(self.b, body_spr=297)
+        hits = []
+        for b in [self.b, dead, dead, dead] + [None]*19 + [dict(self.b, id=100008)] + [dict(dead, id=100008)]*3:
+            hits.append(self.reader.update(29, {1:{'rec':self.a}, 2:{'rec':b}}, hud=1)[2])
+        self.assertEqual(self.reader.events.owner, 1)
+        self.assertEqual(sum(hits), 2)
+        self.assertEqual(self.reader.causes[2], {'combat': 2})
+
     def test_dead_decoy_and_missing_never_score(self):
         for a in [None, rec(100005, 155, live=False), self.a]:
             self.assertFalse(any(self.tick(a).values()))

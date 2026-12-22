@@ -7,7 +7,8 @@ from pathlib import Path
 import random
 from uuid import uuid4
 
-from league import agent, league, metrics, slots, train
+from league import agent, fsm, league, metrics, slots, train
+from tools.combat import Combat
 from tools import baseline_runs, game_actor, live_positions, s3_baseline as baseline
 
 
@@ -71,6 +72,12 @@ def check_positions(out, attempt, cfg, row, trs=None):
         total = 0.
         direction = row['dir_of'][str(slot)]
         rooms = [29]
+        detector = Combat()
+        causes = {1: {}, 2: {}}
+        timeline = []
+        def room_event(room, elapsed):
+            if not timeline or timeline[-1]['room'] != room:
+                timeline.append(dict(room=room, name=fsm.ROOM_MAP[room], elapsed_s=round(elapsed, 6)))
         for step, line in enumerate(lines):
             record = json.loads(line)
             if (record['attempt'] != attempt or record['episode_id'] != ep or record['step'] != step
@@ -80,6 +87,8 @@ def check_positions(out, attempt, cfg, row, trs=None):
                 if not step or step != row['steps']:
                     raise train.IntegrityError('misplaced terminal event')
                 _check_terminal(cfg, row, initial, prev, record)
+                for seen, elapsed in record['polls']:
+                    room_event(seen, elapsed)
                 rooms.append(record['room'])
                 before = league.potential_cont(prev['room'], prev['obs'][2], direction)
                 final = before if row['outcome'] == 'timeout' else 0.
@@ -99,7 +108,18 @@ def check_positions(out, attempt, cfg, row, trs=None):
             players = record['players']
             if ([p['slot'] for p in players] != [1, 2] or any(type(p['death']) is not bool for p in players)):
                 raise train.IntegrityError('invalid death evidence')
-            victims = {p['slot'] for p in players if p['death']}
+            if not step:
+                initial = record
+            room_event(record['room'], record['monotonic_ns']/1e9 - initial['start_s'])
+            expected = detector.step(record['room'], players, record['hud_owner'])
+            for p in players:
+                cause = expected.get(p['slot'])
+                if p['cause'] != cause or p['death'] != (cause is not None):
+                    raise train.IntegrityError('death event disagrees with player records')
+                if cause:
+                    counts = causes[p['slot']]
+                    counts[cause] = counts.get(cause, 0) + 1
+            victims = set(expected)
             kill, death = 3-slot in victims, slot in victims
             if step == 0:
                 if kill or death:
@@ -121,8 +141,10 @@ def check_positions(out, attempt, cfg, row, trs=None):
                     raise train.IntegrityError(f'position or reward mismatch at step {step}')
             total += reward
             prev = record
-        if rooms != row['room_seq']:
+        if rooms != row['room_seq'] or timeline != row['room_events']:
             raise train.IntegrityError('position room sequence mismatch')
+        if {int(k): v for k,v in row['deaths_by_slot'].items()} != causes:
+            raise train.IntegrityError('death cause counts disagree')
         if (kills, deaths) != (row['kills_ours'], row['kills_theirs']) or not abs(total-row['return_total']) < 1e-6:
             raise train.IntegrityError('position event counts or return mismatch')
     except (OSError, ValueError, IndexError, KeyError, TypeError) as exc:

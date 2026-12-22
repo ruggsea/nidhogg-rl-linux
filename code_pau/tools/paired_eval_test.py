@@ -19,6 +19,9 @@ def write_positions(cfg, out, row, events):
     attempt = cfg.get('_position_attempt', 'fixture')
     path = Path(out)/f'game-{iid}'/'positions'/f'm{ep:05d}-{attempt}.jsonl'
     path.parent.mkdir(parents=True, exist_ok=True)
+    from league import fsm
+    row['room_events'] = [dict(room=29, name=fsm.ROOM_MAP[29], elapsed_s=0.)]
+    row['deaths_by_slot'] = {1:{}, 2:{}}
     with path.open('w') as f:
         for step in range(row['steps']+1):
             entry = dict(episode_id=ep, step=step, room=29, learner_slot=row['learner_slot'],
@@ -29,11 +32,22 @@ def write_positions(cfg, out, row, events):
                 winner = row['learner_slot'] if row['outcome'] == 'win' else 3-row['learner_slot']
                 end = 32 if winner == 1 else 26
                 row['room_seq'] = [29, end]
+                row['room_events'].extend(dict(room=k, name=fsm.ROOM_MAP[k], elapsed_s=t) for k,t in [(end,31.),(20,40.)])
                 entry.update(event='terminal', room=end, masked=True, outcome=row['outcome'], winner=winner,
                              polls=[[end, 31.], [20, 40.]], monotonic_ns=140000000000)
             else:
-                entry.update(players=[dict(slot=s, death=s in events.get(step, ())) for s in (1, 2)],
-                             obs=[.5]*agent.OBS_DIM)
+                players = []
+                for s in (1, 2):
+                    died = s in events.get(step, ())
+                    marked = died or s in events.get(step+1, ())
+                    rid = 100000 + s + 10*sum(s in v for k,v in events.items() if k < step)
+                    rec = dict(id=rid, type=155 if s == 1 else 244, body_spr=297 if marked else 445, y=160)
+                    players.append(dict(slot=s, valid=True, raw=rec, used=rec, gap=0, reason=None,
+                                        death=died, cause='combat' if died else None))
+                    if died:
+                        counts = row['deaths_by_slot'][s]
+                        counts['combat'] = counts.get('combat', 0) + 1
+                entry.update(players=players, hud_owner=0, obs=[.5]*agent.OBS_DIM)
             f.write(json.dumps(entry)+'\n')
     return path
 
