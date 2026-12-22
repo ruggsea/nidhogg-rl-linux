@@ -189,8 +189,8 @@ def check_positions(out, attempt, cfg, row, trs=None):
 
 class EvalMixin:
     def _eval_instances(self):
-        ids = self.cfg['instances']
-        if len(ids) != 2 or ids[0] == ids[1] or any(i not in self.workers for i in ids):
+        ids = self.cfg['instances'][:2]
+        if len(self.cfg['instances']) not in (2, 4) or ids[0] == ids[1] or any(i not in self.workers for i in ids):
             raise train.IntegrityError('evaluation requires two distinct workers')
         if self._pending_transition or len(self.eval_rows) != self.state['eval_rows_n']:
             raise train.IntegrityError('evaluation requires a committed starting state')

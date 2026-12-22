@@ -102,6 +102,24 @@ class Actor(unittest.TestCase):
             return dict(episode_id=episode_id, outcome=outcome, duration_s=.1)
         return run
 
+    def test_four_game_assignment_and_last_display(self):
+        def play(iid, ids):
+            return self.actor.play(dict(self.cfg, instances=ids), iid, 11, self.learner,
+                                   self.opp, None, .2, 1, str(self.root))
+        for iid, ids in [(8, [6, 7, 8, 16]), (16, [6, 7]), (15, [6, 7, 16, 15]),
+                         (6, [6, 7, 15]), (6, [6, 7, 15, 17]), (9, [6, 7, 15, 16])]:
+            with self.subTest(iid=iid, ids=ids), self.assertRaises(ValueError):
+                play(iid, ids)
+        self.stream.assert_not_called()
+        self.prefix.return_value = f'WINEPREFIX={self.actor.n.FARM}/inst/16/pfx/\0DISPLAY=:104\0'
+        self.scan.return_value = [(123, ':104')]
+        with patch.object(self.actor.n, '_display_of', return_value=':104'), \
+             patch.object(roll, 'run_match', side_effect=self.fake_match('timeout')):
+            row, _ = play(16, [6, 7, 15, 16])
+        self.assertEqual(row['game_instance'], 16)
+        self.stream.assert_called_once_with(16)
+        self.x11.assert_called_once_with(display_name=':104')
+
     def test_tenth_and_stale_retry(self):
         with patch.object(roll, 'run_match', side_effect=self.fake_match('timeout')):
             self.play(10)

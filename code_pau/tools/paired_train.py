@@ -1,4 +1,4 @@
-"""Two games sample one frozen policy. Apply both episodes in order or commit neither."""
+"""Games sample one frozen policy. Commit the entire group in episode order or none."""
 import json
 from concurrent.futures import FIRST_EXCEPTION, wait
 from pathlib import Path
@@ -19,7 +19,8 @@ def validate(cfg, iid, episode, opp, result, *, out=None, attempt=None):
     rec, trs = result
     require(rec.get('config_hash') and rec['config_hash'] == cfg['config_hash'], 'wrong actor config hash')
     row = baseline_runs.match_row(cfg, iid, rec)
-    require(all(row[k] == rec[k] for k in ('option', 'run_name', 'game_instance', 'match_number', 'random_start')),
+    require(type(rec.get('game_instance')) is int and all(row[k] == rec[k] for k in
+            ('option', 'run_name', 'game_instance', 'match_number', 'random_start')),
             'wrong actor identity')
     require(rec['episode_id'] == episode and rec['opp_id'] == opp.opp_id and rec['is_anchor'] == opp.is_anchor,
             'wrong episode or opponent')
@@ -42,18 +43,51 @@ def validate(cfg, iid, episode, opp, result, *, out=None, attempt=None):
     return row, trs
 
 
+def group_ids(cfg, n):
+    """Workers for the group after n valid games, also used to replay the schedule on resume."""
+    ids = cfg['instances']
+    cut = cfg.get('scale', {}).get('after_valid', 0)
+    if n < cut:
+        return ids[:2]
+    size = min(len(ids), 100 - n % 100, 250 - n % 250, cfg['matches_target'] - n)
+    require(size > 0, 'training target reached')
+    offset = (n - cut) % len(ids)
+    return (ids[offset:] + ids[:offset])[:size]
+
+
 class Paired(EvalMixin, train.Trainer):
-    def __init__(self, out, option, start, workers, **kwargs):
-        self.settings = baseline_runs.settings(option, start)
+    def __init__(self, out, option, start, workers, width=2, **kwargs):
+        self.settings = baseline_runs.settings(option, start, width=width)
         self.workers = workers
         super().__init__(out, seed=start, env=workers, v11=True, config_factory=self._config, **kwargs)
-        require(len(self.matches) == self.valid_n == self.global_match == len(self.state['transitions'])
-                and self.valid_n % 2 == 0 and self.pool.total_matches == self.valid_n, 'incomplete pair')
-        for n, (row, item) in enumerate(zip(self.matches, self.state['transitions']), 1):
-            require(row['config_hash'] == self.cfg['config_hash'] and row['episode_id'] == item['global_match'] == n
-                    and row['game_instance'] == self.cfg['instances'][(n-1) % 2], 'wrong resumed match')
-
+        self._check_history()
         self._publish_pending()
+
+    def _check_history(self):
+        cfg = self.cfg
+        transitions = self.state['transitions']
+        require(len(self.matches) == self.valid_n == self.global_match == len(transitions)
+                and self.pool.total_matches == self.valid_n <= cfg['matches_target'], 'incomplete training history')
+        require(cfg['instances'] == self.settings['instances'], 'wrong game assignment')
+        cut, previous = 0, None
+        if 'scale' in cfg:
+            scale = cfg['scale']
+            require(isinstance(scale, dict) and len(cfg['instances']) == 4, 'invalid scale configuration')
+            cut = scale.get('after_valid')
+            previous = scale.get('previous_config_hash')
+            require(type(cut) is int and 0 < cut <= self.valid_n and cut % 2 == 0
+                    and isinstance(previous, str) and previous and previous != cfg['config_hash'], 'invalid scale cut')
+        n = 0
+        while n < self.valid_n:
+            ids = group_ids(cfg, n)
+            require(n + len(ids) <= self.valid_n, 'incomplete training group')
+            expected = previous if n < cut else cfg['config_hash']
+            for iid in ids:
+                row, item = self.matches[n], transitions[n]
+                n += 1
+                require(row.get('config_hash') == expected and type(row.get('game_instance')) is int
+                        and row['game_instance'] == iid and row.get('episode_id') == row.get('match_number')
+                        == row.get('global_match') == item.get('global_match') == n, 'wrong resumed match')
 
     def _publish_pending(self):
         # A crash can land between the state replacement and either file rename.
@@ -88,7 +122,9 @@ class Paired(EvalMixin, train.Trainer):
     def _collect(self):
         policy_hash = agent.learner_hash(self.learner)
         jobs = []
-        for i, iid in enumerate(self.cfg['instances']):
+        ids = group_ids(self.cfg, self.valid_n)
+        require(all(iid in self.workers for iid in ids), 'missing training worker')
+        for i, iid in enumerate(ids):
             episode = self.global_match + i + 1
             eps = metrics.epsilon_for(self.valid_n + i)
             opp = self.pool.sample_opponent(rng=self.rng)
@@ -137,6 +173,8 @@ class Paired(EvalMixin, train.Trainer):
 
     def _match_once(self):
         batch = self._collect()
+        require([r['game_instance'] for r, _ in batch] == group_ids(self.cfg, self.valid_n),
+                'incomplete training group')
         self._pending_transition = [(r['episode_id'], trs) for r, trs in batch]
         for row, trs in batch:
             self._learn(row, trs)

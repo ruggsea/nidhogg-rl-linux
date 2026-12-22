@@ -190,6 +190,15 @@ class PairEvalTests(unittest.TestCase):
         tr._baseline_segment()
         self.assertEqual(len(self.trainer().eval_rows), 50)
 
+    def test_wide_training_still_evaluates_only_the_first_pair(self):
+        tr = self.pending()
+        tr.cfg['instances'] = [6, 7, 15, 16]
+        tr._baseline_segment()
+        tr.pool.total_matches = 250
+        tr._candidate_group()
+        self.assertEqual([r['game_instance'] for r in tr.eval_rows], [6, 7]*35)
+        self.assertEqual(len(tr.replay), 0)
+
     def test_reject_duplicate_instances_before_submission(self):
         tr = self.trainer()
         tr.cfg['instances'] = [6, 6]

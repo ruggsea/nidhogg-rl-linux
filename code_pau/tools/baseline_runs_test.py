@@ -25,6 +25,21 @@ class BaselineNames(unittest.TestCase):
         self.assertEqual(paths, {'base-death-cost-s0', 'base-death-cost-s1',
                                  'base-death-free-s0', 'base-death-free-s1'})
 
+    def test_width_four_skips_spare_and_keeps_original_pair(self):
+        games = []
+        for option in runs.OPTIONS:
+            for start in (0, 1):
+                pair = runs.settings(option, start)
+                self.assertEqual(pair, runs.settings(option, start, width=2))
+                ids = pair['instances']
+                wide = runs.settings(option, start, width=4)
+                self.assertEqual(wide, dict(pair, instances=ids+[i+9 for i in ids]))
+                games.extend(wide['instances'])
+        self.assertEqual(sorted(games), [i for i in range(17) if i != 8])
+        for width in (0, 1, 3, 5, 4., True):
+            with self.assertRaises(ValueError):
+                runs.settings('base-death-free', 1, width=width)
+
     def test_reject_old_ids_or_wrong_game(self):
         for option, start in [('v12a', 0), ('v12b', 1), ('base-death-cost', 2)]:
             with self.assertRaises(ValueError):

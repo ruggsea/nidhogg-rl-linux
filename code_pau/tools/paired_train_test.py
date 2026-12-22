@@ -23,7 +23,7 @@ class PairTests(unittest.TestCase):
         parent = str(self.root / 'parent.npz')
         agent.DoubleDQN(seed=27).save(parent)
         stack.enter_context(patch.multiple(train, V10_PATH=parent, V10_SHA=metrics.file_sha256(parent)))
-        self.workers = {i: stack.enter_context(ThreadPoolExecutor(1)) for i in range(8)}
+        self.workers = {i: stack.enter_context(ThreadPoolExecutor(1)) for i in range(17) if i != 8}
         self.first = 0
         self.events = {}
         self.corrupt = None
@@ -33,9 +33,10 @@ class PairTests(unittest.TestCase):
         stack.enter_context(patch.object(paired.game_actor, 'play', self.play))
 
     def trainer(self, name='run', option='base-death-cost', start=0, **kwargs):
-        return paired.Paired(str(self.root / name), option, start, self.workers,
-                             baseline_path=self.base, baseline_sha=metrics.file_sha256(self.base),
-                             git_commit='test', **kwargs)
+        cls = kwargs.pop('cls', paired.Paired)
+        return cls(str(self.root / name), option, start, self.workers,
+                   baseline_path=self.base, baseline_sha=metrics.file_sha256(self.base),
+                   git_commit='test', **kwargs)
 
     def play(self, cfg, iid, episode_id, learner, opp, policy, eps, rng_seed, out, training=True):
         event = self.events.setdefault((out, (episode_id-1)//2), threading.Event())
@@ -68,6 +69,122 @@ class PairTests(unittest.TestCase):
         if self.corrupt and iid % 2:
             self.corrupt(row, trs)
         return row, trs
+
+    def migrate(self):
+        old = self.trainer()
+        old._match_once()
+        scale = dict(after_valid=2, previous_config_hash=old.cfg['config_hash'])
+        class Scaled(paired.Paired):
+            def _config(self, *args):
+                cfg = super()._config(*args)
+                cfg.pop('config_hash')
+                cfg['scale'] = scale
+                cfg['config_hash'] = metrics.canonical_hash(cfg)
+                return cfg
+        # Only the launcher writes migration metadata. Preserve all learner files.
+        cfg = dict(old.cfg, instances=[0, 1, 9, 10], scale=scale)
+        cfg.pop('config_hash')
+        cfg['config_hash'] = metrics.canonical_hash(cfg)
+        metrics.atomic_json(old.cfg_path, cfg)
+        metrics.atomic_json(old.state_path, dict(old.state, config_hash=cfg['config_hash']))
+        def resume(**kw):
+            return self.trainer(cls=Scaled, width=4, **kw)
+        return old, resume
+
+    def test_migration_reverse_completion_and_resume(self):
+        old, resume = self.migrate()
+        tr = resume()
+        self.assertEqual(agent.learner_hash(tr.learner), agent.learner_hash(old.learner))
+        self.assertEqual(tr.rng.getstate(), old.rng.getstate())
+        self.assertEqual(tr.state['np_rng_state'], old.state['np_rng_state'])
+        self.assertEqual(len(tr.replay), 132)
+        order = []
+        ready = {i: threading.Event() for i in range(3, 8)}
+        ready[7].set()
+        def reverse(*args):
+            ep = args[2]
+            result = self.play(*args)
+            self.assertTrue(ready[ep+1].wait(3))
+            order.append(ep)
+            ready[ep].set()
+            return result
+        with patch.object(paired.game_actor, 'play', reverse):
+            tr._match_once()
+        self.assertEqual(order, [6, 5, 4, 3])
+        after = resume()
+        self.assertEqual([r['game_instance'] for r in after.matches], [0,1,0,1,9,10])
+        self.assertEqual([r['config_hash'] for r in after.matches],
+                         [old.cfg['config_hash']]*2+[tr.cfg['config_hash']]*4)
+        self.assertEqual(len({r['policy_sha256'] for r in after.matches[2:]}), 1)
+        self.assertEqual((after.state['commit_seq'], after.learner.train_steps, len(after.replay)), (2,396,396))
+        self.assertEqual(agent.learner_hash(tr.learner), agent.learner_hash(after.learner))
+        for i, key, wrong in [(0,'config_hash',tr.cfg['config_hash']), (1,'game_instance',10),
+                              (2,'config_hash',old.cfg['config_hash']), (4,'game_instance',0)]:
+            with patch.dict(after.matches[i], {key: wrong}), self.assertRaises(train.IntegrityError):
+                after._check_history()
+        after.matches = after.matches[:4]
+        after.state['transitions'] = after.state['transitions'][:4]
+        after.valid_n = after.global_match = after.pool.total_matches = 4
+        with self.assertRaisesRegex(train.IntegrityError, 'incomplete'):
+            after._check_history()
+
+    def test_wide_group_boundaries_rotate_without_skipping(self):
+        cfg = dict(instances=[0,1,9,10], scale={'after_valid':22}, matches_target=1002)
+        for n, ids in [(22,[0,1,9,10]), (98,[0,1]), (100,[9,10,0,1]),
+                       (248,[9,10]), (250,[0,1,9,10]), (298,[0,1]),
+                       (300,[9,10,0,1]), (1000,[9,10])]:
+            self.assertEqual(paired.group_ids(cfg, n), ids)
+        n, used = 22, []
+        while n < 1002:
+            ids = paired.group_ids(cfg, n)
+            self.assertIn(len(ids), (2,4))
+            self.assertFalse(any(i%100 == 0 or i%250 == 0 for i in range(n+1,n+len(ids))))
+            used.extend(ids)
+            n += len(ids)
+        self.assertEqual(used, [0,1,9,10]*245)
+
+    def test_alarms_snapshot_and_target_shorten_actual_submission(self):
+        _, resume = self.migrate()
+        tr = resume()
+        tr.cfg['matches_target'] = 1002
+        for n, ids in [(98, [0,1]), (100, [9,10,0,1]), (248, [9,10]), (250, [0,1,9,10]),
+                       (298, [0,1]), (300, [9,10,0,1]), (1000, [9,10])]:
+            tr.valid_n = tr.global_match = n
+            batch = tr._collect()
+            self.assertEqual([(r['game_instance'], r['episode_id']) for r, _ in batch],
+                             [(iid, n+i+1) for i, iid in enumerate(ids)])
+
+    def test_reject_bad_scale_metadata_and_invalid_worker_types(self):
+        _, resume = self.migrate()
+        tr = resume()
+        for change in (dict(after_valid=1), dict(after_valid=4), dict(after_valid=False),
+                       dict(previous_config_hash=tr.cfg['config_hash'])):
+            with patch.dict(tr.cfg['scale'], change), self.assertRaises(train.IntegrityError):
+                tr._check_history()
+        with patch.dict(tr.matches[0], game_instance=False), self.assertRaises(train.IntegrityError):
+            tr._check_history()
+
+    def test_bad_fourth_result_and_mid_commit_rollback(self):
+        old, resume = self.migrate()
+        tr = resume()
+        def bad_last(*args):
+            row, trs = self.play(*args)
+            if args[2] == 6:
+                row['config_hash'] = old.cfg['config_hash']
+            return row, trs
+        with patch.object(paired.game_actor, 'play', bad_last), self.assertRaises(train.IntegrityError):
+            tr._match_once()
+        self.assertEqual((tr.valid_n, tr.learner.train_steps, len(tr.replay)), (2,132,132))
+        for fault in ('after_episode', 'transition', 'checkpoint', 'state_replace'):
+            tr = resume(fault_at=fault)
+            with self.assertRaisesRegex(RuntimeError, 'fault injected'):
+                tr._match_once()
+            restored = resume()
+            n = 6 if fault == 'state_replace' else 2
+            self.assertEqual((restored.valid_n, len(restored.replay), restored.learner.train_steps), (n,66*n,66*n))
+            if n == 2:
+                self.assertEqual(agent.learner_hash(restored.learner), agent.learner_hash(old.learner))
+                self.assertEqual(restored.rng.getstate(), old.rng.getstate())
 
     def test_actor_config_and_event_alignment_before_learning(self):
         def move(row, trs):

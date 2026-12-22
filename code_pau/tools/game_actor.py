@@ -128,9 +128,12 @@ def _close_stream(stream):
 
 def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, training=True):
     """Return a match record and raw transitions. No replay or exploration in evaluation."""
-    if type(iid) is not int or iid not in range(8) or type(episode_id) is not int or episode_id < 1:
+    if type(iid) is not int or iid not in range(17) or iid == 8 or type(episode_id) is not int or episode_id < 1:
         raise ValueError('invalid game or match number')
-    expected = baseline_runs.settings(cfg['option'], cfg['seed'])
+    ids = cfg.get('instances')
+    if not isinstance(ids, list) or any(type(i) is not int for i in ids):
+        raise ValueError('invalid game assignment')
+    expected = baseline_runs.settings(cfg['option'], cfg['seed'], width=len(ids))
     if iid not in expected['instances'] or any(cfg[k] != v for k, v in expected.items()):
         raise ValueError('game does not belong to configured run')
     game = Path(out) / f'game-{iid}'
