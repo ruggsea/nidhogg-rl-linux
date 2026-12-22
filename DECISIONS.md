@@ -1668,6 +1668,14 @@ Before each increase and throughout every round, include other users in the load
 
 For context, the first 94 valid matches from 02:24:22 UTC took 61.66 and 61.89 matches/hour for death costs 0.05, and 61.93 and 62.30 for death free (starts 0 and 1). These are four concurrent learners with two games each. Use the separate single-learner two-game measurement to calculate speed changes during the test.
 
+### 2026-12-22 16:03 UTC: T1 first, on an isolated host, up to 64 games
+
+Ruggero via the plan advisor: "stress test FIRST, now, then automatically run at max scale". Addendum: "extend the stress ramp to 64 games (2/4/8/16/32/64). Same stop limits end it early if the server or the learner cannot keep up."
+
+This supersedes the earlier wait for 1,000 matches. Run one separate learner on a free host, not callisto or the four artemis runs. Use the same starting weights and fixed death cost settings at each level, without declaring a winner. Test 2, 4, 8, 16, 32, then 64 games. Check capacity before each increase. All existing stop conditions apply, including the half-free-CPU rule and any slowdown of another user's process. Do not retry a failing level. A refusal before the first level is not a measured game rate.
+
+Leave the four training runs unchanged during the test. Only after the critic accepts the measured limit, scale all four to the same safe width. Prefer continuation of the same learners. If that is not supported, archive and hide the previous attempts before starting fresh. Record the time, match number and rates before and after the change. The first report uses 300 matches per start with wins, losses, timeouts and room transitions per match, checked against clips by the critic. Update the estimates for 300 and 1,000 in status.md.
+
 ### 2026-12-22 04:03 UTC: Recover only the stopped cost run
 
 At 03:58:55 UTC, game 0 lost the slot 1 fighter across the move from room 29 to room 28. After 90 missing reads, base-death-cost-s0 stopped. Neither match 97 nor 98 entered the learner. The critic cleared one manual resume on unchanged c2fd4bf. I verified the saved model, opponent pool, all 96 position and transition files, replay, random states, game identities and two live fighters after each reset. The learner resumed at 04:03:27 UTC from 96 matches and 129,080 updates. No other learner stopped. The full copy is in artemis ~/nf-p/pau86/results/archive-cost-s0-c2fd4bf-m97-035855. Keep the 90-read stop and review any recurrence.
