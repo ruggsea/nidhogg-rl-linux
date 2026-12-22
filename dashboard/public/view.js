@@ -64,57 +64,26 @@ document.addEventListener('click', event => {
   for (const b of document.querySelectorAll('[data-clip]')) b.setAttribute('aria-pressed', b === button);
   video.poster = '/poster/' + clip;
   video.src = '/clip/' + clip;
-  const [version, result] = button.querySelector('small').textContent.split(' · ');
-  $('#caption').textContent = version + ' / ' + button.querySelector('span').textContent + ' · ' + result;
+  $('#caption').textContent = button.getAttribute('aria-label');
   video.play().catch(() => { $('#notice').textContent = 'Cannot play this recording.'; });
 });
 
-// Keep the current clip, keyboard focus and open definitions across updates.
 async function refresh() {
-  if (location.pathname === '/b') return monitorRefresh();
-  if (document.hidden || refreshing || viewer) return;
+  if (document.hidden || refreshing) return;
   refreshing = true;
   try {
-    const response = await fetch('/');
+    const response = await fetch(location.pathname + location.search, {signal: AbortSignal.timeout(15000)});
     if (!response.ok) throw Error();
     const next = new DOMParser().parseFromString(await response.text(), 'text/html');
     if (!next.querySelector('main')) throw Error();
     $('#refresh').hidden = true;
-    if (viewer || document.hidden) return;
-    if (!!$('table') !== !!next.querySelector('table') || !!$('video') !== !!next.querySelector('video')) {
-      location.reload();
-      return;
-    }
-    for (const name of ['header b', '.intro', 'tbody', '.source', 'ul', '.heading', '#notice', '.playlist', '.guide']) {
-      const node = $(name), fresh = next.querySelector(name);
-      if (!node || node.contains(document.activeElement)) continue;
-      if (name === '.playlist' && $('video') && !$('video').played.length && $('video').paused &&
-          !$('video').src.endsWith('/' + fresh.querySelector('button').dataset.clip)) {
-        location.reload();
-        return;
-      }
-      if (name === '.playlist' && $('video')) {
-        for (const b of fresh.querySelectorAll('button')) b.setAttribute('aria-pressed', $('video').src.endsWith('/' + b.dataset.clip));
-      }
-      if (node.innerHTML !== fresh.innerHTML) node.replaceWith(fresh);
-    }
-  } catch { $('#refresh').hidden = false; }
-  finally { refreshing = false; }
-}
-async function monitorRefresh() {
-  if (document.hidden || refreshing) return;
-  refreshing = true;
-  try {
-    const response = await fetch('/b', {signal: AbortSignal.timeout(10000)});
-    if (!response.ok) throw Error();
-    const next = new DOMParser().parseFromString(await response.text(), 'text/html');
-    if (!next.querySelector('#brief')) throw Error();
-    $('#refresh').hidden = true;
-    for (const selector of ['#brief', '#comparison', '.guide', '.heading', '.playlist', '#notice', '.history']) {
+    if (document.hidden) return;
+    if (!$('video') && next.querySelector('video') && !viewer) location.reload();
+    for (const selector of ['header b','h1','.activity','.intro','.trends','.ledger','.filter','.history','.guide','.heading','.groups','#notice']) {
       const old = $(selector), fresh = next.querySelector(selector);
-      if (!old || !fresh || old.contains(document.activeElement) || old.closest('details[open]')) continue;
-      if (viewer && ['.heading', '#notice'].includes(selector)) continue;
-      if (selector === '.playlist' && $('video')) {
+      if (!old || !fresh || old.contains(document.activeElement) || old.closest('details[open]') || old.querySelector('details[open]')) continue;
+      if (viewer && ['.heading','#notice'].includes(selector)) continue;
+      if (selector === '.groups' && $('video')) {
         for (const b of fresh.querySelectorAll('button')) b.setAttribute('aria-pressed', $('video').src.endsWith('/' + b.dataset.clip));
       }
       if (old.outerHTML !== fresh.outerHTML) old.replaceWith(fresh);

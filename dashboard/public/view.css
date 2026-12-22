@@ -23,7 +23,9 @@ strong { color: var(--gold); font-size: 32px }
 header span { border-left: 1px solid #83857b; padding-left: 20px }
 header b { margin-left: auto; font-size: 14px; font-weight: 550 }
 main { padding-block: 42px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-       grid-template-areas: 'intro player' 'table player'; gap: 38px 5%; align-items: start }
+       gap: 38px 5%; align-items: start }
+.results, .film { min-width: 0 }
+.results > section, .guide { margin-top: 32px }
 main > *, header div > * { min-width: 0; overflow-wrap: anywhere }
 .intro { grid-area: intro }
 h1, h2, p { margin: 0 }
@@ -75,6 +77,47 @@ button img { border-bottom: 4px solid transparent; margin-bottom: 6px }
 button[aria-pressed=true] img, button:hover img { border-color: var(--bar) }
 button[aria-pressed=true] span { text-decoration: underline; text-underline-offset: 3px }
 button span { font-size: 14px; font-weight: 700 }
+.groups h3 { margin: 20px 0 8px; font-size: 15px }
+.groups .playlist { margin-top: 0; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)) }
+.guide { padding-block: 20px; border-top: 2px solid }
+.guide p { margin-top: 12px }
+.filter { font-size: 15px; margin-bottom: 15px; border-block: 1px solid var(--ink) }
+.filter > summary { padding: 12px 4px; font-weight: 450 }
+.pending, .filter small { color:var(--dim); font-size:14px; padding:6px 0 }
+.filter nav { padding: 0 10px 12px; max-height: 310px; overflow-y:auto }
+.filter a, .filter nav b { display:block; padding: 8px 10px; color:inherit }
+.filter a:hover { background:var(--current) }
+.history h3, .earlier > summary { font-size:16px; margin-block: 6px }
+.history td { white-space:nowrap }
+.history tr th:first-child { max-width: 150px; min-width:106px; position:sticky; left:0; background:var(--ground) }
+.history tr.featured th { background:var(--current) }
+.history table { font-size:14px }
+.history th, .history td { padding:9px 5px }
+.hint, .axis, .labels { font-size:13px; color:var(--dim) }
+.hint { margin-top: 12px }
+figure { margin:0; min-width:0 }
+figcaption { font-size:15px; font-weight:650; margin-bottom:14px }
+.plots { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr)); gap:25px }
+.plots svg { width:100%; display:block; font-size:13px; overflow:visible }
+.plots text { fill:var(--ink) }
+.plots path, polyline { fill:none; stroke:var(--rule); vector-effect:non-scaling-stroke }
+.plots .zero { stroke:var(--dim) }
+polyline { stroke:currentColor; stroke-width:2; stroke-linejoin:round }
+.plots circle { fill:currentColor }
+.dashed polyline { stroke-dasharray:6 3 }
+.axis { text-align:center; margin:4px 0 10px }
+.labels { display:flex; flex-wrap:wrap; gap:7px 14px }
+.series { display:flex; align-items:center; font-size:12px; font-weight:600 }
+.series::before { content:''; margin-right:6px; width:17px; border-top:3px solid }
+.series.dashed::before { border-top-style:dashed }
+.c0 { color:light-dark(#973c00,#ffaf47) }
+.c1 { color:light-dark(#00605e,#6cdbbc) }
+.c2 { color:light-dark(#70410c,#efe677) }
+.c3 { color:light-dark(#89314f,#ffa8c0) }
+.c4 { color:light-dark(#265b91,#a7d6ff) }
+.c5 { color:light-dark(#4a601c,#c9e498) }
+.c6 { color:light-dark(#a52514,#ff7863) }
+.c7 { color:var(--ink) }
 small { display: block; color: var(--dim); font-size: 12px }
 #watch { padding: 10px 14px; font-weight: 700; background: var(--gold); color: var(--night) }
 :focus-visible { outline: 3px solid var(--bar); outline-offset: 4px }
@@ -85,7 +128,18 @@ small { display: block; color: var(--dim); font-size: 12px }
   .playlist { grid-template-columns: repeat(3, 1fr) }
 }
 @media (max-width: 1030px) {
-  main { grid-template-columns: minmax(0,1fr); grid-template-areas: 'intro' 'player' 'table'; padding-block: 24px; max-width: 700px; gap: 28px }
+  main { grid-template-columns: minmax(0,1fr); padding-block: 24px; max-width: 700px; gap: 28px }
+  .results, .film, .film > .player { display: contents }
+  .film .heading { order:3; margin:0 }
+  .results > .intro, .results > .history { grid-area:auto }
+  .intro { grid-area:auto; order:0 }
+  .filter { order:-1 }
+  .trends { order:1 }
+  .history { grid-area:auto; order:2 }
+  #saved, #live { order:3 }
+  #notice, .groups { order:4 }
+  .guide { order:5 }
+  .results > section { margin-top:0 }
   .playlist { grid-template-columns: repeat(5,1fr) }
 }
 @media (max-width: 560px) {

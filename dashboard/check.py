@@ -1,127 +1,131 @@
-"""Independent comparison of the served page with committed training files. CPU only."""
+"""Read the source independently. Check the HTML table, strip, clips and both plotted lines."""
 from datetime import datetime
 from html import unescape
 import json
+from math import ceil, floor, fsum
+import os
 from pathlib import Path
 import re
 from urllib.request import urlopen
 
 import numpy as np
+import runs
 
 
-def numbers(html):
-    text = unescape(re.sub('<[^>]+>', ' ', html)).replace(',', '')
-    return re.findall(r'[0-9]+(?:[.][0-9]+)?', text)
+def records(folder):
+    cfg = json.loads((folder/'run_config.json').read_bytes())
+    state = json.loads((folder/'runner_state.json').read_bytes())
+    offset = state['offsets']['matches.jsonl']
+    limit = offset['bytes'] if isinstance(offset, dict) else offset
+    raw = []
+    if limit:
+        with (folder/'matches.jsonl').open('rb') as f:
+            raw = list(map(json.loads, f.read(limit).splitlines()))
+    matches = [r for r in raw if r['outcome'] != 'aborted']
+    assert len(matches) == state['valid_n']
+    return cfg, state, matches, len(raw)-len(matches)
+
+
+def values(row):
+    return [unescape(re.sub('<[^>]+>', '', value)).strip() for value in re.findall('<td>(.*?)</td>',row)]
+
+
+def check_rows(html, folder, cfg, state, rows, aborted, base):
+    n = len(rows)
+    results = [r['outcome'] for r in rows]
+    counts = [results.count(kind) for kind in ('win','loss','timeout')]
+    kills, deaths, total = ('kills','deaths','return') if base else ('kills_ours','kills_theirs','return_total')
+    stats = [sum(r[k] for r in rows) for k in (kills, deaths)]
+    stats.append(sum(r['room_transitions'] for r in rows) if all('room_transitions' in r for r in rows) else None)
+    returns = [m[total] for m in rows]
+    steps = moves = keys = 0
+    has_steps = not base or len(state.get('transitions',[])) == n
+    if has_steps:
+        for row in rows:
+            gm = row['match_number'] if base else row['global_match']
+            with np.load(folder/'transitions'/('m%05d.npz'%gm), allow_pickle=False) as t:
+                x, y = t['obs'].T, t['next_obs'].T
+                valid = np.logical_and.reduce([~t['done'].astype(bool), x[7]==1, x[6]==y[6]])
+                steps += int(np.count_nonzero(valid))
+                moves += int(np.count_nonzero(valid & (y[2]-x[2] > 0)))
+                a = t['action']
+                keys += int(np.count_nonzero(valid & ((a==1)|(a==7)|(a==8))))
+    rates = [str(n), f'{fsum(returns)/n:+.2f}', *[f'{100*c/n:.1f}' for c in counts],
+             *[f'{x/n:.2f}' if x is not None else '—' for x in stats],
+             *[f'{100*x/steps:.1f}%' if steps else '—' for x in (moves, keys)]]
+    date = datetime.fromisoformat(state['finished_at'].replace('Z','+00:00')).date()
+    raw = [str(date),str(aborted),*map(str,counts),*[str(x) if x is not None else '—' for x in stats],
+           *[f'{x:,}' if has_steps else '—' for x in (steps,moves,keys)]]
+    assert rates in html and raw in html, (folder.name, rates,raw)
+    return results, returns
+
+
+def check_plots(html, groups):
+    actual = {(k,int(w)): coords for w,k,coords in re.findall(
+        r'data-window="(\d+)" data-series="([a-z0-9_-]+)">.*?<polyline points="([^"]+)"', html)}
+    expected = {}
+    for group in groups:
+        if not group:
+            continue
+        xmax = max(100, max(len(data[0]) for data in group.values()))
+        means = {k:[fsum(v[i-50:i])/50 for i in range(50,len(v)+1)] for k,(_,v) in group.items()}
+        ys = [0]+[y for seq in means.values() for y in seq]
+        low, high = floor(min(ys)*2)/2, ceil(max(ys)*2)/2
+        for key,(out,_) in group.items():
+            if means[key]:
+                expected[key,50] = [((i/xmax)*363+43,143-121*(v-low)/(high-low or 1))
+                                    for i,v in enumerate(means[key],50)]
+            if len(out)>=100:
+                expected[key,100] = [((i/xmax)*363+43,243-.57*out[i-100:i].count('timeout'))
+                                     for i in range(100,len(out)+1)]
+    assert actual.keys()==expected.keys()
+    for key, points in expected.items():
+        coords = np.array([p.split(',') for p in actual[key].split()],float)
+        np.testing.assert_allclose(coords,points,atol=.005001,rtol=0)
+    return sum(map(len,expected.values()))
 
 
 def verify(html, root, history=None, hosted=False):
-    expected, details, clips, bars = [], [], [], []
-    paths = {int(d.name[4:]): d for base in (history, root) if base for d in base.iterdir()
-             if re.fullmatch('s3_v[1-9][0-9]*', d.name) and int(d.name[4:]) >= 3
-             and (d / 'runner_state.json').is_file()}
-    versions = sorted(paths, reverse=True)
-    summaries = 0
-    rewards = []
-    latest = None
-    active = re.search('Training v([0-9]+)</b>', html)
-    current = [int(active[1])] if active else []
-    for version in versions:
-        d = paths[version]
-        state = d / 'runner_state.json'
-        if not state.exists():
+    dirs = {str(k):path for parent in (history,root) if parent for k,path in runs.folders(parent)
+            if (path/'runner_state.json').exists()}
+    tables = [values(row) for row in re.findall('<tr[^>]*>(.*?)</tr>',html,re.S)]
+    old, new, clips = {}, {}, set()
+    for k, d in dirs.items():
+        cfg,s,rows,aborted = records(d)
+        base = k.startswith('base-')
+        if cfg.get('terminal'):
+            term = cfg['terminal']
+            scores = [term['win'],term['loss'],term['timeout'],cfg['r_kill'],cfg.get('r_death',-cfg['r_kill'])]
+            texts = re.findall('<p class="reward">.*?<br>(.*?)</p>',html)
+            assert scores in [[float(x) for x in re.findall(r'[-+]?[0-9]+(?:[.][0-9]+)?',t)] for t in texts]
+        if not rows:
             continue
-        s = json.loads(state.read_bytes())
-        if not s['valid_n']:
-            continue
-        date = datetime.strptime(s['finished_at'], '%Y-%m-%dT%H:%M:%SZ').strftime('%Y-%m-%d').split('-')
-        starts = len({json.loads((d / 'run_config.json').read_bytes())['seed']})
-        with (d / 'matches.jsonl').open() as f:
-            raw = [json.loads(next(f)) for _ in range(s['global_match'])]
-        rows = [r for r in raw if r['outcome'] != 'aborted']
-        n = len(rows)
-        assert n == s['valid_n']
-        report = d / 's3_summary.json'
-        failed = False
-        if report.exists():
-            res = json.loads(report.read_bytes())
-            if res['commit_seq'] == s['commit_seq']:
-                assert res['valid_training_matches'] == n
-                err = res.get('error') or {}
-                failed = bool(err) and 'first_500_alarm' not in err.get('message', '')
-                summaries += 1
-        results = [r['outcome'] for r in rows]
-        w, l, t = [results.count(kind) for kind in ('win', 'loss', 'timeout')]
-        assert w + l + t == n
-        if not latest and n >= 20:
-            window = results[-100:]
-            latest = [version, len(window), starts, *[window.count(x) for x in ('win','loss','timeout')]]
-            assert window == re.findall('<i class="([a-z]+)"', html)
-            assert ('Most matches time out.' in html) == (latest[-1] > len(window) / 2)
-        if not expected:
-            cfg = json.loads((d / 'run_config.json').read_bytes())
-            if 'terminal' in cfg:
-                scores = cfg['terminal']
-                values = [scores['win'], scores['loss'], scores['timeout'], cfg['r_kill'], cfg['r_kill']]
-                rewards = [f'{abs(x):g}' for x in values]
-                reward_text = html.split('<p class="reward">')[1].split('</p>')[0]
-                assert [float(x) for x in re.findall(r'[-+]?[0-9]+(?:[.][0-9]+)?', reward_text)] == values
-            source = date
-        rooms = steps = moves = keys = 0
+        (new if base else old)[k] = check_rows(tables,d,cfg,s,rows,aborted,base)
         for row in rows:
-            gm = row['global_match']
-            rooms += row['room_transitions']
-            with np.load(d / 'transitions' / f'm{gm:05}.npz', allow_pickle=False) as z:
-                a, b = z['obs'].T, z['next_obs'].T
-                valid = np.logical_and.reduce([~z['done'].astype(bool), a[7] == 1, a[6] == b[6]])
-                steps += int(np.count_nonzero(valid))
-                moves += int(np.count_nonzero(valid & (b[2] - a[2] > 0)))
-                act = z['action']
-                keys += int(np.count_nonzero(valid & ((act == 1) | (act == 7) | (act == 8))))
-            movie = d.parent / f's3_v{version}_clips' / f'{gm:06}.mp4'
+            gm = row['match_number'] if base else row['global_match']
+            game = str(row['game_instance']) if base else ''
+            parent = d/('game-'+game)/'clips' if base else d.with_name(d.name+'_clips')
+            movie = parent / f'{gm:06}.mp4'
             if movie.exists():
-                meta = json.loads(movie.with_suffix('.json').read_bytes())
-                assert meta['global_match'] == gm and meta['outcome'] == row['outcome']
-                clips.append((version, gm, row['outcome']))
-        expected.extend([version, n, starts, *[f'{100*x/n:.1f}' for x in (w,l,t)], f'{rooms/n:.2f}'])
-        if steps:
-            expected.extend(f'{100*x/steps:.1f}' for x in (moves, keys))
-        if version not in current and (n < 20 or failed):
-            expected.extend([version,n])
-            unit = 'match' if n == 1 else 'matches'
-            assert (f'v{version} stopped after {n} {unit} (crash)' in html) == failed
-        details.extend([version, *date, n, starts, len(raw)-n, w, l, t, rooms, moves, steps, keys])
-        if steps:
-            details.append(f'{100*keys/steps:.1f}')
-        bars.append((rooms/n, moves, keys, steps))
-    assert expected, 'no results to compare'
-    top = max(x[0] for x in bars) or 1
-    meters = [(float(a),float(b)) for a,b in re.findall('<progress .*?value="(.*?)" max="(.*?)"',html)]
-    assert meters == [pair for room,m,k,g in bars for pair in [(room,top), (m,g), (k,g)] if pair[1]]
-    clips.sort(reverse=True)
-    assert re.findall('data-clip="(.*?)"', html) == [f'{v}/{m}' for v,m,_ in clips]
-    playlist = html.split('<div class="playlist">')[-1]
-    assert re.findall(r'<small>v[0-9]+ &middot; (.*?)</small>', playlist) == [c[2] for c in clips]
-    media = []
-    if clips:
-        v, m, outcome = clips[0]
-        ext = '.mp4' if hosted else ''
-        assert f'src="/clip/{v}/{m}{ext}"' in html and f'Match {m} &middot; {outcome}</p>' in html
-        media = [v, m, *[x for v,m,_ in clips for x in (m,v)]]
-    assert latest and 'These are separate training runs, not a test against a fixed opponent.' in html
-    if current:
-        assert current[0] in versions
-    wanted = list(map(str, [*current, 3, *latest, *media[:2], *current, *media[2:], *rewards,
-                            100, *expected, 3, *source, *details]))
-    got = numbers(html)
-    if got != wanted:
-        mismatch = next((i for i,(a,b) in enumerate(zip(got,wanted)) if a!=b), min(len(got),len(wanted)))
-        raise ValueError(f'number {mismatch}: page {got[mismatch:mismatch+3]}, files {wanted[mismatch:mismatch+3]}')
-    print(f'{len(got)} numbers, {len(bars)} runs, {summaries} current reports, {len(clips)} clips agree')
+                meta=json.loads(movie.with_suffix('.json').read_bytes())
+                assert meta['outcome']==row['outcome']
+                if base:
+                    assert all(meta[key]==row[key] for key in ('option','game_instance','random_start','match_number'))
+                clips.add(f'{k}/'+(game+'-' if base else '')+str(gm))
+    assert set(re.findall('data-clip="(.*?)"',html)) == clips
+    if 'class="intro"' in html:
+        eligible = [r for key in sorted(dirs,key=runs.order) if (r:=(old|new).get(key)) and len(r[0])>=20]
+        strip = eligible[0][0][-100:] if eligible else []
+        assert re.findall('<i class="([a-z]+)"',html) == strip
+    assert old or new
+    points = check_plots(html,[old,new])
+    print(f'{len(dirs)} runs, {len(clips)} clips, {points} plotted points agree')
 
 
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Run without -O')
-    with urlopen('http://127.0.0.1:8791/', timeout=10) as response:
-        import runs
-        verify(response.read().decode(), runs.ROOT, runs.HISTORY)
+    port = int(os.environ.get('NID_VIEW_PORT',8793))
+    for path in ('/', '/b'):
+        with urlopen(f'http://127.0.0.1:{port}'+path,timeout=30) as response:
+            verify(response.read().decode(), runs.ROOT, runs.HISTORY)

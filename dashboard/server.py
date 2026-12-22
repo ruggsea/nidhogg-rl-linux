@@ -143,20 +143,27 @@ class Handler(BaseHTTPRequestHandler):
             if self.path[1:] in ASSETS:
                 name = self.path[1:]
                 return self.send(200, (PUBLIC / name).read_bytes(), ASSETS[name])
-            if self.path in ('/', '/b'):
+            route, _, query = self.path.partition('?')
+            if route in ('/', '/b'):
                 with s.read_lock:
-                    rows = runs.read(s.root)
-                    s.movies = {(r.version, gm) for r in rows for gm in r.clips}
+                    catalog = runs.read(s.root)
+                    s.movies = {(str(r.version), str(gm)): runs.clip_path(r.folder, gm) for r in catalog for gm in r.clips}
+                selected = query[4:] if query.startswith('run=') else ''
+                rows = [r for r in catalog if str(r.version) == selected] if selected else catalog
+                if query and (not selected or not rows):
+                    return self.send(404)
                 active = runs.active(s.root)
-                if self.path == '/b':
+                if selected and str(active) != selected:
+                    active = None
+                if route == '/b':
                     import monitor
-                    html = monitor.page(s.root, rows, active, s.live)
+                    html = monitor.page(s.root, rows, active, s.live, selected=selected, catalog=catalog)
                 else:
-                    html = view.page(rows, active, s.live)
+                    html = view.page(rows, active, s.live, selected=selected, catalog=catalog)
                 return self.send(200, html.encode(), 'text/html; charset=utf-8')
-            m = re.fullmatch(r'/(clip|poster)/([0-9]{1,6})/([0-9]{1,6})', self.path)
-            if m and (int(m[2]), int(m[3])) in s.movies:
-                path = runs.clip_path(s.root, int(m[2]), int(m[3]))
+            m = re.fullmatch(r'/(clip|poster)/([a-z0-9_-]{1,60})/([0-9-]{1,16})', self.path)
+            path = s.movies.get((m[2], m[3])) if m else None
+            if path:
                 if path.is_file() and not path.is_symlink() and not path.parent.is_symlink():
                     if m[1] == 'clip':
                         return self.movie(path)
@@ -176,7 +183,7 @@ def make(root, port, live=False):
     app = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     app.root, app.live = root, live
     app.read_lock, app.camera = threading.Lock(), threading.Lock()
-    app.movies = set()
+    app.movies = {}
     app.next_frame = 0
     return app
 

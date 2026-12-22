@@ -21,9 +21,11 @@ only; never launch or train the game here.**
 Run `ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8793:127.0.0.1:8793 artemis` and leave the terminal open.
 
 - <http://127.0.0.1:8793/> compares runs. The strip shows up to the last 100 matches from the newest run with at least 20 completed matches.
-- <http://127.0.0.1:8793/b> checks the latest run. It compares equal numbers of opening matches and shows when training last saved a result.
+- <http://127.0.0.1:8793/b> compares the two reward rules and shows the most recent saved result.
 
-Both pages open on real recordings. Choose **Watch live** during a run to see the game. Closing or hiding the tab stops capture. No input goes to the game.
+Choose a run at the top of Recordings in A or beside the title in B. The table, plots, recordings and scoring notes follow that choice. Lines start at the first full window (50 matches for mean return, 100 for timeouts). Each random start has its own line. Earlier runs have different rewards and belong to a separate group.
+
+The viewer reads completed records from the byte offset in each baseline run. It matches videos by option, start, game and match. It never uses the presence of a game window to decide if training is running. The old single-game feed stays off for the new parallel games.
 The hosted version contains recordings only. Automatic publication is on hold until the design is chosen.
 
 Run `uv run --with numpy python -m unittest` in `dashboard/` for the offline tests. The loopback server uses NumPy, Pillow, python-xlib and FFmpeg.

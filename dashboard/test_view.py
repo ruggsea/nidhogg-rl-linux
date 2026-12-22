@@ -25,7 +25,7 @@ class View(unittest.TestCase):
         self.clips.mkdir()
         (self.run / 'transitions').mkdir(parents=True)
         self.record = dict(global_match=1, config_hash='abc', outcome='win', room_transitions=3,
-                           steps=5, reportable=True)
+                           steps=5, reportable=True, kills_ours=2, kills_theirs=1, return_total=-.8)
         self.save('run_config.json', dict(kind='s3_training', config_hash='abc', seed=0, obs_dim=10, actions=9, T_max=90, matches_target=1000))
         self.save('matches.jsonl', self.record)
         self.tr = self.run / 'transitions/m00001.npz'
@@ -66,7 +66,7 @@ class View(unittest.TestCase):
     def test_go_columns_use_the_same_steps(self):
         self.start()
         html = self.get('/', 200).decode()
-        head, body = html.split('<tbody>')
+        head, body = html.split('<tbody>', 1)
         self.assertIn('Moved<br>forward', head)
         self.assertIn('Chose<br>forward', head)
         self.assertIn('tabindex="0"', head)
@@ -121,8 +121,88 @@ class View(unittest.TestCase):
         crashed, = runs.read(self.root)
         self.assertIn('Crashed', monitor.state_of(self.root, 11, crashed, None, now))
         self.assertIn('Running', monitor.state_of(self.root, 11, crashed, 11, now))
-        self.assertIn('50.0%', monitor.compare(row, None))
-        self.assertIn('100.0%', monitor.compare(row, None))
+        html = monitor.page(self.root, [row], 11, True, now=now)
+        self.assertIn('50.0%', html)
+        self.assertIn('100.0%', html)
+        self.assertIn('Whole runs', html)
+
+    def test_rewards_change_on_restart_before_first_match(self):
+        self.start()
+        cfg = json.loads((self.run / 'run_config.json').read_text())
+        for path in ('/', '/b'):
+            self.assertIn(b'Reward settings unavailable', self.get(path, 200))
+        for loss in (-10, -1):
+            cfg.update(terminal=dict(win=10, loss=loss, timeout=-1), r_kill=.1)
+            if loss == -1:
+                self.save('runner_state.json', dict(self.state, global_match=0, valid_n=0,
+                                                   transitions=[], config_hash='restart'))
+                cfg['config_hash'] = 'restart'
+            self.save('run_config.json', cfg)
+            for path in ('/', '/b'):
+                html = self.get(path, 200).decode()
+                self.assertIn(f'+10 for a win, {loss} for a loss and -1 for a timeout', html)
+                self.assertIn('Each kill adds 0.1', html)
+
+    def test_fixed_rolling_windows(self):
+        import charts
+        self.assertEqual(charts.rolling(range(49), 50), [])
+        self.assertEqual(charts.rolling(range(51), 50), [24.5, 25.5])
+        self.assertEqual(charts.rolling([1]+[0]*100, 100, 100), [1, 0])
+
+    def test_options_have_separate_lines_and_shared_scales(self):
+        import charts
+        from dataclasses import replace
+        row, = runs.read(self.root)
+        rows = [replace(row, version=f'{opt}-s{seed}', seed=seed, n=101, outcomes=('timeout',)*101,
+                        returns=tuple((idx%7 - 3) * .1 for idx in range(101)))
+                for opt in runs.OPTIONS for seed in range(2)]
+        html = charts.plots(rows)
+        for r in rows:
+            self.assertEqual(html.count(f'data-series="{r.version}"'), 2)
+        self.assertEqual(html.count('<figure>'), 2)
+        self.assertEqual(html.count('<polyline'), 8)
+        self.assertNotIn('v12', html)
+
+    def test_filter_changes_both_pages(self):
+        from shutil import copytree
+        dest = self.root / 'base-death-free-s1'
+        copytree(self.run, dest)
+        cfg = json.loads((dest/'run_config.json').read_text())
+        cfg.update(seed=1, random_start=1, option='base-death-free', run_name='Baseline: death free', instances=[6,7],
+                   r_kill=.05, r_death=0, terminal=dict(win=1, loss=-1, timeout=-1))
+        data = dict(run_name=cfg['run_name'], option=cfg['option'], random_start=1, game_instance=6,
+                    outcome='win', match_number=1, kills=2, deaths=1, **{'return': .08})
+        raw = (json.dumps(data)+'\n').encode()
+        (dest/'matches.jsonl').write_bytes(raw+raw+b'{')
+        state = dict(self.state, transitions=[], offsets={'matches.jsonl': {'bytes':len(raw),'lines':1}})
+        (dest/'runner_state.json').write_text(json.dumps(state))
+        (dest/'run_config.json').write_text(json.dumps(cfg))
+        self.start()
+        for path in ('/', '/b'):
+            page = self.get(path, 200).decode()
+            self.assertIn('Baseline: death free', page)
+            self.assertIn('Earlier runs (before the position fix)', page)
+            self.assertIn('/clip/11/1', page)
+            page = self.get(path+'?run=base-death-free-s1', 200).decode()
+            self.assertIn('start 1', page)
+            self.assertNotIn('/clip/11/1', page)
+            self.assertIn('No recordings', page)
+            self.assertIn('death 0', page)
+            self.get(path+'?run=../../', 404)
+        row = runs.read(self.root)[0]
+        self.assertEqual((row.n, row.returns, row.kills, row.deaths), (1, (.08,), 2, 1))
+        folder = dest/'game-6/clips'
+        folder.mkdir(parents=True)
+        (folder/'000001.mp4').write_bytes(b'clip')
+        meta = folder/'000001.json'
+        data.update(crop_box=[0,0,320,200], window_name='Nidhogg')
+        meta.write_text(json.dumps(dict(data, game_instance=7)))
+        self.assertEqual(runs.read(self.root)[0].clips, {})
+        meta.write_text(json.dumps(data))
+        page = self.get('/?run=base-death-free-s1', 200).decode()
+        self.assertIn('Game 6', page)
+        self.assertEqual(self.get('/clip/base-death-free-s1/6-1', 200), b'clip')
+        self.get('/clip/base-death-free-s1/7-1', 404)
 
     def test_committed_only(self):
         with (self.run / 'matches.jsonl').open('a') as f:
