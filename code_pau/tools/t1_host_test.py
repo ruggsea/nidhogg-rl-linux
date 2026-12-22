@@ -14,6 +14,12 @@ class Limits(unittest.TestCase):
         with self.assertRaises(host.Stop): host.check(self.snap(idle=100.),16)
         with self.assertRaises(host.Stop): host.check(self.snap(idle=384.),64)
 
+    def test_half_free_only_before_a_level(self):
+        busy=self.snap(load=158.,idle=347.)
+        with self.assertRaisesRegex(host.Stop,'half of free'): host.check(busy,16)
+        host.check(busy,16,starting=False)
+        with self.assertRaisesRegex(host.Stop,'75%'): host.check(self.snap(load=289.),16,starting=False)
+
     def test_slowdown(self):
         host.check(self.snap(jobs={'a':19.}),2,{'a':20.})
         with self.assertRaisesRegex(host.Stop,'slowdown'):

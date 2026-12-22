@@ -44,12 +44,14 @@ def last_pass(rows):
     return passed
 
 
-def check(s, width, reference=None):
+def check(s, width, reference=None, starting=True):
     if s['load'] > .75 * s['cores']:
         raise Stop('load above 75% of logical CPUs')
     if s['free'] < 100_000_000_000:
         raise Stop('free memory below 100 GB')
-    if 2*budget(width) > min(s['idle'], s['cores']-s['load']):
+    # Half of the free CPU is judged before a level starts. During the level our own games are in the
+    # load, so repeating it there stopped 16 games at load 158/384 (Freja, 2026-12-22 20:32 UTC).
+    if starting and 2*budget(width) > min(s['idle'], s['cores']-s['load']):
         raise Stop('would exceed half of free CPU')
     if reference is not None:
         # Compare the summed CPU of other users' jobs that were running before the test.
@@ -224,7 +226,7 @@ def supervise(root, out, width, fn, args, reference, cancel):
             if now[0]-before[0]<1:continue
             snap,_=snapshot(before,now);before=now
             metrics.append_fsync(out/'host.jsonl',snap)
-            check(snap,width,reference)
+            check(snap,width,reference,starting=False)
             if fn is play_level and cancel.is_set() and proc.is_alive():
                 proc.join(3)
                 if proc.is_alive():raise Stop('worker cancelled or stalled')
