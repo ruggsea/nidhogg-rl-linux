@@ -140,9 +140,9 @@ def init_actor(iid, identity, cancel):
 def checked_config(cfg):
     from league import metrics
     # Pin the 20 source hashes replayed against the five labelled recordings.
-    if metrics.canonical_hash(cfg['code_sha256']) != '00ac68c22d36b9dcdda3ae0b0399efcd879753d893149fb6294dd07256f7dfed':
+    if metrics.canonical_hash(cfg['code_sha256']) != '207a9efdb9e29de75e7e7eaa948897a1295ec569618dbfc7473930fd9f3506cb':
         raise RuntimeError('training sources differ from the five-clip check')
-    marked = dict(cfg, valid=True, check_commit='c9a5293fc399c4428a710e59f73a816a40727ba9')
+    marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')
     marked['config_hash'] = metrics.canonical_hash(marked)
     return marked
