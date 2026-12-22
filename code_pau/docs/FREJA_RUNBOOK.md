@@ -1,0 +1,41 @@
+# Running the comparison and the capacity test on Freja
+
+Done by hand on 2026-12-22 while artemis was unreachable. Freja: 384 CPUs, 1.5 TB RAM, user-level
+proot install under `~/nf-p` (no sudo, no system Xvfb).
+
+## Environment
+`. ~/nf-p/freja-env.sh` sets PATH (proot wrappers in `~/nf-p/nidroot/wrap-bin`, including Xvfb),
+`NIDFARM=~/nf-p/pau86`, `NID_PROTON`, `NID_GAME_DIR`, `NID_STEAM_ROOT`, `NID_DISPLAY_BASE=88` and the
+CPU-only variables that `paired_launch.cpu_only` checks. The spy library is not in `git archive`:
+copy `code_pau/spy/nidspy.so` into every new install (same `nidspy.c` hash).
+
+## Install a commit
+    git archive <commit> nidlinux.py nidstate.py code_pau | ssh freja 'mkdir ~/nf-p/base_<commit> && tar -x -C ~/nf-p/base_<commit>'
+    ssh freja 'cp ~/nf-p/t1_3a94f02/code_pau/spy/nidspy.so ~/nf-p/base_<commit>/code_pau/spy/'
+
+## Capacity test (T1)
+    nice -n 15 python3 -B -u -m tools.t1_host --commit <commit>     # from code_pau, after the env file
+Result 2026-12-22 (b8d556e, one learner, 20 matches per level, all at 15.0 Hz, 0 reset errors):
+2 games 67 matches/h, 4 games 125/h, 8 games 221/h (learner 7, 14, 29 s per round).
+16 games stopped on a T1 bug (half-free-CPU rule counted our own games), fixed in 62e3215, not yet rerun.
+32 games are refused before start by the half-free-CPU rule (7 CPUs per game).
+T1 refuses to run while `results/base-death-*` exists: it needs the farm to itself.
+
+## The four comparison runs
+    bash ~/nf-p/base_<commit>/code_pau/tools/freja_start.sh <commit>
+Freezes `~/nf-p/pau86/freja-layout.json`, boots games 0-7, enters a match in each, starts the four
+learners at nice 15. Logs: `~/nf-p/pau86/logs/freja-*.log`, exit lines in `freja-base-*.exit.log`.
+Before a restart move `~/nf-p/pau86/inst`, `art` and `freja-layout.json` aside (`fresh()` refuses
+existing prefixes); keep failed attempts.
+
+## Problems found and fixed on the way
+- T1 stopped on per-process jitter of another user's job: now a summed check (b8d556e).
+- T1 half-free-CPU rule ran during a level and counted our own games (62e3215).
+- Launcher hard-coded artemis CPUs and a pre-existing game 0 (17f45d4).
+- Layout file needed before the launcher could write it (81dd3a1).
+- Wine confines a game to CPUs 0-63: games get 6 CPUs each from 0-63 (3fd78cf).
+- `pgrep -f` patterns match the ssh shell running them: use `pgrep -x` or exclude shells.
+
+## Not yet
+- The dashboard reads artemis results; Freja runs do not appear there until synced.
+- More than 2 games per learner needs the four-game training code (00a5745) and a critic review.
