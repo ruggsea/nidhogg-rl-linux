@@ -1601,3 +1601,11 @@ This replaces the +10 win run. On artemis the corrected trainer and recorder sto
 Both use win +1, loss -1, timeout -1, kill +0.05, continuous forward shaping and gamma 0.999. Start each learner from verified v10 match 100 online weights only. Use two games per learner and two independent random starts per option on artemis CPUs. Keep the 90-read position stop. Retry ordinary reset timeouts after 30 seconds. Save real footage of wins and every tenth match.
 
 After at least 1,000 valid training matches for each option and start, the critic compares wins, timeouts and kills per match. Check room progress for kill farming. Name each later run “Baseline + <change>” for the one change from the better option. Qualification requires at least 50 wins out of 100 against scripted_anchor on each of two independent starts. Training results do not count as qualification.
+
+### Later runs: keep only changes that improve the result
+
+Ruggero, 2026-12-22: "from now on it will on top of that no? ina meainginful way"
+
+Use the saved model and settings from the better option. Before each launch, record here the current model, the problem and its measured value for each start, the single change and why it should help, the result that counts as better, and what to do if it falls short.
+
+Use parallel games, two independent random starts, at least 1,000 valid training matches per start and the same scripted opponent test. If the run meets the written improvement rule, use its saved model and settings for the next comparison. Otherwise discard the change and try the next idea from the same winning model.
