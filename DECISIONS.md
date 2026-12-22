@@ -1568,3 +1568,13 @@ Fix fighter positions before S3-v11 and record real game footage during approved
 Ruggero via Plan advisor: "juse cpu". Start S3-v11 now instead of waiting for a separate camera trace. The cited `c273073` changed the review notes only. `cd298e7` connects the position checks to the trainer. `nid-crit` cleared that revision for a diagnostic run after reproducing the three corrections.
 
 Use `pippi :88`, `results/s3_v11`, random start 0, 1,000 matches and the v10 training settings and alarms. Config hash: `b633d8c974d965802eac267ca611e532eff790d328ab824c3f11321743489c16`. Recheck both fighters on room changes. Log invalid reads, last positions used and policy observations. Stop for unresolved positions at 90 consecutive misses. Check timing and use separate CPU sets for lag. Record every tenth match and each win at 15 fps. Absolute coordinates and game input delivery remain unverified. No streaming.
+
+## D-2026-12-21-v11-artemis: Move the long run to artemis
+
+Ruggero via Plan advisor, 2026-12-21 23:49 UTC: 'use nother server that is not used ... start the run i told u about'
+
+This supersedes D-2026-12-21-v11 and the plan to defer rewards to v12. The pippi attempt ended at two matches after repeated slow menu resets. Keep those results separate. Start the new S3-v11 on artemis :88, CPU only, in `/home/ruggsea/nf-p/pau86/results/s3_v11`. Use mokosh only if artemis cannot run it. Do not start a second trainer.
+
+`nid-crit` cleared `3c3311f` after the timeout promotion fix. Config `7dd64bb431d998e2fd321737727be01779e48f3c031e08683334bf3420cc1634`, random start 0. Load the online weights from v10 match 100 (`5cc8ddedd706d7b4daedd0aef746de75a42636276ed5472f063d7fbc962bddb5`), copy them to the target, reset Adam, replay and counters. The initial predictions matched v10 exactly on 100 test inputs on artemis.
+
+Win +10, loss -10, timeout -1, net kill +0.1. Keep progress shaping and the position checks from `cd298e7`. Keep alarms visible but train for at least 1,000 valid matches before judging. Report kills per match alongside outcomes. Ordinary reset timeouts get unlimited retries 30 seconds apart. Do not retry position, safety or integrity failures. Record real footage of wins and every tenth match. The dashboard reads this run; it is not evidence that the two independent starts in `eb58495` have qualified.
