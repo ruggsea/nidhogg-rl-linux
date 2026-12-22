@@ -315,3 +315,7 @@ training side** is part of this limitation.
 ## 2026-12-22: Missing positions during the end of a match
 
 In the first parallel run, the reader stopped in room 32 about two seconds before the game showed match statistics. This can exclude decisive games. The 14 committed matches in the four early runs were all timeouts. They cannot establish a timeout rate for comparison. Evidence: artemis game 0 online.log at 00:56:23 to 00:56:32 UTC and base-death-cost-s0/game-0/positions/m00003-135469249024817625214344393209290689058.jsonl. Do not add a win or loss from the log after the fact.
+
+## 2026-12-22: One excluded pair after a missing position during play
+
+On base-death-free-s0 game 4, the learner record was missing for 90 consecutive reads in room 29. The other fighter remained visible to the reader. A missing record does not establish a death. The cause remains unknown. Neither match in that pair counted. Report this exclusion when comparing the runs because the chance of losing a position may depend on how a fighter moves. Evidence: archive-free-s0-e0a6885-m13-011955/base-death-free-s0/game-4/positions/m00013-241717750849198678155625573991695754914.jsonl.

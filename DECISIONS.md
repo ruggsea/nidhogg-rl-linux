@@ -1621,3 +1621,9 @@ The critic cleared e45e3f2 for game startup, entry and training. Each game keeps
 At 00:56:30 UTC, game 0 in base-death-cost-s0 failed after 90 missing reads. Its game log shows rCastleRightEnd at 00:56:23 and rMatchStats at 00:56:32. The reader was still looking for two fighters. Do not assign a result to this attempt or its partner.
 
 On the critic's recommendation, stop all four runs and keep them separate from the corrected comparison. The change affects when rewards are given. Start all four again from the same v10 model only after independent review. Release inputs on entry to 26 or 32. Require the transition to 20 for a win or loss, using the direction from spawn. Preserve the 90-second deadline, recording and the 90-read limit during play. Do not infer deaths or invent coordinates during the final sequence.
+
+### 2026-12-22 01:33 UTC: Resume only base-death-free-s0 after a room 29 stop
+
+Game 4 lost the learner record in room 29 at step 550 of match 13. After 90 missing reads, the worker stopped at 01:19:55 UTC. Game 5 finished match 14, but the pair did not enter replay. The critic cleared one manual resume with unchanged e0a6885. Keep the 90-read stop. Any recurrence needs review.
+
+Before resuming, I verified both games reset with two live fighters, the run settings, saved model, opponent pool, all 12 transition and position files, and committed file offsets. The original state, failed attempts, logs and reports are under artemis ~/nf-p/pau86/results/archive-free-s0-e0a6885-m13-011955. The learner resumed at 01:33:26 UTC from 12 valid matches and 16,200 updates. No match rows were truncated. Replay matches 13 and 14 as a new pair. Leave the other three learners running.
