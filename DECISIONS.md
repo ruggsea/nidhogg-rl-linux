@@ -1655,3 +1655,19 @@ At 02:24:22 UTC, all four started from the same verified v10 weights. The critic
 Ruggero: 'For the dashboard: when the restarted baseline passes the 5-clip kill-count check, write "valid": true (with the check commit) into each run's run_config.json; mark the archived first attempt "valid": false. The dashboard shows only valid runs.'
 
 Launcher c2fd4bf verifies the reviewed source hashes before adding valid and check_commit to the hashed training config. All four fresh configs have valid=true and check_commit=3594c625a62b64a33f1a80b7d23a86debc031ea0. Each of the nine archived configs has valid=false. The archived match hashes refer to the unmodified run_config.original.json beside each file. This flag covers counter review only. It does not qualify the learner against the scripted opponent.
+
+## D-2026-12-22-parallel-stress: Queue the capacity test after the four runs
+
+Ruggero: "after those 4, can u make a stress test, in which we dont crash the server but we parallelize as much as possible". The plan advisor specified: "Queued after the four baseline runs reach 1000 (do not interrupt them)".
+
+Do not stop or change the four active learners for this test. Wait for 1,000 committed valid matches in each run and the critic's choice of settings. Use a separate learner and output directory. Do not count test matches as training or qualification. Try 2, 4, 8, 16 and 32 simultaneous games on artemis, with mokosh only if needed. Keep the same settings, starting model and synchronous updates at each level. No asynchronous updates in this test.
+
+Measure 20 matches per level, chosen in game order before launch, not by finish time. Finish whole simultaneous rounds so every game contributes to the load. Report any extra matches separately. Measure throughput using all completed games over full elapsed round time including resets and learning. Record each host's load and available memory, game steps per second (target 15), skips, overruns, read drops and reset errors per match. Time learning, each game and the wait for the slowest game. Identify the limiting step.
+
+Before each increase and throughout every round, include other users in the load check. On shared hosts use at most half the free CPU. Stop immediately for any slowdown of another user's job, load above 75% of cores, less than 100 GB free memory, any game below 14 Hz, any reset error or crash, or a learner slower than its games. Do not retry a failing level. Report the last stable level (none if 2 fails), matches/hour and the first limiting condition in DECISIONS and on the dashboard.
+
+For context, the first 94 valid matches from 02:24:22 UTC took 61.66 and 61.89 matches/hour for death costs 0.05, and 61.93 and 62.30 for death free (starts 0 and 1). These are four concurrent learners with two games each. Use the separate single-learner two-game measurement to calculate speed changes during the test.
+
+### 2026-12-22 04:03 UTC: Recover only the stopped cost run
+
+At 03:58:55 UTC, game 0 lost the slot 1 fighter across the move from room 29 to room 28. After 90 missing reads, base-death-cost-s0 stopped. Neither match 97 nor 98 entered the learner. The critic cleared one manual resume on unchanged c2fd4bf. I verified the saved model, opponent pool, all 96 position and transition files, replay, random states, game identities and two live fighters after each reset. The learner resumed at 04:03:27 UTC from 96 matches and 129,080 updates. No other learner stopped. The full copy is in artemis ~/nf-p/pau86/results/archive-cost-s0-c2fd4bf-m97-035855. Keep the 90-read stop and review any recurrence.

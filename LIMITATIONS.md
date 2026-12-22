@@ -323,3 +323,7 @@ On base-death-free-s0 game 4, the learner record was missing for 90 consecutive 
 ## 2026-12-22: The first five recordings are diagnostic material
 
 The five archived matches used to develop the counter have 31 visible combat deaths and 23 falls. The original rows reported none. We checked the revision on the same recordings used to identify the death animations and falls. Agreement there does not give an accuracy estimate on new matches. The reward uses opponent deaths, not just confirmed sword kills. Report falls separately. See D-2026-12-22-kill-count and code_pau/tools/combat_labels.json.
+
+## 2026-12-22: Excluded pair in the corrected death-cost run
+
+On base-death-cost-s0, the first attempt at matches 97 and 98 did not count. In match 97 the old fighter record stayed unchanged after entering room 28, then became invalid. Neither a death nor a replacement could be confirmed. In the final comparison, disclose this exclusion: failed position reads may depend on how the fighter crosses rooms. The original data are in archive-cost-s0-c2fd4bf-m97-035855/snapshot.
