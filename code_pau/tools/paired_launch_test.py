@@ -14,6 +14,15 @@ class LaunchTests(unittest.TestCase):
         self.assertTrue(all(groups))
         self.assertEqual(len(set.union(*groups)), sum(map(len, groups)))
 
+    def test_freja_layout(self):
+        layout = launch.freja_layout(range(100, 200))
+        groups = [set(c) for k in ('games', 'displays', 'actors', 'learners') for c in layout[k]]
+        self.assertEqual(len(groups), 28)
+        self.assertEqual([len(g) for g in groups[:8]], [8]*8)
+        self.assertEqual(len(set.union(*groups)), sum(map(len, groups)))
+        with self.assertRaises(RuntimeError): launch.freja_layout(range(50))
+        with self.assertRaises(RuntimeError): launch.freja_layout([1]*200)
+
     def test_bound_game_never_falls_back(self):
         n = launch.n
         with patch.dict(n._game_pid.__globals__, _bound_game=None, _proc_starttime=lambda pid: 456,

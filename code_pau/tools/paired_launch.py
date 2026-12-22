@@ -23,6 +23,33 @@ DISPLAYS = [{65,66,67,69,70,76,78,79,80,86,89,90}, {133}, {134}, {135}, {136}, {
 ACTORS = [{141,142}, {143,144}, {145,146}, {148,149}, {150,152}, {153,154}, {155,156}, {157,158}]
 LEARNERS = [{162,163,164}, {165,166,167}, {169,170,171}, {172,173,177}]
 
+# Freja (384 CPUs, user-level proot install) has no pre-existing windowed game 0, so all eight games
+# are booted here. Its CPU sets are chosen once from the idlest CPUs and frozen in a layout file,
+# so boot, enter and train agree. Same budget per game as artemis: 8 game CPUs, 1 display, 2 actor.
+FREJA = os.uname().nodename.split('.')[0] == 'freja'
+FREJA_LAYOUT = Path.home()/'nf-p/pau86/freja-layout.json'
+
+
+def freja_layout(idle_cpus):
+    cpus = list(idle_cpus)
+    need = 8*(8+1+2) + 4*3
+    if len(set(cpus)) != len(cpus) or len(cpus) < need:
+        raise RuntimeError('not enough distinct idle CPUs for the Freja layout')
+    take = iter(cpus)
+    grab = lambda k: sorted(next(take) for _ in range(k))
+    games = [grab(8) for _ in range(8)]
+    displays = [grab(1) for _ in range(8)]
+    actors = [grab(2) for _ in range(8)]
+    learners = [grab(3) for _ in range(4)]
+    return dict(games=games, displays=displays, actors=actors, learners=learners)
+
+
+if FREJA:
+    import json
+    _layout = json.loads(FREJA_LAYOUT.read_text())
+    GAMES, DISPLAYS, ACTORS, LEARNERS = ([set(c) for c in _layout[k]]
+                                         for k in ('games', 'displays', 'actors', 'learners'))
+
 
 def cpu_only():
     expected = dict(CUDA_VISIBLE_DEVICES='', NVIDIA_VISIBLE_DEVICES='none', LIBGL_ALWAYS_SOFTWARE='1',
@@ -55,7 +82,7 @@ def verified(iid):
 def fresh(iid):
     display = f':{88+iid}'
     prefix = n.FARM/'inst'/str(iid)
-    if (iid not in range(1, 8) or n._display_of(iid) != display or os.path.lexists(prefix)
+    if (iid not in (range(8) if FREJA else range(1, 8)) or n._display_of(iid) != display or os.path.lexists(prefix)
             or any(d == display for _, d in n._scan_games()) or Path(f'/tmp/.X{88+iid}-lock').exists()
             or Path(f'/tmp/.X11-unix/X{88+iid}').exists()):
         raise RuntimeError(f'not a fresh game: {iid}')
@@ -71,7 +98,7 @@ def boot(iid):
     # Only touch the new copy. The template and game 0 remain unchanged.
     (prefix/'pfx/dosdevices/z:').unlink(missing_ok=True)
     (prefix/prefs).unlink()
-    shutil.copy2(n.FARM/'inst/0'/prefs, prefix/prefs)
+    shutil.copy2(n.FARM/'windowed-prefs.ini' if FREJA else n.FARM/'inst/0'/prefs, prefix/prefs)
     pin(DISPLAYS[iid])
     n._ensure_display(display)
     if display not in n._OWN_DISPLAYS or not Path(f'/tmp/.X11-unix/X{88+iid}').exists():
@@ -176,7 +203,7 @@ def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest='command', required=True)
     for command in ('boot', 'enter'):
-        commands.add_parser(command).add_argument('iid', type=int, choices=range(1, 8))
+        commands.add_parser(command).add_argument('iid', type=int, choices=range(8) if FREJA else range(1, 8))
     run = commands.add_parser('train')
     run.add_argument('option', choices=baseline_runs.OPTIONS)
     run.add_argument('start', type=int, choices=(0, 1))
