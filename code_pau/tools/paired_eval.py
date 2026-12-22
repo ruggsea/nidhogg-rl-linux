@@ -44,9 +44,10 @@ def _check_terminal(cfg, row, initial, prev, event):
             or row['duration_s'] != round(elapsed, 3)):
         raise train.IntegrityError('terminal timestamp mismatch')
     winner, outcome = None, 'timeout'
+    cutoff = polls[0][1] + live_positions.STATS_WAIT_S
+    if (cutoff < limit and elapsed >= cutoff) or (elapsed < limit and seen != 20):
+        raise train.IntegrityError('unverified match stats')
     if elapsed < limit:
-        if seen != 20 or elapsed - polls[0][1] >= live_positions.STATS_WAIT_S:
-            raise train.IntegrityError('unverified match stats')
         winner = winners[room]
         outcome = 'win' if winner == row['learner_slot'] else 'loss'
     if event['winner'] != winner or event['outcome'] != outcome or row['outcome'] != outcome:
@@ -73,6 +74,7 @@ def check_positions(out, attempt, cfg, row, trs=None):
         direction = row['dir_of'][str(slot)]
         rooms = [29]
         detector = Combat()
+        awaiting = {}
         owner = 0
         causes = {1: {}, 2: {}}
         timeline = []
@@ -112,6 +114,24 @@ def check_positions(out, attempt, cfg, row, trs=None):
             if not step:
                 initial = record
             room_event(record['room'], record['monotonic_ns']/1e9 - initial['start_s'])
+            if step:
+                for p, prior in zip(players, prev['players']):
+                    pin, old = p['raw'], prior['used']
+                    if record['room'] != prev['room'] or (pin and pin.get('dw1') == 0
+                            and pin['id'] == old['id'] and pin['type'] == old['type']):
+                        awaiting[p['slot']] = old
+            if awaiting:
+                for p in players:
+                    if p['slot'] in awaiting and p['valid']:
+                        old = awaiting.pop(p['slot'])
+                        if all(p['used'][k] == old[k] for k in ('id', 'x', 'y')):
+                            raise train.IntegrityError('stale fighter after crossing')
+                # Include the first recovered frame, not just missing frames.
+                visible = {p['slot']: p['used'] for p in players if p['slot'] not in awaiting}
+                masked = slots.canonical_obs(slot, direction, visible.get(slot), visible.get(3-slot),
+                                             record['room'], record['go'], record['obs'][8], 1.)
+                if list(masked) != record['obs']:
+                    raise train.IntegrityError('stale crossing observation')
             expected = detector.step(record['room'], players, record['hud_owner'])
             if detector.owner:
                 owner = detector.owner

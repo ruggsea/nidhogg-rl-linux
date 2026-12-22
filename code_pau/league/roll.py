@@ -45,9 +45,8 @@ class LiveMatchEnv:
         self.ft.bind_bodies()
         return self.ft.read()
     def read_fighters(self, bindings=None):
-        if self.ft is None:
-            return self._init_fighters(bindings) if bindings is not None else {}
-        return self.ft.read()
+        if self.ft is not None: return self.ft.read()
+        return self._init_fighters(bindings) if bindings is not None else {}
     def repin(self, slot, rec):
         if self.ft is not None and rec is not None:
             prev_b = self.ft.pinned.get(slot, {}).get("body_addr")
@@ -59,9 +58,9 @@ class LiveMatchEnv:
                 st1 = self.ft.read().get(slot, {}).get("rec")
             return st1
         return rec
-    def rebind(self, slot, bindings, *, nearby_only=False):
+    def rebind(self, slot, bindings, *, nearby_only=False, stale=None):
         if hasattr(self, 'position_dir'):
-            return live_positions.find_live(self, slot, bindings, nearby_only=nearby_only)
+            return live_positions.find_live(self, slot, bindings, nearby_only=nearby_only, stale=stale)
         from tools import identity as ident; t = (bindings.get("type_of") or {}).get(slot)
         old = (self.ft.pinned.get(slot) or {}).get("addr") if self.ft is not None else None
         cands = ident.find_type_near(self.pid, old, t) if old else []
@@ -116,6 +115,7 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         fighters = env.read_fighters(bindings)
         if tracker:
             died = tracker.update(rm, fighters, env.read_arrow_owner())
+            last_recs = {s: None if tracker.awaiting[s] else rec for s, rec in tracker.last.items()}
             read_drops, rebind_ms = tracker.drops, tracker.rebind_ms
         else:
             died = {1: False, 2: False}

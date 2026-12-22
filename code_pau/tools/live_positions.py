@@ -7,7 +7,8 @@ from league import fsm, slots
 from tools.combat import Combat
 
 END_ROOMS = (26, 32)
-STATS_WAIT_S = 20.0
+# A verified Castle end took 25s. This evidence cutoff never extends match time.
+STATS_WAIT_S = 30.0
 
 
 def require_playable(room, dispatcher):
@@ -20,11 +21,20 @@ def live(rec, kind):
     return bool(rec and rec['type'] == kind and rec['dw1'] == fsm.LIVE_DW1 and fsm.sane(rec))
 
 
-def find_live(env, slot, bindings, *, nearby_only=False):
+def unchanged(rec, previous):
+    return previous is not None and all(rec[k] == previous[k] for k in ('id', 'x', 'y'))
+
+
+def find_live(env, slot, bindings, *, nearby_only=False, stale=None):
     """Validate candidates before changing the pin. Never select a discarded record by ID alone."""
     from tools import identity
     old = env.ft.pinned[slot]
     kind = bindings['type_of'][slot]
+
+    def verified(r, candidate):
+        return (live(r, kind) and r['id'] == candidate['id'] and r['addr'] == candidate['addr']
+                and not unchanged(r, stale))
+
     candidates = identity.find_type_near(env.pid, old['addr'], kind)
     for attempt in range(2):
         if attempt:
@@ -35,12 +45,13 @@ def find_live(env, slot, bindings, *, nearby_only=False):
             if c['id'] < old['id'] or c['id'] == env.ft.pinned[3-slot]['id']:
                 continue
             rec = fsm.read_record(env.pid, c['addr'])
-            if not live(rec, kind) or rec['id'] != c['id']:
+            if not verified(rec, c):
                 continue
             if (rec['addr'], rec['id']) == (old['addr'], old['id']):
-                return (env.ft.read().get(slot) or {}).get('rec')
-            fresh = env.repin(slot, rec)
-            if live(fresh, kind) and fresh['id'] == rec['id']:
+                fresh = (env.ft.read().get(slot) or {}).get('rec')
+            else:
+                fresh = env.repin(slot, rec)
+            if verified(fresh, c):
                 return fresh
             env.ft.pinned[slot] = old
     return None
@@ -72,6 +83,7 @@ class Positions:
     def finish(self, room, dispatcher, step, slot, start, limit):
         """Poll only rooms while the actor's capture thread continues recording."""
         entered = self.env.now() - start
+        cutoff = entered + STATS_WAIT_S
         polls = [[room, entered]]
         try:
             dispatcher.release_all()
@@ -91,7 +103,7 @@ class Positions:
                 polls.append([seen, elapsed])
                 if seen not in (room, 20):
                     raise RuntimeError(f'unexpected end sequence {room} -> {seen}')
-                if elapsed - entered >= STATS_WAIT_S and elapsed < limit:
+                if cutoff < limit and elapsed >= cutoff:
                     raise RuntimeError('end room without match stats')
                 if seen == 20:
                     if elapsed < limit:
@@ -127,15 +139,17 @@ class Positions:
             old = self.last[sl]
             kind = self.bindings['type_of'][sl]
             raw = states.get(sl, {}).get('rec')
-            if crossing:
+            # A pin can become invalid well after a crossing appeared to succeed.
+            if crossing or (raw and raw['id'] == old['id'] and raw['type'] == kind and raw['dw1'] == 0):
                 self.awaiting[sl] = True
             rec = raw if live(raw, kind) and raw['id'] >= old['id'] else None
             if rec and rec['id'] == self.last[3-sl]['id']:
                 rec = None
             gap = self.gaps[sl] + 1
-            if self.awaiting[sl] and rec and rec['id'] == old['id'] and (rec['x'], rec['y']) == (old['x'], old['y']):
+            stale = old if self.awaiting[sl] else None
+            if rec and unchanged(rec, stale):
                 rec = None
-            same = rec and (rec['id'], rec['x'], rec['y']) == (old['id'], old['x'], old['y'])
+            same = rec and unchanged(rec, old)
             self.still[sl] = self.still[sl]+1 if same and not crossing else 0
             reason = 'room' if crossing else 'gap' if gap in (20, 45, 75) else None
             if self.still[sl] and self.still[sl] % 45 == 0:
@@ -143,13 +157,11 @@ class Positions:
             rebound = False
             if reason:
                 start = time.monotonic_ns()
-                fresh = self.env.rebind(sl, self.bindings, nearby_only=reason != 'gap')
+                fresh = self.env.rebind(sl, self.bindings, nearby_only=reason != 'gap', stale=stale)
                 self.rebind_ms += (time.monotonic_ns() - start) / 1e6
                 if (live(fresh, kind) and fresh['id'] >= old['id']
-                        and fresh['id'] != self.last[3-sl]['id']):
+                        and fresh['id'] != self.last[3-sl]['id'] and not unchanged(fresh, stale)):
                     rec, rebound = fresh, True
-            if self.awaiting[sl] and rec and (rec['id'], rec['x'], rec['y']) == (old['id'], old['x'], old['y']):
-                rec = None
             if rec and rec['id'] != old['id'] and not rebound:
                 fresh = self.env.repin(sl, rec)
                 if not live(fresh, kind) or fresh['id'] != rec['id']:

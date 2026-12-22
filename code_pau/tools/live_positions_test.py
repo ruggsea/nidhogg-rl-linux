@@ -144,6 +144,35 @@ class PositionTest(unittest.TestCase):
         check_positions(root, 'test', self.cfg, row)
         return row
 
+    def test_slow_verified_stats_and_unresolved_end(self):
+        for end in (26, 32):
+            with self.subTest(end=end):
+                row = self.play_end(end, delay=375)
+                self.assertEqual(row['outcome'], 'win' if end == 32 else 'loss')
+                self.assertGreaterEqual(row['duration_s'], 25.)
+        self.assertEqual(self.play_end(32, delay=0, late_read=29.9)['outcome'], 'win')
+        with self.assertRaisesRegex(RuntimeError, 'end room without match stats'):
+            self.play_end(32, delay=480)
+        self.assertFalse(self.proxy.trs)
+        self.assertTrue(self.disp.release_all.called)
+        # A blocked read must not turn a missed evidence cutoff into a scored timeout.
+        with self.assertRaisesRegex(RuntimeError, 'end room without match stats'):
+            self.play_end(32, delay=0, late_read=91.)
+        self.assertFalse(self.proxy.trs)
+        self.assertEqual(self.play_end(32, delay=375, jump=68.)['outcome'], 'timeout')
+
+    def test_delayed_poll_cannot_hide_missing_stats_in_timeout(self):
+        from league import train
+        from tools.paired_eval import check_positions
+        row = self.play_end(32, delay=180, jump=89.)
+        initial, last = self.logfile.read_text().splitlines()
+        event = json.loads(last)
+        event['polls'] = [[32, 1.], [32, event['polls'][-1][1]]]
+        row['room_events'][-1]['elapsed_s'] = 1.
+        self.logfile.write_text(initial+'\n'+json.dumps(event)+'\n')
+        with self.assertRaisesRegex(train.IntegrityError, 'unverified match stats'):
+            check_positions(self.out, 'test', self.cfg, row, self.proxy.trs)
+
     def test_end_without_fighters_for_twelve_seconds(self):
         for end in (26, 32):
             for flip in (False, True):
@@ -197,6 +226,171 @@ class PositionTest(unittest.TestCase):
              patch('league.fsm.read_record', side_effect=[dead, fresh]):
             self.assertEqual(find_live(env, 1, self.reader.bindings), fresh)
         env.repin.assert_called_once_with(1, fresh)
+
+    def test_crossing_search_skips_stale_pin_and_rechecks_candidates(self):
+        from league.roll import LiveMatchEnv
+        from unittest.mock import patch
+        env = self.env
+        self.a.update(id=210729, x=356, y=160)
+        env.pid = 1
+        env.ft = SimpleNamespace(pinned={1: self.a, 2: self.b}, read=lambda: {1: {'rec': self.a}})
+        env.rebind.side_effect = lambda *a, **kw: LiveMatchEnv.rebind(env, *a, **kw)
+        stale_copy = dict(self.a, addr=4096)
+        dead = rec(210742, 155, live=False)
+        racing = rec(210740, 155, 501)
+        fresh = rec(210735, 155, 710)
+        candidates = [dead, racing, fresh]
+        records = {r['addr']: r for r in [self.a, stale_copy, *candidates]}
+        def repin(slot, r):
+            self.assertIs(env.ft.pinned[slot], self.a)
+            env.ft.pinned[slot] = r
+            return dict(r, dw1=0) if r is racing else r
+        env.repin.side_effect = repin
+        def near(pid, addr, kind):
+            return [self.a, stale_copy] if kind == 155 else []
+        with patch('tools.identity.find_type_near', side_effect=near), \
+             patch('tools.identity.find_type_anywhere', return_value=candidates) as full, \
+             patch('league.fsm.read_record', side_effect=lambda pid, addr: records[addr]):
+            for i in range(20):
+                self.assertFalse(any(self.tick(self.a, dict(self.b, x=813), room=28).values()))
+                if i < 19:
+                    self.assertFalse(self.reader.players[0]['valid'])
+                    full.assert_not_called()
+            full.assert_called_once_with(1, 155)
+        self.assertEqual([call.args[1] for call in env.repin.call_args_list], [racing, fresh])
+        self.assertIs(self.last[1], fresh)
+        self.assertEqual(self.reader.gaps[1], 0)
+        self.assertEqual(self.reader.causes, {1: {}, 2: {}})
+
+    def test_crossing_reread_reverts_to_stale_then_destroyed_at_gap_75(self):
+        from league.roll import LiveMatchEnv
+        from unittest.mock import patch
+        env = self.env
+        env.pid = 1
+        env.ft = SimpleNamespace(pinned={1: self.a, 2: self.b}, read=lambda: {1: {'rec': self.a}})
+        env.rebind.side_effect = lambda *a, **kw: LiveMatchEnv.rebind(env, *a, **kw)
+        moved = dict(self.a, x=600)
+        fresh = rec(100018, 155, 715)
+        def read(pid, addr):
+            if addr == fresh['addr']:
+                return fresh
+            return moved if i < 75 else dict(self.a, dw1=0)
+        with patch('tools.identity.find_type_near', side_effect=lambda p,a,k: [moved] if k == 155 else []), \
+             patch('tools.identity.find_type_anywhere', side_effect=[[], [], [fresh]]) as full, \
+             patch('league.fsm.read_record', side_effect=read):
+            for i in range(1, 76):
+                raw = self.a if i < 75 else dict(self.a, dw1=0)
+                self.assertFalse(any(self.tick(raw, dict(self.b, x=813), room=28).values()))
+                self.assertEqual(full.call_count, sum(i >= j for j in (20, 45, 75)))
+        self.assertIs(self.last[1], fresh)
+        self.assertFalse(self.reader.awaiting[1])
+
+    def test_free_s0_left_crossing_stale_then_destroyed_stops_at_90(self):
+        # Game 4 m163: use the reported slot 1 values. No replacement in either scan.
+        from league.roll import LiveMatchEnv
+        from unittest.mock import patch
+        self.a.update(id=222444, x=147, y=160)
+        dead = dict(self.a, dw1=0)
+        env = self.env
+        env.pid = 1
+        env.ft = SimpleNamespace(pinned={1: self.a, 2: self.b}, read=lambda: {1: {'rec': raw}})
+        env.rebind.side_effect = lambda *a, **kw: LiveMatchEnv.rebind(env, *a, **kw)
+        searches = []
+        def anywhere(pid, kind):
+            searches.append(gap)
+            return [raw]
+        with patch('tools.identity.find_type_near', side_effect=lambda p,a,k: [raw] if k == 155 else []), \
+             patch('tools.identity.find_type_anywhere', side_effect=anywhere), \
+             patch('league.fsm.read_record', side_effect=lambda pid, addr: raw):
+            for gap in range(1, 90):
+                raw = self.a if gap < 45 else dead
+                self.assertFalse(any(self.tick(raw, dict(self.b, x=800), room=28).values()))
+                self.assertEqual(self.reader.gaps, {1: gap, 2: 0})
+            with self.assertRaisesRegex(RuntimeError, '90 consecutive reads'):
+                self.tick(dead, dict(self.b, x=800), room=28)
+        self.assertEqual(searches, [20, 45, 75])
+        self.assertEqual(self.reader.causes, {1: {}, 2: {}})
+
+    def test_free_s1_destroyed_after_initial_right_crossing_recovery(self):
+        # Game 6 m139: step 711 -> 778. A stale live-looking duplicate in the
+        # local scan and a later replacement are synthetic, not log evidence.
+        from league.roll import LiveMatchEnv
+        from unittest.mock import patch
+        old = dict(self.a, id=220528, x=1921, y=158)
+        self.a.update(id=old['id'])
+        dead = dict(old, dw1=0)
+        stale_copy = dict(old, addr=4096)
+        fresh = rec(220548, 155, 115)
+        env = self.env
+        env.pid = 1
+        env.ft = SimpleNamespace(pinned={1: old, 2: self.b})
+        env.rebind.side_effect = lambda *a, **kw: LiveMatchEnv.rebind(env, *a, **kw)
+        b = dict(self.b, x=320)
+        with patch('tools.identity.find_type_near', return_value=[]) as near, \
+             patch('tools.identity.find_type_anywhere', return_value=[fresh]) as full, \
+             patch('league.fsm.read_record', side_effect=lambda p,a: fresh if a == fresh['addr'] else stale_copy):
+            for _ in range(711, 778):
+                self.assertFalse(any(self.tick(old, b, room=30).values()))
+            self.assertFalse(self.reader.awaiting[1])
+            near.side_effect = lambda p,a,k: [stale_copy] if k == 155 else []
+            for i in range(20):
+                self.assertFalse(any(self.tick(dead, b, room=30).values()))
+            full.assert_called_once_with(1, 155)
+        self.assertIs(self.last[1], fresh)
+        env.repin.assert_called_once_with(1, fresh)
+        self.assertEqual(self.reader.causes, {1: {}, 2: {}})
+
+    def test_crossing_masks_old_coordinates_in_both_policies_and_replay(self):
+        from league import agent, league, roll, slots, train
+        from league.roll_test import MockMatchEnv, _StubResetSess
+        from tools.baseline_runs import settings
+        from tools.paired_eval import check_positions
+        env = MockMatchEnv([{'room': 28}, {}, {}, {}, {'room': 26}, {'room': 20}])
+        log = self.path / 'game-0/positions/m00001-test.jsonl'
+        log.parent.mkdir(parents=True)
+        env.position_dir, env.position_attempt = str(log.parent), 'test'
+        env.rebind = Mock(return_value=None)
+        # Slot 2 recovers immediately by moving on the crossing tick.
+        def fighters(_):
+            a = self.a if env.step < 2 else dict(self.a, x=740)
+            if env.step == 3:
+                a = dict(a, dw1=0)
+            return {1: {'rec': a}, 2: {'rec': dict(self.b, x=820+env.step)}}
+        env.read_fighters = fighters
+        learner = Mock(k=4, obs_dim=10, act=Mock(return_value=0))
+        other = Mock(k=4, obs_dim=10, act=Mock(return_value=0))
+        opp = league.Opponent(opp_id='s2_anchor', kind='snapshot', is_anchor=True)
+        replay = agent.ReplayProxy(agent.ReplayBuffer(capacity=16))
+        row = roll.run_match(env, _StubResetSess(env), Mock(), 1, learner, opp, opp_policy=other,
+                             replay=replay, mirror=True, tick_fn=Mock(), r_kill=.05, r_death=0.)
+        row['game_instance'] = 0
+        cfg = dict(settings('base-death-free', 0), gamma=.999, T_max=90., obs_dim=10)
+        lines = log.read_text().splitlines()
+        crossing = json.loads(lines[1])
+        b = dict(self.b, x=821)
+        for policy, slot, me, them in [(learner, 1, None, b), (other, 2, b, None)]:
+            expected = slots.canonical_obs(slot, row['dir_of'][str(slot)], me, them, 28, t_remaining=90-1/15)
+            self.assertEqual(list(policy.act.call_args_list[1].args[0][-10:]), list(expected))
+        self.assertEqual(list(replay.trs[0][6]), crossing['obs'])
+        self.assertEqual(crossing['obs'][2], .5)
+        self.assertAlmostEqual(replay.trs[1][6][2], 740/1943, places=6)
+        # A destroyed pin and a stale duplicate after initial recovery must both be masked.
+        for step in (3, 4):
+            self.assertEqual(replay.trs[step-1][6][2], .5)
+            self.assertEqual(other.act.call_args_list[step].args[0][-10], 0.)
+        self.assertEqual(row['deaths_by_slot'], {1: {}, 2: {}})
+        check_positions(self.path, 'test', cfg, row, replay.trs)
+        for fault, reason in [('stale', 'stale fighter'), ('cause', 'death event'),
+                              ('mask', 'crossing observation'), ('recovery', 'crossing observation')]:
+            index = 2 if fault == 'recovery' else 1
+            bad = json.loads(lines[index])
+            if fault == 'stale': bad['players'][0]['valid'] = True
+            if fault == 'cause': bad['players'][0].update(death=True, cause='combat')
+            if fault == 'mask': bad['obs'][4] = 1.
+            if fault == 'recovery': bad['obs'][4] = 0.
+            log.write_text('\n'.join([*lines[:index], json.dumps(bad), *lines[index+1:]])+'\n')
+            with self.subTest(fault=fault), self.assertRaisesRegex(train.IntegrityError, reason):
+                check_positions(self.path, 'test', cfg, row)
 
     def test_failed_repins_expire(self):
         self.env.repin.side_effect = lambda *args: None
