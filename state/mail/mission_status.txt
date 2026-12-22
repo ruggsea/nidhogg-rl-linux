@@ -1,4 +1,4 @@
-updated=2026-12-22T00:29Z
+updated=2026-12-22T00:52Z
 goal=50 wins in 100 matches against scripted_anchor on each of two independent random starts.
 stage=Preparing Baseline: death costs 0.05 (base-death-cost) and Baseline: death free (base-death-free). Do not judge until all four starts have 1000 valid training matches.
 passed=S-1 (5564d21: 74/74 rooms, 20/20+0/10+0/30 +0xB4 deaths, 10/10+5/5 match end, 5/5 faults rc=2); S0 (a61bff4/s0_v2: HOLD_MS=80 spy_edge, 20/20+0/20 walk/attack/jump, 100/100 lag mem 32.92/37.29ms scr 80.36/96.65ms, 14.98Hz 0 drops, 5/5 faults rc=2); S1 (ea6c605/s1_reset: 50/50 across 10x5 states, med 9.322s, p90 13.860s, 0 manual, 50/50 {897.0,1023.0}, 5/5+7/7 faults rc=2); S2 (s2_v8/e54dd99: 50/50 matches 15 win/1 loss/34 timeout, all 7 gates true PASS, blind/event 50/50 decided_n=16, false_live=0, streams 57532 each identical=0, anchors 12 0.24, control aborted, exit rc=0; --reuse rc=0 6/6 --fault rc=2)
@@ -6,7 +6,8 @@ i1_i4=legacy I1-I4 hold superseded for nid-league by S-1..S4 gates in DECISIONS.
 farm=pippi ~/nf-p/pau86/results/s3_v10: commit_seq=100, train_steps=124572, replay=133407, freeze_promotion=true. Recorder exited 0 at 02:33:16Z. Five s3_v10_clips MP4/JSON pairs unchanged (60/70/80/90/100).
 tests=local 158/158 OK (14.968s), pippi 158/158 OK (36.118s), 14/14 health (0.009s), S2_REUSE_RC=0 (PASS=true), <=300L all 8 league/*.py (Mac==pippi 40 sha256s); clip_recorder_test 4/4 OK Mac+pippi (0.004/0.005s, ENV_CAP_OVERRIDE_OK); v10 run_integrity=true, training_not_starved=true, max_abs_disc_room_err=0.0, no further reset failures (56-100)
 pre_s2_checks=repin n=1 all_facing_post_ok=true max_repin_ms=7.86; probes2_v2 ledges rm27/28/30/31 all reached, amended false_flips_new_ge400=0 all (old rm27=1 reported), same_colour_intrusion_ge150=0, owner_mismatch=0, both-side jumps >0; probes2_v2 valid while probe code unchanged
-live=No trainer running. The artemis v11 trainer and recorder exited. Keep both attempts separate under Earlier runs (before the position fix).
+live=Artemis game startup requested on :89 through :95 at 00:50:45 UTC. Existing game :88 retained. No training results yet. Keep both stopped v11 attempts under Earlier runs (before the position fix).
+review=The critic cleared game startup, entry and paired CPU training at e45e3f2. 137 tests passed locally and 53 on artemis. The parent checks every reward against the position log for that match. A failed worker cancels retry waits, but a match already in progress can finish before shutdown.
 next=Check positions/*.jsonl against matches and real clips. A held position during a gap is not a new reading. Absolute coordinates and game input delivery remain unverified.
 dashboard=state/mail/dashboard.md. Use artemis only. The training feed does not certify 50/100 wins against scripted_anchor on each of two independent random starts.
 s3_design=state/mail/engineer.md 2026-12-15T18:44Z; six pre-code rulings written DECISIONS.md 2026-12-16T23:44Z; S3 code may start, live run waits on audit + baseline grade

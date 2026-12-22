@@ -1609,3 +1609,9 @@ Ruggero, 2026-12-22: "from now on it will on top of that no? ina meainginful way
 Use the saved model and settings from the better option. Before each launch, record here the current model, the problem and its measured value for each start, the single change and why it should help, the result that counts as better, and what to do if it falls short.
 
 Use parallel games, two independent random starts, at least 1,000 valid training matches per start and the same scripted opponent test. If the run meets the written improvement rule, use its saved model and settings for the next comparison. Otherwise discard the change and try the next idea from the same winning model.
+
+### 2026-12-22: Run two games per learner
+
+Each pair plays from the same frozen policy. Check both episode records against their own position logs before updating the learner. Apply the episodes in match order and save both together. This keeps the learning order independent of which game finishes first. Use one learner per option and random start, with no shared replay between learners. For the 50-game reference comparison after opponent concentration, keep a separate scripted action counter for each game. Do not mix those matches or the 20-game candidate checks with training.
+
+The critic cleared e45e3f2 for game startup, entry and training. Each game keeps its own display, prefix and CPU assignment. Read the committed byte count before displaying matches. Publish clips only after the pair is saved. An actor failure cancels reset retries; an active match can still finish before shutdown. The 90-read position stop remains in force.
