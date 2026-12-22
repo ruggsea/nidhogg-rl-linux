@@ -27,6 +27,17 @@ class WatchTest(unittest.TestCase):
             self.assertEqual(w.retry(attempt, delays.append), 0)
         self.assertEqual(delays, [30] * 23)
 
+    def test_reenter_after_every_second_failure(self):
+        calls, entries = [], []
+        def attempt():
+            calls.append(1)
+            if len(calls) <= 5:
+                raise reset.ResetError("reset_round unverified: ['no_progress_20s']")
+            return 0
+        with patch('builtins.print'):
+            self.assertEqual(w.retry(attempt, lambda s: None, recover=lambda: entries.append(len(calls))), 0)
+        self.assertEqual(entries, [2, 4])
+
     def test_stop_on_bad_position(self):
         with self.assertRaises(RuntimeError):
             w.retry(lambda: self.fail_position(), self.fail)

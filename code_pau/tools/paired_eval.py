@@ -190,8 +190,8 @@ def check_positions(out, attempt, cfg, row, trs=None):
 class EvalMixin:
     def _eval_instances(self):
         ids = self.cfg['instances']
-        if len(ids) != 2 or ids[0] == ids[1] or any(i not in self.workers for i in ids):
-            raise train.IntegrityError('evaluation requires two distinct workers')
+        if len(ids) < 2 or len(set(ids)) != len(ids) or any(i not in self.workers for i in ids):
+            raise train.IntegrityError('evaluation requires distinct workers')
         if self._pending_transition or len(self.eval_rows) != self.state['eval_rows_n']:
             raise train.IntegrityError('evaluation requires a committed starting state')
         return ids
@@ -239,15 +239,15 @@ class EvalMixin:
         path = str(Path(self.out) / 'checkpoints' / f'cand_{cid}.npz')
         self.learner.save(path)
         wins = 0
-        for i in range(0, train.K_EVAL, 2):
+        for i in range(0, train.K_EVAL, len(instances)):
             first = 900000 + len(self.eval_rows) + 1
             jobs = [(iid, first+j, self.learner, prev, slots.choose_slots(self.rng)[0])
-                    for j, iid in enumerate(instances)]
+                    for j, iid in enumerate(instances[:train.K_EVAL-i])]
             for row in self._eval_pair(jobs):
                 row.update(eval_type='candidate', candidate_id=cid, prev_id=prev.opp_id)
                 self._eval_log(row)
                 wins += int(row['outcome'] == 'win')
-            if i+2 == train.K_EVAL//2:
+            if i < train.K_EVAL//2 <= i+len(instances):
                 self._fault('mid_eval')
         self.pool.evaluate_candidate(cid, path, wins, eval_games=train.K_EVAL, prev_id=prev.opp_id)
         self._log(f"candidate {cid} wins={wins}/{train.K_EVAL} decision={self.pool.history[-1]['decision']}")
@@ -259,7 +259,7 @@ class EvalMixin:
         segment = next(s for s in reversed(self.state['baseline_segments']) if s['status'] == 'pending')
         start = len(self.eval_rows)
         schedule = baseline.build_schedule(50, int(self.cfg['seed'])*1000 + seq)
-        instances = self._eval_instances()
+        instances = self._eval_instances()[:2]  # The scripted phase is defined per game of a pair.
         # Subprocesses get copies. Carry the scripted action phase per game, not per submission.
         phase = {iid: baseline.ScriptedLearner().step for iid in instances}
         valid, attempts = [], 0

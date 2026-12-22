@@ -124,7 +124,7 @@ class Actor(unittest.TestCase):
             return self.fake_match('loss')(*args, **kw)
         retry = self.actor.v11_watch.retry
         with patch.object(roll, 'run_match', side_effect=run), \
-                patch.object(self.actor.v11_watch, 'retry', side_effect=lambda f: retry(f, pause=lambda _: None)):
+                patch.object(self.actor.v11_watch, 'retry', side_effect=lambda f, **_: retry(f, pause=lambda _: None)):
             self.assertEqual(self.play()[1], [])
         self.assertEqual(seen, [seen[0]]*2)
         self.assertEqual(self.fs.close.call_count, 2)

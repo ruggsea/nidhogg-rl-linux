@@ -57,10 +57,11 @@ def freja_layout(idle_cpus):
 FREJA_EXTRA_GAME_CPUS = 3  # measured 1.8 CPUs per game on Freja with 8 games (2026-12-22 21:38 UTC)
 
 
-def freja_extend(layout, idle_cpus, iids, learners):
+def freja_extend(layout, idle_cpus, iids, learners, share=False):
     """Add games `iids` and learners to a frozen layout without touching existing entries.
 
-    Extra games may sit above CPU 63: `boot` re-pins them after Wine has started."""
+    Extra games may sit above CPU 63: `boot` re-pins them after Wine has started.
+    `share` puts a game's display and actor on one CPU (together they use under 0.2 CPU)."""
     out = {k: [list(c) for c in layout[k]] for k in ('games', 'displays', 'actors', 'learners')}
     for k, size in (('games', 64), ('displays', 64), ('actors', 64), ('learners', 32)):
         out[k] += [[] for _ in range(size - len(out[k]))]
@@ -73,7 +74,7 @@ def freja_extend(layout, idle_cpus, iids, learners):
                 raise RuntimeError(f'game {i} already has CPUs')
             out['games'][i] = grab(FREJA_EXTRA_GAME_CPUS)
             out['displays'][i] = grab(1)
-            out['actors'][i] = grab(1)
+            out['actors'][i] = list(out['displays'][i]) if share else grab(1)
         for j in learners:
             if out['learners'][j]:
                 raise RuntimeError(f'learner {j} already has CPUs')
@@ -147,6 +148,8 @@ def boot(iid):
     pin(GAMES[iid])
     env = dict(os.environ, DISPLAY=display, STEAM_COMPAT_CLIENT_INSTALL_PATH=os.environ['NID_STEAM_ROOT'],
                STEAM_COMPAT_DATA_PATH=str(prefix), SteamAppId='94400', SteamGameId='94400', LD_PRELOAD=str(spy))
+    if FREJA:
+        env['LP_NUM_THREADS'] = str(len(GAMES[iid]))  # Mesa starts 32 drawing threads by default.
     env.pop('WAYLAND_DISPLAY', None)
     with (n.FARM/'logs'/f'py_{iid}.log').open('ab') as log:
         wrapper = subprocess.Popen([n.PROTON, 'waitforexitandrun', n.GAME], env=env, stdout=log,
@@ -197,12 +200,12 @@ def enter(iid):
 
 
 @contextmanager
-def reserve(root, option, start):
-    name = baseline_runs.folder(option, start)
+def reserve(root, option, start, width=2):
+    name = baseline_runs.folder(option, start, width)
     out = root/name
     with ExitStack() as stack:
         stack.enter_context(v11_watch.exclusive(root/f'.{name}.lock'))
-        for iid in baseline_runs.settings(option, start)['instances']:
+        for iid in baseline_runs.settings(option, start, width)['instances']:
             stack.enter_context(v11_watch.exclusive(root/f'.game-{iid}.lock'))
             with v11_watch.exclusive(root/f'.actor-{iid}.lock'):
                 pass  # An orphaned worker can still own this lock if its parent died.
@@ -213,6 +216,9 @@ def reserve(root, option, start):
 
 def init_actor(iid, identity, cancel):
     v11_watch.cancel = cancel
+    # nidstate reads this on import. Each game keeps its own screenshots when an actor re-enters a match.
+    os.environ['NIDART'] = str(n.FARM/'art'/str(iid))
+    Path(os.environ['NIDART']).mkdir(parents=True, exist_ok=True)
     bind(iid, identity)
     cpu_only()
     _worker_locks.enter_context(v11_watch.exclusive(n.FARM/'results'/f'.actor-{iid}.lock'))
@@ -227,8 +233,11 @@ def checked_config(cfg):
     # Pin the 20 source hashes replayed against the five labelled recordings.
     # 207a9e... = the five-clip check (0c6526c). b815d3... = the same sources with only the run identities
     # widened to 16 random starts and games 0-63 (baseline_runs.py, game_actor.py range check).
+    # da6afb... = any even number of games per run, and re-entry from the title screen after two failed resets.
+    # Observations, rewards, positions, combat and the learner are byte-identical in all three.
     if metrics.canonical_hash(cfg['code_sha256']) not in ('207a9efdb9e29de75e7e7eaa948897a1295ec569618dbfc7473930fd9f3506cb',
-                                                          'b815d3d1cc2f9ebfe44abcc6e182875ea806e7e06e4f84f0b77f2d8b19d51f4d'):
+                                                          'b815d3d1cc2f9ebfe44abcc6e182875ea806e7e06e4f84f0b77f2d8b19d51f4d',
+                                                          'da6afb4beb5be743217dc4f14a4b7690661e368c7620b047f40b6994cbd5f1a1'):
         raise RuntimeError('training sources differ from the five-clip check')
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')
@@ -236,16 +245,16 @@ def checked_config(cfg):
     return marked
 
 
-def train(option, start, commit):
+def train(option, start, commit, width=2):
     from tools.paired_train import Paired
 
     class CheckedRun(Paired):
         def _config(self, *args):
             return checked_config(super()._config(*args))
 
-    ids = baseline_runs.settings(option, start)['instances']
+    ids = baseline_runs.settings(option, start, width)['instances']
     pin(LEARNERS[ids[0]//2])
-    with reserve(n.FARM/'results', option, start) as out, ExitStack() as stack:
+    with reserve(n.FARM/'results', option, start, width) as out, ExitStack() as stack:
         workers = {}
         ctx = mp.get_context('spawn')
         cancel = ctx.Event()
@@ -254,7 +263,7 @@ def train(option, start, commit):
                                        initializer=init_actor, initargs=(iid, verified(iid), cancel))
             workers[iid] = stack.enter_context(pool)
         stack.callback(cancel.set)  # Wake retrying actors before waiting for shutdown.
-        runner = CheckedRun(str(out), option, start, workers, git_commit=commit)
+        runner = CheckedRun(str(out), option, start, workers, width=width, git_commit=commit)
         print('TRAIN', os.getpid(), out, runner.valid_n, runner.cfg['config_hash'], flush=True)
         result = runner.run()
         print('DONE', out, result['valid_training_matches'], flush=True)
@@ -269,10 +278,11 @@ def main():
     run.add_argument('option', choices=baseline_runs.OPTIONS)
     run.add_argument('start', type=int, choices=range(baseline_runs.STARTS) if FREJA else (0, 1))
     run.add_argument('commit')
+    run.add_argument('--games', type=int, default=2, help='games that play at the same time for this learner')
     args = parser.parse_args()
     cpu_only()
     if args.command == 'train':
-        train(args.option, args.start, args.commit)
+        train(args.option, args.start, args.commit, args.games)
         return
     if Path(os.environ['NIDART']) != n.FARM/'art'/str(args.iid):
         raise RuntimeError('game needs its own screenshot directory')

@@ -32,6 +32,16 @@ class BaselineNames(unittest.TestCase):
         self.assertEqual(runs.settings('base-death-free', 15)['instances'], [62, 63])
         self.assertEqual(runs.folder('base-death-free', 7), 'base-death-free-s7')
 
+    def test_eight_games_per_run(self):
+        games = [i for o in runs.OPTIONS for s in range(3) for i in runs.settings(o, s, 8)['instances']]
+        self.assertEqual(len(set(games)), 48)
+        self.assertTrue(set(games).isdisjoint({*range(10), 36, 37}))  # games of starts 0-2 with two games
+        self.assertEqual(runs.folder('base-death-cost', 1, 8), 'base-death-cost-w8-s1')
+        self.assertEqual(runs.settings('base-death-cost', 0, 2), runs.settings('base-death-cost', 0))
+        for start, width in ((3, 8), (0, 3), (0, 0), (0, True)):
+            with self.assertRaises(ValueError):
+                runs.settings('base-death-cost', start, width)
+
     def test_reject_old_ids_or_wrong_game(self):
         for option, start in [('v12a', 0), ('v12b', 1), ('base-death-cost', 16), ('base-death-free', -1)]:
             with self.assertRaises(ValueError):

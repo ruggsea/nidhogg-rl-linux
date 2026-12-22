@@ -24,7 +24,8 @@ def retryable(exc):
 
 cancel = None  # Shared by the two spawned workers only.
 
-def retry(attempt, pause=time.sleep):
+def retry(attempt, pause=time.sleep, recover=None):
+    failures = 0
     while True:
         if cancel is not None and cancel.is_set():
             raise RuntimeError('paired attempt cancelled')
@@ -34,10 +35,14 @@ def retry(attempt, pause=time.sleep):
             if not retryable(exc):
                 raise
             print(metrics.now_iso(), 'RESET_RETRY in 30s:', exc, flush=True)
+            failures += 1
         if cancel is None:
             pause(30)
         elif cancel.wait(30):
             raise RuntimeError('paired attempt cancelled')
+        if recover is not None and failures % 2 == 0:
+            # A reset cannot leave the title screen. The normal entry can (game 37, 2026-12-22).
+            print(metrics.now_iso(), 'REENTER', recover(), flush=True)
 
 
 def main():

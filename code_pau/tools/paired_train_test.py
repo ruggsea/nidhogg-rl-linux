@@ -23,7 +23,7 @@ class PairTests(unittest.TestCase):
         parent = str(self.root / 'parent.npz')
         agent.DoubleDQN(seed=27).save(parent)
         stack.enter_context(patch.multiple(train, V10_PATH=parent, V10_SHA=metrics.file_sha256(parent)))
-        self.workers = {i: stack.enter_context(ThreadPoolExecutor(1)) for i in range(8)}
+        self.workers = {i: stack.enter_context(ThreadPoolExecutor(1)) for i in range(64)}
         self.first = 0
         self.events = {}
         self.corrupt = None
@@ -234,6 +234,53 @@ class PairTests(unittest.TestCase):
                     resumed._match_once()
                 self.assertEqual([r['episode_id'] for r in resumed.matches], [1, 2])
                 self.assertEqual(len(resumed.state['transitions']), 2)
+
+    def wide(self, name='wide', **kwargs):
+        def play(*args, **kw):
+            with patch.object(self, 'first', args[1] % 2):  # Skip the two-game ordering wait.
+                return self.play(*args, **kw)
+        return patch.object(paired.game_actor, 'play', play), lambda: self.trainer(name, width=8, **kwargs)
+
+    def test_eight_games_share_one_policy_and_resume(self):
+        patched, make = self.wide()
+        with patched:
+            a = make()
+            self.assertEqual(a.cfg['instances'], list(range(10, 18)))
+            self.assertEqual(a.cfg['games_per_run'], 8)
+            a._match_once()
+            self.assertEqual([r['game_instance'] for r in a.matches], list(range(10, 18)))
+            self.assertEqual([r['episode_id'] for r in a.matches], list(range(1, 9)))
+            self.assertEqual(len({r['policy_sha256'] for r in a.matches}), 1)
+            self.assertEqual((a.state['commit_seq'], a.learner.train_steps), (1, 8*66))
+            b = make()
+            self.assertEqual((b.valid_n, len(b.replay)), (8, 8*66))
+            self.assertEqual(agent.learner_hash(a.learner), agent.learner_hash(b.learner))
+
+    def test_eight_game_crash_commits_all_or_nothing(self):
+        for fault in ('after_episode', 'checkpoint', 'state_replace'):
+            with self.subTest(fault=fault):
+                patched, make = self.wide('wide-'+fault, fault_at=fault)
+                with patched:
+                    with self.assertRaisesRegex(RuntimeError, 'fault injected'):
+                        make()._match_once()
+                    resumed = self.trainer('wide-'+fault, width=8)
+                    n = 8 if fault == 'state_replace' else 0
+                    self.assertEqual((resumed.valid_n, len(resumed.replay)), (n, 66*n))
+
+    def test_rounds_stop_at_alarm_snapshot_and_target(self):
+        for width in (2, 4, 8):
+            cfg = dict(instances=list(range(10, 10+width)), matches_target=1000)
+            n, played = 0, []
+            while n < 1000:
+                ids = paired.group_ids(cfg, n)
+                self.assertFalse(any(i % 100 == 0 or i % 250 == 0 for i in range(n+1, n+len(ids))))
+                self.assertEqual(len(set(ids)), len(ids))
+                played += ids
+                n += len(ids)
+            self.assertEqual(n, 1000)
+            self.assertEqual(played, (cfg['instances']*1000)[:1000])
+        with self.assertRaises(train.IntegrityError):
+            paired.group_ids(cfg, 1000)
 
     def test_reject_bad_actor_before_learning(self):
         def change(index, value):

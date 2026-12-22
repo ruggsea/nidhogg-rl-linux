@@ -130,7 +130,10 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
     """Return a match record and raw transitions. No replay or exploration in evaluation."""
     if type(iid) is not int or iid not in range(64) or type(episode_id) is not int or episode_id < 1:
         raise ValueError('invalid game or match number')
-    expected = baseline_runs.settings(cfg['option'], cfg['seed'])
+    ids = cfg.get('instances')
+    if not isinstance(ids, list) or any(type(i) is not int for i in ids):
+        raise ValueError('invalid game assignment')
+    expected = baseline_runs.settings(cfg['option'], cfg['seed'], width=len(ids))
     if iid not in expected['instances'] or any(cfg[k] != v for k, v in expected.items()):
         raise ValueError('game does not belong to configured run')
     game = Path(out) / f'game-{iid}'
@@ -196,4 +199,8 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
         capture.save(game, rec, tags)
         return rec, replay.trs if training else []
 
-    return v11_watch.retry(attempt)
+    def reenter():
+        import nidstate  # bound to this game by paired_launch.init_actor
+        return nidstate.enter_match_v2(iid, verbose=False)
+
+    return v11_watch.retry(attempt, recover=reenter)

@@ -1,4 +1,4 @@
-"""Two games sample one frozen policy. Apply both episodes in order or commit neither."""
+"""All games of a round sample one frozen policy. Commit the round in episode order or not at all."""
 import json
 from concurrent.futures import FIRST_EXCEPTION, wait
 from pathlib import Path
@@ -42,17 +42,31 @@ def validate(cfg, iid, episode, opp, result, *, out=None, attempt=None):
     return row, trs
 
 
+def group_ids(cfg, n):
+    """Games of the round after n matches. Rounds never cross an alarm, snapshot or target boundary."""
+    ids = cfg['instances']
+    size = min(len(ids), 100 - n % 100, train.SNAPSHOT_EVERY - n % train.SNAPSHOT_EVERY, cfg['matches_target'] - n)
+    require(size > 0, 'training target reached')
+    offset = n % len(ids)
+    return (ids[offset:] + ids[:offset])[:size]
+
+
 class Paired(EvalMixin, train.Trainer):
-    def __init__(self, out, option, start, workers, **kwargs):
-        self.settings = baseline_runs.settings(option, start)
+    def __init__(self, out, option, start, workers, width=2, **kwargs):
+        self.settings = baseline_runs.settings(option, start, width)
         self.workers = workers
         super().__init__(out, seed=start, env=workers, v11=True, config_factory=self._config, **kwargs)
         require(len(self.matches) == self.valid_n == self.global_match == len(self.state['transitions'])
-                and self.valid_n % 2 == 0 and self.pool.total_matches == self.valid_n, 'incomplete pair')
-        for n, (row, item) in enumerate(zip(self.matches, self.state['transitions']), 1):
-            require(row['config_hash'] == self.cfg['config_hash'] and row['episode_id'] == item['global_match'] == n
-                    and row['game_instance'] == self.cfg['instances'][(n-1) % 2], 'wrong resumed match')
-
+                and self.pool.total_matches == self.valid_n <= self.cfg['matches_target'], 'incomplete history')
+        n = 0
+        while n < self.valid_n:
+            ids = group_ids(self.cfg, n)
+            require(n + len(ids) <= self.valid_n, 'incomplete round')
+            for iid in ids:
+                row, item = self.matches[n], self.state['transitions'][n]
+                n += 1
+                require(row['config_hash'] == self.cfg['config_hash'] and row['episode_id'] == item['global_match'] == n
+                        and row['game_instance'] == iid, 'wrong resumed match')
         self._publish_pending()
 
     def _publish_pending(self):
@@ -88,7 +102,7 @@ class Paired(EvalMixin, train.Trainer):
     def _collect(self):
         policy_hash = agent.learner_hash(self.learner)
         jobs = []
-        for i, iid in enumerate(self.cfg['instances']):
+        for i, iid in enumerate(group_ids(self.cfg, self.valid_n)):
             episode = self.global_match + i + 1
             eps = metrics.epsilon_for(self.valid_n + i)
             opp = self.pool.sample_opponent(rng=self.rng)
