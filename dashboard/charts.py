@@ -12,11 +12,12 @@ def rolling(values, window, factor=1):
 
 def direct_labels(ends, top, height):
     labels = ''
-    prev = top - 22
+    gap = min(32, height / max(1, len(ends)-1))
+    prev = top - gap
     # Keep close finishes readable without changing any plotted position.
     for i, (y,x,label,css) in enumerate(sorted(ends)):
-        last = top+height-21*(len(ends)-1-i)
-        at = min(last, max(prev+21,y))
+        last = top + height - gap * (len(ends)-1-i)
+        at = min(last, max(prev + gap, y))
         labels += (f'<g class="{css}"><path d="M{x:.2f} {y:.2f} L428 {at:.2f} H436"/>'
                    f'<text x="442" y="{at+5:.2f}">{label}</text></g>')
         prev = at
@@ -93,5 +94,10 @@ def plots(rows, selected='', paired=False):
     if main and history:
         opened = ' open' if any(str(r.version)==selected for r in old) else ''
         history = f'<details{opened}><summary>{EARLIER}</summary>{history}</details>'
-    return f'''<section class="trends"><h2>Return per match</h2>{main}
+    costs = {r.reward[-1] for r in baseline if r.baseline == 'base-death-cost' and r.reward}
+    free = {r.reward[-1] for r in baseline if r.baseline == 'base-death-free' and r.reward}
+    note = ''
+    if len(costs) == 1 and free == {0} and min(costs) < 0:
+        note = f'<p class="hint"><b>For identical play, death free scores {-min(costs):g} more per death.</b></p>'
+    return f'''<section class="trends"><h2>Return per match</h2>{main}{note}
       <p class="hint">Solid: start 0. Dashed: start 1. Lines begin at match 10. Each point uses up to 50 matches for return and 100 for timeouts.</p>{history}</section>'''

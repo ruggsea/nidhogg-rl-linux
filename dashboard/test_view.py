@@ -153,6 +153,24 @@ class View(unittest.TestCase):
         self.assertEqual(html.count('<polyline'), 8)
         self.assertNotIn('v12', html)
 
+    def test_scoring_note_and_crowded_timeout_labels(self):
+        import charts, re
+        from dataclasses import replace
+        row, = runs.read(self.root)
+        rows = [replace(row, version=f'{opt}-s{start}', seed=start, reward=(1,-1,-1,.05,death),
+                        n=20, returns=(-1.,)*20, outcomes=('timeout',)*20)
+                for opt,death in zip(runs.OPTIONS,(-.05,0)) for start in range(2)]
+        html = charts.plots(rows)
+        self.assertIn('0.05 more per death', html)
+        self.assertIn('0.08 more per death', charts.plots([replace(rows[0],reward=(1,-1,-1,.05,-.08)), rows[-1]]))
+        self.assertNotIn('more per death', charts.plots(rows[:2]))
+        for y in (309, 365, 417):
+            labels = charts.direct_labels([(y,406,str(i),'c0') for i in range(4)],309,108)
+            pos = [float(v) for v in re.findall(r'<text x="442" y="([0-9.]+)"',labels)]
+            self.assertEqual(len(pos),4)
+            self.assertTrue(all(b-a >= 30 for a,b in zip(pos,pos[1:])))
+            self.assertTrue(309 <= min(pos) <= max(pos) <= 422)
+
     def test_filter_changes_both_pages(self):
         from shutil import copytree
         dest = self.root / 'base-death-free-s1'
