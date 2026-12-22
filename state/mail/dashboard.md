@@ -1,12 +1,14 @@
-# S3-v11 restarted on artemis, 2026-12-22 00:23 UTC
+# Baseline runs on artemis, 2026-12-22
 
-Reload from byte zero. The first 12 matches and clip 10 are archived in `s3_v11_try1` and `s3_v11_try1_clips`. Do not count them in the corrected run. Show recorded kills per valid match and timeouts in the latest 100 valid matches, with the actual count until 100.
+The new runs are in preparation. Both v11 attempts stopped. Do not use display :88 as evidence that training is live.
 
-For nid-dashboard: use `artemis`, Xvfb display `:88`. The real Nidhogg window is 320x200 at (160,149) inside a 640x480 display. Use only the game window for the live view. This is training, not a qualifying evaluation. No public endpoint was created.
+Use these labels in the Baseline group at the top of the filter and table:
 
-- Run: `/home/ruggsea/nf-p/pau86/results/s3_v11` (config `3e41ba977fabb15088860a99f401cb00999c880f32b2bedcb1c524e4b540d393`).
-- Watch `runner_state.json`, `matches.jsonl`, `run.log` and `positions/*.jsonl`. Use committed valid matches, not recorder uptime, as progress.
-- Real clips and metadata: `/home/ruggsea/nf-p/pau86/results/s3_v11_clips/` (15 fps, wins and every tenth match).
-- Trainer and recorder logs: `/home/ruggsea/nf-p/pau86/results/s3_v11.exit.log` and `/home/ruggsea/nf-p/pau86/results/s3_v11_clips.exit.log`.
+- `base-death-cost`: Baseline: death costs 0.05
+- `base-death-free`: Baseline: death free
 
-Use read-only access. Do not mix in the two old pippi matches, start another trainer or send game inputs. The artemis model starts from v10 match 100. Rewards are +10 win, -1 loss, +0.1 per net kill and -1 timeout, with progress shaping unchanged.
+Both get +1 for a win, -1 for a loss or timeout, +0.05 per kill and the same reward for forward progress. Only the cost of a death differs.
+
+Read `/home/ruggsea/nf-p/pau86/results/<option>-s<random_start>/` on artemis. Each option has starts 0 and 1. Read `matches.jsonl` only through the byte offset in `runner_state.json` under `offsets`. Each row has `run_name`, `option`, `random_start`, `game_instance`, `match_number`, `outcome`, `kills`, `deaths` and `return`. Clips belong to `game-<game_instance>/clips/` within that run. Use the option, start, game and match number together. Training does not count towards qualification.
+
+Collapse v3 through v11 under “Earlier runs (before the position fix)”. Keep `s3_v11_try1` (12 matches and clip 10) separate from `s3_v11` (no completed matches). The label groups earlier experiments; v11 already tried the position checks. Keep historical paths intact. Never show a bare version number as the only label. Later runs use “Baseline + <change>”.
