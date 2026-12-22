@@ -25,22 +25,32 @@ LEARNERS = [{162,163,164}, {165,166,167}, {169,170,171}, {172,173,177}]
 
 # Freja (384 CPUs, user-level proot install) has no pre-existing windowed game 0, so all eight games
 # are booted here. Its CPU sets are chosen once from the idlest CPUs and frozen in a layout file,
-# so boot, enter and train agree. Same budget per game as artemis: 8 game CPUs, 1 display, 2 actor.
+# so boot, enter and train agree. Wine keeps a game inside CPUs 0-63 (one Windows processor group):
+# on 2026-12-22 games pinned above 63 came up on 0-63 or on the single CPU below 64 and failed
+# `verified`. So games get 6 CPUs each from 0-63 (T1 held 15 Hz with 5); display, actor and learner
+# CPUs may come from anywhere.
 FREJA = os.uname().nodename.split('.')[0] == 'freja'
 FREJA_LAYOUT = Path.home()/'nf-p/pau86/freja-layout.json'
+FREJA_GAME_CPUS = 6
 
 
 def freja_layout(idle_cpus):
     cpus = list(idle_cpus)
-    need = 8*(8+1+2) + 4*3
-    if len(set(cpus)) != len(cpus) or len(cpus) < need:
-        raise RuntimeError('not enough distinct idle CPUs for the Freja layout')
-    take = iter(cpus)
-    grab = lambda k: sorted(next(take) for _ in range(k))
-    games = [grab(8) for _ in range(8)]
-    displays = [grab(1) for _ in range(8)]
-    actors = [grab(2) for _ in range(8)]
-    learners = [grab(3) for _ in range(4)]
+    if len(set(cpus)) != len(cpus):
+        raise RuntimeError('duplicate CPUs in the Freja layout')
+    low = [c for c in cpus if c < 64]
+    if len(low) < 8*FREJA_GAME_CPUS:
+        raise RuntimeError('not enough idle CPUs below 64 for eight games')
+    games = [sorted(low[i*FREJA_GAME_CPUS:(i+1)*FREJA_GAME_CPUS]) for i in range(8)]
+    used = {c for g in games for c in g}
+    rest = iter([c for c in cpus if c not in used])
+    try:
+        grab = lambda k: sorted(next(rest) for _ in range(k))
+        displays = [grab(1) for _ in range(8)]
+        actors = [grab(2) for _ in range(8)]
+        learners = [grab(3) for _ in range(4)]
+    except (StopIteration, RuntimeError):
+        raise RuntimeError('not enough idle CPUs for the Freja layout') from None
     return dict(games=games, displays=displays, actors=actors, learners=learners)
 
 

@@ -15,11 +15,13 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(len(set.union(*groups)), sum(map(len, groups)))
 
     def test_freja_layout(self):
-        layout = launch.freja_layout(range(100, 200))
+        layout = launch.freja_layout(range(384))
         groups = [set(c) for k in ('games', 'displays', 'actors', 'learners') for c in layout[k]]
         self.assertEqual(len(groups), 28)
-        self.assertEqual([len(g) for g in groups[:8]], [8]*8)
+        self.assertEqual([len(g) for g in groups[:8]], [6]*8)
+        self.assertTrue(all(c < 64 for g in groups[:8] for c in g))
         self.assertEqual(len(set.union(*groups)), sum(map(len, groups)))
+        with self.assertRaises(RuntimeError): launch.freja_layout(range(64, 384))
         with self.assertRaises(RuntimeError): launch.freja_layout(range(50))
         with self.assertRaises(RuntimeError): launch.freja_layout([1]*200)
 
