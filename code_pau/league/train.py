@@ -38,7 +38,7 @@ def build_config(out_dir, baseline_path, baseline_sha, baseline, git_commit, see
     if v11:
         if matches_target < 1000: raise ConfigError('--v11 requires at least 1000 valid matches')
         cfg.update(warm_start={'path': V10_PATH, 'sha256': V10_SHA, 'weights_only': True}, r_kill=0.1,
-                   terminal={'win': 10., 'loss': -10., 'timeout': -1.}, early_check_log_only=True, timeout_freezes_promotion=False)
+                   terminal={'win': 10., 'loss': -1., 'timeout': -1.}, early_check_log_only=True, timeout_freezes_promotion=False)
     cfg["initial_learner_sha256"] = agent.learner_hash(make_learner(cfg)); cfg["config_hash"] = metrics.canonical_hash(cfg); return cfg
 class Trainer:
     def __init__(self, out_dir, baseline_path=LOCKED_BASELINE, baseline_sha=None, git_commit="unknown", seed=SEED, matches_target=1000, env=None, reset_sess=None, dispatcher=None, new_run=False, fault_at=None, v11=False):

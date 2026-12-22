@@ -78,9 +78,38 @@ class RollTest(unittest.TestCase):
     def test_line_cap(self):
         assert_line_cap(self, roll)
 
+    def test_death_cost_and_death_free_identical_rollouts(self):
+        opp = league.Opponent(opp_id='scripted_anchor', kind='scripted', is_anchor=True)
+        terminal = dict(win=1, loss=-1, timeout=-1)
+        for outcome, end, final in [('win', 32, 20), ('loss', 26, 20), ('timeout', 29, 29)]:
+            script = [{'kill_slots': (2,)}, {'kill_slots': (1,)}, {'kill_slots': (1, 2)},
+                      {'room': end}, {'room': final, 'dt_extra': 2}]
+
+            def play(**kw):
+                env = MockMatchEnv(script)
+                disp = slots.SlotDispatcher(pid=1, send_fn=env.sent_batches.append)
+                replay = agent.ReplayBuffer(capacity=10)
+                row = roll.run_match(env, _StubResetSess(env), disp, 1, agent.DoubleDQN(seed=1), opp,
+                                     replay=replay, rng=random.Random(1), mirror=True, t_max=1.,
+                                     gamma=.999, terminal=terminal, **kw)
+                self.assertEqual((row['outcome'], row['kills_ours'], row['kills_theirs']), (outcome, 2, 2))
+                return row, replay, env.sent_batches
+
+            plain, reference, keys = play(r_kill=0.)
+            total = plain.pop('return_total')
+            for opts, death in [({}, -.05), ({'r_death': -.05}, -.05), ({'r_death': 0.}, 0.)]:
+                row, buf, sent = play(r_kill=.05, **opts)
+                self.assertAlmostEqual(row.pop('return_total') - total, 2*(.05+death), places=5)
+                self.assertEqual((row, sent), (plain, keys))
+                for field in agent.TR_FIELDS:
+                    if field != 'reward':
+                        np.testing.assert_array_equal(getattr(buf, field)[:len(buf)], getattr(reference, field)[:len(buf)])
+                np.testing.assert_allclose(buf.reward[:len(buf)]-reference.reward[:len(buf)],
+                                           [.05, death, .05+death, 0., 0.], atol=1e-7)
+
     def test_v11_reward_delta_with_unchanged_shaping(self):
-        terminal = {'win': 10, 'loss': -10, 'timeout': -1}
-        for room, end, extra in ((32, 20, 9), (26, 20, -9), (29, 29, 0)):
+        terminal = {'win': 10, 'loss': -1, 'timeout': -1}
+        for room, end, extra in ((32, 20, 9), (26, 20, 0), (29, 29, 0)):
             for killed, bonus in ((1, -.1), (2, .1)):
                 rows = []
                 for kwargs in ({}, dict(terminal=terminal, r_kill=.1)):

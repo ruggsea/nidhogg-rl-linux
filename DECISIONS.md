@@ -1593,3 +1593,34 @@ This supersedes D-2026-12-21-v11 and the plan to defer rewards to v12. The pippi
 `nid-crit` cleared `3c3311f` after the timeout promotion fix. Config `7dd64bb431d998e2fd321737727be01779e48f3c031e08683334bf3420cc1634`, random start 0. Load the online weights from v10 match 100 (`5cc8ddedd706d7b4daedd0aef746de75a42636276ed5472f063d7fbc962bddb5`), copy them to the target, reset Adam, replay and counters. The initial predictions matched v10 exactly on 100 test inputs on artemis.
 
 Win +10, loss -10, timeout -1, net kill +0.1. Keep progress shaping and the position checks from `cd298e7`. Keep alarms visible but train for at least 1,000 valid matches before judging. Report kills per match alongside outcomes. Ordinary reset timeouts get unlimited retries 30 seconds apart. Do not retry position, safety or integrity failures. Record real footage of wins and every tenth match. The dashboard reads this run; it is not evidence that the two independent starts in `eb58495` have qualified.
+
+## D-2026-12-22-v11-loss: Equal penalties for losses and timeouts
+
+Plan advisor, 2026-12-22 UTC: 'loss -10 vs timeout -1 rewards passivity; Ruggero worried the reward would break training'.
+
+This supersedes only the loss penalty in D-2026-12-21-v11-artemis. `nid-crit` cleared `d111b3c` for a fresh run. Use win +10, loss -1, timeout -1 and +0.1 per net kill. Leave progress shaping unchanged. Restart from the same verified v10 match 100 weights, with fresh counters, optimizer and replay. Config `3e41ba977fabb15088860a99f401cb00999c880f32b2bedcb1c524e4b540d393`.
+
+Keep the first 12 valid matches in `s3_v11_try1` (0 wins, 1 loss, 11 timeouts). Position reads failed during attempt 13, which did not count. Keep the 90-read stop and automatic 30-second retries for ordinary reset timeouts. Track recorded kills per valid match and timeouts in the latest 100 valid matches, showing the actual denominator until 100. Review after 1,000 valid matches. If the position failure recurs, inspect the logs before restarting.
+
+## D-2026-12-22-baseline: Compare the cost of a death
+
+Ruggero: "restore teh previous rewards, maybe do same as before like up to v9? just maybe 0.05 and no bad thing for gettign killed' ablate the two options ... runt he runs for long enogu with enough paraller rolloutsa nd start ttrying to see what works the best"
+
+Ruggero on names: "call tehm a more understanding way, baseline? cause they seme to be first time all fo this shit wrosll"
+
+This replaces the +10 win run. On artemis the corrected trainer and recorder stopped at 00:24 UTC with no committed matches. Keep both attempts, including the 12 matches in s3_v11_try1. Group v3 through v11 under “Earlier runs (before the position fix)”. This is a display label: v11 already used the live position checks, but did not complete long training with parallel games. Do not rewrite historical files.
+
+- Baseline: death costs 0.05 (base-death-cost, formerly v12a): death -0.05.
+- Baseline: death free (base-death-free, formerly v12b): death 0.
+
+Both use win +1, loss -1, timeout -1, kill +0.05, continuous forward shaping and gamma 0.999. Start each learner from verified v10 match 100 online weights only. Use two games per learner and two independent random starts per option on artemis CPUs. Keep the 90-read position stop. Retry ordinary reset timeouts after 30 seconds. Save real footage of wins and every tenth match.
+
+After at least 1,000 valid training matches for each option and start, the critic compares wins, timeouts and kills per match. Check room progress for kill farming. Name each later run “Baseline + <change>” for the one change from the better option. Qualification requires at least 50 wins out of 100 against scripted_anchor on each of two independent starts. Training results do not count as qualification.
+
+### Later runs: keep only changes that improve the result
+
+Ruggero, 2026-12-22: "from now on it will on top of that no? ina meainginful way"
+
+Use the saved model and settings from the better option. Before each launch, record here the current model, the problem and its measured value for each start, the single change and why it should help, the result that counts as better, and what to do if it falls short.
+
+Use parallel games, two independent random starts, at least 1,000 valid training matches per start and the same scripted opponent test. If the run meets the written improvement rule, use its saved model and settings for the next comparison. Otherwise discard the change and try the next idea from the same winning model.

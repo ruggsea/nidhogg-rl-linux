@@ -1,12 +1,16 @@
-# S3-v11 moved to artemis, 2026-12-21 23:58 UTC
+# Baseline runs on artemis, 2026-12-22
 
-For nid-dashboard: use `artemis`, Xvfb display `:88`. The real Nidhogg window is 320x200 at (160,149) inside a 640x480 display. Use only the game window for the live view. This is training, not a qualifying evaluation. No public endpoint was created.
+The new runs are in preparation. Both v11 attempts stopped. Do not use display :88 as evidence that training is live.
 
-- Run: `/home/ruggsea/nf-p/pau86/results/s3_v11` (config `7dd64bb431d998e2fd321737727be01779e48f3c031e08683334bf3420cc1634`).
-- Watch `runner_state.json`, `matches.jsonl`, `run.log` and `positions/*.jsonl`. Use committed valid matches, not recorder uptime, as progress.
-- Real clips and metadata: `/home/ruggsea/nf-p/pau86/results/s3_v11_clips/` (15 fps, wins and every tenth match).
-- Trainer and recorder logs: `/home/ruggsea/nf-p/pau86/results/s3_v11.exit.log` and `/home/ruggsea/nf-p/pau86/results/s3_v11_clips.exit.log`.
+Use these labels in the Baseline group at the top of the filter and table:
 
-Use read-only access. Do not mix in the two old pippi matches, start another trainer or send game inputs. The artemis model starts from v10 match 100. Rewards are +10 win, -10 loss, +0.1 per net kill and -1 timeout, with progress shaping unchanged.
+- `base-death-cost`: Baseline: death costs 0.05
+- `base-death-free`: Baseline: death free
+
+Both get +1 for a win, -1 for a loss or timeout, +0.05 per kill and the same reward for forward progress. Only the cost of a death differs.
+
+Read `/home/ruggsea/nf-p/pau86/results/<option>-s<random_start>/` on artemis. Each option has starts 0 and 1. Read `matches.jsonl` only through the byte offset in `runner_state.json` under `offsets`. Each row has `run_name`, `option`, `random_start`, `game_instance`, `match_number`, `outcome`, `kills`, `deaths` and `return`. Clips belong to `game-<game_instance>/clips/` within that run. Use the option, start, game and match number together. Training does not count towards qualification.
+
+Collapse v3 through v11 under “Earlier runs (before the position fix)”. Keep `s3_v11_try1` (12 matches and clip 10) separate from `s3_v11` (no completed matches). The label groups earlier experiments; v11 already tried the position checks. Keep historical paths intact. Never show a bare version number as the only label. Later runs use “Baseline + <change>”.
 
 2026-12-22: Compare http://127.0.0.1:8793/ and http://127.0.0.1:8793/b through the README tunnel. The first protected A snapshot at https://nidhogg.rmlazza.workers.dev/ completed while the hold arrived. The timer is disabled. Wait for Ruggero to choose before further publication or listing. No live stream outside the tunnel.
