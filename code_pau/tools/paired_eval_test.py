@@ -22,6 +22,7 @@ def write_positions(cfg, out, row, events):
     from league import fsm
     row['room_events'] = [dict(room=29, name=fsm.ROOM_MAP[29], elapsed_s=0.)]
     row['deaths_by_slot'] = {1:{}, 2:{}}
+    owner = 0
     with path.open('w') as f:
         for step in range(row['steps']+1):
             entry = dict(episode_id=ep, step=step, room=29, learner_slot=row['learner_slot'],
@@ -47,7 +48,12 @@ def write_positions(cfg, out, row, events):
                     if died:
                         counts = row['deaths_by_slot'][s]
                         counts['combat'] = counts.get('combat', 0) + 1
-                entry.update(players=players, hud_owner=0, obs=[.5]*agent.OBS_DIM)
+                victims = events.get(step, ())
+                if victims:
+                    owner = 3-victims[0] if len(victims)==1 else 0
+                obs = [.5]*agent.OBS_DIM
+                obs[7] = 0. if not owner else 1. if owner == row['learner_slot'] else -1.
+                entry.update(players=players, hud_owner=0, go=owner, obs=obs)
             f.write(json.dumps(entry)+'\n')
     return path
 

@@ -73,6 +73,7 @@ def check_positions(out, attempt, cfg, row, trs=None):
         direction = row['dir_of'][str(slot)]
         rooms = [29]
         detector = Combat()
+        owner = 0
         causes = {1: {}, 2: {}}
         timeline = []
         def room_event(room, elapsed):
@@ -112,6 +113,13 @@ def check_positions(out, attempt, cfg, row, trs=None):
                 initial = record
             room_event(record['room'], record['monotonic_ns']/1e9 - initial['start_s'])
             expected = detector.step(record['room'], players, record['hud_owner'])
+            if detector.owner:
+                owner = detector.owner
+            elif expected:
+                owner = 3 - next(iter(expected)) if len(expected) == 1 else 0
+            arrow_rel = 0. if not owner else 1. if owner == slot else -1.
+            if record['go'] != owner or record['obs'][7] != arrow_rel:
+                raise train.IntegrityError('GO owner differs from logged or observed value')
             for p in players:
                 cause = expected.get(p['slot'])
                 if p['cause'] != cause or p['death'] != (cause is not None):

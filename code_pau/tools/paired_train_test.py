@@ -61,6 +61,8 @@ class PairTests(unittest.TestCase):
             row['kills_theirs'] += int(1 in victims)
             row['return_total'] += bonus
         path = write_positions(cfg, out, row, events)
+        frames = [np.array(json.loads(line)['obs'], dtype=np.float32) for line in path.read_text().splitlines()]
+        trs = [(*t[:3], frames[j], *t[4:6], frames[j+1], *t[7:]) for j,t in enumerate(trs)]
         if self.log_fault and iid % 2:
             self.log_fault(path)
         if self.corrupt and iid % 2:
@@ -83,6 +85,24 @@ class PairTests(unittest.TestCase):
         for option in ('base-death-free', 'base-death-cost'):
             tr = self.trainer(option, option=option)
             self.assertEqual([(r['kills'],r['deaths']) for r, _ in tr._collect()], [(2,2)]*2)
+
+    def test_wrong_go_or_relative_owner_prevents_both_updates(self):
+        self.event_test = True
+        for key in ('go', 'obs'):
+            def wrong(path):
+                lines = path.read_text().splitlines()
+                r = json.loads(lines[2])
+                if key == 'go':
+                    r['go'] = 3 - r['go']
+                else:
+                    r['obs'][7] *= -1
+                lines[2] = json.dumps(r)
+                path.write_text('\n'.join(lines)+'\n')
+            self.log_fault = wrong
+            tr = self.trainer(key)
+            with self.assertRaisesRegex(train.IntegrityError, 'GO owner'):
+                tr._match_once()
+            self.assertEqual((tr.learner.train_steps, len(tr.replay), tr.matches), (0, 0, []))
 
     def test_no_missing_partial_or_substituted_position_log(self):
         def wrong(path):
