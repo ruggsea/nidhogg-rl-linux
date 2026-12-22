@@ -1615,3 +1615,9 @@ Use parallel games, two independent random starts, at least 1,000 valid training
 Each pair plays from the same frozen policy. Check both episode records against their own position logs before updating the learner. Apply the episodes in match order and save both together. This keeps the learning order independent of which game finishes first. Use one learner per option and random start, with no shared replay between learners. For the 50-game reference comparison after opponent concentration, keep a separate scripted action counter for each game. Do not mix those matches or the 20-game candidate checks with training.
 
 The critic cleared e45e3f2 for game startup, entry and training. Each game keeps its own display, prefix and CPU assignment. Read the committed byte count before displaying matches. Publish clips only after the pair is saved. An actor failure cancels reset retries; an active match can still finish before shutdown. The 90-read position stop remains in force.
+
+### 2026-12-22: Separate the final sequence from playable rooms
+
+At 00:56:30 UTC, game 0 in base-death-cost-s0 failed after 90 missing reads. Its game log shows rCastleRightEnd at 00:56:23 and rMatchStats at 00:56:32. The reader was still looking for two fighters. Do not assign a result to this attempt or its partner.
+
+On the critic's recommendation, stop all four runs and keep them separate from the corrected comparison. The change affects when rewards are given. Start all four again from the same v10 model only after independent review. Release inputs on entry to 26 or 32. Require the transition to 20 for a win or loss, using the direction from spawn. Preserve the 90-second deadline, recording and the 90-read limit during play. Do not infer deaths or invent coordinates during the final sequence.

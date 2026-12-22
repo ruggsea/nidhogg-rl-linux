@@ -1,6 +1,6 @@
 # Baseline runs on artemis, 2026-12-22
 
-All four runs started on artemis between 00:53:15 and 00:54:00 UTC. Displays :88 and :89 serve death costs 0.05 start 0, :90 and :91 start 1. Displays :92 and :93 serve death free start 0, :94 and :95 start 1. Only a committed pair counts. Both v11 attempts stopped.
+Pause the training display for the first four attempts (code e45e3f2). Do not combine them with a restart. The reader stopped during the final sequence in room 32. Reload from byte zero when the new runs start. The first attempts started on artemis between 00:53:15 and 00:54:00 UTC. Displays :88 and :89 serve death costs 0.05 start 0, :90 and :91 start 1. Displays :92 and :93 serve death free start 0, :94 and :95 start 1. Only a committed pair counts. Both v11 attempts stopped.
 
 Use these labels in the Baseline group at the top of the filter and table:
 

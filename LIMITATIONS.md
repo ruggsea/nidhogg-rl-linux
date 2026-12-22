@@ -311,3 +311,7 @@ than three readings; a series cannot be claimed from them").
 `me_x` (the trace's `drawn_xc`/`drawn_orange_xc` made default or summarised per window). Then a mid-window freeze
 becomes visible in the records and this entry is superseded by a count taken from a series. **No change to the
 training side** is part of this limitation.
+
+## 2026-12-22: Missing positions during the end of a match
+
+In the first parallel run, the reader stopped in room 32 about two seconds before the game showed match statistics. This can exclude decisive games. The 14 committed matches in the four early runs were all timeouts. They cannot establish a timeout rate for comparison. Evidence: artemis game 0 online.log at 00:56:23 to 00:56:32 UTC and base-death-cost-s0/game-0/positions/m00003-135469249024817625214344393209290689058.jsonl. Do not add a win or loss from the log after the fact.
