@@ -83,6 +83,18 @@ existing prefixes); keep failed attempts.
 - `python3 -m tools.stream_status ~/nf-p/pau86/results` shows progress and speed. Add one start at a time.
 - `python3 -m tools.freja_close GAME ...` lists, and with `--yes` closes, the windows of finished runs.
 
+## Game speed: check the pictures per second, not only the steps (2026-12-23)
+
+The match code acts 15 times per second also when the game itself runs slowly. With 96 to 112 sessions at 2 CPUs each the
+games drew 13-47 pictures per second instead of 60, the fighters ran at 0.030-0.035 rooms per second instead of 0.067, and
+90 s was too short to cross three rooms. The 14 runs of the first reward comparison and of `hold4`/`hold8` were stopped for
+this and lie in `pau86/slow-game-1223`; do not use their results. Among the older 8-session runs, the two at 0.067 with free
+death won 115 and 106 of 1,000 training matches, the one at 0.038 won 2.
+
+Now: 2 drawing threads (`LP_NUM_THREADS=2`), 3 CPUs per session on whole cores, and `game_actor.FrameRate` measures the
+pictures per second three times in each match. A match with a middle value under 55 is dropped, and a run stops if it drops
+too many. `tools/stream_status.py` shows mean and minimum. Look at it after each start before you add more sessions.
+
 ## Reward comparison (2026-12-23)
 
 Why: with the old reward the runs stopped getting better. In 300 recorded matches of `selfplay-w4-s0` the agent had the GO
@@ -90,6 +102,9 @@ arrow 47% of the time but moved forward at 0.017 rooms per second; holding "adva
 behind it, it still chose a move that is not forward 43-44% of the time. The old forward reward is about 0.0002-0.0007 per
 step, while the values the network predicts vary by 0.3-0.5 between moments. Both came from the same logs
 (`transitions/`, `matches.jsonl`).
+
+The numbers above come from games that ran too slowly (see the section before this one). The comparison starts again from
+zero on 2026-12-23 at full speed with `fixed`, `forward` and `progress`; `hold4` follows if there is room. Same rule.
 
 Four rewards, the same in everything else (fixed opponents, 8 sessions, 3 random starts each):
 

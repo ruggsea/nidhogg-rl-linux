@@ -93,20 +93,21 @@ def freja_release(layout, open_games):
 
 
 def freja_groups(layout, idle_cpus, games, learners, size=8):
-    """Add many games: `size` neighbouring games share one set of CPUs, because one game needs about 2 CPUs
-    but not all the time. Each learner gets one CPU of its own. Existing entries are not changed or used."""
+    """Add many games: `size` neighbouring games share one set of CPUs, 3 per game. Give the idle CPUs as pairs of one
+    core: a group then has whole cores for itself. With 2 CPUs per game the games drew 13-47 pictures per second instead
+    of 60 (2026-12-23). Each learner gets one CPU of its own. Existing entries are not changed or used."""
     out = freja_extend(layout, idle_cpus, [], [])
     if any(out['games'][i] for i in games) or any(out['learners'][j] for j in learners):
         raise RuntimeError('a game or learner already has CPUs')
     used = {c for k in out for g in out[k] for c in g}
     free = [c for c in dict.fromkeys(idle_cpus) if c not in used]
     for j in learners:
-        out['learners'][j] = [free.pop(0)] if free else []
+        out['learners'][j] = [free.pop()] if free else []
     groups = [games[i:i+size] for i in range(0, len(games), size)]
-    if len(free) < 2*len(games):
+    if len(free) < 3*len(games):
         raise RuntimeError(f'{len(free)} CPUs are not enough for {len(games)} games')
     for k, group in enumerate(groups):
-        cpus = sorted(free[k::len(groups)])
+        cpus = sorted(free[3*size*k:3*size*k + 3*len(group)])
         for i in group:
             out['games'][i], out['displays'][i], out['actors'][i] = list(cpus), list(cpus), list(cpus)
     return out
@@ -177,7 +178,9 @@ def boot(iid):
     env = dict(os.environ, DISPLAY=display, STEAM_COMPAT_CLIENT_INSTALL_PATH=os.environ['NID_STEAM_ROOT'],
                STEAM_COMPAT_DATA_PATH=str(prefix), SteamAppId='94400', SteamGameId='94400', LD_PRELOAD=str(spy))
     if FREJA:
-        env['LP_NUM_THREADS'] = str(min(len(GAMES[iid]), 6 if iid < 64 else FREJA_EXTRA_GAME_CPUS))  # Mesa starts 32 drawing threads by default.
+        # Mesa starts 32 drawing threads by default. On whole free cores 1 / 2 / 3 / 6 threads gave 54 / 60 / 60 / 60 pictures
+        # per second for 1.1 / 1.9 / 2.4 / 2.6 CPUs (2026-12-23 21:47 UTC).
+        env['LP_NUM_THREADS'] = '2'
     env.pop('WAYLAND_DISPLAY', None)
     with (n.FARM/'logs'/f'py_{iid}.log').open('ab') as log:
         wrapper = subprocess.Popen([n.PROTON, 'waitforexitandrun', n.GAME], env=env, stdout=log,
@@ -262,7 +265,7 @@ def checked_config(cfg):
     # 207a9e... = the five-clip check (0c6526c). b815d3... = the same sources with only the run identities
     # widened to 16 random starts and games 0-63 (baseline_runs.py, game_actor.py range check).
     # da6afb... = any even number of games per run, and re-entry from the title screen after two failed resets.
-    # 7b32c9... = games 0-191 and all keys released before a match (baseline_runs.py, game_actor.py). bb47ff... = that plus stream_train.py,
+    # 7b32c9... = games 0-191 and all keys released before a match (baseline_runs.py, game_actor.py). cd6dda... = that plus stream_train.py,
     # which changes when matches are learned from and against whom, also learns from a copy's side of a match,
     # and can add a forward reward and hold a move for several steps (both after or around the match code, not in it).
     # Observations, rewards of the game code, positions, combat and the learner are byte-identical in all five.
@@ -270,7 +273,7 @@ def checked_config(cfg):
                                                           'b815d3d1cc2f9ebfe44abcc6e182875ea806e7e06e4f84f0b77f2d8b19d51f4d',
                                                           'da6afb4beb5be743217dc4f14a4b7690661e368c7620b047f40b6994cbd5f1a1',
                                                           '7b32c969ea53349000cef9d96d522bd09c3073832461fa8eeda4107dc83e77b4',
-                                                          'bb47ffcbf4f2834bd1ca418fbd3bac6ceeea525081d18ad27106eb808b0ce708'):
+                                                          'cd6dda8631edbddc805d6d00904471b585e69dc8dcdf4143c8191a63e8813691'):
         raise RuntimeError('training sources differ from the five-clip check')
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')

@@ -26,6 +26,7 @@ COPY_EVERY, COPY_SHARE = 100, 0.5
 TEST_EVERY, TEST_PER_OPPONENT = 250, 20
 COMMIT_EVERY = 5
 MIN_HZ = 13.5
+MIN_FRAMES = 55  # the game draws 60 pictures per second when it runs at full speed
 STUCK_S = 15 * 60  # a match with a normal restart takes under 4 minutes
 STUCK = 'stuck session'
 UNREADABLE = 'position unavailable for 90 consecutive reads'
@@ -33,6 +34,16 @@ BAD_END = ('end room without match stats', 'unexpected end sequence')  # the gam
 CLOSED = ('game disappeared or was replaced', 'ambiguous game or display mismatch', 'missing native game window')
 TEST_EPISODES = 900_000  # added to the episode id of a test match
 OTHER_SIDE = 10_000_000  # added to the episode id, so stacks and n-step sums never mix the two sides
+
+
+def slow_picture(rec):
+    """Why the game ran too slowly in this match, or None. Matches under 10 s may end before the first measurement."""
+    if 'frames_per_s' not in rec:
+        return None
+    if not rec['frames_per_s']:
+        return 'frame rate not measured' if rec['duration_s'] > 10 else None
+    middle = float(np.median(rec['frames_per_s']))
+    return f'slow game: {middle:.0f} pictures per second' if middle < MIN_FRAMES else None
 
 
 def steps_per_s(rec):
@@ -213,7 +224,7 @@ class Stream(Paired):
         cfg.update(kind='stream_training', anchor_share=1 - COPY_SHARE, snapshot_every=COPY_EVERY,
                    stream=dict(copy_every=COPY_EVERY if cfg['option'] == 'selfplay' else None,
                                test_every=TEST_EVERY, test_per_opponent=TEST_PER_OPPONENT, commit_every=COMMIT_EVERY,
-                               min_hz=MIN_HZ, both_sides=cfg['option'] == 'selfplay'),
+                               min_hz=MIN_HZ, min_frames=MIN_FRAMES, both_sides=cfg['option'] == 'selfplay'),
                    updates='one per own transition after the match when replay ready')
         cfg['code_sha256']['../tools/stream_train.py'] = metrics.file_sha256(Path(__file__))
         cfg['initial_learner_sha256'] = agent.learner_hash(train.make_learner(cfg))  # n_step may differ per option
@@ -310,6 +321,8 @@ class Stream(Paired):
             raise
         if rec['outcome'] == 'aborted':
             return self._drop(job, 'aborted')
+        if reason := slow_picture(rec):
+            return self._drop(job, reason)
         if (hz := steps_per_s(rec)) is not None and hz < MIN_HZ:
             return self._drop(job, f'slow game: {hz:.1f} steps per second')
         self.failed_in_a_row[job['iid']] = 0

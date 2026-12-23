@@ -127,6 +127,9 @@ class StreamTests(PairTests):
             row.update(learner_slot=slot, opp_id=opp.opp_id, is_anchor=opp.is_anchor, duration_s=4.4)
             if wrong == 'slow':
                 row['duration_s'] = 90.
+            row['frames_per_s'] = [30., 31., 60.] if wrong == 'slow picture' else [] if wrong == 'unmeasured' else [60., 59., 20.]
+            if wrong == 'unmeasured':
+                row['duration_s'] = 20.
             if wrong == 'aborted':
                 row['outcome'] = 'aborted'
             return row, trs if training else []
@@ -225,17 +228,17 @@ class Runs(StreamTests):
 
     def test_unusable_matches_are_dropped_and_replaced(self):
         self.small()
-        self.fail = {20: RuntimeError(stream.UNREADABLE), 22: RuntimeError(stream.BAD_END[0]), 25: 'slow', 30: 'aborted', 900003: RuntimeError(stream.UNREADABLE)}
+        self.fail = {20: RuntimeError(stream.UNREADABLE), 22: RuntimeError(stream.BAD_END[0]), 25: 'slow', 30: 'aborted', 32: 'slow picture', 34: 'unmeasured', 900003: RuntimeError(stream.UNREADABLE)}
         a = self.run_stream(target=40)
         a.run()
         dropped = [json.loads(x) for x in (Path(a.out)/'dropped.jsonl').open()]
         self.assertEqual(sorted(d['reason'].split(':')[0] for d in dropped),
-                         ['aborted', 'slow game', 'unreadable end screen', 'unreadable fighter', 'unreadable fighter'])
+                         ['aborted', 'frame rate not measured', 'slow game', 'slow game', 'unreadable end screen', 'unreadable fighter', 'unreadable fighter'])
         self.assertEqual((a.valid_n, len(a.eval_rows)), (40, 3*2*4))
-        self.assertFalse({r['episode_id'] for r in a.matches} & {20, 22, 25, 30})
+        self.assertFalse({r['episode_id'] for r in a.matches} & {20, 22, 25, 30, 32, 34})
         self.assertEqual([d['test_point'] for d in dropped if d['test']], [0])
         b = self.run_stream(target=40)
-        self.assertEqual(b.dropped, 5)  # a restart does not forget them
+        self.assertEqual(b.dropped, 7)  # a restart does not forget them
 
     def test_the_number_of_a_dropped_match_is_not_used_again(self):
         self.small()
@@ -341,6 +344,14 @@ class NumbersTests(unittest.TestCase):
         self.assertEqual(stream.steps_per_s(dict(steps=900, duration_s=90., room_events=[dict(room=29, elapsed_s=0.)])), 10.)
         self.assertIsNone(stream.steps_per_s(dict(steps=0, duration_s=0.)))
 
+    def test_pictures_per_second(self):
+        frames = np.zeros((240, 4, 5), np.uint8)
+        frames[:, 1, 2] = np.arange(240) // 4 % 2 * 200  # a new picture every fourth capture: 30 per second at 120
+        self.assertEqual(stream.game_actor.pictures_per_s(frames.tobytes() + b'xx', 5, 4, 2), 29.5)
+        self.assertIsNone(stream.slow_picture(dict(duration_s=90., frames_per_s=[60., 55., 20.])))
+        self.assertIsNone(stream.slow_picture(dict(duration_s=5., frames_per_s=[])))
+        self.assertIn('54', stream.slow_picture(dict(duration_s=90., frames_per_s=[54., 54., 60.])))
+
     def test_sessions_do_not_overlap(self):
         ids = [i for o in ('selfplay', 'fixed') for s in range(3) for i in baseline_runs.settings(o, s, 21)['instances']]
         self.assertEqual(len(set(ids)), 126)
@@ -365,18 +376,22 @@ class NumbersTests(unittest.TestCase):
                          [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.)])
         self.assertEqual([(get(o)['hold'], get(o).get('n_step')) for o in ('forward', 'hold4', 'hold8')], [(1, None), (4, 4), (8, 4)])
 
-    def test_groups_of_sessions_share_cpus(self):
+    def test_groups_of_sessions_share_whole_cores(self):
         from tools import paired_launch as launch
         old = dict(games=[[0, 1]], displays=[[2]], actors=[[2]], learners=[[3]])
-        new = launch.freja_groups(old, list(range(384)), list(range(64, 190)), [32, 42, 53, 63, 74, 84])
+        idle = [c for core in range(4, 192) for c in (core, core + 192)]
+        games, learners = [*range(38, 62), *range(64, 136)], [19, 23, 27, *range(32, 68, 4)]
+        new = launch.freja_groups(old, idle, games, learners)
         self.assertEqual((new['games'][0], new['learners'][0]), ([0, 1], [3]))
-        sets = {tuple(new['games'][i]) for i in range(64, 190)}
-        self.assertEqual(len(sets), 16)
-        flat = [c for s in sets for c in s] + [c for j in (32, 42, 53, 63, 74, 84) for c in new['learners'][j]]
-        self.assertEqual(len(flat), len(set(flat)))
-        self.assertFalse({0, 1, 2, 3} & set(flat))
+        sets = {tuple(new['games'][i]) for i in games}
+        self.assertEqual((len(sets), {len(s) for s in sets}), (12, {24}))
+        used = {0, 1, 2, 3}
+        for s in sets:
+            self.assertEqual(sum(c < 192 and c + 192 in s for c in s), 12)
+        flat = [c for s in sets for c in s] + [c for j in learners for c in new['learners'][j]]
+        self.assertEqual((len(flat), len(set(flat)), used & set(flat)), (300, 300, set()))
         with self.assertRaises(RuntimeError):
-            launch.freja_groups(old, list(range(200)), list(range(64, 190)), [32])
+            launch.freja_groups(old, idle[:280], games, learners)
 
     def test_closed_games_give_their_cpus_back(self):
         from tools import paired_launch as launch
