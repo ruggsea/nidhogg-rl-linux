@@ -45,10 +45,10 @@ class PairTests(unittest.TestCase):
         event.set()
         n = 201 if self.event_test else 66
         obs = np.full(agent.OBS_DIM, .5, dtype=np.float32)
-        trs = [(episode_id, j, 29, obs, j % agent.N_ACTIONS, -1. if j == n-1 else 0., obs, j == n-1, 1, opp.opp_id)
+        trs = [(episode_id, j, 29, obs, j % agent.N_ACTIONS, cfg['terminal']['timeout'] if j == n-1 else 0., obs, j == n-1, 1, opp.opp_id)
                for j in range(n)]
         row = dict(valid_rec(episode_id, 'timeout', opp=opp.opp_id), episode_id=episode_id,
-                   learner_slot=1, steps=n, return_total=-1., disc_room_err=0., game_instance=iid,
+                   learner_slot=1, steps=n, return_total=cfg['terminal']['timeout'], disc_room_err=0., game_instance=iid,
                    kills_ours=0, kills_theirs=0, dir_of={'1': 1, '2': -1}, room_seq=[29],
                    run_name=cfg['run_name'], option=cfg['option'], random_start=cfg['seed'], match_number=episode_id)
         row['config_hash'] = cfg['config_hash']

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Start runs without rounds (tools/stream_train.py) on Freja: for each random start one self-play run and one run
 # against the fixed opponents.
+# OPTIONS="fixed forward" before the command chooses other kinds of run (tools/baseline_runs.py, STREAM).
 # Usage (on freja):  bash ~/nf-p/base_<commit>/code_pau/tools/freja_stream.sh <commit> <sessions per run> <start> [<start> ...]
 # Add one start at a time and check the speed (steps_per_s in the output of tools/stream_status.py) before the next.
 # Close the games of finished runs first (tools/freja_close.py). Running games and learners are not touched.
@@ -9,7 +10,7 @@ COMMIT=${1:?commit}; WIDTH=${2:?sessions per run}; shift 2
 STARTS="$*"; [ -n "$STARTS" ] || { echo "no starts given"; exit 1; }
 CODE=$(cd "$(dirname "$0")/.." && pwd)
 . "$HOME/nf-p/freja-env.sh"
-export PY="$HOME/nf-p/venv/bin/python3 -B -u" LOGS=$NIDFARM/logs COMMIT WIDTH
+export PY="$HOME/nf-p/venv/bin/python3 -B -u" LOGS=$NIDFARM/logs COMMIT WIDTH OPTIONS=${OPTIONS:-selfplay fixed}
 cd "$CODE"
 [ "$(hostname -s)" = freja ] || { echo "not freja"; exit 1; }
 
@@ -21,7 +22,7 @@ from pathlib import Path
 import nidlinux as n
 from tools import baseline_runs as runs, paired_launch as launch
 width, *starts = map(int, sys.argv[1:])
-cfgs = [runs.settings(o, s, width) for s in starts for o in runs.STREAM]
+cfgs = [runs.settings(o, s, width) for s in starts for o in os.environ['OPTIONS'].split()]
 def sample():
     out = {}
     for line in Path('/proc/stat').read_text().splitlines():

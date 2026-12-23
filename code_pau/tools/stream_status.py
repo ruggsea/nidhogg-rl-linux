@@ -4,6 +4,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from tools import baseline_runs
 from tools.stream_train import steps_per_s
 
 
@@ -12,7 +13,7 @@ def mean(xs):
     return sum(xs) / len(xs) if xs else float('nan')
 
 
-for run in sorted(p for o in ('selfplay', 'fixed') for p in Path(sys.argv[1]).glob(f'{o}-w*-s*')):
+for run in sorted(p for o in baseline_runs.STREAM for p in Path(sys.argv[1]).glob(f'{o}-w*-s*')):
     rows = [json.loads(x) for x in (run/'matches.jsonl').open()] if (run/'matches.jsonl').exists() else []
     tests = [json.loads(x) for x in (run/'eval_matches.jsonl').open()] if (run/'eval_matches.jsonl').exists() else []
     lost = [json.loads(x) for x in (run/'dropped.jsonl').open()] if (run/'dropped.jsonl').exists() else []

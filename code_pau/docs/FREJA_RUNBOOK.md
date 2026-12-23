@@ -82,3 +82,27 @@ existing prefixes); keep failed attempts.
   session that fails four times in a row, is stuck for 15 minutes, or whose window is gone, leaves the run. More than a tenth dropped stops it.
 - `python3 -m tools.stream_status ~/nf-p/pau86/results` shows progress and speed. Add one start at a time.
 - `python3 -m tools.freja_close GAME ...` lists, and with `--yes` closes, the windows of finished runs.
+
+## Reward comparison (2026-12-23)
+
+Why: with the old reward the runs stopped getting better. In 300 recorded matches of `selfplay-w4-s0` the agent had the GO
+arrow 47% of the time but moved forward at 0.017 rooms per second; holding "advance" gives about 0.05. With the opponent
+behind it, it still chose a move that is not forward 43-44% of the time. The old forward reward is about 0.0002-0.0007 per
+step, while the values the network predicts vary by 0.3-0.5 between moments. Both came from the same logs
+(`transitions/`, `matches.jsonl`).
+
+Four rewards, the same in everything else (fixed opponents, 8 sessions, 3 random starts each):
+
+| Option | Per room of progress | Kill | Win / loss | Timeout |
+|---|---|---|---|---|
+| `fixed` (old) | 0.15 | 0.05 | +1 / -1 | -1 |
+| `forward` | 1.15 | 0.05 | +1 / -1 | -1 |
+| `forward-notime` | 1.15 | 0.05 | +1 / -1 | 0 |
+| `progress` | 1.15 | 0 | +1 / -1 | 0 |
+
+Progress is paid step by step and taken back when the fighter is pushed back, so walking back and forth pays nothing.
+
+How we decide, written before the first result: test matches without random moves, 20 per fixed opponent every 250 matches.
+Compare at 500, 750 and 1,000 matches, all 3 starts together (120 test matches per option and point). A reward "works" if at
+two points in a row it gains more rooms than `fixed` in at least 2 of 3 starts and wins at least 10% of the test matches.
+If two work, take the simpler one (`progress`). Only a reward that works goes to the large run.

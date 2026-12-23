@@ -4,7 +4,7 @@ Differences from paired_train.Paired:
 - a finished match is learned from when it arrives; its session continues with a fresh copy of the learner;
 - option `selfplay`: every COPY_EVERY matches a frozen copy joins the opponents, half of the matches are against
   copies, and in those matches the copy's side is learned from as well (`other_side`);
-- option `fixed`: only the scripted bot and the S2 model, for comparison;
+- option `fixed`: only the scripted bot and the S2 model, for comparison; `forward...`: the same with other rewards;
 - progress is measured by separate test matches without random moves, equal for both options;
 - a match with an unreadable fighter, or one the game ran too slowly for, is dropped and counted, not fatal;
 - a session that fails four times in a row, is stuck for 15 minutes, or whose window is gone, leaves the run; the others go on.
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from league import agent, league, metrics, slots, train
+from league import agent, fsm, league, metrics, slots, train
 from tools import baseline_runs, game_actor
 from tools.paired_eval import _seed_for, actor_config, check_positions
 from tools.paired_train import Paired, require, validate
@@ -83,6 +83,21 @@ class FastReplay(agent.ReplayBuffer):
         return (self._stacks(idx)[0].astype(np.float32), self.action[idx], total.astype(np.float32),
                 self._stacks(last)[1].astype(np.float32), ended.astype(np.float32),
                 np.where(ended, 0., factor).astype(np.float32))
+
+
+def forward(trs, r_forward):
+    """Add r_forward for each room of progress. Progress is the room plus the place in it, seen from the fighter's own
+    direction (obs 6 and 2). While the fighter cannot be seen, its last place counts. The sum over a match is
+    r_forward times the net progress, so walking back and forth pays nothing."""
+    if not r_forward or not trs:
+        return trs
+    places = []
+    for t in trs:
+        obs = t[3]
+        missing = obs[9] < 0 or (obs[2] == .5 and obs[3] == np.float32(192. / fsm.Y_MAX) and obs[0] == 0)
+        places.append(places[-1] if missing and places else 3 * float(obs[6]) + float(obs[2]))
+    places.append(places[-1])  # a finished match has no next place
+    return [(*t[:5], t[5] + r_forward * (after - before), *t[6:]) for t, before, after in zip(trs, places, places[1:])]
 
 
 def side(cfg, row, records, slot, policy, episode):
@@ -284,7 +299,8 @@ class Stream(Paired):
         self._eval_log(row)
 
     def _learn_match(self, row, trs, extra):
-        row.update(train_steps_start=self.learner.train_steps, replay_ready=len(self.replay) >= train.BATCH,
+        trs, extra = (forward(x, self.cfg['r_forward']) for x in (trs, extra))
+        row.update(return_trained=float(sum(t[5] for t in trs)), train_steps_start=self.learner.train_steps, replay_ready=len(self.replay) >= train.BATCH,
                    other_side_steps=len(extra))
         for tr in trs + extra:
             self.replay.push(*tr)

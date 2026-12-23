@@ -157,7 +157,7 @@ class Runs(StreamTests):
 
     def test_full_run_selfplay_and_fixed(self):
         self.small()
-        for option in ('selfplay', 'fixed'):
+        for option in ('selfplay', 'fixed', 'forward', 'progress', 'forward-notime'):
             with self.subTest(option=option):
                 self.together, self.nap = 0, .04
                 a = self.run_stream(option, option, target=40)
@@ -295,10 +295,27 @@ class NumbersTests(unittest.TestCase):
         self.assertIsNone(stream.steps_per_s(dict(steps=0, duration_s=0.)))
 
     def test_sessions_do_not_overlap(self):
-        ids = [i for o in baseline_runs.STREAM for s in range(3) for i in baseline_runs.settings(o, s, 21)['instances']]
+        ids = [i for o in ('selfplay', 'fixed') for s in range(3) for i in baseline_runs.settings(o, s, 21)['instances']]
         self.assertEqual(len(set(ids)), 126)
         self.assertTrue(min(ids) == 64 and max(ids) < 192)
         self.assertEqual(baseline_runs.folder('selfplay', 1, 21), 'selfplay-w21-s1')
+        ids = [i for o in baseline_runs.STREAM if o != 'selfplay' for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
+        self.assertEqual(sorted(ids), list(range(64, 160)))
+
+    def test_forward_reward_pays_net_progress(self):
+        def tr(room, pos, gone=False, y=.4):
+            obs = np.zeros(10, dtype=np.float32); obs[6], obs[2], obs[3], obs[9] = room/3, pos, y, -1. if gone else 0.
+            return (1, 0, 29, obs, 1, .01, obs, False, 1, 'x')
+        walk = [tr(0, .2), tr(0, .9), tr(1, .1), tr(1, .5, gone=True), tr(1, .3), tr(0, .95)]
+        got = [t[5] - .01 for t in stream.forward(walk, 1.)]
+        np.testing.assert_allclose(got, [.7, .2, 0, .2, -.35, 0], atol=1e-6)
+        self.assertEqual(stream.forward(walk, 0.), walk)
+        self.assertEqual([t[3] is u[3] and t[6:] == u[6:] for t, u in zip(walk, stream.forward(walk, 1.))], [True]*6)
+
+    def test_reward_options(self):
+        get = lambda o: baseline_runs.settings(o, 0, 8)
+        self.assertEqual([(get(o)['r_forward'], get(o)['r_kill'], get(o)['terminal']['timeout']) for o in baseline_runs.STREAM],
+                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.)])
 
     def test_groups_of_sessions_share_cpus(self):
         from tools import paired_launch as launch

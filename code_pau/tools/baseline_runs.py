@@ -12,7 +12,16 @@ EXTRA_FIRST = {'base-death-cost': 8, 'base-death-free': 36}
 WIDE_FIRST, WIDE_GAMES = {'base-death-cost': 10, 'base-death-free': 38}, 26
 
 # Runs without rounds (stream_train.py) use their own games, 64-191, so they can run beside the runs above.
-STREAM = {'selfplay': ('Self-play', 0), 'fixed': ('Fixed opponents', 1)}
+# Each option: name, block of games, changes to the reward. r_forward pays for every room of progress towards the goal,
+# step by step, and takes it back when the fighter is pushed back; it comes on top of the smaller 0.15 of all runs.
+STREAM = {
+    'selfplay': ('Self-play', 0, {}),
+    'fixed': ('Fixed opponents', 1, {}),
+    'forward': ('Forward reward and kills', 0, dict(r_forward=1.)),
+    'progress': ('Only progress', 2, dict(r_forward=1., r_kill=0., terminal={'win': 1., 'loss': -1., 'timeout': 0.})),
+    'forward-notime': ('Forward reward and kills, timeout free', 3,
+                       dict(r_forward=1., terminal={'win': 1., 'loss': -1., 'timeout': 0.})),
+}
 STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 192
 
 
@@ -20,13 +29,13 @@ def settings(option, start, width=2):
     if option in STREAM:
         if type(width) is not int or width < 1 or type(start) is not int or start not in range(STREAM_STARTS):
             raise ValueError('unknown random start or number of games')
-        name, block = STREAM[option]
+        name, block, reward = STREAM[option]
         first = STREAM_FIRST + width * (STREAM_STARTS * block + start)
         if first + width > GAME_IDS:
             raise ValueError('not enough games for this width and random start')
-        return dict(run_name=f'{name}, {width} sessions', option=option, seed=start, random_start=start,
-                    instances=list(range(first, first + width)), games_per_run=width, r_kill=0.05, r_death=0.,
-                    terminal={'win': 1., 'loss': -1., 'timeout': -1.})
+        return dict(dict(run_name=f'{name}, {width} sessions', option=option, seed=start, random_start=start,
+                         instances=list(range(first, first + width)), games_per_run=width, r_kill=0.05, r_death=0.,
+                         r_forward=0., terminal={'win': 1., 'loss': -1., 'timeout': -1.}), **reward)
     if type(width) is not int or width < 2 or width % 2:
         raise ValueError('games per run must be an even number of at least 2')
     if option not in OPTIONS or type(start) is not int or start not in range(STARTS):
