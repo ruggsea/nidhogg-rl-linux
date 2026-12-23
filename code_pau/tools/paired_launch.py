@@ -92,10 +92,10 @@ def freja_release(layout, open_games):
     return out
 
 
-def freja_groups(layout, idle_cpus, games, learners, size=8):
-    """Add many games: `size` neighbouring games share one set of CPUs, 3 per game. Give the idle CPUs as pairs of one
-    core: a group then has whole cores for itself. With 2 CPUs per game the games drew 13-47 pictures per second instead
-    of 60 (2026-12-23). Each learner gets one CPU of its own. Existing entries are not changed or used."""
+def freja_groups(layout, idle_cpus, games, learners, size=1, per=4):
+    """Add many games: `size` neighbouring games share one set of CPUs, `per` for each game. Give the idle CPUs as pairs
+    of one core: a game then has 2 whole cores for itself. On 2026-12-23 games in groups of 8 drew 13-47 pictures per second
+    with 2 CPUs per game and about 55 with 3; with 2 or more cores of their own they draw 60. Each learner gets one CPU of its own. Existing entries are not changed or used."""
     out = freja_extend(layout, idle_cpus, [], [])
     if any(out['games'][i] for i in games) or any(out['learners'][j] for j in learners):
         raise RuntimeError('a game or learner already has CPUs')
@@ -104,10 +104,10 @@ def freja_groups(layout, idle_cpus, games, learners, size=8):
     for j in learners:
         out['learners'][j] = [free.pop()] if free else []
     groups = [games[i:i+size] for i in range(0, len(games), size)]
-    if len(free) < 3*len(games):
+    if len(free) < per*len(games):
         raise RuntimeError(f'{len(free)} CPUs are not enough for {len(games)} games')
     for k, group in enumerate(groups):
-        cpus = sorted(free[3*size*k:3*size*k + 3*len(group)])
+        cpus = sorted(free[per*size*k:per*size*k + per*len(group)])
         for i in group:
             out['games'][i], out['displays'][i], out['actors'][i] = list(cpus), list(cpus), list(cpus)
     return out

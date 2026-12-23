@@ -14,7 +14,7 @@ export PY="$HOME/nf-p/venv/bin/python3 -B -u" LOGS=$NIDFARM/logs COMMIT WIDTH OP
 cd "$CODE"
 [ "$(hostname -s)" = freja ] || { echo "not freja"; exit 1; }
 
-# 1. CPUs: 3 per session on whole cores, shared by groups of 8 sessions, and one per learner. The 24 busiest CPUs that are not
+# 1. CPUs: 2 whole cores (4 CPUs) for each session alone, and one CPU per learner. The 24 busiest CPUs that are not
 #    ours stay out, for other people; everything of ours also runs at low priority (nice 15).
 RUNS=$($PY - "$WIDTH" $STARTS <<'PYEOF'
 import json, os, sys, time
@@ -50,7 +50,7 @@ cores = {tuple(core(c)) for c in os.sched_getaffinity(0)}
 cores = sorted((k for k in cores if not used & set(k)), key=lambda k: min(idle[c] for c in k), reverse=True)[:-12]
 free = [c for k in cores for c in k]
 games = [i for c in cfgs for i in c['instances']]
-free = free[:3*len(games) + len(cfgs)]
+free = free[:4*len(games) + len(cfgs)]
 new = launch.freja_groups(kept, free, games, [c['instances'][0]//2 for c in cfgs])
 path.with_name(path.stem + f'-before-{int(time.time())}.json').write_text(json.dumps(old))
 tmp = path.with_suffix('.tmp'); tmp.write_text(json.dumps(new)); tmp.rename(path)

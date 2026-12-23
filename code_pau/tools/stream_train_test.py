@@ -376,22 +376,21 @@ class NumbersTests(unittest.TestCase):
                          [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.)])
         self.assertEqual([(get(o)['hold'], get(o).get('n_step')) for o in ('forward', 'hold4', 'hold8')], [(1, None), (4, 4), (8, 4)])
 
-    def test_groups_of_sessions_share_whole_cores(self):
+    def test_each_session_has_two_whole_cores(self):
         from tools import paired_launch as launch
         old = dict(games=[[0, 1]], displays=[[2]], actors=[[2]], learners=[[3]])
         idle = [c for core in range(4, 192) for c in (core, core + 192)]
-        games, learners = [*range(38, 62), *range(64, 136)], [19, 23, 27, *range(32, 68, 4)]
+        games, learners = list(range(64, 136)), list(range(32, 68, 4))
         new = launch.freja_groups(old, idle, games, learners)
         self.assertEqual((new['games'][0], new['learners'][0]), ([0, 1], [3]))
-        sets = {tuple(new['games'][i]) for i in games}
-        self.assertEqual((len(sets), {len(s) for s in sets}), (12, {24}))
-        used = {0, 1, 2, 3}
-        for s in sets:
-            self.assertEqual(sum(c < 192 and c + 192 in s for c in s), 12)
-        flat = [c for s in sets for c in s] + [c for j in learners for c in new['learners'][j]]
-        self.assertEqual((len(flat), len(set(flat)), used & set(flat)), (300, 300, set()))
+        for i in games:
+            cpus = new['games'][i]
+            self.assertEqual((len(cpus), len({c % 192 for c in cpus})), (4, 2))
+            self.assertEqual((new['displays'][i], new['actors'][i]), (cpus, cpus))
+        flat = [c for i in games for c in new['games'][i]] + [c for j in learners for c in new['learners'][j]]
+        self.assertEqual((len(flat), len(set(flat)), {0, 1, 2, 3} & set(flat)), (297, 297, set()))
         with self.assertRaises(RuntimeError):
-            launch.freja_groups(old, idle[:280], games, learners)
+            launch.freja_groups(old, idle[:290], games, learners)
 
     def test_closed_games_give_their_cpus_back(self):
         from tools import paired_launch as launch

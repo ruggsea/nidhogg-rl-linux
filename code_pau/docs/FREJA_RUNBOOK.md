@@ -91,7 +91,7 @@ games drew 13-47 pictures per second instead of 60, the fighters ran at 0.030-0.
 this and lie in `pau86/slow-game-1223`; do not use their results. Among the older 8-session runs, the two at 0.067 with free
 death won 115 and 106 of 1,000 training matches, the one at 0.038 won 2.
 
-Now: 2 drawing threads (`LP_NUM_THREADS=2`), 3 CPUs per session on whole cores, and `game_actor.FrameRate` measures the
+Now: 2 drawing threads (`LP_NUM_THREADS=2`), 2 whole cores (4 CPUs) for each session alone, and `game_actor.FrameRate` measures the
 pictures per second three times in each match. A match with a middle value under 55 is dropped, and a run stops if it drops
 too many. `tools/stream_status.py` shows mean and minimum. Look at it after each start before you add more sessions.
 
