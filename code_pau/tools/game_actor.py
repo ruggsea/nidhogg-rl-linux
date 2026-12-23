@@ -13,6 +13,8 @@ from tools import baseline_runs, v11_watch
 from league import agent, metrics, reset, roll
 import nidlinux as n
 
+ALL_KEYS = sorted({key for keys in roll.slots.KEYS.values() for key in keys.values()} | {'Escape', 'Return', 'Up', 'Down'})
+
 
 class _Capture:
     """Start at the first policy tick. Sample independently of rollout overruns."""
@@ -187,6 +189,8 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
                 n._wait_idle(pid, 1.0)
 
             env.dispatcher = roll.slots.SlotDispatcher(pid, hold_ms=roll.slots.HOLD_MS, send_fn=dispatch)
+            # An actor that was killed in a match leaves its keys down, and the game then never leaves the lobby.
+            dispatch([f'ku {key}' for key in ALL_KEYS])
             stack.callback(capture.finish)
             stack.callback(lambda: env.dispatcher.release_all() if n._proc_starttime(pid) == born else None)
             replay = agent.ReplayProxy(agent.ReplayBuffer(capacity=1500)) if training else None

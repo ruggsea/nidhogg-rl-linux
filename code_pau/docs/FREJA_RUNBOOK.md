@@ -79,6 +79,6 @@ existing prefixes); keep failed attempts.
 - Progress is measured with separate test matches without random moves, 20 per fixed opponent at match 0 and every 250.
   Compare the two options on these, not on training matches: the training opponents differ.
 - Matches with an unreadable fighter or below 13.5 steps per second are dropped and listed in `dropped.jsonl`. A
-  session that fails four times in a row, or whose window is gone, leaves the run. More than a tenth dropped stops it.
+  session that fails four times in a row, is stuck for 15 minutes, or whose window is gone, leaves the run. More than a tenth dropped stops it.
 - `python3 -m tools.stream_status ~/nf-p/pau86/results` shows progress and speed. Add one start at a time.
 - `python3 -m tools.freja_close GAME ...` lists, and with `--yes` closes, the windows of finished runs.

@@ -51,6 +51,8 @@ class Actor(unittest.TestCase):
         self.x11 = self.stub(actor.clips, 'X11Grabber', self.grab)
         self.encode = self.stub(actor.clips, 'encode_mp4', .01)
         self.encode.side_effect = self.encode_fake
+        self.stub(roll.fsm.n, '_wait_idle', True)
+        self.sent = self.stub(roll.fsm.n, '_send', None)
         self.stub(self.learner, 'train_step', None).side_effect = AssertionError('actor updated learner')
 
     def stub(self, obj, name, value):
@@ -157,10 +159,20 @@ class Actor(unittest.TestCase):
             self.assertEqual(roll.fsm._pid_cached(7), 123)
             self.birth.return_value = 457
             reset.LiveResetEnv.press_key(self.env.reset_env, 'Return')
-        with patch.object(roll, 'run_match', side_effect=lost), patch.object(roll.fsm.n, '_wait_idle'), patch.object(roll.fsm.n, '_send') as send:
+        with patch.object(roll, 'run_match', side_effect=lost):
             with self.assertRaisesRegex(RuntimeError, 'game disappeared'):
                 self.play()
-            send.assert_not_called()
+        self.assertEqual(self.sent.call_count, 1)  # only the key release before the match, nothing after the change
+
+    def test_keys_left_down_by_a_killed_actor_are_released_before_the_match(self):
+        def match(*args, **kwargs):
+            pid, text = self.sent.call_args.args
+            self.assertEqual((self.sent.call_count, pid), (1, 123))
+            self.assertEqual(set(text.split('\n')), {f'ku {k}' for keys in roll.slots.KEYS.values() for k in keys.values()}
+                             | {'ku Escape', 'ku Return', 'ku Up', 'ku Down'})
+            raise RuntimeError('seen')
+        with patch.object(roll, 'run_match', side_effect=match), self.assertRaisesRegex(RuntimeError, 'seen'):
+            self.play()
 
     def test_wrong_prefix_and_option_refused_before_archiving(self):
         self.prefix.return_value = 'WINEPREFIX=/other/pfx/\0DISPLAY=:95\0'

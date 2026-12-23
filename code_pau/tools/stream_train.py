@@ -7,10 +7,11 @@ Differences from paired_train.Paired:
 - option `fixed`: only the scripted bot and the S2 model, for comparison;
 - progress is measured by separate test matches without random moves, equal for both options;
 - a match with an unreadable fighter, or one the game ran too slowly for, is dropped and counted, not fatal;
-- a session that fails four times in a row, or whose window is gone, leaves the run; the others go on.
+- a session that fails four times in a row, is stuck for 15 minutes, or whose window is gone, leaves the run; the others go on.
 """
 import copy
 import json
+import time
 from concurrent.futures import FIRST_COMPLETED, wait
 from pathlib import Path
 
@@ -25,6 +26,8 @@ COPY_EVERY, COPY_SHARE = 100, 0.5
 TEST_EVERY, TEST_PER_OPPONENT = 250, 20
 COMMIT_EVERY = 5
 MIN_HZ = 13.5
+STUCK_S = 15 * 60  # a match with a normal restart takes under 4 minutes
+STUCK = 'stuck session'
 UNREADABLE = 'position unavailable for 90 consecutive reads'
 CLOSED = ('game disappeared or was replaced', 'ambiguous game or display mismatch', 'missing native game window')
 OTHER_SIDE = 10_000_000  # added to the episode id, so stacks and n-step sums never mix the two sides
@@ -204,7 +207,7 @@ class Stream(Paired):
         job['attempt'] = cfg['_position_attempt']
         future = self.workers[iid].submit(game_actor.play, cfg, iid, job['episode'], learner, job['opp'],
                                           self._opp_policy(job['opp']), job['eps'], job['rng_seed'], self.out, 'test' not in job)
-        self.jobs[future] = job
+        self.jobs[future] = dict(job, since=time.monotonic())
 
     def _check_sessions(self):
         require(2 * len(self.sessions) >= len(self.cfg['instances']), 'more than half of the sessions are gone')
@@ -225,7 +228,7 @@ class Stream(Paired):
             test=bool(job.get('test')), valid_n=self.valid_n))
         if job.get('test'):
             self.tests.insert(0, job['test'])
-        if reason in CLOSED or self.failed_in_a_row[iid] >= 4:
+        if reason in (STUCK, *CLOSED) or self.failed_in_a_row[iid] >= 4:
             self._retire(iid, reason)
         require(self.dropped <= 20 + .1 * (self.valid_n + self.dropped), 'more than a tenth of the matches could not be used')
 
@@ -316,12 +319,14 @@ class Stream(Paired):
             for iid in self.sessions:
                 self._submit(iid)
             while self.jobs:
-                done, _ = wait(self.jobs, return_when=FIRST_COMPLETED)
+                done, _ = wait(self.jobs, timeout=min(60, STUCK_S), return_when=FIRST_COMPLETED)
                 for future in sorted(done, key=lambda f: self.jobs[f]['episode']):
                     iid = self.jobs[future]['iid']
                     self._finish(future)
                     if iid in self.sessions:
                         self._submit(iid)
+                for future in [f for f, j in self.jobs.items() if time.monotonic() - j['since'] > STUCK_S and not f.done()]:
+                    self._drop(self.jobs.pop(future), STUCK)
                 # A session without work (end of the run) may be needed again for a dropped match or a test.
                 busy = {j['iid'] for j in self.jobs.values()}
                 for iid in self.sessions:

@@ -242,6 +242,22 @@ class Runs(StreamTests):
         with broken(set(range(64, 69)), stream.CLOSED[0]), self.assertRaisesRegex(train.IntegrityError, 'half of the sessions'):
             self.run_stream('many', target=40).run()
 
+    def test_a_stuck_session_leaves(self):
+        self.small()
+        play, free = self.quick, threading.Event()
+        self.addCleanup(free.set)
+        def stuck(cfg, iid, *a, **k):
+            if iid == 66 and a[0] < 900000:
+                free.wait(20)
+                raise RuntimeError('paired attempt cancelled')
+            return play(cfg, iid, *a, **k)
+        with patch.object(stream.game_actor, 'play', stuck), patch.object(stream, 'STUCK_S', 1.):
+            a = self.run_stream(target=40)
+            a.run()
+            free.set()
+        self.assertEqual((a.valid_n, len(a.eval_rows), a.sessions.count(66)), (40, 3*2*4, 0))
+        self.assertIn('stuck session', (Path(a.out)/'dropped.jsonl').read_text())
+
     def test_the_player_gets_a_copy_not_the_network_being_trained(self):
         self.small()
         a = self.run_stream(target=40)
