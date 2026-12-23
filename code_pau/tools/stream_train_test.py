@@ -392,6 +392,18 @@ class NumbersTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             launch.freja_groups(old, idle[:290], games, learners)
 
+    def test_pairs_of_cores_stay_in_one_block(self):
+        from tools import paired_launch as launch
+        topology = {c: (c % 32, c % 32 // 8) for c in range(64)}  # 32 cores, 4 blocks of 8, 2 CPUs per core
+        idle = {c: 1 - (c % 32) / 100 for c in topology}
+        pairs, rest = launch.core_pairs(topology, {0, 41}, idle, spare=2)
+        self.assertEqual(len(pairs), 3 + 3 + 4 + 4 - 2)
+        for p in pairs:
+            self.assertEqual((len(p), len({topology[c][0] for c in p}), len({topology[c][1] for c in p})), (4, 2, 1))
+        self.assertFalse({0, 32, 9, 41} & {c for p in pairs for c in p} | {0, 32, 9, 41} & set(rest))
+        self.assertEqual(len(rest), 2 + 2 + 8)
+        self.assertEqual(len({c for p in pairs for c in p} | set(rest)), 60)
+
     def test_closed_games_give_their_cpus_back(self):
         from tools import paired_launch as launch
         old = dict(games=[[0], [1], [2], [3]], displays=[[4], [5], [6], [7]], actors=[[4], [5], [6], [7]], learners=[[8], [9]])

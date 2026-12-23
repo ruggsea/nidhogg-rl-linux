@@ -92,6 +92,37 @@ def freja_release(layout, open_games):
     return out
 
 
+def cpu_topology():
+    """{cpu: (number of its core, number of its block of cores with a shared L3 cache)}"""
+    out = {}
+    for c in os.sched_getaffinity(0):
+        d = Path(f'/sys/devices/system/cpu/cpu{c}')
+        first = lambda f: int((d/f).read_text().replace('-', ',').split(',')[0])
+        out[c] = first('topology/thread_siblings_list'), first('cache/index3/shared_cpu_list')
+    return out
+
+
+def core_pairs(topology, used, idle, spare=4):
+    """Free CPUs for `freja_groups`: 4 at a time, two whole cores of one L3 block, the idlest first; then a list of the
+    CPUs left over, for learners. The `spare` busiest pairs stay free for other people. On 2026-12-23 games with two cores
+    in different blocks drew about 54 pictures per second, in the same block 59-60."""
+    cores, blocks = {}, {}
+    for c, (core, _) in topology.items():
+        cores.setdefault(core, []).append(c)
+    for core, cpus in sorted(cores.items()):
+        if not used & set(cpus):
+            blocks.setdefault(topology[cpus[0]][1], []).append(sorted(cpus))
+    pairs, rest = [], []
+    for free in blocks.values():
+        pairs += [free[i] + free[i+1] for i in range(0, len(free) - 1, 2)]
+        rest += free[-1] if len(free) % 2 else []
+    pairs.sort(key=lambda p: min(idle[c] for c in p), reverse=True)
+    if spare:
+        pairs, busy = pairs[:-spare], pairs[-spare:]
+        rest += [c for p in busy for c in p]
+    return pairs, sorted(rest, key=lambda c: idle[c], reverse=True)
+
+
 def freja_groups(layout, idle_cpus, games, learners, size=1, per=4):
     """Add many games: `size` neighbouring games share one set of CPUs, `per` for each game. Give the idle CPUs as pairs
     of one core: a game then has 2 whole cores for itself. On 2026-12-23 games in groups of 8 drew 13-47 pictures per second

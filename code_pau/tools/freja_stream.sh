@@ -14,7 +14,7 @@ export PY="$HOME/nf-p/venv/bin/python3 -B -u" LOGS=$NIDFARM/logs COMMIT WIDTH OP
 cd "$CODE"
 [ "$(hostname -s)" = freja ] || { echo "not freja"; exit 1; }
 
-# 1. CPUs: 2 whole cores (4 CPUs) for each session alone, and one CPU per learner. The 24 busiest CPUs that are not
+# 1. CPUs: 2 whole neighbouring cores (4 CPUs) for each session alone, and one CPU per learner. The 24 busiest CPUs that are not
 #    ours stay out, for other people; everything of ours also runs at low priority (nice 15).
 RUNS=$($PY - "$WIDTH" $STARTS <<'PYEOF'
 import json, os, sys, time
@@ -44,13 +44,11 @@ for d in Path('/proc').iterdir():  # a learner that still runs keeps its CPUs, a
             used |= cpus if len(cpus) <= 4 else set()
     except OSError:
         pass
-def core(c):
-    return sorted(map(int, Path(f'/sys/devices/system/cpu/cpu{c}/topology/thread_siblings_list').read_text().replace('-', ',').split(',')))
-cores = {tuple(core(c)) for c in os.sched_getaffinity(0)}
-cores = sorted((k for k in cores if not used & set(k)), key=lambda k: min(idle[c] for c in k), reverse=True)[:-12]
-free = [c for k in cores for c in k]
+pairs, rest = launch.core_pairs(launch.cpu_topology(), used, idle)
 games = [i for c in cfgs for i in c['instances']]
-free = free[:4*len(games) + len(cfgs)]
+if len(pairs) < len(games):
+    raise SystemExit(f'{len(pairs)} free pairs of cores are not enough for {len(games)} sessions')
+free = [c for p in pairs[:len(games)] for c in p] + rest[:len(cfgs)]
 new = launch.freja_groups(kept, free, games, [c['instances'][0]//2 for c in cfgs])
 path.with_name(path.stem + f'-before-{int(time.time())}.json').write_text(json.dumps(old))
 tmp = path.with_suffix('.tmp'); tmp.write_text(json.dumps(new)); tmp.rename(path)
