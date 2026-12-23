@@ -29,6 +29,7 @@ MIN_HZ = 13.5
 STUCK_S = 15 * 60  # a match with a normal restart takes under 4 minutes
 STUCK = 'stuck session'
 UNREADABLE = 'position unavailable for 90 consecutive reads'
+BAD_END = ('end room without match stats', 'unexpected end sequence')  # the game's end screen could not be read
 CLOSED = ('game disappeared or was replaced', 'ambiguous game or display mismatch', 'missing native game window')
 TEST_EPISODES = 900_000  # added to the episode id of a test match
 OTHER_SIDE = 10_000_000  # added to the episode id, so stacks and n-step sums never mix the two sides
@@ -250,6 +251,8 @@ class Stream(Paired):
         except RuntimeError as exc:
             if UNREADABLE in str(exc):
                 return self._drop(job, 'unreadable fighter')
+            if str(exc).startswith(BAD_END):
+                return self._drop(job, 'unreadable end screen')
             if str(exc) in CLOSED:
                 return self._drop(job, str(exc))
             raise
