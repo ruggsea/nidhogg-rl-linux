@@ -62,3 +62,5 @@ existing prefixes); keep failed attempts.
   the trainer itself does not refuse slow matches.
 - `position unavailable for 90 consecutive reads`: `freja_wide.sh` drops that unsaved round, keeps the failure
   file in `results-failures/` and restarts the learner, at most 5 times. Count these files when reporting a run.
+  A 2-session run does not do this by itself: continue it with `freja_resume.sh <option> <start> <commit>`,
+  which then also restarts it after later stops of this kind.
