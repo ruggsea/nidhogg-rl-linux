@@ -11,8 +11,22 @@ EXTRA_FIRST = {'base-death-cost': 8, 'base-death-free': 36}
 # Runs with more than two games: `width` consecutive games out of 26 per option (10-35 and 38-63).
 WIDE_FIRST, WIDE_GAMES = {'base-death-cost': 10, 'base-death-free': 38}, 26
 
+# Runs without rounds (stream_train.py) use their own games, 64-191, so they can run beside the runs above.
+STREAM = {'selfplay': ('Self-play', 0), 'fixed': ('Fixed opponents', 1)}
+STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 192
+
 
 def settings(option, start, width=2):
+    if option in STREAM:
+        if type(width) is not int or width < 1 or type(start) is not int or start not in range(STREAM_STARTS):
+            raise ValueError('unknown random start or number of games')
+        name, block = STREAM[option]
+        first = STREAM_FIRST + width * (STREAM_STARTS * block + start)
+        if first + width > GAME_IDS:
+            raise ValueError('not enough games for this width and random start')
+        return dict(run_name=f'{name}, {width} sessions', option=option, seed=start, random_start=start,
+                    instances=list(range(first, first + width)), games_per_run=width, r_kill=0.05, r_death=0.,
+                    terminal={'win': 1., 'loss': -1., 'timeout': -1.})
     if type(width) is not int or width < 2 or width % 2:
         raise ValueError('games per run must be an even number of at least 2')
     if option not in OPTIONS or type(start) is not int or start not in range(STARTS):
@@ -34,7 +48,7 @@ def settings(option, start, width=2):
 
 def folder(option, start, width=2):
     cfg = settings(option, start, width)
-    wide = f'-w{width}' if width > 2 else ''
+    wide = f'-w{width}' if width > 2 or option in STREAM else ''
     return f"{cfg['option']}{wide}-s{cfg['random_start']}"
 
 

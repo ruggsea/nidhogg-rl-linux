@@ -64,3 +64,21 @@ existing prefixes); keep failed attempts.
   file in `results-failures/` and restarts the learner, at most 5 times. Count these files when reporting a run.
   A 2-session run does not do this by itself: continue it with `freja_resume.sh <option> <start> <commit>`,
   which then also restarts it after later stops of this kind.
+
+## Runs without rounds: self-play against fixed opponents (2026-12-23)
+
+`tools/stream_train.py`, started with `tools/freja_stream.sh <commit> <sessions per run> <start>`. Games 64-191.
+
+- No rounds: each session starts its next match at once with a fresh copy of the learner; the learner trains on
+  matches in the order they finish. State is saved every 5 matches; unsaved matches are played again after a stop.
+- `selfplay`: a frozen copy joins every 100 matches without a test match. Half of the matches are against copies
+  (evenly, then more often against copies that win), half against the scripted bot and the S2 model. The side the copy
+  played is learned from too; `side()` rebuilds it from the position log. `tools/stream_real_check.py RUN` compares that
+  rebuild with the stored moments of real matches.
+- `fixed`: the same without copies.
+- Progress is measured with separate test matches without random moves, 20 per fixed opponent at match 0 and every 250.
+  Compare the two options on these, not on training matches: the training opponents differ.
+- Matches with an unreadable fighter or below 13.5 steps per second are dropped and listed in `dropped.jsonl`. A
+  session that fails four times in a row, or whose window is gone, leaves the run. More than a tenth dropped stops it.
+- `python3 -m tools.stream_status ~/nf-p/pau86/results` shows progress and speed. Add one start at a time.
+- `python3 -m tools.freja_close GAME ...` lists, and with `--yes` closes, the windows of finished runs.

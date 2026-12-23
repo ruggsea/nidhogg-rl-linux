@@ -128,7 +128,7 @@ def _close_stream(stream):
 
 def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, training=True):
     """Return a match record and raw transitions. No replay or exploration in evaluation."""
-    if type(iid) is not int or iid not in range(64) or type(episode_id) is not int or episode_id < 1:
+    if type(iid) is not int or iid not in range(baseline_runs.GAME_IDS) or type(episode_id) is not int or episode_id < 1:
         raise ValueError('invalid game or match number')
     ids = cfg.get('instances')
     if not isinstance(ids, list) or any(type(i) is not int for i in ids):

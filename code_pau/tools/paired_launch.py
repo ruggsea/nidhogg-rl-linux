@@ -63,7 +63,8 @@ def freja_extend(layout, idle_cpus, iids, learners, share=False):
     Extra games may sit above CPU 63: `boot` re-pins them after Wine has started.
     `share` puts a game's display and actor on one CPU (together they use under 0.2 CPU)."""
     out = {k: [list(c) for c in layout[k]] for k in ('games', 'displays', 'actors', 'learners')}
-    for k, size in (('games', 64), ('displays', 64), ('actors', 64), ('learners', 32)):
+    for k, size in (('games', baseline_runs.GAME_IDS), ('displays', baseline_runs.GAME_IDS),
+                    ('actors', baseline_runs.GAME_IDS), ('learners', baseline_runs.GAME_IDS//2)):
         out[k] += [[] for _ in range(size - len(out[k]))]
     used = {c for k in out for g in out[k] for c in g}
     rest = iter([c for c in dict.fromkeys(idle_cpus) if c not in used])
@@ -81,6 +82,33 @@ def freja_extend(layout, idle_cpus, iids, learners, share=False):
             out['learners'][j] = grab(2)
     except StopIteration:
         raise RuntimeError('not enough idle CPUs to extend the Freja layout') from None
+    return out
+
+
+def freja_release(layout, open_games):
+    """Free the CPUs of games that are closed. A learner goes with the first game of its run."""
+    out = {k: [list(c) if i in open_games else [] for i, c in enumerate(layout[k])] for k in ('games', 'displays', 'actors')}
+    out['learners'] = [list(c) if {2*j, 2*j+1} & set(open_games) else [] for j, c in enumerate(layout['learners'])]
+    return out
+
+
+def freja_groups(layout, idle_cpus, games, learners, size=8):
+    """Add many games: `size` neighbouring games share one set of CPUs, because one game needs about 2 CPUs
+    but not all the time. Each learner gets one CPU of its own. Existing entries are not changed or used."""
+    out = freja_extend(layout, idle_cpus, [], [])
+    if any(out['games'][i] for i in games) or any(out['learners'][j] for j in learners):
+        raise RuntimeError('a game or learner already has CPUs')
+    used = {c for k in out for g in out[k] for c in g}
+    free = [c for c in dict.fromkeys(idle_cpus) if c not in used]
+    for j in learners:
+        out['learners'][j] = [free.pop(0)] if free else []
+    groups = [games[i:i+size] for i in range(0, len(games), size)]
+    if len(free) < 2*len(games):
+        raise RuntimeError(f'{len(free)} CPUs are not enough for {len(games)} games')
+    for k, group in enumerate(groups):
+        cpus = sorted(free[k::len(groups)])
+        for i in group:
+            out['games'][i], out['displays'][i], out['actors'][i] = list(cpus), list(cpus), list(cpus)
     return out
 
 
@@ -124,7 +152,7 @@ def verified(iid):
 def fresh(iid):
     display = f':{88+iid}'
     prefix = n.FARM/'inst'/str(iid)
-    if (iid not in (range(64) if FREJA else range(1, 8)) or n._display_of(iid) != display or os.path.lexists(prefix)
+    if (iid not in (range(baseline_runs.GAME_IDS) if FREJA else range(1, 8)) or n._display_of(iid) != display or os.path.lexists(prefix)
             or any(d == display for _, d in n._scan_games()) or Path(f'/tmp/.X{88+iid}-lock').exists()
             or Path(f'/tmp/.X11-unix/X{88+iid}').exists()):
         raise RuntimeError(f'not a fresh game: {iid}')
@@ -149,7 +177,7 @@ def boot(iid):
     env = dict(os.environ, DISPLAY=display, STEAM_COMPAT_CLIENT_INSTALL_PATH=os.environ['NID_STEAM_ROOT'],
                STEAM_COMPAT_DATA_PATH=str(prefix), SteamAppId='94400', SteamGameId='94400', LD_PRELOAD=str(spy))
     if FREJA:
-        env['LP_NUM_THREADS'] = str(len(GAMES[iid]))  # Mesa starts 32 drawing threads by default.
+        env['LP_NUM_THREADS'] = str(min(len(GAMES[iid]), 6 if iid < 64 else FREJA_EXTRA_GAME_CPUS))  # Mesa starts 32 drawing threads by default.
     env.pop('WAYLAND_DISPLAY', None)
     with (n.FARM/'logs'/f'py_{iid}.log').open('ab') as log:
         wrapper = subprocess.Popen([n.PROTON, 'waitforexitandrun', n.GAME], env=env, stdout=log,
@@ -234,10 +262,14 @@ def checked_config(cfg):
     # 207a9e... = the five-clip check (0c6526c). b815d3... = the same sources with only the run identities
     # widened to 16 random starts and games 0-63 (baseline_runs.py, game_actor.py range check).
     # da6afb... = any even number of games per run, and re-entry from the title screen after two failed resets.
-    # Observations, rewards, positions, combat and the learner are byte-identical in all three.
+    # 4b73d4... = games 0-191 (baseline_runs.py, game_actor.py range check). a2ae4a... = that plus stream_train.py,
+    # which changes when matches are learned from and against whom, and also learns from a copy's side of a match.
+    # Observations, rewards, positions, combat and the learner are byte-identical in all five.
     if metrics.canonical_hash(cfg['code_sha256']) not in ('207a9efdb9e29de75e7e7eaa948897a1295ec569618dbfc7473930fd9f3506cb',
                                                           'b815d3d1cc2f9ebfe44abcc6e182875ea806e7e06e4f84f0b77f2d8b19d51f4d',
-                                                          'da6afb4beb5be743217dc4f14a4b7690661e368c7620b047f40b6994cbd5f1a1'):
+                                                          'da6afb4beb5be743217dc4f14a4b7690661e368c7620b047f40b6994cbd5f1a1',
+                                                          '4b73d473b9a88ab59847b1d282b64912446901afc364d6502c77c01d3f4bba3f',
+                                                          'a2ae4a24bc13d473c5bfeecbddb8341fa1beceed661214b79c7cbf6df3332999'):
         raise RuntimeError('training sources differ from the five-clip check')
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')
@@ -245,10 +277,14 @@ def checked_config(cfg):
     return marked
 
 
+STREAM_MATCHES = 3000  # about 5 hours at 21 sessions if the learner keeps up
+
+
 def train(option, start, commit, width=2):
     from tools.paired_train import Paired
+    from tools.stream_train import Stream
 
-    class CheckedRun(Paired):
+    class CheckedRun(Stream if option in baseline_runs.STREAM else Paired):
         def _config(self, *args):
             return checked_config(super()._config(*args))
 
@@ -259,11 +295,19 @@ def train(option, start, commit, width=2):
         ctx = mp.get_context('spawn')
         cancel = ctx.Event()
         for iid in ids:
+            try:
+                identity = verified(iid)
+            except RuntimeError as exc:
+                if option not in baseline_runs.STREAM:
+                    raise
+                print('SESSION_MISSING', iid, exc, flush=True)  # stream_train goes on with the others
+                continue
             pool = ProcessPoolExecutor(max_workers=1, mp_context=ctx,
-                                       initializer=init_actor, initargs=(iid, verified(iid), cancel))
+                                       initializer=init_actor, initargs=(iid, identity, cancel))
             workers[iid] = stack.enter_context(pool)
         stack.callback(cancel.set)  # Wake retrying actors before waiting for shutdown.
-        runner = CheckedRun(str(out), option, start, workers, width=width, git_commit=commit)
+        runner = CheckedRun(str(out), option, start, workers, width=width, git_commit=commit,
+                            matches_target=STREAM_MATCHES if option in baseline_runs.STREAM else 1000)
         print('TRAIN', os.getpid(), out, runner.valid_n, runner.cfg['config_hash'], flush=True)
         result = runner.run()
         print('DONE', out, result['valid_training_matches'], flush=True)
@@ -273,9 +317,9 @@ def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest='command', required=True)
     for command in ('boot', 'enter'):
-        commands.add_parser(command).add_argument('iid', type=int, choices=range(64) if FREJA else range(1, 8))
+        commands.add_parser(command).add_argument('iid', type=int, choices=range(baseline_runs.GAME_IDS) if FREJA else range(1, 8))
     run = commands.add_parser('train')
-    run.add_argument('option', choices=baseline_runs.OPTIONS)
+    run.add_argument('option', choices=[*baseline_runs.OPTIONS, *baseline_runs.STREAM])
     run.add_argument('start', type=int, choices=range(baseline_runs.STARTS) if FREJA else (0, 1))
     run.add_argument('commit')
     run.add_argument('--games', type=int, default=2, help='games that play at the same time for this learner')

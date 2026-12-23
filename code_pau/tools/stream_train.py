@@ -1,0 +1,329 @@
+"""Train without rounds: every session starts its next match at once with the newest network.
+
+Differences from paired_train.Paired:
+- a finished match is learned from when it arrives; its session continues with a fresh copy of the learner;
+- option `selfplay`: every COPY_EVERY matches a frozen copy joins the opponents, half of the matches are against
+  copies, and in those matches the copy's side is learned from as well (`other_side`);
+- option `fixed`: only the scripted bot and the S2 model, for comparison;
+- progress is measured by separate test matches without random moves, equal for both options;
+- a match with an unreadable fighter, or one the game ran too slowly for, is dropped and counted, not fatal;
+- a session that fails four times in a row, or whose window is gone, leaves the run; the others go on.
+"""
+import copy
+import json
+from concurrent.futures import FIRST_COMPLETED, wait
+from pathlib import Path
+
+import numpy as np
+
+from league import agent, league, metrics, slots, train
+from tools import baseline_runs, game_actor
+from tools.paired_eval import _seed_for, actor_config, check_positions
+from tools.paired_train import Paired, require, validate
+
+COPY_EVERY, COPY_SHARE = 100, 0.5
+TEST_EVERY, TEST_PER_OPPONENT = 250, 20
+COMMIT_EVERY = 5
+MIN_HZ = 13.5
+UNREADABLE = 'position unavailable for 90 consecutive reads'
+CLOSED = ('game disappeared or was replaced', 'ambiguous game or display mismatch', 'missing native game window')
+OTHER_SIDE = 10_000_000  # added to the episode id, so stacks and n-step sums never mix the two sides
+
+
+class FastReplay(agent.ReplayBuffer):
+    """Same sampling as ReplayBuffer (tested bit for bit) without a Python loop per moment."""
+
+    def _stacks(self, idx):
+        full = self._size == self.capacity
+        back = (idx - self._ptr) % self.capacity if full else idx
+        ep, step = self.episode_id[idx], self.step_idx[idx]
+        frames = np.empty((len(idx), self.k), dtype=np.int64)
+        frames[:, -1] = last = idx
+        ok = np.ones(len(idx), dtype=bool)
+        for off in range(1, self.k):
+            j = (idx - off) % self.capacity
+            ok = ok & (off <= back) & (self.episode_id[j] == ep) & (self.step_idx[j] == step - off)
+            last = np.where(ok, j, last)
+            frames[:, self.k - 1 - off] = last
+        now = self.obs[frames]
+        after = np.concatenate([now[:, 1:], self.next_obs[idx][:, None]], axis=1)
+        return now.reshape(len(idx), -1), after.reshape(len(idx), -1)
+
+    def sample(self, batch_size, rng=None, stratify=False, n_step=1, gamma=agent.DEFAULT_GAMMA):
+        if stratify or n_step <= 1 or not isinstance(rng, np.random.Generator) or not self._size:
+            return super().sample(batch_size, rng=rng, stratify=stratify, n_step=n_step, gamma=gamma)
+        idx = rng.integers(0, self._size, size=int(batch_size))
+        full = self._size == self.capacity
+        ahead = (self._ptr - 1 - idx) % self.capacity if full else self._size - 1 - idx
+        ep, step = self.episode_id[idx], self.step_idx[idx]
+        total, factor = np.zeros(len(idx)), np.ones(len(idx))
+        ended, alive, last = np.zeros(len(idx), dtype=bool), np.ones(len(idx), dtype=bool), idx
+        for h in range(int(n_step)):
+            j = (idx + h) % self.capacity
+            alive = alive & (h <= ahead) & (self.episode_id[j] == ep) & (self.step_idx[j] == step + h)
+            if not alive.any():
+                break
+            total = np.where(alive, total + factor * self.reward[j].astype(np.float64), total)
+            factor = np.where(alive, factor * float(gamma), factor)
+            last = np.where(alive, j, last)
+            over = alive & (self.done[j] > .5)
+            ended |= over
+            alive = alive & ~over
+        return (self._stacks(idx)[0].astype(np.float32), self.action[idx], total.astype(np.float32),
+                self._stacks(last)[1].astype(np.float32), ended.astype(np.float32),
+                np.where(ended, 0., factor).astype(np.float32))
+
+
+def side(cfg, row, records, slot, policy, episode):
+    """Transitions of fighter `slot`, rebuilt from the position log of a match.
+
+    For the learner's own slot this gives exactly the logged observations and rewards (tested on real logs).
+    `policy` must be the network that played this fighter without random moves."""
+    direction = row['dir_of'][str(slot)]
+    outcome = row['outcome']
+    if slot != row['learner_slot']:
+        outcome = {'win': 'loss', 'loss': 'win'}.get(outcome, outcome)
+    frames, rooms, rewards = [], [], []
+    awaiting, prev, phi = {}, None, None
+    for step, r in enumerate(records):
+        done = step == row['steps']
+        if r.get('event') == 'terminal':
+            final = phi if outcome == 'timeout' else 0.
+            rewards.append(cfg['gamma'] * final - phi + cfg['terminal'][outcome])
+            frames.append(np.zeros(cfg['obs_dim'], dtype=np.float32))
+            break
+        players = r['players']
+        if prev:
+            for p, before in zip(players, prev['players']):
+                pin, old = p['raw'], before['used']
+                gone = pin and pin.get('dw1') == 0 and pin['id'] == old['id'] and pin['type'] == old['type']
+                if r['room'] != prev['room'] or gone:
+                    awaiting[p['slot']] = old
+        for p in players:
+            if p['valid']:
+                awaiting.pop(p['slot'], None)
+        seen = {p['slot']: p['used'] for p in players if p['slot'] not in awaiting}
+        obs = slots.canonical_obs(slot, direction, seen.get(slot), seen.get(3 - slot), r['room'], r['go'], r['obs'][8], 1.)
+        now = league.potential_cont(r['room'], float(obs[2]), direction, done=done and step > 0, outcome=outcome)
+        if prev and not players[slot - 1]['valid']:
+            now = phi
+        if prev:
+            dead = {p['slot'] for p in players if p['death']}
+            reward = cfg['gamma'] * now - phi + cfg['r_kill'] * (3 - slot in dead) + cfg['r_death'] * (slot in dead)
+            rewards.append(reward + (cfg['terminal'].get(outcome, 0.) if done else 0.))
+        phi, prev = now, r
+        frames.append(obs)
+        rooms.append(r['room'])
+    n = len(rewards)
+    require(n == row['steps'] == len(frames) - 1 <= len(rooms), 'incomplete position log')
+    k = policy.k
+    stacks = np.stack([np.concatenate([frames[max(0, i - k + 1 + j)] for j in range(k)]) for i in range(n)])
+    actions = policy.q_values(stacks).argmax(axis=1)
+    return [(episode, i, rooms[i], frames[i], int(actions[i]), rewards[i], frames[i + 1], i == n - 1, slot, 'learner')
+            for i in range(n)]
+
+
+class Stream(Paired):
+    def __init__(self, out, option, start, workers, width, **kwargs):
+        self.settings = baseline_runs.settings(option, start, width)
+        self.workers = workers
+        train.Trainer.__init__(self, out, seed=start, env=workers, v11=True, config_factory=self._config, **kwargs)
+        require(len(self.matches) == self.valid_n == self.global_match == len(self.state['transitions'])
+                and self.pool.total_matches == self.valid_n <= self.cfg['matches_target'], 'incomplete history')
+        require([r['global_match'] for r in self.matches] == list(range(1, self.valid_n + 1))
+                and all(r['config_hash'] == self.cfg['config_hash'] for r in self.matches), 'wrong resumed match')
+        self.pool.anchor_share = 1 - COPY_SHARE
+        self.replay.__class__ = FastReplay
+        self.state.setdefault('next_episode', 1)
+        self.jobs, self.tests, self.failed_in_a_row, self.dropped = {}, [], {}, 0
+        self.sessions = [i for i in self.cfg['instances'] if i in workers]
+        self._check_sessions()
+        self.pending = []
+        self._publish_pending()
+        if not self.valid_n:
+            self.learner.save(str(Path(self.out) / 'checkpoints' / 'test_m0.npz'))
+        self._queue_tests()
+
+    def _config(self, *args):
+        cfg = super()._config(*args)
+        cfg.pop('config_hash')
+        cfg.update(kind='stream_training', anchor_share=1 - COPY_SHARE, snapshot_every=COPY_EVERY,
+                   stream=dict(copy_every=COPY_EVERY if cfg['option'] == 'selfplay' else None,
+                               test_every=TEST_EVERY, test_per_opponent=TEST_PER_OPPONENT, commit_every=COMMIT_EVERY,
+                               min_hz=MIN_HZ, both_sides=cfg['option'] == 'selfplay'),
+                   updates='one per own transition after the match when replay ready')
+        cfg['code_sha256']['../tools/stream_train.py'] = metrics.file_sha256(Path(__file__))
+        cfg['config_hash'] = metrics.canonical_hash(cfg)
+        return cfg
+
+    def _apply_consequences(self, status, window_id):
+        """Alarms are written down but change nothing."""
+
+    def _pending_episodes(self):
+        return self.pending
+
+    # What to play next -------------------------------------------------------------------------------
+    def _queue_tests(self):
+        """Test matches still missing for every test point reached, also after a restart."""
+        self.tests = []
+        have = {}
+        for r in self.eval_rows:
+            key = (r['test_point'], r['opp_id'], r['learner_slot'])
+            have[key] = have.get(key, 0) + 1
+        for point in range(0, self.valid_n + 1, TEST_EVERY):
+            for opp in self.pool.active_anchors():
+                for slot in (1, 2):
+                    missing = TEST_PER_OPPONENT // 2 - have.get((point, opp.opp_id, slot), 0)
+                    running = sum(j.get('test') == (point, opp.opp_id, slot) for j in self.jobs.values())
+                    self.tests += [(point, opp.opp_id, slot)] * max(0, missing - running)
+
+    def _submit(self, iid):
+        training = sum(not j.get('test') for j in self.jobs.values())
+        job = dict(iid=iid, episode=self.state['next_episode'])
+        if self.tests:
+            job['test'] = point, opp_id, slot = self.tests.pop(0)
+            learner = agent.DoubleDQN.load(str(Path(self.out) / 'checkpoints' / f'test_m{point}.npz'))
+            job.update(opp=self.pool.members[opp_id], eps=0., rng_seed=_seed_for(slot))
+            job['episode'] += 900_000
+        elif self.valid_n + training < self.cfg['matches_target']:
+            # The executor pickles its arguments later, while this process keeps learning: hand over a copy.
+            learner = copy.deepcopy(self.learner)
+            job.update(opp=self.pool.sample_opponent(rng=self.rng), eps=metrics.epsilon_for(self.valid_n),
+                       rng_seed=self.rng.getrandbits(63))
+        else:
+            return
+        self.state['next_episode'] += 1
+        job.update(policy_sha256=agent.learner_hash(learner), policy_match=self.valid_n)
+        cfg = actor_config(self.cfg)
+        job['attempt'] = cfg['_position_attempt']
+        future = self.workers[iid].submit(game_actor.play, cfg, iid, job['episode'], learner, job['opp'],
+                                          self._opp_policy(job['opp']), job['eps'], job['rng_seed'], self.out, 'test' not in job)
+        self.jobs[future] = job
+
+    def _check_sessions(self):
+        require(2 * len(self.sessions) >= len(self.cfg['instances']), 'more than half of the sessions are gone')
+
+    def _retire(self, iid, reason):
+        self.sessions.remove(iid)
+        self._log(f'session {iid} leaves the run: {reason}')
+        print(metrics.now_iso(), 'SESSION_LEFT', iid, reason, flush=True)
+        self._check_sessions()
+
+    # What to do with a finished match ------------------------------------------------------------------
+    def _drop(self, job, reason):
+        iid = job['iid']
+        self.dropped += 1
+        self.failed_in_a_row[iid] = self.failed_in_a_row.get(iid, 0) + 1
+        metrics.append_fsync(str(Path(self.out) / 'dropped.jsonl'), dict(
+            ts=metrics.now_iso(), game_instance=iid, episode_id=job['episode'], opp_id=job['opp'].opp_id, reason=reason,
+            test=bool(job.get('test')), valid_n=self.valid_n))
+        if job.get('test'):
+            self.tests.insert(0, job['test'])
+        if reason in CLOSED or self.failed_in_a_row[iid] >= 4:
+            self._retire(iid, reason)
+        require(self.dropped <= 20 + .1 * (self.valid_n + self.dropped), 'more than a tenth of the matches could not be used')
+
+    def _finish(self, future):
+        job = self.jobs.pop(future)
+        try:
+            rec, trs = future.result()
+        except RuntimeError as exc:
+            if UNREADABLE in str(exc):
+                return self._drop(job, 'unreadable fighter')
+            if str(exc) in CLOSED:
+                return self._drop(job, str(exc))
+            raise
+        if rec['outcome'] == 'aborted':
+            return self._drop(job, 'aborted')
+        if rec['duration_s'] > 10 and rec['steps'] / rec['duration_s'] < MIN_HZ:
+            return self._drop(job, f"slow game: {rec['steps'] / rec['duration_s']:.1f} steps per second")
+        self.failed_in_a_row[job['iid']] = 0
+        if job.get('test'):
+            return self._record_test(job, rec, trs)
+        row, trs = validate(self.cfg, job['iid'], job['episode'], job['opp'], (rec, trs), out=self.out, attempt=job['attempt'])
+        row.update(global_match=self.global_match + 1, eps=job['eps'], actor_seed=job['rng_seed'],
+                   policy_sha256=job['policy_sha256'], policy_match=job['policy_match'], opp_sha256=self._opp_sha(job['opp']),
+                   reportable=True)
+        extra = []
+        if job['opp'].opp_id.startswith('copy_'):
+            with (Path(self.out) / row['position_log']).open() as src:
+                extra = side(self.cfg, row, [json.loads(line) for line in src], 3 - row['learner_slot'],
+                             self._opp_policy(job['opp']), job['episode'] + OTHER_SIDE)
+        self._learn_match(row, trs, extra)
+
+    def _record_test(self, job, rec, trs):
+        row = baseline_runs.match_row(self.cfg, job['iid'], rec)
+        require(trs == [] and rec['config_hash'] == self.cfg['config_hash'] and rec['episode_id'] == job['episode']
+                and rec['opp_id'] == job['opp'].opp_id and rec['learner_slot'] == job['test'][2], 'invalid test match')
+        check_positions(self.out, job['attempt'], self.cfg, row)
+        row.update(eval_type='test', test_point=job['test'][0], actor_seed=job['rng_seed'], eps=0., train=False, replay=False,
+                   policy_sha256=job['policy_sha256'], finished_at=metrics.now_iso())
+        self._eval_log(row)
+
+    def _learn_match(self, row, trs, extra):
+        row.update(train_steps_start=self.learner.train_steps, replay_ready=len(self.replay) >= train.BATCH,
+                   other_side_steps=len(extra))
+        for tr in trs + extra:
+            self.replay.push(*tr)
+        updates = len(trs) if len(self.replay) >= train.BATCH else 0
+        losses = []
+        for _ in range(updates):
+            step = self.learner.train_step(self.replay, batch_size=train.BATCH, rng=self.np_rng)
+            require(all(np.isfinite(v) for v in step.values()), 'non-finite update')
+            losses.append(step['loss'])
+        for group in (self.learner.params, self.learner.target_params, self.learner._m, self.learner._v):
+            require(all(np.isfinite(x).all() for layer in group for x in layer), 'non-finite learner')
+        row.update(agent.match_diagnostics(self.learner, trs))
+        row.update(train_steps_end=self.learner.train_steps, train_delta=updates, train_skips=0, train_opportunities=updates,
+                   mean_loss=float(np.mean(losses)) if losses else None, finished_at=metrics.now_iso())
+        json.dumps(row, allow_nan=False)
+        self.pool.record_match(row['opp_id'], row['outcome'])
+        self.valid_n += 1
+        self.global_match += 1
+        self.matches.append(row)
+        self.pending.append((self.global_match, trs + extra))
+        metrics.append_fsync(self.matches_path, row)
+        self._log(f"match gm={self.global_match} iid={row['game_instance']} opp={row['opp_id']} outcome={row['outcome']} delta={updates}")
+        self._fault('after_episode')
+        self._milestones()
+
+    def _milestones(self):
+        n, folder = self.valid_n, Path(self.out) / 'checkpoints'
+        if n % 100 == 0:
+            self._update_alarms()
+        if self.cfg['option'] == 'selfplay' and n % COPY_EVERY == 0:
+            path = str(folder / f'copy_m{n}.npz')
+            self.learner.save(path)
+            self.pool.add_member(league.Opponent(opp_id=f'copy_m{n}', kind='snapshot', path=path, is_anchor=False, created_match=n))
+        if n % TEST_EVERY == 0:
+            self.learner.save(str(folder / f'test_m{n}.npz'))
+            self._queue_tests()
+        if n % COMMIT_EVERY == 0 or n % 100 == 0 or n % TEST_EVERY == 0 or n == self.cfg['matches_target']:
+            self._save()
+
+    def _save(self):
+        self._commit()
+        self.pending = []
+
+    def run(self):
+        try:
+            for iid in self.sessions:
+                self._submit(iid)
+            while self.jobs:
+                done, _ = wait(self.jobs, return_when=FIRST_COMPLETED)
+                for future in sorted(done, key=lambda f: self.jobs[f]['episode']):
+                    iid = self.jobs[future]['iid']
+                    self._finish(future)
+                    if iid in self.sessions:
+                        self._submit(iid)
+                # A session without work (end of the run) may be needed again for a dropped match or a test.
+                busy = {j['iid'] for j in self.jobs.values()}
+                for iid in self.sessions:
+                    if iid not in busy:
+                        self._submit(iid)
+            require(self.valid_n == self.cfg['matches_target'] and not self.tests, 'run ended early')
+            self._save()
+            return self._summary(False, None)
+        except Exception as exc:
+            self._summary(True, exc)
+            raise

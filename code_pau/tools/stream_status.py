@@ -1,0 +1,31 @@
+"""One line per run without rounds: progress, speed, results. Usage: python3 -m tools.stream_status RESULTS_FOLDER"""
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+def mean(xs):
+    xs = list(xs)
+    return sum(xs) / len(xs) if xs else float('nan')
+
+
+for run in sorted(p for o in ('selfplay', 'fixed') for p in Path(sys.argv[1]).glob(f'{o}-w*-s*')):
+    rows = [json.loads(x) for x in (run/'matches.jsonl').open()] if (run/'matches.jsonl').exists() else []
+    tests = [json.loads(x) for x in (run/'eval_matches.jsonl').open()] if (run/'eval_matches.jsonl').exists() else []
+    drops = [json.loads(x)['reason'].split(':')[0] for x in (run/'dropped.jsonl').open()] if (run/'dropped.jsonl').exists() else []
+    if not rows:
+        print(run.name, 'no matches yet, tests', len(tests)); continue
+    at = [datetime.fromisoformat(r['finished_at'].replace('Z', '+00:00')) for r in rows]
+    now = datetime.now(timezone.utc)
+    last = rows[-100:]
+    speed = [r['steps']/r['duration_s'] for r in last if r['duration_s'] > 10]
+    print(f"{run.name}: {len(rows)} matches, {sum((now-t).total_seconds() < 1800 for t in at)*2}/h, last {(now-at[-1]).total_seconds():.0f}s ago,"
+          f" steps_per_s mean {mean(speed):.2f} min {min(speed, default=0):.2f}, against copies {mean(r['opp_id'].startswith('copy_') for r in last):.2f},"
+          f" dropped { {d: drops.count(d) for d in set(drops)} }, failure {(run/'s3_failure.json').exists()}")
+    for opp in ('scripted_anchor', 's2_anchor'):
+        part = []
+        for p in sorted({t['test_point'] for t in tests}):
+            t = [x for x in tests if x['test_point'] == p and x['opp_id'] == opp]
+            part.append(f"{p}: {sum(x['outcome'] == 'win' for x in t)}/{len(t)} wins, rooms {mean(x['net_rooms'] for x in t):+.2f}")
+        print('   tests', opp, '|', ' | '.join(part))

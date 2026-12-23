@@ -1,0 +1,286 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+import numpy as np
+from league import agent, league, metrics, roll, slots, train
+from league.train_test import make_baseline
+from tools import baseline_runs, stream_train as stream
+from tools.paired_train_test import PairTests
+
+
+def fill(buf, rng, episodes, longest=60):
+    for ep in range(episodes):
+        n = int(rng.integers(1, longest))
+        for j in range(n):
+            buf.push(ep, j, 29, rng.random(10), int(rng.integers(9)), float(rng.normal()), rng.random(10), j == n-1, 1, 'x')
+
+
+class ReplayTests(unittest.TestCase):
+    def test_same_batches_as_the_slow_version(self):
+        for capacity, episodes in ((5000, 40), (400, 40), (37, 9)):  # not full, wrapped many times, tiny
+            fast, slow = stream.FastReplay(capacity=capacity), agent.ReplayBuffer(capacity=capacity)
+            for buf in (fast, slow):
+                fill(buf, np.random.default_rng(3), episodes)
+            a, b = np.random.default_rng(5), np.random.default_rng(5)
+            for _ in range(30):
+                for x, y in zip(fast.sample(64, rng=a, n_step=15, gamma=.999), slow.sample(64, rng=b, n_step=15, gamma=.999)):
+                    np.testing.assert_array_equal(x, y)
+                    self.assertEqual(x.dtype, y.dtype)
+
+    def test_rng_state_stays_the_same(self):
+        fast, slow = stream.FastReplay(capacity=300), agent.ReplayBuffer(capacity=300)
+        for buf in (fast, slow):
+            fill(buf, np.random.default_rng(1), 20)
+        a, b = np.random.default_rng(5), np.random.default_rng(5)
+        fast.sample(64, rng=a, n_step=15), slow.sample(64, rng=b, n_step=15)
+        self.assertEqual(a.bit_generator.state, b.bit_generator.state)
+
+
+class SideTests(unittest.TestCase):
+    def test_both_sides_match_what_was_played(self):
+        """A match through the real match code: the log must give back both players' inputs, moves and rewards."""
+        from league.roll_test import MockMatchEnv, _StubResetSess
+        from tools.live_positions_test import rec
+        cfg = dict(gamma=.999, obs_dim=10, r_kill=.05, r_death=-.02, terminal={'win': 1., 'loss': -1., 'timeout': -1.})
+        learner, copy = agent.DoubleDQN(seed=1), agent.DoubleDQN(seed=2)
+        for seed in range(6):
+            with self.subTest(seed=seed), tempfile.TemporaryDirectory() as tmp:
+                end = {'room': 32 if seed % 2 else 26}
+                env = MockMatchEnv([{}, {}, {'room': 30}, {}, {'room': 29}, {}, {}, {}] + [end, {'room': 20}])
+                env.position_dir, env.position_attempt = tmp, '7'
+                env.read_fighters = lambda b, env=env: {
+                    1: {'rec': rec(100001 + int(env.step >= 2), 155, x=900 + 9*env.step, live=env.step != 1)},
+                    2: {'rec': rec(100003, 244, x=1000 - 7*env.step)}}
+                env.repin = lambda slot, r: r
+                env.rebind = lambda slot, b, **kw: rec(100010+slot, b['type_of'][slot], 200*slot)
+                sent, seen = Mock(), agent.ReplayProxy(agent.ReplayBuffer(capacity=50))
+                opp = league.Opponent(opp_id='copy_m100', kind='snapshot')
+                given = []
+                act = copy.act
+                with patch.object(copy, 'act', lambda s, **kw: (given.append(s), act(s, **kw))[1]):
+                    row = roll.run_match(env, _StubResetSess(env), sent, 1, learner, opp, opp_policy=copy, replay=seen,
+                                         rng=roll.random.Random(seed), eps=0., tick_fn=Mock(), gamma=.999, r_kill=.05,
+                                         r_death=-.02, terminal=cfg['terminal'])
+                records = [json.loads(x) for x in next(Path(tmp).glob('*.jsonl')).open()]
+                own, other = row['learner_slot'], 3 - row['learner_slot']
+                for a, b in zip(stream.side(cfg, row, records, own, learner, 1), seen.trs, strict=True):
+                    self.assertEqual((*a[:3], a[4], *a[7:9]), (*b[:3], b[4], *b[7:9]))
+                    np.testing.assert_array_equal(a[3], b[3]); np.testing.assert_array_equal(a[6], b[6])
+                    self.assertAlmostEqual(a[5], b[5], places=6)
+                theirs = stream.side(cfg, row, records, other, copy, 5)
+                played = [c.args[0][other] for c in sent.apply.call_args_list]
+                self.assertEqual([t[4] for t in theirs], played[:len(theirs)])
+                self.assertEqual(len(theirs), row['steps'])
+                for k, t in enumerate(theirs):
+                    np.testing.assert_array_equal(t[3], given[k][-10:])
+                if row['outcome'] != 'timeout':
+                    self.assertGreater((1 if row['outcome'] == 'loss' else -1) * theirs[-1][5], .5)
+
+
+class StreamTests(PairTests):
+    """Reuse the fixtures only; the inherited tests belong to paired_train."""
+    def setUp(self):
+        super().setUp()
+        stack = ExitStack(); self.addCleanup(stack.close)
+        self.workers = {i: stack.enter_context(ThreadPoolExecutor(1)) for i in range(64, 192)}
+        stack.enter_context(patch.object(stream.game_actor, 'play', self.quick))
+        stack.enter_context(patch.object(stream, 'side', self.fake_side))
+        from tools.paired_eval_test import write_positions
+        self.local = threading.local()
+        stack.enter_context(patch.object(stream.game_actor.clips, 'save_reason', lambda *a, **k: None))  # no video here
+        def write(cfg, out, row, events):
+            row['learner_slot'] = self.local.slot
+            return write_positions(cfg, out, row, events)
+        stack.enter_context(patch('tools.paired_train_test.write_positions', write))
+        class Whichever:  # no waiting for a partner game
+            def __ne__(self, other): return False
+        self.first = Whichever()
+        self.nap = .002
+        self.fail, self.lock, self.running, self.together = {}, threading.Lock(), 0, 0
+
+    def fake_side(self, cfg, row, records, slot, policy, episode):
+        obs = np.full(10, .25, dtype=np.float32)
+        self.assertIsNotNone(policy)
+        return [(episode, j, 29, obs, 1, 0., obs, j == row['steps']-1, slot, 'learner') for j in range(row['steps'])]
+
+    def quick(self, cfg, iid, episode_id, learner, opp, policy, eps, rng_seed, out, training=True):
+        from tools.paired_eval import slots as s
+        with self.lock:
+            self.running += 1; self.together = max(self.together, self.running)
+        try:
+            time.sleep(self.nap * (1 + iid % 3))
+            wrong = self.fail.pop(episode_id, None)
+            if isinstance(wrong, Exception):
+                raise wrong
+            slot = 1 if training else s.choose_slots(roll.random.Random(rng_seed))[0]
+            self.local.slot = slot
+            row, trs = PairTests.play(self, cfg, iid, episode_id, learner, opp, policy, eps, rng_seed, out, training)
+            row.update(learner_slot=slot, opp_id=opp.opp_id, is_anchor=opp.is_anchor, duration_s=4.4)
+            if wrong == 'slow':
+                row['duration_s'] = 90.
+            if wrong == 'aborted':
+                row['outcome'] = 'aborted'
+            return row, trs if training else []
+        finally:
+            with self.lock:
+                self.running -= 1
+
+    def run_stream(self, name='run', option='selfplay', target=1000, width=8, **kw):
+        kw.setdefault('matches_target', target)
+        return stream.Stream(str(self.root/name), option, 0, self.workers, width, baseline_path=self.base,
+                             baseline_sha=metrics.file_sha256(self.base), git_commit='test', **kw)
+
+
+for name in dir(PairTests):  # do not run paired_train's own tests a second time
+    if name.startswith('test_'):
+        setattr(StreamTests, name, None)
+
+
+class Runs(StreamTests):
+    def small(self):
+        """A complete run in seconds: 40 matches, a copy every 10, tests every 20."""
+        stack = ExitStack(); self.addCleanup(stack.close)
+        stack.enter_context(patch.multiple(stream, COPY_EVERY=10, TEST_EVERY=20, TEST_PER_OPPONENT=4))
+        build = train.build_config
+        def config(*a):
+            a = list(a); target, a[6] = a[6], 1000
+            cfg = build(*a); cfg['matches_target'] = target
+            return cfg
+        stack.enter_context(patch.object(train, 'build_config', config))
+
+    def test_full_run_selfplay_and_fixed(self):
+        self.small()
+        for option in ('selfplay', 'fixed'):
+            with self.subTest(option=option):
+                self.together, self.nap = 0, .04
+                a = self.run_stream(option, option, target=40)
+                result = a.run()
+                self.assertEqual((result['valid_training_matches'], result['partial']), (40, False))
+                self.assertEqual((a.valid_n, len(a.matches), len(a.state['transitions'])), (40, 40, 40))
+                self.assertEqual(self.together, 8)
+                self.assertEqual(sum(r['train_delta'] for r in a.matches), 40*66)
+                copies = [m for m in a.pool.members if m.startswith('copy_')]
+                against = [r for r in a.matches if r['opp_id'].startswith('copy_')]
+                if option == 'selfplay':
+                    self.assertEqual(copies, ['copy_m10', 'copy_m20', 'copy_m30', 'copy_m40'])
+                    self.assertTrue(against and all(r['other_side_steps'] == 66 for r in against))
+                    self.assertGreaterEqual(min(int(r['opp_id'][6:]) for r in against), 10)
+                else:
+                    self.assertEqual((copies, against), ([], []))
+                self.assertEqual(len(a.replay), 66*(40+len(against)))
+                self.assertEqual(sorted({r['test_point'] for r in a.eval_rows}), [0, 20, 40])
+                self.assertEqual(len(a.eval_rows), 3*2*4)
+                self.assertEqual({r['policy_sha256'] for r in a.eval_rows if r['test_point'] == 40},
+                                 {agent.learner_hash(a.learner)})
+                self.assertGreater(len({r['policy_match'] for r in a.matches}), 5)  # no shared rounds
+                b = self.run_stream(option, option, target=40)
+                self.assertEqual(agent.learner_hash(a.learner), agent.learner_hash(b.learner))
+                self.assertEqual((len(b.replay), b.tests, b.pool.anchor_share), (len(a.replay), [], .5))
+                for k in ('obs', 'reward', 'episode_id', 'step_idx'):
+                    np.testing.assert_array_equal(getattr(a.replay, k), getattr(b.replay, k))
+
+    def test_crash_and_resume_finishes_with_every_match_once(self):
+        self.small()
+        for fault in ('after_episode', 'transition', 'checkpoint', 'pool', 'state_replace'):
+            with self.subTest(fault=fault):
+                a = self.run_stream(fault, target=40)
+                count = [0]
+                def late(point, a=a, fault=fault):
+                    count[0] += point == fault
+                    if point == fault and count[0] == 4:
+                        raise RuntimeError('fault injected')
+                a._fault = late
+                with self.assertRaisesRegex(RuntimeError, 'fault injected'):
+                    a.run()
+                b = self.run_stream(fault, target=40)
+                self.assertEqual(b.valid_n % 5, 0)
+                b.run()
+                self.assertEqual([r['global_match'] for r in b.matches], list(range(1, 41)))
+                self.assertEqual(len({r['episode_id'] for r in b.matches}), 40)
+                self.assertEqual(len(b.eval_rows), 3*2*4)
+
+    def test_unusable_matches_are_dropped_and_replaced(self):
+        self.small()
+        self.fail = {20: RuntimeError(stream.UNREADABLE), 25: 'slow', 30: 'aborted', 900003: RuntimeError(stream.UNREADABLE)}
+        a = self.run_stream(target=40)
+        a.run()
+        dropped = [json.loads(x) for x in (Path(a.out)/'dropped.jsonl').open()]
+        self.assertEqual(sorted(d['reason'].split(':')[0] for d in dropped),
+                         ['aborted', 'slow game', 'unreadable fighter', 'unreadable fighter'])
+        self.assertEqual((a.valid_n, len(a.eval_rows)), (40, 3*2*4))
+        self.assertFalse({r['episode_id'] for r in a.matches} & {20, 25, 30})
+
+    def test_other_errors_stop_the_run(self):
+        self.small()
+        for i, exc in enumerate((RuntimeError('something else'), train.IntegrityError('bad log'))):
+            self.fail = {20: exc}
+            with self.assertRaisesRegex(RuntimeError, str(exc)):
+                self.run_stream(str(i), target=40).run()
+
+    def test_broken_sessions_leave_and_the_run_finishes(self):
+        self.small()
+        play = self.quick
+        def broken(bad, message):
+            def f(cfg, iid, *a, **k):
+                if iid in bad:
+                    raise RuntimeError(message)
+                return play(cfg, iid, *a, **k)
+            return patch.object(stream.game_actor, 'play', f)
+        for name, message in (('unread', stream.UNREADABLE), ('closed', stream.CLOSED[0])):
+            with broken({66}, message):
+                a = self.run_stream(name, target=40)
+                a.run()
+            self.assertEqual((a.valid_n, len(a.eval_rows), len(a.sessions)), (40, 3*2*4, 7))
+            self.assertNotIn(66, {r['game_instance'] for r in a.matches})
+        with broken(set(range(64, 69)), stream.CLOSED[0]), self.assertRaisesRegex(train.IntegrityError, 'half of the sessions'):
+            self.run_stream('many', target=40).run()
+
+    def test_the_player_gets_a_copy_not_the_network_being_trained(self):
+        self.small()
+        a = self.run_stream(target=40)
+        given = []
+        pool = Mock(); pool.submit = lambda fn, *args: given.append(args[3]) or Mock()
+        a.workers = {i: pool for i in a.cfg['instances']}
+        a.tests = []
+        a._submit(64)
+        self.assertIsNot(given[0], a.learner)
+        self.assertFalse(np.shares_memory(given[0].params[0][0], a.learner.params[0][0]))
+
+
+class NumbersTests(unittest.TestCase):
+    def test_sessions_do_not_overlap(self):
+        ids = [i for o in baseline_runs.STREAM for s in range(3) for i in baseline_runs.settings(o, s, 21)['instances']]
+        self.assertEqual(len(set(ids)), 126)
+        self.assertTrue(min(ids) == 64 and max(ids) < 192)
+        self.assertEqual(baseline_runs.folder('selfplay', 1, 21), 'selfplay-w21-s1')
+
+    def test_groups_of_sessions_share_cpus(self):
+        from tools import paired_launch as launch
+        old = dict(games=[[0, 1]], displays=[[2]], actors=[[2]], learners=[[3]])
+        new = launch.freja_groups(old, list(range(384)), list(range(64, 190)), [32, 42, 53, 63, 74, 84])
+        self.assertEqual((new['games'][0], new['learners'][0]), ([0, 1], [3]))
+        sets = {tuple(new['games'][i]) for i in range(64, 190)}
+        self.assertEqual(len(sets), 16)
+        flat = [c for s in sets for c in s] + [c for j in (32, 42, 53, 63, 74, 84) for c in new['learners'][j]]
+        self.assertEqual(len(flat), len(set(flat)))
+        self.assertFalse({0, 1, 2, 3} & set(flat))
+        with self.assertRaises(RuntimeError):
+            launch.freja_groups(old, list(range(200)), list(range(64, 190)), [32])
+
+    def test_closed_games_give_their_cpus_back(self):
+        from tools import paired_launch as launch
+        old = dict(games=[[0], [1], [2], [3]], displays=[[4], [5], [6], [7]], actors=[[4], [5], [6], [7]], learners=[[8], [9]])
+        new = launch.freja_release(old, {0, 1})
+        self.assertEqual(new, dict(games=[[0], [1], [], []], displays=[[4], [5], [], []], actors=[[4], [5], [], []], learners=[[8], []]))
+        self.assertEqual(old['games'][2], [2])
+
+
+if __name__ == '__main__':
+    unittest.main()
