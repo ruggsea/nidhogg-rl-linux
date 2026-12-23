@@ -14,6 +14,7 @@ WIDE_FIRST, WIDE_GAMES = {'base-death-cost': 10, 'base-death-free': 38}, 26
 # Runs without rounds (stream_train.py) use their own games, 64-191, so they can run beside the runs above.
 # Each option: name, block of games, changes to the reward. r_forward pays for every room of progress towards the goal,
 # step by step, and takes it back when the fighter is pushed back; it comes on top of the smaller 0.15 of all runs.
+# hold: how many steps (1/15 s) the agent keeps a move before it chooses again; n_step then counts choices, not steps.
 STREAM = {
     'selfplay': ('Self-play', 0, {}),
     'fixed': ('Fixed opponents', 1, {}),
@@ -21,6 +22,8 @@ STREAM = {
     'progress': ('Only progress', 2, dict(r_forward=1., r_kill=0., terminal={'win': 1., 'loss': -1., 'timeout': 0.})),
     'forward-notime': ('Forward reward and kills, timeout free', 3,
                        dict(r_forward=1., terminal={'win': 1., 'loss': -1., 'timeout': 0.})),
+    'hold4': ('Forward reward, holds a move 4 steps', 4, dict(r_forward=1., hold=4, n_step=4)),
+    'hold8': ('Forward reward, holds a move 8 steps', 5, dict(r_forward=1., hold=8, n_step=4)),
 }
 STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 192
 
@@ -31,11 +34,13 @@ def settings(option, start, width=2):
             raise ValueError('unknown random start or number of games')
         name, block, reward = STREAM[option]
         first = STREAM_FIRST + width * (STREAM_STARTS * block + start)
-        if first + width > GAME_IDS:
+        if block == 5:  # the sessions 38-61 of the finished 8-session runs
+            first = 38 + width * start
+        if first + width > (62 if block == 5 else GAME_IDS):
             raise ValueError('not enough games for this width and random start')
         return dict(dict(run_name=f'{name}, {width} sessions', option=option, seed=start, random_start=start,
                          instances=list(range(first, first + width)), games_per_run=width, r_kill=0.05, r_death=0.,
-                         r_forward=0., terminal={'win': 1., 'loss': -1., 'timeout': -1.}), **reward)
+                         r_forward=0., hold=1, terminal={'win': 1., 'loss': -1., 'timeout': -1.}), **reward)
     if type(width) is not int or width < 2 or width % 2:
         raise ValueError('games per run must be an even number of at least 2')
     if option not in OPTIONS or type(start) is not int or start not in range(STARTS):

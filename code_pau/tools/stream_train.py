@@ -100,6 +100,36 @@ def forward(trs, r_forward):
     return [(*t[:5], t[5] + r_forward * (after - before), *t[6:]) for t, before, after in zip(trs, places, places[1:])]
 
 
+class Held:
+    """A network that chooses a move every `hold` steps and keeps it in between. It sees the frames of its last choices."""
+
+    def __init__(self, net, hold):
+        self.net, self.hold, self.k, self.obs_dim = net, hold, net.k, net.obs_dim
+        self.step, self.frames, self.move = 0, [], None
+
+    def act(self, stacked_obs, eps=0.0, rng=None):
+        now, before = stacked_obs[-self.obs_dim:], stacked_obs[-2*self.obs_dim:-self.obs_dim]
+        if np.array_equal(now, before):  # only the first step of a match has no earlier frame: the clock is in it
+            self.step, self.frames = 0, []
+        if self.step % self.hold == 0:
+            self.frames = (self.frames + [np.array(now)])[-self.k:]
+            self.move = self.net.act(agent.stack_obs(self.frames, k=self.k, obs_dim=self.obs_dim), eps=eps, rng=rng)
+        self.step += 1
+        return self.move
+
+
+def choices(trs, hold):
+    """One transition per choice: the move, the reward summed until the next choice, and what was seen then."""
+    if hold == 1:
+        return trs
+    out = []
+    for i in range(0, len(trs), hold):
+        part = trs[i:i + hold]
+        require(all(t[4] == part[0][4] for t in part), 'the move changed while it was held')
+        out.append((part[0][0], i // hold, *part[0][2:5], sum(t[5] for t in part), *part[-1][6:]))
+    return out
+
+
 def side(cfg, row, records, slot, policy, episode):
     """Transitions of fighter `slot`, rebuilt from the position log of a match.
 
@@ -143,8 +173,9 @@ def side(cfg, row, records, slot, policy, episode):
     n = len(rewards)
     require(n == row['steps'] == len(frames) - 1 <= len(rooms), 'incomplete position log')
     k = policy.k
-    stacks = np.stack([np.concatenate([frames[max(0, i - k + 1 + j)] for j in range(k)]) for i in range(n)])
-    actions = policy.q_values(stacks).argmax(axis=1)
+    hold = cfg.get('hold', 1)
+    stacks = np.stack([np.concatenate([frames[max(0, i - (k - 1 - j) * hold)] for j in range(k)]) for i in range(0, n, hold)])
+    actions = np.repeat(policy.q_values(stacks).argmax(axis=1), hold)[:n]
     return [(episode, i, rooms[i], frames[i], int(actions[i]), rewards[i], frames[i + 1], i == n - 1, slot, 'learner')
             for i in range(n)]
 
@@ -185,6 +216,7 @@ class Stream(Paired):
                                min_hz=MIN_HZ, both_sides=cfg['option'] == 'selfplay'),
                    updates='one per own transition after the match when replay ready')
         cfg['code_sha256']['../tools/stream_train.py'] = metrics.file_sha256(Path(__file__))
+        cfg['initial_learner_sha256'] = agent.learner_hash(train.make_learner(cfg))  # n_step may differ per option
         cfg['config_hash'] = metrics.canonical_hash(cfg)
         return cfg
 
@@ -229,10 +261,15 @@ class Stream(Paired):
         if 'test' in job:
             require({r['policy_sha256'] for r in self.eval_rows if r['test_point'] == point} <= {job['policy_sha256']},
                     'the saved network of a test point changed')
+        rival = self._opp_policy(job['opp'])
+        if self.cfg['hold'] > 1:
+            learner = Held(learner, self.cfg['hold'])
+            if job['opp'].opp_id.startswith('copy_'):
+                rival = Held(rival, self.cfg['hold'])
         cfg = actor_config(self.cfg)
         job['attempt'] = cfg['_position_attempt']
         future = self.workers[iid].submit(game_actor.play, cfg, iid, job['episode'], learner, job['opp'],
-                                          self._opp_policy(job['opp']), job['eps'], job['rng_seed'], self.out, 'test' not in job)
+                                          rival, job['eps'], job['rng_seed'], self.out, 'test' not in job)
         self.jobs[future] = dict(job, since=time.monotonic())
 
     def _check_sessions(self):
@@ -299,12 +336,14 @@ class Stream(Paired):
         self._eval_log(row)
 
     def _learn_match(self, row, trs, extra):
-        trs, extra = (forward(x, self.cfg['r_forward']) for x in (trs, extra))
+        steps = len(trs)
+        trs, extra = (choices(forward(x, self.cfg['r_forward']), self.cfg['hold']) for x in (trs, extra))
         row.update(return_trained=float(sum(t[5] for t in trs)), train_steps_start=self.learner.train_steps, replay_ready=len(self.replay) >= train.BATCH,
                    other_side_steps=len(extra))
         for tr in trs + extra:
             self.replay.push(*tr)
-        updates = len(trs) if len(self.replay) >= train.BATCH else 0
+        # Holding a move leaves fewer transitions, so each is used more often: 2 updates each at 4 steps, 4 at 8 steps.
+        updates = (steps if self.cfg['hold'] == 1 else steps // 2) if len(self.replay) >= train.BATCH else 0
         losses = []
         for _ in range(updates):
             step = self.learner.train_step(self.replay, batch_size=train.BATCH, rng=self.np_rng)

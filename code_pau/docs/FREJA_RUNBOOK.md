@@ -106,3 +106,24 @@ How we decide, written before the first result: test matches without random move
 Compare at 500, 750 and 1,000 matches, all 3 starts together (120 test matches per option and point). A reward "works" if at
 two points in a row it gains more rooms than `fixed` in at least 2 of 3 starts and wins at least 10% of the test matches.
 If two work, take the simpler one (`progress`). Only a reward that works goes to the large run.
+
+### Holding a move (added 2026-12-23, after the test at 500 matches)
+
+At 500 matches the three stronger rewards gained more rooms in training, but won 0 of 360 test matches. In the last 100-150
+matches of the 12 runs the agent still chose a move that is not forward 42-57% of the time while it had the GO arrow. One
+step (1/15 s) of "forward" is worth 0.0009 rooms more than one step of something else, with a spread of 0.0027 between
+moments (ratio 0.32). Held for 4 steps the ratio is 0.61, for 8 steps 0.81. This is a comparison inside recorded matches,
+not an experiment, so we test it:
+
+| Option | Reward | A move is held for | Return looks ahead | Updates |
+|---|---|---|---|---|
+| `forward` | as above | 1 step | 15 choices = 15 steps | 1 per step played |
+| `hold4` | the same | 4 steps (0.27 s) | 4 choices = 16 steps | 1 per 2 steps played |
+| `hold8` | the same | 8 steps (0.53 s) | 4 choices = 32 steps | 1 per 2 steps played |
+
+Three things change together with the hold: the number of updates, the four frames the network sees (now those of the last
+four choices), and gamma, which counts per choice. A win of a hold option therefore does not say which of them helped.
+Random moves are held as well. The fixed opponents play as before.
+
+Same rule as above, written before the first match of these runs, with `fixed` as the comparison: more rooms than `fixed`
+in at least 2 of 3 starts and at least 10% wins, at two test points in a row.

@@ -89,7 +89,7 @@ class StreamTests(PairTests):
     def setUp(self):
         super().setUp()
         stack = ExitStack(); self.addCleanup(stack.close)
-        self.workers = {i: stack.enter_context(ThreadPoolExecutor(1)) for i in range(64, 192)}
+        self.workers = {i: stack.enter_context(ThreadPoolExecutor(1)) for i in range(38, 192)}
         stack.enter_context(patch.object(stream.game_actor, 'play', self.quick))
         stack.enter_context(patch.object(stream, 'side', self.fake_side))
         from tools.paired_eval_test import write_positions
@@ -121,7 +121,9 @@ class StreamTests(PairTests):
                 raise wrong
             slot = 1 if training else s.choose_slots(roll.random.Random(rng_seed))[0]
             self.local.slot = slot
-            row, trs = PairTests.play(self, cfg, iid, episode_id, learner, opp, policy, eps, rng_seed, out, training)
+            hold = getattr(learner, 'hold', 1)
+            row, trs = PairTests.play(self, cfg, iid, episode_id, getattr(learner, 'net', learner), opp, policy, eps, rng_seed, out, training)
+            trs = [(*t[:4], t[1] // hold % agent.N_ACTIONS, *t[5:]) for t in trs]
             row.update(learner_slot=slot, opp_id=opp.opp_id, is_anchor=opp.is_anchor, duration_s=4.4)
             if wrong == 'slow':
                 row['duration_s'] = 90.
@@ -184,6 +186,21 @@ class Runs(StreamTests):
                 self.assertEqual(agent.learner_hash(a.learner), agent.learner_hash(b.learner))
                 self.assertEqual((len(b.replay), b.tests, b.pool.anchor_share), (len(a.replay), [], .5))
                 for k in ('obs', 'reward', 'episode_id', 'step_idx'):
+                    np.testing.assert_array_equal(getattr(a.replay, k), getattr(b.replay, k))
+
+    def test_held_runs_learn_from_choices(self):
+        self.small()
+        for option, hold in (('hold4', 4), ('hold8', 8)):
+            with self.subTest(option=option):
+                a = self.run_stream(option, option, target=40)
+                a.run()
+                self.assertEqual((a.valid_n, a.learner.n_step, len(a.eval_rows)), (40, 4, 3*2*4))
+                each = -(-66//hold)  # choices per match; learning starts when a batch of 64 is stored
+                self.assertEqual([r['train_delta'] for r in a.matches], [33 if each*i >= 64 else 0 for i in range(1, 41)])
+                self.assertEqual(len(a.replay), 40*each)
+                b = self.run_stream(option, option, target=40)
+                self.assertEqual(agent.learner_hash(a.learner), agent.learner_hash(b.learner))
+                for k in ('obs', 'action', 'reward', 'episode_id', 'step_idx'):
                     np.testing.assert_array_equal(getattr(a.replay, k), getattr(b.replay, k))
 
     def test_crash_and_resume_finishes_with_every_match_once(self):
@@ -287,6 +304,36 @@ class Runs(StreamTests):
         self.assertFalse(np.shares_memory(given[0].params[0][0], a.learner.params[0][0]))
 
 
+class HeldTests(unittest.TestCase):
+    def test_a_move_is_held_and_chosen_from_the_frames_of_the_choices(self):
+        import pickle
+        for hold in (1, 4, 8):
+            net, rng = agent.DoubleDQN(seed=1), np.random.default_rng(2)
+            for _ in range(2):  # the second match starts afresh, also with the same object
+                held = pickle.loads(pickle.dumps(stream.Held(net, hold)))
+                frames = [rng.random(10).astype(np.float32) for _ in range(30)]
+                got = [held.act(agent.stack_obs(frames[:i+1], k=net.k, obs_dim=10)) for i in range(30)]
+                want = [net.act(agent.stack_obs(frames[:i+1][i % hold::hold], k=net.k, obs_dim=10)) for i in range(0, 30, hold)]
+                self.assertEqual(got, [want[i // hold] for i in range(30)])
+
+    def test_random_moves_are_held_too(self):
+        held, rng = stream.Held(agent.DoubleDQN(seed=1), 4), roll.random.Random(3)
+        frames = [np.full(10, i, dtype=np.float32) for i in range(40)]
+        got = [held.act(agent.stack_obs(frames[:i+1], k=held.k, obs_dim=10), eps=1., rng=rng) for i in range(40)]
+        self.assertTrue(all(len(set(got[i:i+4])) == 1 for i in range(0, 40, 4)))
+        self.assertGreater(len(set(got)), 3)
+
+    def test_choices_keep_the_reward_and_the_end(self):
+        frames = [np.full(10, i, dtype=np.float32) for i in range(11)]
+        trs = [(7, i, 29, frames[i], i // 4, float(i), frames[i+1], i == 9, 1, 'x') for i in range(10)]
+        got = stream.choices(trs, 4)
+        self.assertEqual([(t[1], t[4], t[5], t[7]) for t in got], [(0, 0, 6., False), (1, 1, 22., False), (2, 2, 17., True)])
+        self.assertEqual([(t[3][0], t[6][0]) for t in got], [(0, 4), (4, 8), (8, 10)])
+        self.assertIs(stream.choices(trs, 1), trs)
+        with self.assertRaisesRegex(Exception, 'the move changed'):
+            stream.choices(trs, 8)
+
+
 class NumbersTests(unittest.TestCase):
     def test_a_quick_win_is_not_a_slow_game(self):
         win = dict(steps=300, duration_s=29., room_events=[dict(room=31, elapsed_s=9.), dict(room=32, elapsed_s=20.), dict(room=20, elapsed_s=29.)])
@@ -300,7 +347,7 @@ class NumbersTests(unittest.TestCase):
         self.assertTrue(min(ids) == 64 and max(ids) < 192)
         self.assertEqual(baseline_runs.folder('selfplay', 1, 21), 'selfplay-w21-s1')
         ids = [i for o in baseline_runs.STREAM if o != 'selfplay' for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
-        self.assertEqual(sorted(ids), list(range(64, 160)))
+        self.assertEqual(sorted(ids), [*range(38, 62), *range(64, 184)])
 
     def test_forward_reward_pays_net_progress(self):
         def tr(room, pos, gone=False, y=.4):
@@ -315,7 +362,8 @@ class NumbersTests(unittest.TestCase):
     def test_reward_options(self):
         get = lambda o: baseline_runs.settings(o, 0, 8)
         self.assertEqual([(get(o)['r_forward'], get(o)['r_kill'], get(o)['terminal']['timeout']) for o in baseline_runs.STREAM],
-                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.)])
+                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.)])
+        self.assertEqual([(get(o)['hold'], get(o).get('n_step')) for o in ('forward', 'hold4', 'hold8')], [(1, None), (4, 4), (8, 4)])
 
     def test_groups_of_sessions_share_cpus(self):
         from tools import paired_launch as launch
