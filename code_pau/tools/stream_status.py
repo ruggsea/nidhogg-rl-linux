@@ -4,6 +4,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from tools.stream_train import steps_per_s
+
 
 def mean(xs):
     xs = list(xs)
@@ -19,7 +21,7 @@ for run in sorted(p for o in ('selfplay', 'fixed') for p in Path(sys.argv[1]).gl
     at = [datetime.fromisoformat(r['finished_at'].replace('Z', '+00:00')) for r in rows]
     now = datetime.now(timezone.utc)
     last = rows[-100:]
-    speed = [r['steps']/r['duration_s'] for r in last if r['duration_s'] > 10]
+    speed = [v for v in map(steps_per_s, last) if v]
     print(f"{run.name}: {len(rows)} matches, {sum((now-t).total_seconds() < 1800 for t in at)*2}/h, last {(now-at[-1]).total_seconds():.0f}s ago,"
           f" steps_per_s mean {mean(speed):.2f} min {min(speed, default=0):.2f}, against copies {mean(r['opp_id'].startswith('copy_') for r in last):.2f},"
           f" dropped { {d: drops.count(d) for d in set(drops)} }, failure {(run/'s3_failure.json').exists()}")

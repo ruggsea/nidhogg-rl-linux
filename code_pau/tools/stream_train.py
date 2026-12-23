@@ -30,6 +30,12 @@ CLOSED = ('game disappeared or was replaced', 'ambiguous game or display mismatc
 OTHER_SIDE = 10_000_000  # added to the episode id, so stacks and n-step sums never mix the two sides
 
 
+def steps_per_s(rec):
+    """Speed of the fight itself. duration_s of a won or lost match also counts the end screens."""
+    end = next((e['elapsed_s'] for e in rec.get('room_events', ()) if e['room'] in (26, 32)), rec['duration_s'])
+    return rec['steps'] / end if end > 5 else None
+
+
 class FastReplay(agent.ReplayBuffer):
     """Same sampling as ReplayBuffer (tested bit for bit) without a Python loop per moment."""
 
@@ -235,8 +241,8 @@ class Stream(Paired):
             raise
         if rec['outcome'] == 'aborted':
             return self._drop(job, 'aborted')
-        if rec['duration_s'] > 10 and rec['steps'] / rec['duration_s'] < MIN_HZ:
-            return self._drop(job, f"slow game: {rec['steps'] / rec['duration_s']:.1f} steps per second")
+        if (hz := steps_per_s(rec)) is not None and hz < MIN_HZ:
+            return self._drop(job, f'slow game: {hz:.1f} steps per second')
         self.failed_in_a_row[job['iid']] = 0
         if job.get('test'):
             return self._record_test(job, rec, trs)

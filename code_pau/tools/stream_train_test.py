@@ -255,6 +255,12 @@ class Runs(StreamTests):
 
 
 class NumbersTests(unittest.TestCase):
+    def test_a_quick_win_is_not_a_slow_game(self):
+        win = dict(steps=300, duration_s=29., room_events=[dict(room=31, elapsed_s=9.), dict(room=32, elapsed_s=20.), dict(room=20, elapsed_s=29.)])
+        self.assertEqual(stream.steps_per_s(win), 15.)
+        self.assertEqual(stream.steps_per_s(dict(steps=900, duration_s=90., room_events=[dict(room=29, elapsed_s=0.)])), 10.)
+        self.assertIsNone(stream.steps_per_s(dict(steps=0, duration_s=0.)))
+
     def test_sessions_do_not_overlap(self):
         ids = [i for o in baseline_runs.STREAM for s in range(3) for i in baseline_runs.settings(o, s, 21)['instances']]
         self.assertEqual(len(set(ids)), 126)
