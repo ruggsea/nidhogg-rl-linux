@@ -27,13 +27,16 @@ def processes(iid):
             n.FARM/'inst'/str(iid), n.FARM/'inst'/str(iid)/'pfx')
         screen = display in args and any(Path(a).name == 'Xvfb' for a in args)
         if wine or screen:
-            found[int(d.name)] = (n._proc_starttime(int(d.name)), args[0][-60:])
+            if (born := n._proc_starttime(int(d.name))):
+                found[int(d.name)] = (born, args[0][-60:])
     return found
 
 
 def main():
     yes = '--yes' in sys.argv
     for iid in map(int, [a for a in sys.argv[1:] if a != '--yes']):
+        if not (n.FARM/'inst'/str(iid)).is_dir():  # not one of our games, so its display may be somebody else's
+            raise SystemExit(f'{iid}: no such game')
         results = n.FARM/'results'
         with v11_watch.exclusive(results/f'.game-{iid}.lock'), v11_watch.exclusive(results/f'.actor-{iid}.lock'):
             for sig in (signal.SIGTERM, signal.SIGKILL):
@@ -48,9 +51,11 @@ def main():
                             pass
                 time.sleep(2)
             else:
+                if left := processes(iid):
+                    print(iid, f'STILL OPEN {left}', flush=True); continue
                 Path(f'/tmp/.X{88+iid}-lock').unlink(missing_ok=True)
                 Path(f'/tmp/.X11-unix/X{88+iid}').unlink(missing_ok=True)
-                print(iid, 'closed' if not processes(iid) else f'STILL OPEN {processes(iid)}', flush=True)
+                print(iid, 'closed', flush=True)
 
 
 if __name__ == '__main__':

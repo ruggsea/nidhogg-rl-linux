@@ -30,6 +30,7 @@ STUCK_S = 15 * 60  # a match with a normal restart takes under 4 minutes
 STUCK = 'stuck session'
 UNREADABLE = 'position unavailable for 90 consecutive reads'
 CLOSED = ('game disappeared or was replaced', 'ambiguous game or display mismatch', 'missing native game window')
+TEST_EPISODES = 900_000  # added to the episode id of a test match
 OTHER_SIDE = 10_000_000  # added to the episode id, so stacks and n-step sums never mix the two sides
 
 
@@ -144,7 +145,13 @@ class Stream(Paired):
         self.pool.anchor_share = 1 - COPY_SHARE
         self.replay.__class__ = FastReplay
         self.state.setdefault('next_episode', 1)
-        self.jobs, self.tests, self.failed_in_a_row, self.dropped = {}, [], {}, 0
+        self.jobs, self.tests, self.failed_in_a_row = {}, [], {}
+        # The list of dropped matches is never rolled back: count them all, and never use one of their numbers again.
+        path = Path(self.out) / 'dropped.jsonl'
+        earlier = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        self.dropped = len(earlier)
+        self.state['next_episode'] = max([self.state['next_episode']] + [
+            d['episode_id'] - TEST_EPISODES * d['test'] + 1 for d in earlier])
         self.sessions = [i for i in self.cfg['instances'] if i in workers]
         self._check_sessions()
         self.pending = []
@@ -193,7 +200,7 @@ class Stream(Paired):
             job['test'] = point, opp_id, slot = self.tests.pop(0)
             learner = agent.DoubleDQN.load(str(Path(self.out) / 'checkpoints' / f'test_m{point}.npz'))
             job.update(opp=self.pool.members[opp_id], eps=0., rng_seed=_seed_for(slot))
-            job['episode'] += 900_000
+            job['episode'] += TEST_EPISODES
         elif self.valid_n + training < self.cfg['matches_target']:
             # The executor pickles its arguments later, while this process keeps learning: hand over a copy.
             learner = copy.deepcopy(self.learner)
@@ -203,6 +210,9 @@ class Stream(Paired):
             return
         self.state['next_episode'] += 1
         job.update(policy_sha256=agent.learner_hash(learner), policy_match=self.valid_n)
+        if 'test' in job:
+            require({r['policy_sha256'] for r in self.eval_rows if r['test_point'] == point} <= {job['policy_sha256']},
+                    'the saved network of a test point changed')
         cfg = actor_config(self.cfg)
         job['attempt'] = cfg['_position_attempt']
         future = self.workers[iid].submit(game_actor.play, cfg, iid, job['episode'], learner, job['opp'],
@@ -225,12 +235,13 @@ class Stream(Paired):
         self.failed_in_a_row[iid] = self.failed_in_a_row.get(iid, 0) + 1
         metrics.append_fsync(str(Path(self.out) / 'dropped.jsonl'), dict(
             ts=metrics.now_iso(), game_instance=iid, episode_id=job['episode'], opp_id=job['opp'].opp_id, reason=reason,
-            test=bool(job.get('test')), valid_n=self.valid_n))
+            test=bool(job.get('test')), test_point=job['test'][0] if job.get('test') else None, valid_n=self.valid_n,
+            policy_sha256=job['policy_sha256']))
         if job.get('test'):
             self.tests.insert(0, job['test'])
         if reason in (STUCK, *CLOSED) or self.failed_in_a_row[iid] >= 4:
             self._retire(iid, reason)
-        require(self.dropped <= 20 + .1 * (self.valid_n + self.dropped), 'more than a tenth of the matches could not be used')
+        require(self.dropped <= 20 + .1 * (self.valid_n + len(self.eval_rows) + self.dropped), 'more than a tenth of the matches could not be used')
 
     def _finish(self, future):
         job = self.jobs.pop(future)

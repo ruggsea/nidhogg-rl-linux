@@ -36,6 +36,13 @@ old = json.loads(path.read_text())
 shown = {d for _, d in n._scan_games()}
 kept = launch.freja_release(old, {i for i in range(runs.GAME_IDS) if f':{88+i}' in shown})
 used = {c for k in kept for g in kept[k] for c in g}
+for d in Path('/proc').iterdir():  # a learner that still runs keeps its CPUs, also when its first game is closed
+    try:
+        if d.name.isdigit() and d.stat().st_uid == os.getuid() and b'tools.paired_launch\0train' in (d/'cmdline').read_bytes():
+            cpus = os.sched_getaffinity(int(d.name))
+            used |= cpus if len(cpus) <= 4 else set()
+    except OSError:
+        pass
 free = sorted((c for c in os.sched_getaffinity(0) if c not in used), key=lambda c: idle[c], reverse=True)[:-24]
 games = [i for c in cfgs for i in c['instances']]
 free = free[:2*len(games) + len(cfgs)]

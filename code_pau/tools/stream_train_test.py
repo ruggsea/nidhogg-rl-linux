@@ -216,6 +216,23 @@ class Runs(StreamTests):
                          ['aborted', 'slow game', 'unreadable fighter', 'unreadable fighter'])
         self.assertEqual((a.valid_n, len(a.eval_rows)), (40, 3*2*4))
         self.assertFalse({r['episode_id'] for r in a.matches} & {20, 25, 30})
+        self.assertEqual([d['test_point'] for d in dropped if d['test']], [0])
+        b = self.run_stream(target=40)
+        self.assertEqual(b.dropped, 4)  # a restart does not forget them
+
+    def test_the_number_of_a_dropped_match_is_not_used_again(self):
+        self.small()
+        a = self.run_stream(target=40)
+        metrics.append_fsync(str(Path(a.out)/'dropped.jsonl'), dict(episode_id=77, test=False, reason='aborted'))
+        metrics.append_fsync(str(Path(a.out)/'dropped.jsonl'), dict(episode_id=900080, test=True, reason='aborted'))
+        self.assertEqual(self.run_stream(target=40).state['next_episode'], 81)
+
+    def test_a_test_point_never_mixes_two_networks(self):
+        self.small()
+        a = self.run_stream(target=40)
+        a.eval_rows.append(dict(test_point=0, policy_sha256='another network'))
+        with self.assertRaisesRegex(RuntimeError, 'test point changed'):
+            a._submit(64)
 
     def test_other_errors_stop_the_run(self):
         self.small()

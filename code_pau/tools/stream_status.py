@@ -15,7 +15,8 @@ def mean(xs):
 for run in sorted(p for o in ('selfplay', 'fixed') for p in Path(sys.argv[1]).glob(f'{o}-w*-s*')):
     rows = [json.loads(x) for x in (run/'matches.jsonl').open()] if (run/'matches.jsonl').exists() else []
     tests = [json.loads(x) for x in (run/'eval_matches.jsonl').open()] if (run/'eval_matches.jsonl').exists() else []
-    drops = [json.loads(x)['reason'].split(':')[0] for x in (run/'dropped.jsonl').open()] if (run/'dropped.jsonl').exists() else []
+    lost = [json.loads(x) for x in (run/'dropped.jsonl').open()] if (run/'dropped.jsonl').exists() else []
+    drops = [d['reason'].split(':')[0] for d in lost]
     if not rows:
         print(run.name, 'no matches yet, tests', len(tests)); continue
     at = [datetime.fromisoformat(r['finished_at'].replace('Z', '+00:00')) for r in rows]
@@ -29,5 +30,6 @@ for run in sorted(p for o in ('selfplay', 'fixed') for p in Path(sys.argv[1]).gl
         part = []
         for p in sorted({t['test_point'] for t in tests}):
             t = [x for x in tests if x['test_point'] == p and x['opp_id'] == opp]
-            part.append(f"{p}: {sum(x['outcome'] == 'win' for x in t)}/{len(t)} wins, rooms {mean(x['net_rooms'] for x in t):+.2f}")
+            part.append(f"{p}: {sum(x['outcome'] == 'win' for x in t)}/{len(t)} wins, rooms {mean(x['net_rooms'] for x in t):+.2f}"
+                        + (f", {again} played again" if (again := sum(d.get('test_point') == p and d['opp_id'] == opp for d in lost)) else ''))
         print('   tests', opp, '|', ' | '.join(part))
