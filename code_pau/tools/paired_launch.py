@@ -265,7 +265,7 @@ def checked_config(cfg):
     # 207a9e... = the five-clip check (0c6526c). b815d3... = the same sources with only the run identities
     # widened to 16 random starts and games 0-63 (baseline_runs.py, game_actor.py range check).
     # da6afb... = any even number of games per run, and re-entry from the title screen after two failed resets.
-    # 7b32c9... = games 0-191 and all keys released before a match (baseline_runs.py, game_actor.py). cd6dda... = that plus stream_train.py,
+    # 7b32c9... = games 0-191 and all keys released before a match (baseline_runs.py, game_actor.py). d63674... = that plus stream_train.py,
     # which changes when matches are learned from and against whom, also learns from a copy's side of a match,
     # and can add a forward reward and hold a move for several steps (both after or around the match code, not in it).
     # Observations, rewards of the game code, positions, combat and the learner are byte-identical in all five.
@@ -273,7 +273,7 @@ def checked_config(cfg):
                                                           'b815d3d1cc2f9ebfe44abcc6e182875ea806e7e06e4f84f0b77f2d8b19d51f4d',
                                                           'da6afb4beb5be743217dc4f14a4b7690661e368c7620b047f40b6994cbd5f1a1',
                                                           '7b32c969ea53349000cef9d96d522bd09c3073832461fa8eeda4107dc83e77b4',
-                                                          'cd6dda8631edbddc805d6d00904471b585e69dc8dcdf4143c8191a63e8813691'):
+                                                          'd63674620271b1fc6ee2c643746106630f3676d76e2e3a1ca64280c771eede43'):
         raise RuntimeError('training sources differ from the five-clip check')
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')

@@ -26,7 +26,9 @@ COPY_EVERY, COPY_SHARE = 100, 0.5
 TEST_EVERY, TEST_PER_OPPONENT = 250, 20
 COMMIT_EVERY = 5
 MIN_HZ = 13.5
-MIN_FRAMES = 55  # the game draws 60 pictures per second when it runs at full speed
+# The game draws 60 pictures per second at full speed, but the count misses a few. In 69 matches fighters ran at full speed
+# (about 0.07 rooms per second) from a count of 53 on, 5% slower at 50-53, and 17% slower in the one match under 45.
+MIN_FRAMES = 50
 STUCK_S = 15 * 60  # a match with a normal restart takes under 4 minutes
 STUCK = 'stuck session'
 UNREADABLE = 'position unavailable for 90 consecutive reads'

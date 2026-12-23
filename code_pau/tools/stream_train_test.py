@@ -348,9 +348,9 @@ class NumbersTests(unittest.TestCase):
         frames = np.zeros((240, 4, 5), np.uint8)
         frames[:, 1, 2] = np.arange(240) // 4 % 2 * 200  # a new picture every fourth capture: 30 per second at 120
         self.assertEqual(stream.game_actor.pictures_per_s(frames.tobytes() + b'xx', 5, 4, 2), 29.5)
-        self.assertIsNone(stream.slow_picture(dict(duration_s=90., frames_per_s=[60., 55., 20.])))
+        self.assertIsNone(stream.slow_picture(dict(duration_s=90., frames_per_s=[60., 50., 20.])))
         self.assertIsNone(stream.slow_picture(dict(duration_s=5., frames_per_s=[])))
-        self.assertIn('54', stream.slow_picture(dict(duration_s=90., frames_per_s=[54., 54., 60.])))
+        self.assertIn('49', stream.slow_picture(dict(duration_s=90., frames_per_s=[49., 49., 60.])))
 
     def test_sessions_do_not_overlap(self):
         ids = [i for o in ('selfplay', 'fixed') for s in range(3) for i in baseline_runs.settings(o, s, 21)['instances']]

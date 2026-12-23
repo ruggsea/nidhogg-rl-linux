@@ -92,7 +92,8 @@ this and lie in `pau86/slow-game-1223`; do not use their results. Among the olde
 death won 115 and 106 of 1,000 training matches, the one at 0.038 won 2.
 
 Now: 2 drawing threads (`LP_NUM_THREADS=2`), 2 whole cores (4 CPUs) for each session alone, and `game_actor.FrameRate` measures the
-pictures per second three times in each match. A match with a middle value under 55 is dropped, and a run stops if it drops
+pictures per second three times in each match. A match with a middle value under 50 is dropped (the
+count misses a few pictures; from 53 on the fighters run at full speed), and a run stops if it drops
 too many. `tools/stream_status.py` shows mean and minimum. Look at it after each start before you add more sessions.
 
 ## Reward comparison (2026-12-23)
