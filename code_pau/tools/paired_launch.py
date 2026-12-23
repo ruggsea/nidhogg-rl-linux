@@ -210,8 +210,9 @@ def boot(iid):
                STEAM_COMPAT_DATA_PATH=str(prefix), SteamAppId='94400', SteamGameId='94400', LD_PRELOAD=str(spy))
     if FREJA:
         # Mesa starts 32 drawing threads by default. On whole free cores 1 / 2 / 3 / 6 threads gave 54 / 60 / 60 / 60 pictures
-        # per second for 1.1 / 1.9 / 2.4 / 2.6 CPUs (2026-12-23 21:47 UTC).
-        env['LP_NUM_THREADS'] = '2'
+        # per second for 1.1 / 1.9 / 2.4 / 2.6 CPUs (2026-12-23 21:47 UTC). But with 2 threads the games got slower with age
+        # (59 when new, 51-56 after 40 minutes of play); games with 3 or more still drew 60 after 22 hours.
+        env['LP_NUM_THREADS'] = '3'
     env.pop('WAYLAND_DISPLAY', None)
     with (n.FARM/'logs'/f'py_{iid}.log').open('ab') as log:
         wrapper = subprocess.Popen([n.PROTON, 'waitforexitandrun', n.GAME], env=env, stdout=log,
