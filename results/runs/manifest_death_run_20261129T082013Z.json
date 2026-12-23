@@ -1,0 +1,35 @@
+{
+ "run_id": "nid-death-20261129T082013Z",
+ "stamp": "20261129T082013Z",
+ "protocol": "docs/PROTOCOL.md \u00a78",
+ "command": "python ~/nf-p/code_pau/tools/death_run.py --episodes 5 --seconds 45 --idle-seconds 30",
+ "commit": "4cc2bf1",
+ "seed": 0,
+ "host": "pippi",
+ "python": "3.12.3",
+ "environment": "~/nf-p/venv, DISPLAY=:88, farm ~/nf-p/pau86",
+ "outcome": {
+  "source": "game player-instance id at +0xB4 (yellow 244 = P1, orange 155 = P2)",
+  "event": "an instance-id change counted through the 0 read",
+  "tracker": "tools/outcome_events.InstanceDeathTracker",
+  "idle_control": "episode 1 idle phase (no keys); must be 0/0",
+  "collapse_channel": "VOID, never counted (critic 2026-11-29T06:09Z)"
+ },
+ "liveness_gate": {
+  "source": "/tmp/nid_state_0.txt",
+  "fields": "p2_x p2_y p1_x p1_y p2_alive p1_alive",
+  "rule": "both fighters drivable AND P1 x-range >= P1_X_RANGE_MIN over the phase",
+  "p1_x_range_min": 150.0,
+  "below_gate": "episode dropped, never recorded as 0 (I3)"
+ },
+ "config": {
+  "episodes": 5,
+  "seconds": 45.0,
+  "idle_seconds": 30.0
+ },
+ "files": {
+  "jsonl": "/home/ruggsea/nf-p/pau86/results/runs/death_run_20261129T082013Z.jsonl",
+  "summary": "/home/ruggsea/nf-p/pau86/results/runs/death_run_20261129T082013Z.summary.json",
+  "log": "logs/death_run_20261129T082013Z.log"
+ }
+}

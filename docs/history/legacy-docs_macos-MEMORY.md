@@ -1,0 +1,1 @@
+Pointer: this was a byte-identical duplicate of `docs/MEMORY.md` (md5 `fe8e857beebfb6c63026c0fd5fc7ef70`, 15568 B, 285 lines). Moved here 2026-12-03T07:25Z by cleanup item 2; the live copy is `docs/MEMORY.md`; recover these bytes with `git show 1483986:legacy/docs_macos/MEMORY.md`.

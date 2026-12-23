@@ -1,96 +1,50 @@
-# nidhogg-rl
+# nidhogg-pau (`nid-league`)
 
-An agent that learns to play **the real, locally installed copy of Nidhogg** — not a
-simulator. It reads the game's state out of process memory (no computer vision) and drives
-it with injected keystrokes, so the candidate policy is always playing the actual game.
+Self-play RL on **real Nidhogg** (`pippi` `:88`, Proton/Linux — memory reads + key injection, no
+simulator). **Build only on Pau's multiplayer stack:** `nidstate.enter_match_v2` (local 2P versus,
+never `TRAINING`-vs-CPU) + `nidlinux` spy + `online.log`. **This Mac is a git/state/claims mirror
+only; never launch or train the game here.**
 
-**Status: not yet beating the CPU.** The plumbing works end to end (it enters a Training
-match against the CPU, plays it, scores it, evolves, and repeats). The learned policy does
-not yet win rounds. Every number in this repo is measured; see `docs/STATE.md` for what is
-verified, and `docs/EXPERIMENTS.md` for what was tried and abandoned.
+| | |
+|---|---|
+| **Plan** | [`PLAN_SELFPLAY.md`](PLAN_SELFPLAY.md) (`nid-league`: S-1/S0/S1/S2 passed; S3 baseline accepted, `s3_v5` stopped valid-100 FAIL; `S3-v6` pending) |
+| **Start here** | [`docs/README.md`](docs/README.md) (10-minute guide) & [`docs/STATE.md`](docs/STATE.md) |
+| **Stage gates & locks** | [`DECISIONS.md`](DECISIONS.md) (S-1..S4 gates, pathology alarms, S-1 baselines) |
+| **Protocol** | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) (binding ML Experiment Protocol) |
+| **Pau map & rooms** | [`docs/PROVEN.md`](docs/PROVEN.md), [`docs/ROOM_NAMES.md`](docs/ROOM_NAMES.md), [`code_pau/nidstate.py`](code_pau/nidstate.py) |
+| **Farm (`pippi`)** | `~/nf-p/pau86` + `~/nf-p/code_pau` + `~/nf-p/venv` |
+| **Work & reviews** | [`state/mail/engineer.md`](state/mail/engineer.md), [`state/mail/critic.md`](state/mail/critic.md) |
+| **Archives** | [`docs/history/INDEX.md`](docs/history/INDEX.md) (45 superseded pre-league docs/logs verbatim) |
+
+noVNC (`:88`): `ssh -L 6088:localhost:6088 pippi` -> <http://127.0.0.1:6088/vnc.html>
 
 ---
 
-## How it works
+## Architecture (`code_pau/league/`)
 
 ```
-┌────────────────────────┐         ┌───────────────────────────┐
-│ Nidhogg (real binary)  │         │ Python trainer            │
-│  hook/inject.dylib     │         │  train_win.py             │
-│   ├ reads fighter x/y  │──state──▶  ├ observation: 8 numbers  │
-│   ├ injects keys       │◀─keys────  ├ policy: neuro.py (935 w)│
-│   └ parks window 2 px  │  files    ├ fitness → GA            │
-└────────────────────────┘         └───────────────────────────┘
+┌─────────────────────────────┐         ┌───────────────────────────────────────┐
+│ Nidhogg (pippi :88, Wine)   │         │ code_pau/league/ (single-process S0-3)│
+│  online.log + ROOM_OFF (4B) │──state─▶│  fsm.py (LogTailer + pinned Fighters) │
+│  +0xB4/+0xB8/+0xEC/+0xF0    │         │  slots.py (dir_of[slot] canonical)    │
+│  nidspy XTEST / xdotool     │◀─keys── │  agent.py (Double-DQN 1-step, g=0.999) │
+└─────────────────────────────┘         └───────────────────────────────────────┘
 ```
 
-State and commands are plain files in `/tmp` (`nid_state_<id>.txt`, `nid_keys_<id>.txt`, …),
-so the Python side needs no IPC and the game side never blocks.
-
-| File | Role |
-|---|---|
-| `hook/inject.m`, `hook/hook.s` | Injected dylib: memory reads, key injection, window hiding, mute |
-| `train_state.py` | Launches the game, enters a Training match, reads state, sends keys |
-| `neuro.py` | 8→32→16→7 network (tanh), GA, and hand-written seed policies |
-| `train_win.py` | Episode loop, reward, generational training |
-| `evaluate.py` | Win-rate measurement (the only number that counts) |
-| `agent_play.py` + `play_vs_agent.sh` | Human vs. trained agent |
-| `train_forever.sh` | Unattended train → evaluate → repeat loop |
-| `NOTES.md` | Lab notebook: every experiment, including the failures |
-
-## Running it
-
-```bash
-uv venv .venv && source .venv/bin/activate      # Python 3.12
-uv pip install numpy matplotlib pyobjc
-
-clang -dynamiclib -fobjc-arc -O1 -arch arm64 \
-  -framework Cocoa -framework OpenGL -framework CoreVideo \
-  -o hook/inject.dylib hook/inject.m hook/hook.s
-codesign --force -s - hook/inject.dylib
-
-python3 train_win.py --instances 1 --gens 60 --pop 10 --window 60
-```
-
-Requirements and constraints baked into the code:
-
-* Nidhogg installed through Steam (path configured in `train_state.py`).
-* **Nothing appears on screen.** The game window is resized to a 2-pixel hairline parked at
-  the screen edge; no focus stealing, no fullscreen, no dialogs.
-* **The game is muted, never the Mac.** `prefs_locked.ini` is restored before every launch
-  (audio zeroed, language forced to English).
-* **At most two game processes.** `launch()` kills leftovers first; Steam's re-exec chain is
-  the reason this needs enforcing.
-
-## Design decisions worth knowing
-
-* **Memory, not vision.** Reading `CInstance` x/y out of the process at ~40 Hz is exact and
-  needs no permissions. `legacy/` contains the abandoned screen-capture approach.
-* **The Training menu, not `room_goto`.** Jumping rooms directly produces a match with an
-  *inert* CPU; the menu path produces one that actually plays. The entry is
-  `13, W, 13, S, S, 13, 13, 13` — **two** S presses select TRAINING, one selects the
-  2-player ARCADE room, which waits forever for a second human.
-* **Entry is verified by CPU motion**, not by the fighter's y: a live training match and the
-  ARCADE waiting room both show fighters at y≈128.
-* **A Training match is one round.** Re-entry per episode is required; accepting into the
-  next round does not work.
-* **Speed is raised only after entry.** At speed 180 the game runs ~47 fps, but the menu
-  timing is calibrated at the default ~24 fps, so raising it earlier makes entry overshoot.
-
-## What has been measured
-
-Short version; details and dates in `docs/STATE.md`.
-
-* Keyboard control works: holding a direction moves the fighter at ~12 px/s.
-* Strikes only land at horizontal distance **≤ 22 px** (at 59 px they miss entirely).
-* Running alone does **not** win: holding right for 120 s gains ~366 px and is then pushed
-  back to the start — the CPU has to be beaten, not outrun.
-* Training matches are one round; the CPU wins by crossing the goal line at x=250.
+* **Signals (S-1 verified, `5564d21`):** `online.log` + `ROOM_OFF` (`74/74` match, lag median `-17.33 ms` / p95 `-15.35 ms`, `45/45` logs monotone), death on `+0xB4` `idchange` (`20/20 + 0/10 + 0/30` on room changes), dynamic per-match spawn-side end rooms (`left->32`, `right->26 -> 20 rMatchStats`), spawn `x` `{936.7, 1063.0} +- 10 px`, `T_max = 90 s`.
+* **Reward & RL:** `r_room = +-0.15` (or PBRS `gamma*Phi(room') - Phi(room)` with `Phi(terminal) = 0`), `r_kill = +-0.05`, `r_T = +1.0 / -1.0 / -0.5` (`R_TIMEOUT = -1.0` registered in `s3_v5`); 50/50 P1/P2 learner slot randomization, `25%` anchors (scripted baseline + S2 anchor), PFSP floor `>= 0.05`, `episode_id`-masked stack, `t_remaining / T_max` observation.
+* **Legacy `train_win.py` / `neuro.py` / `TRAINING`:** stopped (`fb8f31d`); kept only for recorded historical claims (`docs/STATE.md` item 4). Nothing new goes in `train_win.py`.
 
 ## Repo layout
 
 ```
-hook/          injected dylib (state reader, key injector, window handling)
-docs/          STATE.md (verified facts) and EXPERIMENTS.md (what failed and why)
-legacy/        abandoned approaches, kept for the record (incl. a banned simulator)
-NOTES.md       chronological lab notebook
+PLAN_SELFPLAY.md     Active nid-league design and S-1..S4 stages
+DECISIONS.md         Stage gates, pathology alarms, locked S-1 numbers
+LIMITATIONS.md       Open and standing measurement limits
+code_pau/league/     Active nid-league modules (fsm, slots, reset, agent, league, metrics, roll, train; S-1 sampler/s1_*) + tests and testkit.py
+code_pau/tools/      Stage measurement and check tools (s0_measure.py, s1_measure.py, s1_reset_measure.py, s2_measure.py, s2_measure_probe.py, s3_baseline.py, identity.py, ...)
+code_pau/docs/       Pau's upstream docs mirror (do not move; PRs target origin/main)
+docs/                Active guides (README, STATE, PROTOCOL, PROVEN, ROOM_NAMES)
+docs/history/        Verbatim pre-league archives indexed in docs/history/INDEX.md
+state/mail/          critic.md & engineer.md coordination channels
 ```

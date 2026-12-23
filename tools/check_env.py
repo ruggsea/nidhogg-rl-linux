@@ -50,7 +50,7 @@ def main():
 
     # 3. prefs must be pinned to English + silent (the game is muted, never the Mac)
     live = os.path.expanduser("~/Library/Application Support/com.messhof.nidhogg/prefs.ini")
-    pinned = os.path.join(ROOT, "prefs_locked.ini")
+    pinned = os.path.join(ROOT, "bin", "prefs_locked.ini")
     if os.path.exists(live) and os.path.exists(pinned):
         # check the TEMPLATE: it is what launch() restores before every run. The live
         # file is whatever the game last wrote, which may be corrupted by our own keys.

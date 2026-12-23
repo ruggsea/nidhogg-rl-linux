@@ -1,0 +1,12 @@
+{
+ "digest": {
+  "rounds": 26,
+  "wins": 18,
+  "gate_passes": 2,
+  "gate_max_delta": 5600,
+  "entry_proven": true,
+  "score_verified": false,
+  "claims": 198
+ },
+ "ts": 1794314664.358041
+}

@@ -1,0 +1,22 @@
+R1d warm-up attempt inst=0 cap=900s out=/home/ruggsea/nf-p/pau86/results/runs/r1d_warmup_20261201T040302Z
+RELAUNCH stuck instance 0
+instance 0: display :88, wrapper 3795390
+instance 0: game pid None
+game_pid_after 3796932 wait_s 62
+  stage select during park (yellow=True orange=True); keep screen
+  live_match after Return +9.2s
+entered pid=3796932 how=already room=29
+role d     -> {'drawn yellow xc': 8.7, 'drawn yellow x0': 3, '155@0x1927c00': 0.0, '155@0x8596000': 0.0, '244@0x190e200': 45.0, '244@0xe1c8c00': 0.0}
+role Right -> {'drawn yellow xc': 13.7, 'drawn yellow x0': 14, '155@0x1927c00': 44.0, '155@0x8596000': 0.0, '244@0x190e200': 45.0, '244@0xe1c8c00': 0.0}
+we own ('Left', 'Right') attack=none proven for this player
+t= 173.3 room=29 yellow=169.5 orange=469.6 held=Right samples=38
+t= 187.2 room=29 yellow=168.4 orange=471.6 held=Right samples=568
+t= 200.3 room=29 yellow=168.6 orange=471.6 held=Right samples=1197
+t= 213.5 room=29 yellow=168.4 orange=471.6 held=Right samples=1804
+t= 226.7 room=29 yellow=168.4 orange=473.4 held=Right samples=2320
+t= 240.0 room=29 yellow=168.3 orange=473.3 held=Right samples=2969
+t= 254.1 room=29 yellow=168.4 orange=473.3 held=Right samples=3605
+t= 267.4 room=29 yellow=168.3 orange=473.3 held=Right samples=4220
+t= 280.8 room=29 yellow=168.4 orange=471.7 held=Right samples=4838
+t= 294.1 room=29 yellow=168.4 orange=472.3 held=Right samples=5455
+t= 307.3 room=29 yellow=168.4 orange=472.5 held=Right samples=6004

@@ -1,0 +1,21 @@
+{
+  "video": "out/nidhogg_pau_arc.mp4",
+  "VIDEO_DONE": "out/VIDEO_DONE",
+  "scenes": [
+    "hook",
+    "fail",
+    "fix",
+    "train",
+    "result",
+    "limits"
+  ],
+  "seconds_est": 49.49991,
+  "frames": 1482,
+  "covers": [
+    "failures",
+    "fixes",
+    "training",
+    "result"
+  ],
+  "pass": true
+}

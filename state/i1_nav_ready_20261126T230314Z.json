@@ -1,0 +1,17 @@
+{
+  "nav_ok": true,
+  "state": {
+    "ready": false,
+    "fv": true,
+    "wall": 159.5,
+    "central": true,
+    "yel": 40,
+    "ora": 166,
+    "match_state": "unknown",
+    "room": 4
+  },
+  "screenshot": "/home/ruggsea/nf-p/pau86/art/i1_nav_ready_20261126T230314Z.png",
+  "game_pid": 1623686,
+  "stamp": "20261126T230314Z",
+  "note": "CHANGE COLOR yellow/orange; BACK=Return; Critic 22:41"
+}

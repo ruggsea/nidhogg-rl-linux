@@ -1,0 +1,72 @@
+{
+  "nav_ok": true,
+  "state": {
+    "ready": true,
+    "fv": true,
+    "wall": 159.5,
+    "central": true,
+    "match_state": "ready",
+    "room": 4
+  },
+  "screenshot": "/home/ruggsea/nf-p/pau86/art/i1_nav_ready_20261126T210815Z.png",
+  "game_pid": 96041,
+  "trace_tail": [
+    {
+      "tag": "pre",
+      "room": 29,
+      "in_match": true,
+      "on_ready": false,
+      "fighters": false,
+      "wall": null,
+      "central": false,
+      "menu": false,
+      "match_state": "unknown"
+    },
+    {
+      "tag": "post_forfeit",
+      "room": 20,
+      "in_match": true,
+      "on_ready": false,
+      "fighters": false,
+      "wall": null,
+      "central": false,
+      "menu": false,
+      "match_state": "ready"
+    },
+    {
+      "tag": "post_forfeit2",
+      "room": 4,
+      "in_match": false,
+      "on_ready": true,
+      "fighters": true,
+      "wall": 159.5,
+      "central": true,
+      "menu": false,
+      "match_state": "ready"
+    },
+    {
+      "tag": "a0",
+      "room": 4,
+      "in_match": false,
+      "on_ready": true,
+      "fighters": true,
+      "wall": 159.5,
+      "central": true,
+      "menu": false,
+      "match_state": "ready"
+    },
+    {
+      "tag": "final",
+      "room": 4,
+      "in_match": false,
+      "on_ready": true,
+      "fighters": true,
+      "wall": 159.5,
+      "central": true,
+      "menu": false,
+      "match_state": "ready"
+    }
+  ],
+  "stamp": "20261126T210815Z",
+  "note": "READY-nav Critic 20:56; forfeit then enter_ready; NO TRAINING/Up"
+}

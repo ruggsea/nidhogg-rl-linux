@@ -1,0 +1,43 @@
+pid 3796932 room 29 cap 240.0
+ROOM None -> 29 at t=2.0
+t=   2.0 held=('d',) room=29 samples=86
+t=  10.0 held=('d',) room=29 samples=419
+ROOM 29 -> None at t=16.01
+ROOM None -> 29 at t=18.01
+t=  18.0 held=('d',) room=29 samples=747
+t=  26.0 held=('d',) room=29 samples=1083
+t=  34.0 held=('d',) room=29 samples=1409
+t=  42.0 held=('d',) room=29 samples=1724
+t=  50.0 held=('d',) room=29 samples=2055
+t=  58.0 held=('d',) room=29 samples=2380
+ROOM 29 -> None at t=62.03
+ROOM None -> 29 at t=64.03
+t=  66.0 held=('d',) room=29 samples=2623
+t=  74.0 held=('d',) room=29 samples=2962
+t=  82.0 held=('d',) room=29 samples=3198
+t=  90.0 held=('d',) room=29 samples=3529
+t=  98.0 held=('d',) room=29 samples=3851
+t= 106.0 held=('d',) room=29 samples=4154
+t= 114.1 held=('d',) room=29 samples=4424
+t= 122.1 held=('d',) room=29 samples=4719
+t= 130.1 held=('d',) room=29 samples=5061
+t= 138.1 held=('d',) room=29 samples=5321
+ROOM 29 -> None at t=142.06
+ROOM None -> 29 at t=144.06
+t= 146.1 held=('d',) room=29 samples=5664
+t= 154.1 held=('d',) room=29 samples=5930
+t= 162.1 held=('d',) room=29 samples=6205
+t= 170.1 held=('d',) room=29 samples=6562
+t= 178.1 held=('d',) room=29 samples=6872
+t= 186.1 held=('d',) room=29 samples=7191
+ROOM 29 -> None at t=194.07
+t= 194.1 held=('d',) room=None samples=7467
+ROOM None -> 29 at t=196.07
+ROOM 29 -> None at t=200.08
+ROOM None -> 29 at t=202.08
+t= 202.1 held=('d',) room=29 samples=7805
+t= 210.1 held=('d',) room=29 samples=8162
+t= 218.1 held=('d',) room=29 samples=8513
+t= 226.1 held=('d',) room=29 samples=8829
+t= 234.1 held=('d',) room=29 samples=9139
+distinct [29] transitions [] samples 9262

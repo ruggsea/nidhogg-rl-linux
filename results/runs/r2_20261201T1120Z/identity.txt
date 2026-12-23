@@ -1,0 +1,22 @@
+# R2 identity press-test, live game pid 1005245, display :88, 2026-12-01T12:35Z
+# tools/produced_win_probe.py --mode chase --ident  (press-test = tools/rig_gate.identity,
+# one `d` press per plausible fighter record, 1.6 s settle, cross-checked against the drawn yellow)
+  ident type155@0x1925c00 id=104901 y=192.0 key_d=+0.0 drawn_yellow=+16.9
+  ident type244@0x190d800 id=104898 y=192.0 key_d=+18.0 drawn_yellow=+18.2
+IDENT actor=0x190d800 id=104898 type=244 key_d=+18.0 drawn_yellow=+18.2 consistent=True
+IDENT actor=0x190d800 id=104898 opp=0x1925c00
+
+# First attempt, same probe, before the game was returned to a clean arena: both records static
+# on `d` AND on `a`, and the drawn yellow was not found at all — the fighter was pinned at the
+# arena's right wall (cannot move further +x) and the record disappeared mid-hold (a death).
+  ident type155@0x190d400 id=102796 key_d=+0.0 drawn_yellow=None
+  ident type244@0x190dc00 id=102793 key_d=+0.0 drawn_yellow=None
+  ident[a] type155@0x190d400 id=102796 dx=0.0
+  ident[a] type244@0x190dc00 id=102793 dx=0.0
+IDENT FAIL no record answered d or a
+
+# Key channel check in that same stale state (tools/produced_win_probe.py --mode keys):
+rec type244@0x190dc00 id=102793 x=997.0
+channel=xdotool dx_by_record={'0x190dc00': 0.0}
+channel=spy dx_by_record={'0x190dc00': 0.0}
+# -> not a channel problem: in the clean arena the same xdotool press moved type244 by +18.0 px.

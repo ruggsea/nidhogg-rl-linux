@@ -1,0 +1,38 @@
+# Second review: R1b corrected gate — gemini-4-hydrogen-xhigh
+
+- **Model:** `gemini-4-hydrogen-xhigh` (via `~/.local/bin/gemini-judge`, plan mode, read-only)
+- **When:** 2026-12-01T01:10Z
+- **Repository read:** `~/Projects/nidhogg-pau` at `6ff9d74`
+- **Files put in front of it, in one call:** `docs/PREREG-ROUND-TALLY.md` (frozen R1),
+  `docs/PREREG-ROUND-TALLY-R1b.md` (the change), `results/r1_attempts_20261201/all_rounds.txt`
+  (the five logged attempts, 10 rounds), `code_pau/scripts/tally.py`,
+  `code_pau/scripts/score_state.py`, `code_pau/tools/round_tally_probe.py`.
+- **Question (the only one):** does the change in `PREREG-ROUND-TALLY-R1b.md` loosen the criterion
+  of `PREREG-ROUND-TALLY.md`? PASS if it does not, FAIL if it does, citing file:line.
+
+## Answer, verbatim
+
+**FAIL** — `docs/PREREG-ROUND-TALLY-R1b.md` loosens the frozen criterion of `docs/PREREG-ROUND-TALLY.md`. It removes frozen admissibility checks, makes rounds easier to admit, weakens the `rMatchStats` winner-screen requirement, and makes key failures unnameable by turning them into inadmissible rounds.
+
+1. **Failure made unnameable and checks removed — `ready: true` dropped and `>= 1` winner bar baked into admissibility (`docs/PREREG-ROUND-TALLY-R1b.md:36, 45-46`)**
+   - **R1:** `code_pau/scripts/tally.py:12-13, 47-63` sets `ready = drawn == 2`, where `drawn` requires pixels matching the documented text colour (`code_pau/scripts/tally.py:27-29`) in **both** digit rects (`yellow` and `orange`). `docs/PREREG-ROUND-TALLY.md:17-18, 73-74` (enforced at `code_pau/tools/round_tally_probe.py:154-155`) makes a round inadmissible if `tally.py` does not report `ready: true` at **both** reads, and `docs/PREREG-ROUND-TALLY.md:106-108, 118` (implemented at `code_pau/tools/round_tally_probe.py:351-352`) records `DISPLAY-UNUSABLE` if five attempts fail `ready: true` on both reads — which happened in all 10 logged rounds (`results/r1_attempts_20261201/all_rounds.txt:3-29`). R1 defines a `0`, `+2`, negative, or losing-colour delta as `FAIL` (`docs/PREREG-ROUND-TALLY.md:95-96`) and a consistent `+1` in the losing colour as `Colour-mapping error` (`docs/PREREG-ROUND-TALLY.md:66-67, 97-100`).
+   - **R1b:** Item 2 (`docs/PREREG-ROUND-TALLY-R1b.md:45`) drops the drawn-rect/`ready: true` requirement at the start read (`"an empty rect there is the number 0 (both empty = 0-0)"`). Item 3 (`docs/PREREG-ROUND-TALLY-R1b.md:36, 46`) drops `ready: true` at the end read (requiring the loser's rect only `"if its tally is >=1"`) and instead requires `"the winner's rect must be drawn at the end read (at least 1 bar)"`.
+   - **Why this loosens the criterion:**
+     - **Check removed / easier to admit:** Removing `tally.py`'s `ready: true` (`drawn == 2`) gate at both reads admits `0-0` start reads with zero detected HUD pixels and bypasses R1's `DISPLAY-UNUSABLE` stop condition (`docs/PREREG-ROUND-TALLY.md:106-108`).
+     - **Failure made unnameable:** Admitting `0-0` at start (Item 2) while requiring `"at least 1 bar"` in the winner's rect for admissibility at end (Item 3) bakes the positive outcome into admissibility. From a `0-0` start, if the tally fails to move (`0 -> 0` for the winner), or if the colour mapping is swapped (`yellow` gets `1` bar, `orange` stays `0`), or if a previously `>= 1` winner drops to `0`, the winner's rect has `0` bars at end — so Item 3 (`docs/PREREG-ROUND-TALLY-R1b.md:46`) classifies those rounds as **inadmissible** (to be replaced per `docs/PREREG-ROUND-TALLY.md:88`) instead of `FAIL` or `Colour-mapping error` (`docs/PREREG-ROUND-TALLY.md:95-100`).
+
+2. **Check removed and round made easier to admit — `score_state.py` bar check changed to non-gating (`docs/PREREG-ROUND-TALLY-R1b.md:48`)**
+   - **R1:** `docs/PREREG-ROUND-TALLY.md:22-25, 80-82` (enforced at `code_pau/tools/round_tally_probe.py:45, 184-190`) makes agreement within `±1` (`BAR_TOL = 1`) between `code_pau/scripts/tally.py:47-64` and `code_pau/scripts/score_state.py:45-58` (`bars()`) an admissibility gate on every read. In `results/r1_attempts_20261201/all_rounds.txt:5, 8, 11, 14, 17, 20, 26, 29`, 8 of 10 rounds triggered this disagreement check (e.g., `tally.py` reading `orange: 4` while `score_state.bars()` read `6`, `7`, `8`, or `9`, or `0` vs `2`–`4`).
+   - **R1b:** Item 5 (`docs/PREREG-ROUND-TALLY-R1b.md:48`) changes `"tally vs bars within ±1, gating"` to `"bars recorded beside the tally, not gating"`.
+   - **Why this loosens the criterion:** It removes a frozen secondary-display admissibility check (`docs/PREREG-ROUND-TALLY.md:80-82`) with no replacement cross-check, admitting frames where `tally.py` (which reads narrow 24-px rects at `code_pau/scripts/tally.py:27`) and `score_state.py` (which reads wider blocks at `code_pau/scripts/score_state.py:31-32`) disagree.
+
+3. **Check removed / weakened — `20 rMatchStats` winner-screen transition relaxed (`docs/PREREG-ROUND-TALLY-R1b.md:44`)**
+   - **R1:** `docs/PREREG-ROUND-TALLY.md:57-63, 75-77` (enforced at `code_pau/tools/round_tally_probe.py:43, 164-177`) adjudicates round end **without the tally**, requiring `"exactly one room transition within 3 s after the last Return (arena 29 -> 20 rMatchStats)"` (`code_pau/tools/round_tally_probe.py:176-177`: `tr[-1][2] != MATCH_STATS`). Every round in `results/r1_attempts_20261201/all_rounds.txt:3-29` failed this check (`no room transition recorded` or `round end is room 4, not 20 rMatchStats` at `:17`).
+   - **R1b:** Although `docs/PREREG-ROUND-TALLY-R1b.md:33-34` lists `"exactly one room transition to 20 (rMatchStats) within 3 s of the forfeit keys"` as unchanged, Item 1 (`docs/PREREG-ROUND-TALLY-R1b.md:44`) redefines the winner screen as: `"wait up to 15 s after the forfeit for the winner screen (room 20, or the HUD drawn while the game is not in an arena)"`.
+   - **Why this loosens the criterion:** The disjunct `"or the HUD drawn while the game is not in an arena"` allows the end read to pass without reaching room `20` (`rMatchStats`) — e.g., on room `4` as occurred in `results/r1_attempts_20261201/all_rounds.txt:17` — and uses the HUD tally itself (`"the HUD drawn"`) to detect the winner screen instead of an independent room transition (`docs/PREREG-ROUND-TALLY.md:57-63`).
+
+4. **Check removed — same-room stability check dropped without replacement (`docs/PREREG-ROUND-TALLY-R1b.md:47`)**
+   - **R1:** `docs/PREREG-ROUND-TALLY.md:78-80` (enforced at `code_pau/tools/round_tally_probe.py:156-159, 180-181`) requires both `room in 26..77` at start and that `"the round is not played in the room it started in"` (`st.get("room") != row["room_at_forfeit"]`), plus valid arena/READY screen on both read pairs.
+   - **R1b:** Item 4 (`docs/PREREG-ROUND-TALLY-R1b.md:47`) moves the `26..77` check to `room_at_forfeit` because the start read is on READY (`room 4`), but removes the same-room check (`docs/PREREG-ROUND-TALLY.md:78-79`) without adding an entry-to-forfeit room-consistency check, and adds no explicit `room == 4` gate on the start read (note `code_pau/tools/round_tally_probe.py:132` gates `wait_ready` on `nidstate.on_ready_screen`, which at `code_pau/nidstate.py:823-824` checks pixel pads rather than `room == 4`, and `results/r1_attempts_20261201/all_rounds.txt:8, 23, 29` took `start` reads in `room: 20`).
+
+*(Note on Item 6, `docs/PREREG-ROUND-TALLY-R1b.md:49`: adding a pre-round drivability rig gate `>= 40 px` tightens entry, though allowing up to 3 launches where failed launches `"do not consume one of the 5"` leaves unspecified how relaunches interact with R1's non-deletion and inter-round continuity rules at `docs/PREREG-ROUND-TALLY.md:83, 85-89`.)*

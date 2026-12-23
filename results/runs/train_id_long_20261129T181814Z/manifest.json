@@ -1,0 +1,45 @@
+{
+ "run_id": "nid-train-id-long-20261129T181814Z",
+ "stamp": "20261129T181814Z",
+ "protocol": "docs/PROTOCOL.md §8",
+ "command": "cd ~/nf-p/code_pau && source ~/nf-p/pau86/env.sh && NID_SKIP_DOCTOR=1 ~/nf-p/venv/bin/python train_win.py --gens 6 --instances 1 --pop 8 --window 30 --reps 3",
+ "commit": "a6e11ef + acquisition/enter_bound routing (ae7e5c3)",
+ "code_md5": {"train_win.py": "a2a22df7abef325c4877cf7a0b320446", "run_detached.sh": "absent (started without the wrapper)"},
+ "seed": 5,
+ "host": "pippi",
+ "python": "3.12.3",
+ "environment": "~/nf-p/venv, DISPLAY=:88, farm ~/nf-p/pau86, cwd ~/nf-p/code_pau",
+ "detached": true,
+ "exit_code_logging": "NO - launched with plain nohup, so run_exit was not captured; stopped by the operator at 21:56Z by pid 3553701",
+ "config": {"gens": 6, "instances": 1, "pop": 8, "window": 30, "reps": 3},
+ "farm_run_dir": "/home/ruggsea/nf-p/code_pau/results/runs/20261129-181814-p3553701",
+ "acquired_through": "room_sequence_proof.enter_bound(relaunch=True) per episode (critic 15:32Z)",
+ "artifacts": {
+  "episodes_jsonl": "results/runs/train_id_long_20261129T181814Z/episodes.jsonl",
+  "meta": "results/runs/train_id_long_20261129T181814Z/meta.json",
+  "log": "results/runs/train_id_long_20261129T181814Z/run.log"
+ },
+ "md5": {"episodes.jsonl": "719fd4ad8936b8bf8514c34f723436f3"},
+ "result": {
+  "generations_started": 2,
+  "generations_completed": 1,
+  "episodes": 44,
+  "episodes_per_gen": {"g0": 25, "g1": 19},
+  "no_match": 27,
+  "live_id_outcome": 31,
+  "kills_total": 0,
+  "deaths_total": 0,
+  "orange_deaths_total": 0,
+  "yellow_deaths_total": 0,
+  "rounds_won": 0,
+  "rounds_lost": 0,
+  "generation": "gen 0 only reached a best; run stopped in gen 1"
+ },
+ "reward_question": "Does fitness track the orange-minus-yellow id term? NO - and not because the term is wrong: the id term is identically 0 (orange_deaths 0, yellow_deaths 0 across 44 episodes), so the reward reduced to the territory terms alone. Fitness values (-17, 7, 10.48, 16.9, 0.81) move with territory and never with a death.",
+ "why_no_result": "the episodes acquire a real arena, then the READY pre-check breaks them: train_state.py:1332 reads me_y<300 as READY while Linux arena ground is y~192, break_ready() runs 61 times in this run, _drivable_now() then FAILs and train_win.py:404-406 presses Escape twice + mgr.run_entry(), so the 30 s window is spent on whatever screen the fallback produced. LIMITATIONS 61, docs/PATCH_READY_GROUND.md.",
+ "limits": [
+  "stopped by the operator at 21:56Z (pid 3553701); no exit code captured (started without run_detached.sh)",
+  "gen 1 incomplete; 6 planned generations never ran",
+  "id term identically 0 across all 44 episodes, so no evidence about its sign can come from this run"
+ ]
+}

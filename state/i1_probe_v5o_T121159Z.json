@@ -1,0 +1,24 @@
+{
+  "ok": false,
+  "probe": "i1_fighter_identity_v5o",
+  "step_s": 0.08,
+  "park_x": 400.0,
+  "entry_family": "enter_match_v2",
+  "game_pid": 3251313,
+  "wall_gate": {
+    "ok": true,
+    "wall": 319.5,
+    "trace": [
+      {
+        "i": 0,
+        "fighters": true,
+        "wall": 319.5,
+        "central": true,
+        "on_ready": true,
+        "fw": 640.0
+      }
+    ]
+  },
+  "entry": null,
+  "fail": "enter_or_in_match_false"
+}

@@ -1,0 +1,27 @@
+# step 0 parse_names on pippi data.win, 20261129T024134Z
+# data.win md5:
+3bfd53d7be1ebfb88b0f8e28dab05e6d  /home/ruggsea/nf-p/game/data.win
+
+## CHECK (claim, expect rc 0)
+wrote tables to /tmp/names85
+PASS object 74 expected FleshCollisionMask got FleshCollisionMask
+PASS object 106 expected Match got Match
+PASS object 155 expected OrangePlayer got OrangePlayer
+PASS object 244 expected YellowPlayer got YellowPlayer
+PASS room 29 expected rCastleCenter got rCastleCenter
+PASS sprite 243 expected sManCollapse got sManCollapse
+PASS sprite 445 expected sManSwordAttackMed got sManSwordAttackMed
+RESULT OK
+CHECK_RC=0
+
+## PLANTED control (expect rc 1)
+PLANTED object 74 -> YellowPlayer
+FAIL object 74 expected YellowPlayer got FleshCollisionMask
+PASS object 106 expected Match got Match
+PASS object 155 expected OrangePlayer got OrangePlayer
+PASS object 244 expected YellowPlayer got YellowPlayer
+PASS room 29 expected rCastleCenter got rCastleCenter
+PASS sprite 243 expected sManCollapse got sManCollapse
+PASS sprite 445 expected sManSwordAttackMed got sManSwordAttackMed
+RESULT FAILED 1
+PLANT_RC=1
