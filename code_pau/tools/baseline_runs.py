@@ -24,8 +24,9 @@ STREAM = {
                        dict(r_forward=1., terminal={'win': 1., 'loss': -1., 'timeout': 0.})),
     'hold4': ('Forward reward, holds a move 4 steps', 4, dict(r_forward=1., hold=4, n_step=4)),
     'hold8': ('Forward reward, holds a move 8 steps', 5, dict(r_forward=1., hold=8, n_step=4)),
+    'selfplay-forward': ('Self-play, forward reward and kills', 6, dict(r_forward=1.)),
 }
-STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 192
+STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 272
 
 
 def settings(option, start, width=2):
@@ -36,7 +37,10 @@ def settings(option, start, width=2):
         first = STREAM_FIRST + width * (STREAM_STARTS * block + start)
         if block == 5:  # the sessions 38-61 of the finished 8-session runs
             first = 38 + width * start
-        if first + width > (62 if block == 5 else GAME_IDS):
+        elif block == 6:  # selfplay-forward: dedicated block of 80 games (192-271)
+            first = 192 + width * start
+        limit = 62 if block == 5 else (272 if block == 6 else 192)
+        if first + width > limit:
             raise ValueError('not enough games for this width and random start')
         return dict(dict(run_name=f'{name}, {width} sessions', option=option, seed=start, random_start=start,
                          instances=list(range(first, first + width)), games_per_run=width, r_kill=0.05, r_death=0.,

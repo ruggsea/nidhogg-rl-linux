@@ -223,10 +223,11 @@ class Stream(Paired):
     def _config(self, *args):
         cfg = super()._config(*args)
         cfg.pop('config_hash')
+        is_sp = cfg['option'] in ('selfplay', 'selfplay-forward')
         cfg.update(kind='stream_training', anchor_share=1 - COPY_SHARE, snapshot_every=COPY_EVERY,
-                   stream=dict(copy_every=COPY_EVERY if cfg['option'] == 'selfplay' else None,
+                   stream=dict(copy_every=COPY_EVERY if is_sp else None,
                                test_every=TEST_EVERY, test_per_opponent=TEST_PER_OPPONENT, commit_every=COMMIT_EVERY,
-                               min_hz=MIN_HZ, min_frames=MIN_FRAMES, both_sides=cfg['option'] == 'selfplay'),
+                               min_hz=MIN_HZ, min_frames=MIN_FRAMES, both_sides=is_sp),
                    updates='one per own transition after the match when replay ready')
         cfg['code_sha256']['../tools/stream_train.py'] = metrics.file_sha256(Path(__file__))
         cfg['initial_learner_sha256'] = agent.learner_hash(train.make_learner(cfg))  # n_step may differ per option
@@ -384,7 +385,7 @@ class Stream(Paired):
         n, folder = self.valid_n, Path(self.out) / 'checkpoints'
         if n % 100 == 0:
             self._update_alarms()
-        if self.cfg['option'] == 'selfplay' and n % COPY_EVERY == 0:
+        if self.cfg['option'] in ('selfplay', 'selfplay-forward') and n % COPY_EVERY == 0:
             path = str(folder / f'copy_m{n}.npz')
             self.learner.save(path)
             self.pool.add_member(league.Opponent(opp_id=f'copy_m{n}', kind='snapshot', path=path, is_anchor=False, created_match=n))
