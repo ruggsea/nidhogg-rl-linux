@@ -27,6 +27,9 @@ STREAM = {
     'selfplay-forward': ('Self-play, forward reward and kills', 6, dict(r_forward=1.)),
     'selfplay-recent-forward': ('Self-play (recent 5 copies 80/20), forward reward and kills', 6,
                                 dict(r_forward=1., recent_k=5, recent_share=0.80)),
+    'selfplay-recent-progress': ('Self-play (recent 5 copies 80/20), progress only', 6,
+                                 dict(r_forward=1., r_kill=0., terminal={'win': 1., 'loss': -1., 'timeout': 0.},
+                                      recent_k=5, recent_share=0.80)),
 }
 STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 272
 

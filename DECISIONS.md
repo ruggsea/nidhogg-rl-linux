@@ -1766,3 +1766,14 @@ Ruggero (2026-12-26, Ape-X follow-up, verbatim):
 - **Run D (LAST, only if C also fails):** Run A's pre-registered fallback from `cfe307c` (`r_forward` decays linearly `1.0 -> 0.0` over `1,000` matches, then `0.0`), on top of B's opponent sampling.
 - **Execution order:** `B -> C (if B fails) -> E -> D (last)`. If B succeeds, still run `E` after `B` as the next single change.
 - **Note:** Decay fallback `selfplay-forward-decay-w80-s0` was never started.
+
+## D-2026-12-26-selfplay-recent-run-b-verdict: Run B **FAIL**; proceed to Run C (`selfplay-recent-progress-w80-s0`)
+
+**Run B completed (`selfplay-recent-forward-w80-s0`, `base_f3f1d4c`, Freja games `192–271`):**
+- `5,000 / 5,000` valid matches, `dropped=94` (`1.85%`), `eval_rows=840` (`m5000: 20/20` each), `anchor_train=0` (strictly `0%` anchors in training), `W/L/T=26/8/4966`, `fps med=59.5 min=50.0`, `train_steps=6,727,626`.
+- **Last 5 tests (`m4000, m4250, m4500, m4750, m5000`, `n=20` each = `100` per anchor):**
+  - `scripted_anchor`: `m4000=0/0/20 (+1.05)`, `m4250=0/0/20 (+0.70)`, `m4500=0/1/19 (+0.40)`, `m4750=4/0/16 (+0.90)`, `m5000=0/0/20 (+0.60)` -> **`4/100` wins (`W/L/T=4/1/95`), avg `net_rooms = +0.730`**.
+  - `s2_anchor`: `m4000=0/0/20 (+0.30)`, `m4250=0/0/20 (+0.70)`, `m4500=0/0/20 (+0.50)`, `m4750=0/0/20 (+0.30)`, `m5000=0/0/20 (+0.25)` -> **`0/100` wins (`W/L/T=0/0/100`), avg `net_rooms = +0.410`**.
+- **Pre-registered success rule (`D-2026-12-26-selfplay-recent`):** scripted wins `>= 20/100` AND S2 avg `net_rooms >= 1.00`.
+- **Verdict: `FAIL`** (`4/100 < 20/100` AND `+0.410 < +1.00`; also below Run A's `10/100` `+0.760` scripted and `1/100` `+0.740` S2).
+- **Next per `D-2026-12-26-selfplay-recent`:** launch **Run C (`selfplay-recent-progress-w80-s0`)** — identical to Run B with reward changed to `'progress'` (`r_forward=1.0`, `r_kill=0.0`, `r_death=0.0`, `terminal={'win':+1,'loss':-1,'timeout':0}`). Same success rule.
