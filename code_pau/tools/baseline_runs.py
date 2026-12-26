@@ -24,8 +24,22 @@ STREAM = {
                        dict(r_forward=1., terminal={'win': 1., 'loss': -1., 'timeout': 0.})),
     'hold4': ('Forward reward, holds a move 4 steps', 4, dict(r_forward=1., hold=4, n_step=4)),
     'hold8': ('Forward reward, holds a move 8 steps', 5, dict(r_forward=1., hold=8, n_step=4)),
+    'selfplay-forward': ('Self-play, forward reward and kills', 6, dict(r_forward=1.)),
+    'selfplay-recent-forward': ('Self-play (recent 5 copies 80/20), forward reward and kills', 6,
+                                dict(r_forward=1., recent_k=5, recent_share=0.80)),
+    'selfplay-recent-progress': ('Self-play (recent 5 copies 80/20), progress only', 6,
+                                 dict(r_forward=1., r_kill=0., terminal={'win': 1., 'loss': -1., 'timeout': 0.},
+                                      recent_k=5, recent_share=0.80)),
+    'selfplay-recent-apex': ('Self-play (recent 5 copies 80/20), progress only, Ape-X eps', 6,
+                             dict(r_forward=1., r_kill=0., terminal={'win': 1., 'loss': -1., 'timeout': 0.},
+                                  recent_k=5, recent_share=0.80, apex_eps=True)),
 }
-STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 192
+STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 272
+
+
+def apex_eps(width):
+    """Fixed per-session exploration rates (Ape-X, Horgan et al. 2018): 0.4 ** (1 + 7 * i / (width - 1))."""
+    return [0.4 ** (1 + 7 * i / (width - 1)) for i in range(width)] if width > 1 else [0.4]
 
 
 def settings(option, start, width=2):
@@ -36,11 +50,17 @@ def settings(option, start, width=2):
         first = STREAM_FIRST + width * (STREAM_STARTS * block + start)
         if block == 5:  # the sessions 38-61 of the finished 8-session runs
             first = 38 + width * start
-        if first + width > (62 if block == 5 else GAME_IDS):
+        elif block == 6:  # selfplay-forward: dedicated block of 80 games (192-271)
+            first = 192 + width * start
+        limit = 62 if block == 5 else (272 if block == 6 else 192)
+        if first + width > limit:
             raise ValueError('not enough games for this width and random start')
-        return dict(dict(run_name=f'{name}, {width} sessions', option=option, seed=start, random_start=start,
-                         instances=list(range(first, first + width)), games_per_run=width, r_kill=0.05, r_death=0.,
-                         r_forward=0., hold=1, terminal={'win': 1., 'loss': -1., 'timeout': -1.}), **reward)
+        cfg = dict(dict(run_name=f'{name}, {width} sessions', option=option, seed=start, random_start=start,
+                          instances=list(range(first, first + width)), games_per_run=width, r_kill=0.05, r_death=0.,
+                          r_forward=0., hold=1, terminal={'win': 1., 'loss': -1., 'timeout': -1.}), **reward)
+        if cfg.pop('apex_eps', False):
+            cfg['session_eps'] = apex_eps(width)
+        return cfg
     if type(width) is not int or width < 2 or width % 2:
         raise ValueError('games per run must be an even number of at least 2')
     if option not in OPTIONS or type(start) is not int or start not in range(STARTS):

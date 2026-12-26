@@ -33,7 +33,7 @@ class LaunchTests(unittest.TestCase):
             self.assertEqual(out[k][:len(base[k])], base[k])
         groups = [set(g) for k in out for g in out[k] if g]
         self.assertEqual(len(set.union(*groups)), sum(map(len, groups)))
-        self.assertEqual(len(out['games']), 192)
+        self.assertEqual(len(out['games']), 272)
         self.assertEqual(len(out['games'][31]), launch.FREJA_EXTRA_GAME_CPUS)
         with self.assertRaises(RuntimeError): launch.freja_extend(out, range(384), [8], [])
         with self.assertRaises(RuntimeError): launch.freja_extend(base, range(120), range(8, 64), range(4, 32))
@@ -90,6 +90,7 @@ class LaunchTests(unittest.TestCase):
                 cfg['code_sha256']['../tools/combat.py'] = 'changed'
                 with self.assertRaisesRegex(RuntimeError, 'five-clip'):
                     launch.checked_config(cfg)
+        self.assertEqual((launch.STREAM_TARGETS['selfplay-forward'], launch.STREAM_TARGETS['selfplay-recent-forward'], launch.STREAM_TARGETS['selfplay-recent-progress'], launch.STREAM_TARGETS['selfplay-recent-apex']), (5000, 5000, 5000, 5000))
 
     def test_refuse_visible_gpu(self):
         with patch.dict(os.environ, CUDA_VISIBLE_DEVICES='0'):
