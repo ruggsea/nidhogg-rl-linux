@@ -30,8 +30,16 @@ STREAM = {
     'selfplay-recent-progress': ('Self-play (recent 5 copies 80/20), progress only', 6,
                                  dict(r_forward=1., r_kill=0., terminal={'win': 1., 'loss': -1., 'timeout': 0.},
                                       recent_k=5, recent_share=0.80)),
+    'selfplay-recent-apex': ('Self-play (recent 5 copies 80/20), progress only, Ape-X eps', 6,
+                             dict(r_forward=1., r_kill=0., terminal={'win': 1., 'loss': -1., 'timeout': 0.},
+                                  recent_k=5, recent_share=0.80, apex_eps=True)),
 }
 STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 272
+
+
+def apex_eps(width):
+    """Fixed per-session exploration rates (Ape-X, Horgan et al. 2018): 0.4 ** (1 + 7 * i / (width - 1))."""
+    return [0.4 ** (1 + 7 * i / (width - 1)) for i in range(width)] if width > 1 else [0.4]
 
 
 def settings(option, start, width=2):
@@ -47,9 +55,12 @@ def settings(option, start, width=2):
         limit = 62 if block == 5 else (272 if block == 6 else 192)
         if first + width > limit:
             raise ValueError('not enough games for this width and random start')
-        return dict(dict(run_name=f'{name}, {width} sessions', option=option, seed=start, random_start=start,
-                         instances=list(range(first, first + width)), games_per_run=width, r_kill=0.05, r_death=0.,
-                         r_forward=0., hold=1, terminal={'win': 1., 'loss': -1., 'timeout': -1.}), **reward)
+        cfg = dict(dict(run_name=f'{name}, {width} sessions', option=option, seed=start, random_start=start,
+                          instances=list(range(first, first + width)), games_per_run=width, r_kill=0.05, r_death=0.,
+                          r_forward=0., hold=1, terminal={'win': 1., 'loss': -1., 'timeout': -1.}), **reward)
+        if cfg.pop('apex_eps', False):
+            cfg['session_eps'] = apex_eps(width)
+        return cfg
     if type(width) is not int or width < 2 or width % 2:
         raise ValueError('games per run must be an even number of at least 2')
     if option not in OPTIONS or type(start) is not int or start not in range(STARTS):

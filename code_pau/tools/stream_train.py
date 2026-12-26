@@ -23,7 +23,7 @@ from tools.paired_eval import _seed_for, actor_config, check_positions
 from tools.paired_train import Paired, require, validate
 
 COPY_EVERY, COPY_SHARE = 100, 0.5
-SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress')
+SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-apex')
 TEST_EVERY, TEST_PER_OPPONENT = 250, 20
 COMMIT_EVERY = 5
 MIN_HZ = 13.5
@@ -284,8 +284,13 @@ class Stream(Paired):
             learner = copy.deepcopy(self.learner)
             opp = (sample_recent(self.pool, self.rng, self.cfg['recent_k'], self.cfg['recent_share'])
                    if self.cfg.get('recent_k') else self.pool.sample_opponent(rng=self.rng))
-            job.update(opp=opp, eps=metrics.epsilon_for(self.valid_n),
-                       rng_seed=self.rng.getrandbits(63))
+            eps_list = self.cfg.get('session_eps')
+            if eps_list is not None:
+                require(len(eps_list) == len(self.cfg['instances']), 'session_eps length mismatch')
+                eps = eps_list[self.cfg['instances'].index(iid)]
+            else:
+                eps = metrics.epsilon_for(self.valid_n)
+            job.update(opp=opp, eps=eps, rng_seed=self.rng.getrandbits(63))
         else:
             return
         self.state['next_episode'] += 1

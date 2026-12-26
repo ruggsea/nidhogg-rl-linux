@@ -90,7 +90,7 @@ class LaunchTests(unittest.TestCase):
                 cfg['code_sha256']['../tools/combat.py'] = 'changed'
                 with self.assertRaisesRegex(RuntimeError, 'five-clip'):
                     launch.checked_config(cfg)
-        self.assertEqual((launch.STREAM_TARGETS['selfplay-forward'], launch.STREAM_TARGETS['selfplay-recent-forward'], launch.STREAM_TARGETS['selfplay-recent-progress']), (5000, 5000, 5000))
+        self.assertEqual((launch.STREAM_TARGETS['selfplay-forward'], launch.STREAM_TARGETS['selfplay-recent-forward'], launch.STREAM_TARGETS['selfplay-recent-progress'], launch.STREAM_TARGETS['selfplay-recent-apex']), (5000, 5000, 5000, 5000))
 
     def test_refuse_visible_gpu(self):
         with patch.dict(os.environ, CUDA_VISIBLE_DEVICES='0'):
