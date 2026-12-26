@@ -25,6 +25,8 @@ STREAM = {
     'hold4': ('Forward reward, holds a move 4 steps', 4, dict(r_forward=1., hold=4, n_step=4)),
     'hold8': ('Forward reward, holds a move 8 steps', 5, dict(r_forward=1., hold=8, n_step=4)),
     'selfplay-forward': ('Self-play, forward reward and kills', 6, dict(r_forward=1.)),
+    'selfplay-recent-forward': ('Self-play (recent 5 copies 80/20), forward reward and kills', 6,
+                                dict(r_forward=1., recent_k=5, recent_share=0.80)),
 }
 STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 272
 

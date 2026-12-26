@@ -23,6 +23,7 @@ from tools.paired_eval import _seed_for, actor_config, check_positions
 from tools.paired_train import Paired, require, validate
 
 COPY_EVERY, COPY_SHARE = 100, 0.5
+SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward')
 TEST_EVERY, TEST_PER_OPPONENT = 250, 20
 COMMIT_EVERY = 5
 MIN_HZ = 13.5
@@ -96,6 +97,16 @@ class FastReplay(agent.ReplayBuffer):
         return (self._stacks(idx)[0].astype(np.float32), self.action[idx], total.astype(np.float32),
                 self._stacks(last)[1].astype(np.float32), ended.astype(np.float32),
                 np.where(ended, 0., factor).astype(np.float32))
+
+
+def sample_recent(pool, rng, recent_k=5, recent_share=0.80):
+    """Draw from non-anchor copies only: recent_share from the newest recent_k, rest from older copies."""
+    copies = pool.active_non_anchors()
+    require(bool(copies), 'recent sampling requires at least one saved copy')
+    newest, older = copies[-recent_k:], copies[:-recent_k]
+    if not older or rng.random() < recent_share:
+        return newest[rng.randrange(len(newest))]
+    return older[rng.randrange(len(older))]
 
 
 def forward(trs, r_forward):
@@ -217,13 +228,18 @@ class Stream(Paired):
         self.pending = []
         self._publish_pending()
         if not self.valid_n:
-            self.learner.save(str(Path(self.out) / 'checkpoints' / 'test_m0.npz'))
+            init_path = str(Path(self.out) / 'checkpoints' / 'test_m0.npz')
+            self.learner.save(init_path)
+            if self.cfg.get('recent_k'):
+                copy0 = str(Path(self.out) / 'checkpoints' / 'copy_m0.npz')
+                self.learner.save(copy0)
+                self.pool.add_member(league.Opponent(opp_id='copy_m0', kind='snapshot', path=copy0, is_anchor=False, created_match=0))
         self._queue_tests()
 
     def _config(self, *args):
         cfg = super()._config(*args)
         cfg.pop('config_hash')
-        is_sp = cfg['option'] in ('selfplay', 'selfplay-forward')
+        is_sp = cfg['option'] in SELFPLAY_OPTS
         cfg.update(kind='stream_training', anchor_share=1 - COPY_SHARE, snapshot_every=COPY_EVERY,
                    stream=dict(copy_every=COPY_EVERY if is_sp else None,
                                test_every=TEST_EVERY, test_per_opponent=TEST_PER_OPPONENT, commit_every=COMMIT_EVERY,
@@ -266,7 +282,9 @@ class Stream(Paired):
         elif self.valid_n + training < self.cfg['matches_target']:
             # The executor pickles its arguments later, while this process keeps learning: hand over a copy.
             learner = copy.deepcopy(self.learner)
-            job.update(opp=self.pool.sample_opponent(rng=self.rng), eps=metrics.epsilon_for(self.valid_n),
+            opp = (sample_recent(self.pool, self.rng, self.cfg['recent_k'], self.cfg['recent_share'])
+                   if self.cfg.get('recent_k') else self.pool.sample_opponent(rng=self.rng))
+            job.update(opp=opp, eps=metrics.epsilon_for(self.valid_n),
                        rng_seed=self.rng.getrandbits(63))
         else:
             return
@@ -385,7 +403,7 @@ class Stream(Paired):
         n, folder = self.valid_n, Path(self.out) / 'checkpoints'
         if n % 100 == 0:
             self._update_alarms()
-        if self.cfg['option'] in ('selfplay', 'selfplay-forward') and n % COPY_EVERY == 0:
+        if self.cfg['option'] in SELFPLAY_OPTS and n % COPY_EVERY == 0:
             path = str(folder / f'copy_m{n}.npz')
             self.learner.save(path)
             self.pool.add_member(league.Opponent(opp_id=f'copy_m{n}', kind='snapshot', path=path, is_anchor=False, created_match=n))

@@ -357,7 +357,7 @@ class NumbersTests(unittest.TestCase):
         self.assertEqual(len(set(ids)), 126)
         self.assertTrue(min(ids) == 64 and max(ids) < 192)
         self.assertEqual(baseline_runs.folder('selfplay', 1, 21), 'selfplay-w21-s1')
-        ids = [i for o in baseline_runs.STREAM if o not in ('selfplay', 'selfplay-forward') for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
+        ids = [i for o in baseline_runs.STREAM if o not in ('selfplay', 'selfplay-forward', 'selfplay-recent-forward') for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
         self.assertEqual(sorted(ids), [*range(38, 62), *range(64, 184)])
         sp_fwd = baseline_runs.settings('selfplay-forward', 0, 80)
         self.assertEqual(sp_fwd['instances'], list(range(192, 272)))
@@ -365,6 +365,31 @@ class NumbersTests(unittest.TestCase):
         self.assertEqual(baseline_runs.folder('selfplay-forward', 0, 80), 'selfplay-forward-w80-s0')
         with self.assertRaises(ValueError):
             baseline_runs.settings('selfplay-forward', 1, 80)
+        sp_rec = baseline_runs.settings('selfplay-recent-forward', 0, 80)
+        self.assertEqual((sp_rec['instances'], sp_rec['r_forward'], sp_rec['r_kill'], sp_rec['recent_k'], sp_rec['recent_share']),
+                         (list(range(192, 272)), 1., 0.05, 5, 0.80))
+        self.assertEqual(baseline_runs.folder('selfplay-recent-forward', 0, 80), 'selfplay-recent-forward-w80-s0')
+
+    def test_sample_recent_80_20_and_no_anchors(self):
+        import random
+        pool = league.LeaguePool()
+        pool.register_s2_anchor(path='s2.npz', created_match=0)
+        for m in range(0, 1001, 100):  # 11 copies: 0..1000
+            pool.add_member(league.Opponent(opp_id=f'copy_m{m}', kind='snapshot', path=f'{m}.npz', is_anchor=False, created_match=m))
+        rng = random.Random(42)
+        draws = [stream.sample_recent(pool, rng, 5, 0.80) for _ in range(10000)]
+        self.assertTrue(all(not d.is_anchor for d in draws))
+        newest = {f'copy_m{m}' for m in range(600, 1001, 100)}
+        older = {f'copy_m{m}' for m in range(0, 501, 100)}
+        frac_new = sum(d.opp_id in newest for d in draws) / len(draws)
+        self.assertGreater(frac_new, 0.78)
+        self.assertLess(frac_new, 0.82)
+        self.assertEqual({d.opp_id for d in draws if d.opp_id in older}, older)
+        # With <=5 copies, draws only from copies, never anchors
+        small = league.LeaguePool()
+        small.register_s2_anchor(path='s2.npz', created_match=0)
+        small.add_member(league.Opponent(opp_id='copy_m0', kind='snapshot', path='0.npz', is_anchor=False, created_match=0))
+        self.assertEqual({stream.sample_recent(small, rng, 5, 0.80).opp_id for _ in range(50)}, {'copy_m0'})
 
     def test_forward_reward_pays_net_progress(self):
         def tr(room, pos, gone=False, y=.4):
@@ -379,7 +404,7 @@ class NumbersTests(unittest.TestCase):
     def test_reward_options(self):
         get = lambda o: baseline_runs.settings(o, 0, 8)
         self.assertEqual([(get(o)['r_forward'], get(o)['r_kill'], get(o)['terminal']['timeout']) for o in baseline_runs.STREAM],
-                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.)])
+                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.)])
         self.assertEqual([(get(o)['hold'], get(o).get('n_step')) for o in ('forward', 'hold4', 'hold8')], [(1, None), (4, 4), (8, 4)])
 
     def test_each_session_has_two_whole_cores(self):

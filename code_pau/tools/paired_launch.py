@@ -308,7 +308,9 @@ def checked_config(cfg):
                                                           '7b32c969ea53349000cef9d96d522bd09c3073832461fa8eeda4107dc83e77b4',
                                                           'd63674620271b1fc6ee2c643746106630f3676d76e2e3a1ca64280c771eede43',
                                                           '6ac74eba09fa4d3a1397e484af18ebd436cddc7670d2925b147fc737c14234af',
-                                                          '16a5a7f8c185566b828f38329b88e28f5909e7937d8d9cc1ba3fefccd9336000'):
+                                                          '16a5a7f8c185566b828f38329b88e28f5909e7937d8d9cc1ba3fefccd9336000',
+                                                          '46a719cc8557ec39e96e64114db79ea6d80e78d8fd52e7f43096bb96e68cfac4',
+                                                          'a72628e3c510e9cb6ff164bc2ee72cbd7d46879946d129bdaaa5886f58b90228'):
         raise RuntimeError('training sources differ from the five-clip check')
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')
@@ -317,7 +319,7 @@ def checked_config(cfg):
 
 
 STREAM_MATCHES = 3000  # about 5 hours at 21 sessions if the learner keeps up
-STREAM_TARGETS = {'selfplay-forward': 5000}
+STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000}
 
 
 def train(option, start, commit, width=2):
