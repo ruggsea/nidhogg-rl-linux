@@ -9,11 +9,12 @@ def pct(num, den):
     return f'{100*num/den:.1f}%' if den else '&mdash;'
 
 
-def select(rows, selected, route):
+def select(rows, selected, route, hosted=False):
     chosen = next((r.name for r in rows if str(r.version) == selected), 'All')
     groups = ''
     for baseline, name in [(True, 'Baseline'), (False, EARLIER)]:
-        links = ''.join(f'<a href="{route}?run={r.version}">{r.name}</a>' for r in rows if bool(r.baseline) == baseline)
+        prefix = '/runs/' if hosted else route + '?run='
+        links = ''.join(f'<a href="{prefix}{r.version}">{r.name}</a>' for r in rows if bool(r.baseline) == baseline)
         if baseline:
             groups += '<b>Baseline</b>' + links
         else:
@@ -104,17 +105,20 @@ def history(rows, active, selected):
       <p class="source">Match records · {max((r.date for r in rows), default='No results')} UTC</p></section>'''
 
 
-def player(rows, active, enabled, hosted, control=''):
+def player(rows, active, enabled, hosted, control='', keep_rows=False):
     controls = ''
-    if enabled and not hosted:
+    if not hosted:
         for r in rows:
-            if not r.running:
+            running = enabled and r.running
+            if not r.games or not (running or keep_rows):
                 continue
+            disabled = '' if running else ' disabled'
+            status = '' if running else '<small>not running</small>'
             first, second = r.games
             controls += f'''<div class="camera" data-name="{r.name}" data-clip-run="{r.version}">
-              <span>{r.name}</span><select aria-label="Game for {r.name}"><option value="{first}">Game {first}</option>
+              <span>{r.name}{status}</span><select{disabled} aria-label="Game for {r.name}"><option value="{first}">Game {first}</option>
               <option value="{second}">Game {second}</option></select>
-              <button class="watch" aria-label="Watch live: {r.name}">Watch live</button></div>'''
+              <button class="watch"{disabled} aria-label="Watch live: {r.name}">Watch live</button></div>'''
     live = '' if hosted else '<img id="live" alt="Live game" hidden width="320" height="200">'
     video_ext, image_ext = ('.mp4', '.png') if hosted else ('', '')
     media, groups = '', ''
@@ -135,11 +139,12 @@ def player(rows, active, enabled, hosted, control=''):
               <img alt="" loading="lazy" src="/poster/{key}{image_ext}" width="320" height="200">
               <span>Match {match}</span><small>{prefix}{result}</small></button>'''
         groups += f'<h3>{r.name}</h3><div class="playlist">{buttons}</div>'
+    availability = '<p class="hint">Live viewing is available on artemis.</p>' if hosted else ''
     return f'''<section class="player"><div class="livebox">
-      <h2 id="mode">{'Live &amp; recorded' if controls else 'Recordings'}</h2>
+      <h2 id="mode">{'Live &amp; recorded' if controls or (keep_rows and not hosted) else 'Recordings'}</h2>
       <div id="saved">{media or '<p>No recordings for this selection yet.</p>'}</div>{live}
-      <p id="notice" role="status" hidden></p><div class="cameras">{controls}</div></div>{control}
-      <div class="groups">{groups}</div></section>'''
+      <p id="notice" role="status" hidden></p><div class="cameras">{controls}</div>{availability}</div>{control}
+      <div class="groups" role="region" aria-label="Recorded matches" tabindex="0">{groups}</div></section>'''
 
 
 def training_status(rows):
@@ -155,7 +160,8 @@ def training_status(rows):
     message = f'{running} run{"s" if running != 1 else ""} training'
     if stalled:
         message += f' · {stalled} stalled'
-    return f'{message} · last match {age} s ago'
+    elapsed = f'{age//3600} h' if age >= 3600 else (f'{age//60} min' if age >= 60 else f'{age} s')
+    return f'{message} · last match {elapsed} ago'
 
 
 def guide(rows, strip=True):
@@ -181,7 +187,8 @@ def guide(rows, strip=True):
 def shell(body, status, b=False):
     extra = '<link rel="stylesheet" href="/b.css">' if b else ''
     title = 'Current runs' if b else 'Self-play'
-    return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
+    theme = 'version-b' if b else 'version-a'
+    return f'''<!doctype html><html lang="en" class="{theme}"><head><meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <title>Nidhogg &middot; Training results</title><link rel="icon" href="data:,">
       <link rel="stylesheet" href="/view.css">{extra}<script defer src="/view.js"></script></head>
@@ -203,8 +210,10 @@ def waiting(rows, b=False):
 def page(rows, active, enabled, hosted=False, selected='', catalog=None):
     if not selected and not any(r.baseline for r in (catalog or rows)):
         return waiting(catalog or rows)
-    control = select(catalog or rows, selected, '/')
+    control = select(catalog or rows, selected, '/', hosted)
     status = training_status(rows)
+    if hosted:
+        status = status.split(' · last match ')[0] + datetime.now(timezone.utc).strftime(' · checked %H:%M UTC')
     left = lead(catalog or rows, selected) + charts.plots(catalog or rows, selected) + history(catalog or rows, active, selected)
-    right = player(rows, active, enabled, hosted, control)
+    right = player(rows, active, enabled, hosted, control, keep_rows=True)
     return shell(f'<div class="results">{left}</div><div class="film">{right}{guide(rows)}</div>', status)

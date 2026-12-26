@@ -74,7 +74,10 @@ class View(unittest.TestCase):
         import view
         html = view.page(runs.read(self.root), None, False, hosted=True, selected='9')
         self.assertIn('Training stopped', html)
+        self.assertIn('href="/runs/9"', html)
         self.assertIn('What you are watching', html)
+        self.assertIn('Live viewing is available on artemis.', html)
+        self.assertNotIn('?run=', html)
         self.assertIn('/clip/9/1.mp4', html)
         for private in ('Watch live', 'id="live"', '/frame', '127.0.0.1', 'ssh'):
             self.assertNotIn(private, html)
@@ -131,6 +134,29 @@ class View(unittest.TestCase):
             self.assertEqual([marks.count('<i ') for _,marks in strips], [10,100,380,1000])
             self.assertEqual(page.count('class="match-line chosen"'),1)
             self.assertEqual(page.count('class="reward"'),0)
+
+    def test_a_keeps_the_four_stopped_games_below_the_player(self):
+        import view
+        from dataclasses import replace
+        from datetime import datetime, timedelta, timezone
+        row, = runs.read(self.root)
+        last = datetime.now(timezone.utc) - timedelta(seconds=37766)
+        rows = [replace(row, version=f'{opt}-s{start}', seed=start, games=(2*i,2*i+1), saved=last)
+                for i,(opt,start) in enumerate((o,s) for o in runs.OPTIONS for s in (0,1))]
+        html = view.page(rows, None, True)
+        self.assertIn('last match 10 h ago', html)
+        self.assertIn('Live &amp; recorded', html)
+        self.assertEqual(html.count('class="camera"'), 4)
+        self.assertEqual(html.count('class="watch" disabled'), 4)
+        self.assertEqual(html.count('not running'), 4)
+        self.assertLess(html.index('<video'), html.index('class="cameras"'))
+        self.assertLess(html.index('class="groups"'), html.index('What you are watching'))
+        rows[0] = replace(rows[0], saved=datetime.now(timezone.utc)-timedelta(seconds=125))
+        html = view.page(rows, None, True)
+        self.assertIn('last match 2 min ago', html)
+        self.assertEqual(html.count('class="watch" disabled'), 3)
+        self.assertEqual(html.count('class="camera"'), 4)
+        self.assertNotIn('Watch live', view.page(rows, None, False, hosted=True))
 
     def test_fixed_rolling_windows(self):
         import charts
