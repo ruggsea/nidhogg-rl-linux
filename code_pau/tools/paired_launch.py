@@ -300,12 +300,30 @@ def checked_config(cfg):
     # 7b32c9... = games 0-191 and all keys released before a match (baseline_runs.py, game_actor.py). d63674... = that plus stream_train.py,
     # which changes when matches are learned from and against whom, also learns from a copy's side of a match,
     # and can add a forward reward and hold a move for several steps (both after or around the match code, not in it).
-    # Observations, rewards of the game code, positions, combat and the learner are byte-identical in all five.
+    # Observations, rewards of the game code, positions, combat and the learner are byte-identical in all six.
+    # 6ac74e... / 16a5a7... = adds option selfplay-forward (games 192-271, GAME_IDS=272) and lets stream_train run copies + both_sides for it.
     if metrics.canonical_hash(cfg['code_sha256']) not in ('207a9efdb9e29de75e7e7eaa948897a1295ec569618dbfc7473930fd9f3506cb',
                                                           'b815d3d1cc2f9ebfe44abcc6e182875ea806e7e06e4f84f0b77f2d8b19d51f4d',
                                                           'da6afb4beb5be743217dc4f14a4b7690661e368c7620b047f40b6994cbd5f1a1',
                                                           '7b32c969ea53349000cef9d96d522bd09c3073832461fa8eeda4107dc83e77b4',
-                                                          'd63674620271b1fc6ee2c643746106630f3676d76e2e3a1ca64280c771eede43'):
+                                                          'd63674620271b1fc6ee2c643746106630f3676d76e2e3a1ca64280c771eede43',
+                                                          '6ac74eba09fa4d3a1397e484af18ebd436cddc7670d2925b147fc737c14234af',
+                                                          '16a5a7f8c185566b828f38329b88e28f5909e7937d8d9cc1ba3fefccd9336000',
+                                                          '46a719cc8557ec39e96e64114db79ea6d80e78d8fd52e7f43096bb96e68cfac4',
+                                                          'a72628e3c510e9cb6ff164bc2ee72cbd7d46879946d129bdaaa5886f58b90228',
+                                                          '8a382bfc5e55a43b2eaac89d25ed8c7d19b817ed05dbbed0db828abe787abd49',
+                                                          '4ed57afe04c235c6a375670157da2604dfe5869a53b28c26e7aaf92ed9db404a',
+                                                          '963030f277036d2b37319ec6466fe65ed47940da5b787d3ae1dcbd093e8e3a50',
+                                                          '7d2a01346e70fbfcb980ae3c550e32751d0197aedce03162e98bb756db17d37f',
+                                                          '973e79a8a42fad804c09794490f31cbfc687c56ec6517a24b1efe37cf687cb11',
+                                                          '467e9a20beadff5d33ed1a4e28c637cb5597523b9b25f73a6a9cf37057ec0591',
+                                                          'd23d1a9568920014a5e07a7360a3061e15e7e435526559834bc362db9e11a446',
+                                                          '1555aa6ae1dbce62f6119d512a887f2fddbbe7da581b28b8f7ffbc178067e508',
+                                                          '7fe1c0ebee49075b0da698edf4a9f6aca89047fe79612f55ab0f4b1baefb10d4',
+                                                          'd861651e35f97842ad6e982e459d369d37a878e2363e65b3fa1cd097a498365b',
+                                                          '5e30e4a9f5af16d0e39088dd961818ea938fa11fd301ea64b3e7fc52a3471a22',
+                                                          'b8068bc6b0ab19b66031ad781b709be8d95fd5b9f85d8926f9124db3e892b5a3',
+                                                          '9e4b600582d2c5443de917cb98b3fe9ba60d8a2b7b9853099a949e2c6d1a9f2d'):
         raise RuntimeError('training sources differ from the five-clip check')
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')
@@ -314,6 +332,7 @@ def checked_config(cfg):
 
 
 STREAM_MATCHES = 3000  # about 5 hours at 21 sessions if the learner keeps up
+STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000, 'selfplay-recent-progress': 5000, 'selfplay-recent-progress-anc25': 5000, 'selfplay-recent-progress-hold4': 5000, 'selfplay-recent-apex': 5000, 'selfplay-recent-decay': 3000}
 
 
 def train(option, start, commit, width=2):
@@ -343,7 +362,7 @@ def train(option, start, commit, width=2):
             workers[iid] = stack.enter_context(pool)
         stack.callback(cancel.set)  # Wake retrying actors before waiting for shutdown.
         runner = CheckedRun(str(out), option, start, workers, width=width, git_commit=commit,
-                            matches_target=STREAM_MATCHES if option in baseline_runs.STREAM else 1000)
+                            matches_target=STREAM_TARGETS.get(option, STREAM_MATCHES) if option in baseline_runs.STREAM else 1000)
         print('TRAIN', os.getpid(), out, runner.valid_n, runner.cfg['config_hash'], flush=True)
         result = runner.run()
         print('DONE', out, result['valid_training_matches'], flush=True)

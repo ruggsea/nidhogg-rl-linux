@@ -1681,3 +1681,204 @@ Use the separate Castle game on :96 with its own prefix, screenshots, CPU assign
 ### 04:07 UTC: Hold both death-cost runs pending review of repairs
 
 Start 0 repeated the 90-read failure in room 28 on the second attempt at match 97, after the crossing at step 1153 rather than step 680. Start 1 stopped at match 103 because room 32 lasted 25 seconds before the stats screen. Do not retry until the critic reviews the repairs. Keep 96 and 102 committed matches respectively. Do not credit either failed pair or interrupt the other two learners.
+
+## D-2026-12-25-selfplay-forward-prereg: One self-play run with forward reward and one pre-registered fallback
+
+Written at `2026-12-25T22:30Z` UTC, **before** the `selfplay-forward-w80-s0` learner starts on Freja (`30/80` game windows still booting; `NO_LEARNER_LOG_YET`).
+
+Ruggero (2026-12-25, verbatim):
+> "Replace point (4) of the Nidhogg plan (Ruggero: keep it elegant, it must read as a paper, no pile of ad-hoc tweaks). Write this in DECISIONS before the run starts, as the pre-registered method: (a) the reward is the winner of the written test, unchanged (forward + kills); the forward part pays the change in progress (room plus place), so walking back and forth earns nothing. (b) Self-play gives the rising difficulty; nothing else changes during the run. (c) ONE fallback, fixed now: if test rooms against the newest copy do not rise for 3 tests in a row (750 matches), the forward weight then falls linearly from 1 to 0 over the next 1,000 matches and stays 0, so the final agent is trained on winning alone. Continue from the saved model, same everything else. Dropped: raising the win reward and longer matches (they change the game and the comparison). Report each test with its counts; the dashboard marks the point where (c) starts, if it starts."
+
+### Pre-registered method (`selfplay-forward-w80-s0`, `base_b653be1`, target `5,000` matches)
+- **(a) Reward (unchanged from the reward-test winner):** `forward` (`r_forward=1.0`, `r_kill=0.05`, `r_death=0.0`, `win=+1`, `loss=-1`, `timeout=-1`, plus the base `0.15` room potential). The forward term pays the change in progress (room plus place in room), so walking back and forth earns nothing. Reward-test result (`docs/FREJA_RUNBOOK.md` rule): better than the old reward in `2/3`, `2/3`, `3/3` random starts at `500/750/1000` matches, `17/120` test wins at `1,000` (`6/40 + 9/40 + 2/40`).
+- **(b) Curriculum:** self-play gives the rising difficulty (frozen copy every `100` matches, half of matches against copies, both sides learned from). Nothing else changes during the run.
+- **(c) Single fallback (fixed before launch):** if test rooms **against the newest copy** do not rise for 3 tests in a row (`750` matches), the forward weight falls linearly from `1` to `0` over the next `1,000` matches and then stays at `0`, so the final agent is trained on winning alone (with kills/terminals unchanged). Continue from the saved model; keep everything else unchanged.
+- **Dropped:** raising the win reward and lengthening matches (`90 s` to `120 s`), because both change the game and break the comparison.
+- **Measurement note:** `stream_train.py` (`base_b653be1`) currently runs the automatic `TEST_EVERY=250` test matches against the two fixed anchors (`scripted_anchor` and `s2_anchor`), 20 matches each. Measuring test rooms against the newest saved copy (`copy_m<N>`) at each test point will require either a separate evaluation of saved `test_m<N>.npz` vs `copy_m<N>.npz` or a follow-up code change; both `scripted_anchor` and `s2_anchor` test curves and counts are already logged every 250 matches.
+- **Dashboard & reporting:** report every test point with its exact counts (wins, losses, timeouts, rooms gained). If fallback (c) triggers, mark the match where it starts on the dashboard (`freja:~/nf-p/dash-freja`, port `8794`, online copy `nidhogg.rmlazza.workers.dev`).
+- **Pre-launch verification:** `Linger=yes` on Freja; single-learner benchmark on 1 CPU (`replay=300k`, `bs=64`, `n_step=15`): `0.618 ms/step` (`1,618.4 steps/s`) vs `~789 steps/s` required for 80 sessions (`48.8%` of 1 CPU); PR #4 (`b653be1`, `74/74` tests OK on Freja Python 3.12).
+
+## D-2026-12-26-selfplay-forward-fallback-verdict: Pre-registered fallback **TRIGGERED** (linear `r_forward` decay `1.0 -> 0.0` over `m5000 -> m6000`, then `0.0`)
+
+Independently audited by `nid-critic` (`6fe8f875-29c0-4957-a743-668fdbf11303`) against `D-2026-12-25-selfplay-forward-prereg` (`cfe307c`).
+
+**Run completed (`selfplay-forward-w80-s0`, `base_b653be1`, Freja games `192–271`):**
+- `5,000 / 5,000` valid matches (`2026-12-25T22:39:20Z` to `2026-12-26T01:06:00Z`), `train_steps=6,628,343`, `2,153 mph`, `1,326.1 steps/m`, `fps med=59.50`, `dropped=498` (`8.02%`).
+- Saved model: `checkpoints/s001001.npz` (equals `test_m5000.npz` and `copy_m5000.npz`, sha256 `efe993e071e1d2d2bd9de8eb35a8a6c46babe39dacad3abf2b51b53ce9cbe579`).
+- Opponent pool: `pool_s001001.json` (`52` members: `scripted_anchor`, `s2_anchor`, `copy_m100..copy_m5000`, sha256 `90a585631fdebf6dc63dd9a6d9c54432709444f2409cb4aa0b5b452dca97c604`).
+
+**Newest-copy deterministic evaluation (`copy_eval_matches.jsonl`, `eps=0.0`, `10` slot-1 + `10` slot-2 per point, `0` errors, `0` slow matches, `min_med_fps >= 52.5`):**
+
+| Test | Copy | Lag | W/L/T | Sum | Mean | SD | SE | `z` vs 0 | HWM (peak `m`) | Pairwise vs prev |
+|---|---|---:|---|---:|---:|---:|---:|---:|---|---|
+| `m3250` | `copy_m3200` | 50 | 0/0/20 | -2 | -0.100 | 1.119 | 0.250 | -0.40 | NEW HIGH (`-0.100`) | start |
+| `m3500` | `copy_m3400` | 100 | 0/0/20 | -1 | -0.050 | 0.224 | 0.050 | -1.00 | NEW HIGH (`-0.050`) | ROSE (`+0.050`) |
+| `m3750` | `copy_m3700` | 50 | 1/0/19 | +14 | +0.700 | 1.129 | 0.252 | +2.78 | **NEW HIGH (`+0.700`, `m3750`)** | ROSE (`+0.750`) |
+| `m4000` | `copy_m3900` | 100 | 0/0/20 | -4 | -0.200 | 1.196 | 0.267 | -0.75 | streak=1 (`-0.900`, `z=-2.45`) | drop (`-0.900`) |
+| `m4250` | `copy_m4200` | 50 | 0/1/19 | +1 | +0.050 | 0.887 | 0.198 | +0.25 | streak=2 (`-0.650`, `z=-2.02`) | ROSE (`+0.250`) |
+| `m4500` | `copy_m4400` | 100 | 0/0/20 | +5 | +0.250 | 1.020 | 0.228 | +1.10 | **streak=3 (`-0.450`, `z=-1.32`) ← TRIGGER** | ROSE (`+0.200`) |
+| `m4750` | `copy_m4700` | 50 | 0/0/20 | +8 | +0.400 | 0.681 | 0.152 | +2.63 | streak=4 (`-0.300`, `z=-1.02`) | ROSE (`+0.150`) |
+| `m5000` | `copy_m4900` | 100 | 0/1/19 | -11 | -0.550 | 1.191 | 0.266 | -2.07 | streak=5 (`-1.250`, `z=-3.41`) | drop (`-0.950`) |
+
+- Overall (`n=160`): sum=`+10`, mean=`+0.0625` (SE=`0.0776`, `z=+0.80`), W/L/T=`1/2/157` (`98.1%` timeouts), OLS slope=`-0.0952` rooms/1000m (SE=`0.1375`, `z=-0.69`).
+- Lag-50 subset (`n=80`): mean=`+0.2625` (SE=`0.1086`). Lag-100 subset (`n=80`): mean=`-0.1375` (SE=`0.1110`). Lag-50 minus lag-100 = `+0.4000` (SE=`0.1553`, `z=+2.58`), opposite to a naive "newer copy is harder" artifact.
+
+**Corroborating anchor tests (`eval_matches.jsonl`, `n=20` each, `W/L/T` / avg `net_rooms`):**
+- `s2_anchor`: peak `+1.250` at `m1750` (`0/0/20`); `m3750` `0/0/20` `+1.100`, `m4000` `0/0/20` `+0.000`, `m4250` `1/0/19` `+1.100`, `m4500` `0/0/20` `+1.050`, `m4750` `0/0/20` `+0.900`, `m5000` `0/0/20` `+0.650` (`13` consecutive tests below `m1750`).
+- `scripted_anchor`: peak `+1.800` at `m3750` (`9/0/11`); `m4000` `0/1/19` `+0.450`, `m4250` `2/3/15` `+0.050`, `m4500` `5/0/15` `+1.650`, `m4750` `0/0/20` `+0.700`, `m5000` `3/0/17` `+0.950` (`5` consecutive tests below `m3750`).
+
+**Verdict: `FALLBACK: TRIGGERED`.**
+- Under running high-water mark (standard patience/plateau semantics), peak `m3750` (`+0.700`) is unexceeded for `5` consecutive tests (`1,250` matches), hitting the `3`-test (`750`-match) threshold at `m4500`.
+- Under strict consecutive pairwise (`r[t] <= r[t-1]`), `NO` (`m4000 -> m4250 -> m4500 -> m4750` rose monotonically before dropping at `m5000`). Both readings are disclosed here.
+- **SUPERSEDED BEFORE LAUNCH** by `D-2026-12-26-selfplay-recent` (decay continuation was not started). Original planned continuation: start from saved `s001001.npz` (`efe993e0...`) and saved pool `pool_s001001.json` (`90a58563...`, `52` members), `80` sessions (games `192–271`), `epsilon` locked at `0.05` (`match_offset=5000`), `r_forward` falls linearly `1.0 -> 0.0` from match `5,000` to `6,000`, then stays `0.0` through match `8,000` (`3,000` new matches: `1,000` decay + `2,000` win-only tail). Unchanged: `r_kill=0.05`, `r_death=0.0`, `terminal={'win':+1,'loss':-1,'timeout':-1}`, `gamma=0.999`, `pbrs='cont_trunc'` (base `0.15` room potential), `hold=1`, `TEST_EVERY=250`.
+
+**Caveats:**
+1. **Delayed activation (`m5000`, not `m4500`):** `selfplay-forward-w80-s0` had already completed `5,000` matches before `copy_eval_matches.jsonl` was run offline, so decay begins at `m5000 -> m6000` rather than retroactively at `m4500`.
+2. **Pre-reg ambiguity:** `D-2026-12-25-selfplay-forward-prereg` did not explicitly name HWM vs strict pairwise; both readings are recorded above.
+3. **Low resolution (`n=20`):** per-point SE is `0.152–0.268` rooms (`m4500` vs `m3750` `z=-1.32`, `m4750` vs `m3750` `z=-1.02`, `m5000` vs `m3750` `z=-3.41`); only `m3250..m5000` were evaluated offline.
+4. **Passive stalemate & timeout saturation:** `m3500` had `sd=0.224` (`avg_kills=0.20, avg_deaths=0.55`); `157/160` (`98.1%`) matches timed out.
+5. **Alternating `50`/`100` match lag:** `TEST_EVERY=250` and copy-save=`100` alternate lag every test (`lag-50` mean `+0.2625` vs `lag-100` mean `-0.1375`).
+6. **Replay buffer & base potential:** continuation starts with a fresh replay buffer (fills to 300k in ~225 matches / ~6 min so stale `r_forward=1.0` transitions do not persist across the decay) while keeping `s001001.npz` Adam moments and `train_steps=6,628,343`. Base `0.15` `cont_trunc` PBRS potential stays unchanged (matching `selfplay`), while `r_forward` decays `1.0 -> 0.0`.
+
+
+## D-2026-12-26-selfplay-recent: Opponent sampling (80% newest 5 copies / 20% older), Run B -> C/E -> D order
+
+Ruggero (2026-12-26, verbatim):
+> "From Ruggero (2026-12-26), NIDHOGG NEW ORDER, replaces my last message. Pre-register it in nidhogg DECISIONS (D-2026-12-26-selfplay-recent) BEFORE starting; nid-critic verifies the record and each job before start.
+> Run A = selfplay-forward-w80-s0 (done). Its last 5 tests (4000-5000): scripted wins 10/100, rooms 0.76; S2 wins 1/100, rooms 0.74.
+> Run B (start now; if the decay fallback already started, stop it, ours, by PID): identical to A (forward+kills reward, 80 sessions, 1 start, 5,000 matches, same tests every 250 vs scripted and S2) with ONE change, opponent sampling in training: save a copy every 100 matches; 80% of matches vs a copy drawn at random from the 5 newest copies, 20% vs a random older copy; scripted and S2 are used only in tests. Name selfplay-recent-forward-w80-s0.
+> Success rule for B (written before it runs): over its last 5 tests, scripted wins >= 20/100 AND S2 rooms >= 1.00.
+> Run C if B fails: identical to B, reward = progress only (the 'progress' option of the reward test). Same success rule.
+> Run D if C also fails: the A fallback as pre-registered in cfe307c (forward weight decays to 0 over 1,000 matches), on top of B's opponent sampling.
+> Dashboard shows each run first while it runs. Report verdicts with numbers in status.md."
+
+Ruggero (2026-12-26, Ape-X follow-up, verbatim):
+> "From Ruggero: QUEUE run E (Ape-X style exploration), add to D-2026-12-26-selfplay-recent before it runs: identical to run B (opponent sampling 80% newest-5 copies / 20% older; forward+kills reward, or progress-only if C beat B), with ONE change: each of the 80 sessions keeps its own fixed random-move rate eps_i = 0.4^(1 + 7*i/79), i = 0..79 (Ape-X, Horgan et al. 2018), no shared decay; tests stay at 0. Same success rule. ORDER: B (running) -> C if B fails -> E -> D last. If B succeeds, run E anyway after B as the next single change. nid-critic verifies the eps list in the job before start."
+
+### Pre-registered ladder and measured baseline (Run A)
+- **Run A (`selfplay-forward-w80-s0`, DONE, `base_b653be1`):** last 5 tests (`m4000, m4250, m4500, m4750, m5000`, `n=20` each = `100` matches per anchor):
+  - `scripted_anchor`: `0/1/19` (`+0.45`), `2/3/15` (`+0.05`), `5/0/15` (`+1.65`), `0/0/20` (`+0.70`), `3/0/17` (`+0.95`) -> **`10/100` wins, avg `net_rooms = +0.760`**.
+  - `s2_anchor`: `0/0/20` (`+0.00`), `1/0/19` (`+1.10`), `0/0/20` (`+1.05`), `0/0/20` (`+0.90`), `0/0/20` (`+0.65`) -> **`1/100` wins, avg `net_rooms = +0.740`**.
+- **Run B (`selfplay-recent-forward-w80-s0`, NEXT):** identical to A (`r_forward=1.0`, `r_kill=0.05`, `r_death=0.0`, `win=+1`, `loss=-1`, `timeout=-1`, `gamma=0.999`, `pbrs='cont_trunc'`, `hold=1`, warm-start `v10` `s000100.npz` `5cc8dded...`, `80` sessions games `192–271`, `1` start `0`, `5,000` matches, `TEST_EVERY=250` vs `scripted_anchor` and `s2_anchor`, `both_sides=True`). ONE change: opponent sampling draws `80%` uniformly from the `5` newest copies and `20%` uniformly from older copies; `copy_m0.npz` (the initial `v10` weights) seeds the copy pool at `m0` so `scripted_anchor` and `s2_anchor` are strictly `0%` of training matches (used only in tests); copies are added every `100` matches (`copy_m100..copy_m5000`). While `<= 5` copies exist, draw uniformly from all copies.
+- **Success rule (for B, C, E):** over the last 5 tests (`m4000, m4250, m4500, m4750, m5000`), **`scripted_anchor` wins `>= 20/100` AND `s2_anchor` avg `net_rooms >= 1.00`**.
+- **Run C (`selfplay-recent-progress-w80-s0`, only if B fails):** identical to B, reward = `'progress'` (`r_forward=1.0`, `r_kill=0.0`, `terminal={'win':+1,'loss':-1,'timeout':0}`). Same success rule.
+- **Run E (`selfplay-recent-apex-w80-s0`, QUEUED):** identical to B (or C's progress-only reward if C beat B), with ONE change: each of the `80` sessions `i = 0..79` keeps its own fixed exploration rate `eps_i = 0.4 ** (1 + 7 * i / 79)` (Ape-X, Horgan et al. 2018), no shared decay; test matches remain `eps = 0`. Same success rule. `nid-critic` verifies the `80`-element `eps` list before start.
+- **Run D (LAST, only if C also fails):** Run A's pre-registered fallback from `cfe307c` (`r_forward` decays linearly `1.0 -> 0.0` over `1,000` matches, then `0.0`), on top of B's opponent sampling.
+- **Execution order:** `B -> C (if B fails) -> E -> D (last)`. If B succeeds, still run `E` after `B` as the next single change.
+- **Note:** Decay fallback `selfplay-forward-decay-w80-s0` was never started.
+
+## D-2026-12-26-selfplay-recent-run-b-verdict: Run B **FAIL**; proceed to Run C (`selfplay-recent-progress-w80-s0`)
+
+**Run B completed (`selfplay-recent-forward-w80-s0`, `base_f3f1d4c`, Freja games `192–271`):**
+- `5,000 / 5,000` valid matches, `dropped=94` (`1.85%`), `eval_rows=840` (`m5000: 20/20` each), `anchor_train=0` (strictly `0%` anchors in training), `W/L/T=26/8/4966`, `fps med=59.5 min=50.0`, `train_steps=6,727,626`.
+- **Last 5 tests (`m4000, m4250, m4500, m4750, m5000`, `n=20` each = `100` per anchor):**
+  - `scripted_anchor`: `m4000=0/0/20 (+1.05)`, `m4250=0/0/20 (+0.70)`, `m4500=0/1/19 (+0.40)`, `m4750=4/0/16 (+0.90)`, `m5000=0/0/20 (+0.60)` -> **`4/100` wins (`W/L/T=4/1/95`), avg `net_rooms = +0.730`**.
+  - `s2_anchor`: `m4000=0/0/20 (+0.30)`, `m4250=0/0/20 (+0.70)`, `m4500=0/0/20 (+0.50)`, `m4750=0/0/20 (+0.30)`, `m5000=0/0/20 (+0.25)` -> **`0/100` wins (`W/L/T=0/0/100`), avg `net_rooms = +0.410`**.
+- **Pre-registered success rule (`D-2026-12-26-selfplay-recent`):** scripted wins `>= 20/100` AND S2 avg `net_rooms >= 1.00`.
+- **Verdict: `FAIL`** (`4/100 < 20/100` AND `+0.410 < +1.00`; also below Run A's `10/100` `+0.760` scripted and `1/100` `+0.740` S2).
+- **Next per `D-2026-12-26-selfplay-recent`:** launch **Run C (`selfplay-recent-progress-w80-s0`)** — identical to Run B with reward changed to `'progress'` (`r_forward=1.0`, `r_kill=0.0`, `r_death=0.0`, `terminal={'win':+1,'loss':-1,'timeout':0}`). Same success rule.
+
+## D-2026-12-26-selfplay-recent-run-c-verdict: Run C **FAIL** (beat B); proceed to Run E (`selfplay-recent-apex-w80-s0`)
+
+**Run C completed (`selfplay-recent-progress-w80-s0`, `base_2651ebf`, Freja games `192–271`, `2026-12-26T18:36–20:57Z`):**
+- `5,000 / 5,000` valid matches, `dropped=234` (`4.47%` of `5,234` attempts; `196` train, `38` test; `132` `'frame rate not measured'`, `18` `'unreadable fighter'`, rest slow steps/s or slow fps), `eval_rows=840` (`m5000: 20/20` each), `anchor_train=0` (strictly `0%` anchors in training), `W/L/T=28/9/4963`, `fps med=59.5 min=50.0`, `train_steps=6,697,424`.
+- **Last 5 tests (`m4000, m4250, m4500, m4750, m5000`, `n=20` each = `100` per anchor):**
+  - `scripted_anchor`: `m4000=0/0/20 (+1.30)`, `m4250=0/0/20 (+0.75)`, `m4500=0/0/20 (+0.50)`, `m4750=7/0/13 (+1.55)`, `m5000=0/0/20 (+0.25)` -> **`7/100` wins (`W/L/T=7/0/93`), avg `net_rooms = +0.8700`** (SD `1.1251`).
+  - `s2_anchor`: `m4000=0/0/20 (+0.55)`, `m4250=0/0/20 (+0.75)`, `m4500=0/0/20 (+0.50)`, `m4750=0/0/20 (+0.60)`, `m5000=0/0/20 (+0.85)` -> **`0/100` wins (`W/L/T=0/0/100`), avg `net_rooms = +0.6500`** (SD `0.5573`).
+- **Exact C - B comparison (Welch two-sample z on `net_rooms`, `n=100` per arm):**
+  - `scripted_anchor` `net_rooms`: `+0.8700 - +0.7300 = +0.1400` (SE `0.1528`, **`z = +0.9165`** / `+0.92`); win rate `+0.0300` (`z_unpooled = +0.9325`, `z_pooled = +0.9305`).
+  - `s2_anchor` `net_rooms`: `+0.6500 - +0.4100 = +0.2400` (SE `0.0758`, **`z = +3.1646`** / `+3.16`); win rate `0.0000` (`0/100` vs `0/100`).
+- **Pre-registered success rule (`D-2026-12-26-selfplay-recent`):** scripted wins `>= 20/100` AND S2 avg `net_rooms >= 1.00`.
+- **Verdict: `FAIL`** (`7/100 < 20/100` AND `+0.650 < +1.00`). Because C beat B (`+3.16` S2 `net_rooms`, `+0.92` scripted `net_rooms`, `+3` scripted wins), **Run E uses C's progress-only reward**.
+- **Runtime diagnostic (ffmpeg timeouts & unmeasured fps drops):** `grep -c TimeoutExpired` printed `380` lines because Python prints `TimeoutExpired` twice per traceback (`raise TimeoutExpired(` and `subprocess.TimeoutExpired:`); actual timeout events were **`190`** in Run C (vs **`71`** in Run B, `142` lines). `game_actor.py` is byte-identical between `base_f3f1d4c` and `base_2651ebf`; `FrameRate._run` has no `try/except TimeoutExpired`, so one `20 s` x11grab timeout under CPU contention (`load avg 346.8–365.7` on 384 CPUs) kills the measurement thread for that match. When it hits the `t=3 s` probe, `frames_per_s` stays `[]` and `slow_picture()` drops the match as `'frame rate not measured'`. In Run C, `63/63` games with unmeasured fps drops appear among the `68` displays with timeouts (`0` unmeasured-only), and `132` unmeasured drops + `44` valid matches with `<3` probes + `12` eval matches with `<3` probes account for `188 / 190` timeout events.
+- **Next per `D-2026-12-26-selfplay-recent` (`B -> C -> E -> D`):** prepare **Run E (`selfplay-recent-apex-w80-s0`)** — identical to Run C (`r_forward=1.0`, `r_kill=0.0`, `r_death=0.0`, `terminal={'win':+1,'loss':-1,'timeout':0}`, `recent_k=5`, `recent_share=0.80`), with ONE change: each of the `80` sessions `i = 0..79` keeps its own fixed `eps_i = 0.4 ** (1 + 7 * i / 79)` (no shared decay; tests stay `eps = 0`). Hold launch until `nid-critic` audits the commit and job config.
+
+## D-2026-12-26-selfplay-recent-run-e-verdict: Run E **FAIL**; proceed to Run D (`selfplay-recent-decay-w80-s0`)
+
+**Run E completed (`selfplay-recent-apex-w80-s0`, `base_96a48eb`, Freja games `192–271`, `2026-12-26T21:59:51Z–2026-12-27T00:21:38Z`):**
+- `5,000 / 5,000` valid matches, `dropped=189` (`3.64%` of `5,189` attempts; `164` `'frame rate not measured'`, `8` `'unreadable fighter'`, rest slow fps / slow steps/s), `eval_rows=840` (`m5000: 20/20` each), `anchor_train=0` (strictly `0%` anchors in training), `W/L/T=11/10/4979` (**`99.58%` timeouts**), `fps med=59.5 min=50.0`, `train_steps=6,729,393`, `212` `Exception in thread` ffmpeg timeout events, `0` `SESSION_LEFT`.
+- **Last 5 tests (`m4000, m4250, m4500, m4750, m5000`, `n=20` each = `100` per anchor):**
+  - `scripted_anchor`: `m4000=0/0/20 (+0.70)`, `m4250=0/0/20 (+0.75)`, `m4500=0/1/19 (+0.40)`, `m4750=0/0/20 (+0.30)`, `m5000=0/0/20 (+1.20)` -> **`0/100` wins (`W/L/T=0/1/99`), avg `net_rooms = +0.6700`** (SD `0.9326`).
+  - `s2_anchor`: `m4000=0/0/20 (+0.80)`, `m4250=0/0/20 (+0.55)`, `m4500=0/0/20 (+0.85)`, `m4750=0/0/20 (+0.50)`, `m5000=0/0/20 (+0.95)` -> **`0/100` wins (`W/L/T=0/0/100`), avg `net_rooms = +0.7300`** (SD `0.4683`).
+- **Exact E - C comparison (Welch two-sample z on `net_rooms`, `n=100` per arm):**
+  - `scripted_anchor` `net_rooms`: `+0.6700 - +0.8700 = -0.2000` (SE `0.1461`, **`z = -1.3686`** / `-1.37`); win rate `0/100 - 7/100 = -0.0700` (`z_unpooled = -2.7435`, `z_pooled = -2.6933`).
+  - `s2_anchor` `net_rooms`: `+0.7300 - +0.6500 = +0.0800` (SE `0.0728`, **`z = +1.0990`** / `+1.10`); win rate `0.0000` (`0/100` vs `0/100`).
+- **Pre-registered success rule (`D-2026-12-26-selfplay-recent`):** scripted wins `>= 20/100` AND S2 avg `net_rooms >= 1.00`.
+- **Verdict: `FAIL`** (`0/100 < 20/100` scripted wins AND `+0.730 < +1.00` S2 avg `net_rooms`; `99.58%` training timeouts).
+- **Next per `D-2026-12-26-selfplay-recent` (`B -> C -> E -> D`):** prepare **Run D (`selfplay-recent-decay-w80-s0`)** — continue from **Run C** `s001000.npz` (`01378a712adcebf750d3f671cb7a0fa27d4aa479e95cb231fa7f197b7e4836ae`, `train_steps=6,697,424`, full Adam moments + target network) and `pool_s001000.json` (`be49117ee077da4ac65ecfb2686933c82b5c46beaf4be5df35bbc6c337f45929`, `51` copies `copy_m0..copy_m5000`), fresh replay buffer, `80` sessions games `192–271`, shared `eps=0.05` (`match_offset=5000`, NOT Ape-X), `3,000` new matches (`1,000` linear `r_forward` decay `1.0 -> 0.0` + `2,000` win-only tail), `cfe307c` terms active (`r_kill=0.05`, `r_death=0.0`, `terminal={'win':+1,'loss':-1,'timeout':-1}`, base `0.15` `cont_trunc` PBRS unchanged), new copies saved as `copy_m5100..copy_m8000`, `game_actor.py` unchanged. Hold launch until `nid-critic` audits the commit.
+- **Confound note (`nid-critic` `4ef745`, pre-launch):** relative to Run C (`progress-only`), Run D changes **three** reward terms simultaneously (`r_forward` linear decay `1.0 -> 0.0`, `r_kill` `0 -> 0.05`, and `timeout` `0 -> -1.0`), so any Run D vs Run C delta cannot be attributed to one term alone. Cleared to launch from `9454b32`.
+
+## D-2026-12-27-selfplay-recent-run-d-verdict: Run D **FAIL** on last-5 rule; running higher-n offline eval of D m3000 / C m4750 / A m3750
+
+**Run D completed (`selfplay-recent-decay-w80-s0`, `base_9454b32`, Freja games `192–271`, `2026-12-27T01:12:38Z–02:36:29Z`):**
+- `3,000 / 3,000` valid matches (`1,000` linear `r_forward` decay `1.0 -> 0.0` + `2,000` win-only tail), `dropped=92` (`2.98%` of `3,092` attempts; `83` `'frame rate not measured'`, `6` `'unreadable fighter'`, `3` slow fps), `eval_rows=520`, `anchor_train=0` (strictly `0%` anchors in training), `W/L/T=38/21/2941` (`98.03%` timeouts), `fps med=59.5 min=50.0`, `train_steps=10,709,109`, `110` `Exception in thread` ffmpeg timeout events, `0` `SESSION_LEFT`.
+- `r_forward_used` verified across schedule: `gm=1: 1.0`, `gm=250: 0.751`, `gm=500: 0.501`, `gm=750: 0.251`, `gm=1000: 0.001`, `gm=1001..3000: 0.0`.
+- **Combined-switch note vs Run C:** relative to Run C (`progress-only`), Run D switched three terms simultaneously (`r_forward` decay `1.0 -> 0.0`, `r_kill` `0 -> 0.05`, and `timeout` `0 -> -1.0`), so any D vs C difference cannot be isolated to one term.
+- **All eval points (`n=20` each, `W/L/T` / avg `net_rooms`):**
+  - `scripted_anchor`: `m0=0/0/20 (+0.400)`, `m250=0/0/20 (+0.950)`, `m500=0/1/19 (+0.400)`, `m750=5/1/14 (+0.850)`, `m1000=0/0/20 (+0.950)`, `m1250=4/0/16 (+1.250)`, `m1500=0/0/20 (+0.100)`, `m1750=1/2/17 (+0.400)`, `m2000=0/0/20 (+0.600)`, `m2250=0/0/20 (+1.150)`, `m2500=0/1/19 (+0.650)`, `m2750=6/0/14 (+1.200)`, `m3000=4/0/16 (+1.500)`.
+  - `s2_anchor`: `m0=0/0/20 (+0.750)`, `m250=0/0/20 (+0.200)`, `m500=0/0/20 (+0.050)`, `m750=0/0/20 (+0.750)`, `m1000=0/0/20 (+0.500)`, `m1250=0/0/20 (+1.150)`, `m1500=0/0/20 (+0.950)`, `m1750=0/0/20 (+0.450)`, `m2000=0/0/20 (+0.100)`, `m2250=0/0/20 (+0.650)`, `m2500=0/0/20 (+0.150)`, `m2750=0/0/20 (+0.850)`, `m3000=0/0/20 (+0.350)`.
+- **Last 5 tests (`m2000, m2250, m2500, m2750, m3000`, `n=100` per anchor):**
+  - `scripted_anchor`: **`10/100` wins (`10/1/89`), avg `net_rooms = +1.0200`** (SD `1.1545`). Tail `m1000..m3000` (`n=180`): `15/3/162 (+0.8667)`.
+  - `s2_anchor`: **`0/100` wins (`0/0/100`), avg `net_rooms = +0.4200`** (SD `0.5352`). Tail `m1000..m3000` (`n=180`): `0/0/180 (+0.5722)`.
+- **Exact D - C comparison (last 5, `n=100` each, Welch two-sample z on `net_rooms`):**
+  - `scripted_anchor`: `+1.0200 - +0.8700 = +0.1500` (SE `0.1612`, `z = +0.9305`); wins `10/100` vs `7/100` (`z_pooled = +0.7607`, `z_unpooled = +0.7618`).
+  - `s2_anchor`: `+0.4200 - +0.6500 = -0.2300` (SE `0.0773`, `z = -2.9766`); wins `0/100` vs `0/100`.
+- **Pre-registered success rule (`D-2026-12-26-selfplay-recent`):** scripted wins `>= 20/100` AND S2 avg `net_rooms >= 1.00`.
+- **Verdict: `FAIL`** (`10/100 < 20/100` scripted wins AND `+0.420 < +1.00` S2 avg `net_rooms`). Higher-n offline eval of `D m3000`, `C m4750`, and `A m3750` (head-to-head + `scripted_anchor` + `s2_anchor`) queued to separate real scripted surge from `n=20` variance.
+- **Higher-n offline eval (`eval-dca-20261227`, Freja CPU-only, `80/80` games, `720` valid / `30` dropped [`4.00%`: `20` unmeasured fps, `6` slow fps, `4` slow steps/s], `57` ffmpeg timeout events, `eps=0.0`, balanced 50/50 slots, `_seed_for(slot)`, `base_9454b32`):**
+  - Checkpoints: `D_m3000` (`cd002a89...`), `C_m4750` (`7cd257a9...`), `A_m3750` (`628194e3...`), `s2_anchor` (`2b75778c...`).
+  - `vs scripted_anchor` (`n=100` each, `50/50` slots; `0` losses across all `300` matches):
+    - `A_m3750`: **`36/100` (`36/0/64`), `+1.6000 ± 0.1428`** (`s1: 22/50 +1.76`, `s2: 14/50 +1.44`, `kills=4.53`, `deaths=3.02`)
+    - `C_m4750`: **`35/100` (`35/0/65`), `+1.6100 ± 0.1310`** (`s1: 14/50 +1.48`, `s2: 21/50 +1.74`, `kills=2.93`, `deaths=1.20`)
+    - `D_m3000`: **`12/100` (`12/0/88`), `+1.4700 ± 0.0979`** (`s1: 6/50 +1.36`, `s2: 6/50 +1.58`, `kills=4.09`, `deaths=1.36`)
+    - Pairwise vs `scripted_anchor`: `D - C` wins `z=-3.84`, `nr -0.1400 (z=-0.86)`; `D - A` wins `z=-3.97`, `nr -0.1300 (z=-0.75)`; `C - A` wins `z=-0.15`, `nr +0.0100 (z=+0.05)`.
+  - `vs s2_anchor` (`n=60` each, `30/30` slots):
+    - `C_m4750`: `0/0/60`, **`+0.8833 ± 0.0676`** (`s1: +0.9667`, `s2: +0.8000`, `kills=3.00`, `deaths=2.133`)
+    - `D_m3000`: `0/0/60`, **`+0.7167 ± 0.0827`** (`s1: +0.7667`, `s2: +0.6667`, `kills=2.083`, `deaths=3.667`)
+    - `A_m3750`: `0/0/60`, **`+0.7167 ± 0.0717`** (`s1: +0.8000`, `s2: +0.6333`, `kills=1.933`, `deaths=4.950`)
+    - Pairwise vs `s2_anchor`: `D - C` `-0.1666 (z=-1.56)`; `D - A` `0.0000 (z=0.00)`; `C - A` `+0.1666 (z=+1.69)`.
+  - Head-to-head (`n=80` each, `40/40` slots):
+    - `D_m3000 vs C_m4750`: `0/0/80`, **`+0.7750 ± 0.0470` (`z=+16.49`)** (`s1: +0.7750`, `s2: +0.7750`, `kills=2.487`, `deaths=0.150`)
+    - `D_m3000 vs A_m3750`: `0/0/80`, **`+0.0375 ± 0.0375` (`z=+1.00`)** (`s1: +0.0250`, `s2: +0.0500`, `kills=2.225`, `deaths=1.050`)
+    - `C_m4750 vs A_m3750`: `0/1/79`, **`-0.3875 ± 0.1089` (`z=-3.56`)** (`s1: -0.6250`, `s2: -0.1500`, `kills=4.888`, `deaths=4.812`)
+  - **Reading:** the scripted surge is **real** (not pure `n=20` noise — `0` losses across `300` matches vs `scripted_anchor`, and `n=100` reproduced the exact training-point ranking `A_m3750 > C_m4750 > D_m3000`: `36% > 35% > 12%`), while `D_m3000` beats `C_m4750` decisively head-to-head (`+0.775`, `z=+16.49`) and ties `A_m3750` (`+0.038`). Because `A_m3750` and `C_m4750` are selected **peak** checkpoints (and `_seed_for(slot)` uses fixed RNG seeds per slot), this does **not** reverse the pre-registered last-5 `FAIL` verdicts of Runs A–E — it shows self-play oscillates around `~35%`-win policies against `scripted_anchor` rather than holding them monotonically.
+- **Note (deferred):** `FrameRate._run` `TimeoutExpired` handling fix in `game_actor.py` waits until after picking the next run.
+
+## D-2026-12-27-selfplay-recent-progress-anc25: Pre-register `selfplay-recent-progress-anc25-w80-s0` (25% uniform anchor mixing vs Run C)
+
+Pre-registered **before launch** off `37581a1` (`freja/selfplay-forward`):
+- **Single change vs Run C (`selfplay-recent-progress-w80-s0`, `base_2651ebf`):** add `train_anchor_share=0.25` in `Stream._submit` via `sample_mixed` (does **not** reuse `pool.anchor_share` or touch `pool.anchor_cursor`). On each training match, with probability `0.25` draw uniformly from `pool.active_anchors()` (`12.5%` `scripted_anchor` + `12.5%` `s2_anchor`), else (`0.75`) draw via `sample_recent(pool, rng, recent_k=5, recent_share=0.80)`. Matches against anchors do not trigger `other_side` (`both_sides` stays `copy_*`-only).
+- **Hygiene delta disclosed:** carries `37581a1` (`FrameRate._run` catches `subprocess.TimeoutExpired` and keeps measuring), which reduces unmeasured-fps drops without altering game mechanics, observations, rewards, or policy updates.
+- **Unchanged vs Run C:** `r_forward=1.0`, `r_kill=0.0`, `r_death=0.0`, `terminal={'win':+1,'loss':-1,'timeout':0}`, `gamma=0.999`, `pbrs='cont_trunc'`, `hold=1`, `n_step=15`, shared `metrics.epsilon_for(valid_n)`, `both_sides=True`, `COPY_EVERY=100`, `TEST_EVERY=250`, `TEST_PER_OPPONENT=20`, fresh warm-start from `v10` `s000100.npz` (`5cc8ddedd706d7b4daedd0aef746de75a42636276ed5472f063d7fbc962bddb5`, `weights_only=True`), `5,000` valid matches, `80` sessions games `192–271`.
+- **Pre-registered success rule (both bars required):**
+  1. **Anchor bar (last 5 tests `m4000..m5000`, `n=100` each, `eps=0.0`):** `scripted_anchor` wins `>= 20/100` AND `s2_anchor` avg `net_rooms >= 1.00`.
+  2. **Held-out generalization bar (`test_m5000.npz`, `n=80` each, balanced `40/40` slots, `eps=0.0`):** against unseen `D_m3000` (`cd002a894dd16cc48ff0ee28e0f74f18eaaf0391d685c8f5a441814df4abdf09`) AND unseen `A_m3750` (`628194e368c77232113ab819faf6449495af06f16359a7af2390a5b9f306b61d`): **`mean net_rooms >= -0.10` vs both AND `> 0` with `z >= 2.0` vs at least one**; report count of unique `(slot, net_rooms, kills_ours, kills_theirs)` tuples to audit deterministic seed degeneracy (`_seed_for(slot)`).
+- **Note:** `scripted_anchor` and `s2_anchor` are in-distribution during training (`12.5%` each), so Bar 2 against unseen `D_m3000` and `A_m3750` is the primary generalization check. Hold launch until `nid-critic` audits the commit.
+
+## D-2026-12-27-selfplay-recent-progress-anc25-verdict: `FAIL` (Bar 1 FAIL, Bar 2 FAIL)
+
+**Cold audit (`nid-critic`, `base_9a087fe`, Freja games `192–271`, `2026-12-27T05:38:09Z–2026-12-27T08:14:47Z`, `DONE` cleanly):**
+- **Integrity (`PASS`):** `5,000 / 5,000` valid matches (unique `episode_id` and `global_match`, `resume_count=1`, `commit_seq=1001`, `s001001.npz` == `test_m5000.npz` sha256 `0b2fbf247dcf80d14c1783eb2dea118381ecde7ecfe3e3d007fb2230adcf19ea`), `eval_rows=840` (`20/20` per cell, `1` unique `policy_sha256` per `test_point`, `eps=0.0`), `train_steps=6,693,758`, `fps med=58.5 min=26.5`, `0` `SESSION_LEFT`, `2` `RESET_RETRY`.
+- **`37581a1` `FrameRate._run` fix live verification:** **`0` `Exception in thread`, `0` `TimeoutExpired`, `0` `'frame rate not measured'` drops** across all `5,417` training/eval attempts (`4,934` got 3 probes, `66` got 2) and all `164` Bar 2 attempts. Total run drops were `417` (`7.70%`: `343` train, `74` test; `295` slow steps/s, `91` slow fps, `31` unreadable fighter), reflecting genuine Freja load rather than unmeasured-fps masking.
+- **Training mix & outcomes:** `scripted_anchor=586` (`11.72%`, `12/4/570`, `97.27%T`, `mp=3` `0.51%`, `net_r=+0.580`), `s2_anchor=621` (`12.42%`, `2/0/619`, `99.68%T`, `mp=7` `1.13%`, `net_r=+0.966`), total anchors `1,207` (`24.14%`, `other_side_steps != 0: 0`), `copy_*=3,793` (`75.86%`, `6/3/3784`, `99.76%T`, `mp=143` `3.77%`, `other_side_steps == 0: 0`, `net_r=+0.077`). Overall: `W/L/T=20/7/4973` (`99.46%` timeouts, `mp=153` `3.06%`).
+- **Bar 1 — Anchor bar (last 5 tests `m4000, m4250, m4500, m4750, m5000`, `n=100` each, `eps=0.0`): `FAIL`**
+  - `scripted_anchor`: `m4000=0/0/20 (+0.95)`, `m4250=2/0/18 (+0.50)`, `m4500=1/0/19 (+0.50)`, `m4750=0/0/20 (+0.60)`, `m5000=0/0/20 (+0.70)` -> **`3/100` wins (`3/0/97`, `< 20/100`), avg `net_rooms = +0.6500` (SD `0.9468`)**. vs Run C (`7/100`, `+0.8700`): `net_rooms -0.2200` (SE `0.1470`, `z=-1.4961`), wins `-0.0400` (`z_u=-1.3033`, `z_p=-1.2978`).
+  - `s2_anchor`: `m4000=0/0/20 (+0.45)`, `m4250=0/0/20 (+0.95)`, `m4500=0/0/20 (+0.50)`, `m4750=0/0/20 (+0.30)`, `m5000=0/0/20 (+0.55)` -> **`0/100` wins (`0/0/100`), avg `net_rooms = +0.5500` (SD `0.5573`, `< +1.00`)**. vs Run C (`0/100`, `+0.6500`): `net_rooms -0.1000` (SE `0.0788`, `z=-1.2688`).
+- **Bar 2 — Held-out generalization (`eval-anc25-20261227`, `summary.json` `3d72a1bb34aaaf039bd67bca89801ad9657bb66c6856df37f47b3e6b303f4c9e`, `matches.jsonl` `82ce1dd8363968b7e551ae15bc37b7eb87d87528a9ccf92762c29a48ecb4c5a3`, `160` valid / `4` dropped [`2.44%`, all slow steps/s], `eps=0.0`, `40/40` slots): `FAIL`**
+  - `anc25_m5000 vs D_m3000` (`cd002a89...`): `0/0/80`, **`+0.0000 ± 0.0178` (SD `0.1591`, `z=0.00`)**, `s1: -0.0250`, `s2: +0.0250`, `kills=0.487`, `deaths=1.038`, dist `{-1: 1, 0: 78, 1: 1}`, `unique_tuples=18/80`.
+  - `anc25_m5000 vs A_m3750` (`628194e3...`): `0/0/80`, **`+0.1375 ± 0.0770` (SD `0.6889`, `z=+1.785`)**, `s1: +0.3750`, `s2: -0.1000`, `kills=3.250`, `deaths=2.013`, dist `{-1: 14, 0: 41, 1: 25}`, `unique_tuples=54/80`.
+  - Cleared non-regression (`>= -0.10` vs both), missed superiority (`> 0` with `z >= 2.0` vs at least one; max `z=+1.785`, with `s1/s2` asymmetry `+0.3750` vs `-0.1000`).
+- **Verdict: `FAIL` (both Bar 1 and Bar 2).** All six `15 Hz`, `hold=1`, `n_step=15`, `10-D` obs DoubleDQN runs (`A, B, C, E, D, anc25`) have now failed (`0–10/100` scripted wins, `0–1/100` `s2` wins, `95.5%–99.8%` training timeouts). Opponent mix, minor reward weight changes, decay, Ape-X exploration, and `25%` anchor mixing do not break this ceiling.
+- **Recommended next single-change experiment:** action repeat (`hold=4, n_step=4`, matching `baseline_runs.py:31` `hold4`) on Run C (`selfplay-recent-progress`, `0%` anchors, fresh `v10` `s000100.npz`), which cuts `1,350` `66.7 ms` decisions to `~338` sustained `0.267 s` moves and widens the `k=4` stack from `0.27 s` to `1.07 s` (note: also changes update count to `steps // 2` in `stream_train.py:420`). Runner-up / structural follow-up if `hold=4` also plateaus: expand `slots.canonical_obs` (currently 10-D fighter centers/facing/room/arrow/time/alive only — no armed state, sword height, attack/lunge state, or velocity).
+
+## D-2026-12-27-selfplay-recent-progress-hold4: Pre-register `selfplay-recent-progress-hold4-w80-s0` (`hold=4, n_step=4` vs Run C)
+
+Pre-registered **before launch** off `9a087fe` (`freja/selfplay-forward`):
+- **Single change vs Run C (`selfplay-recent-progress-w80-s0`, `base_2651ebf`):** set `hold=4, n_step=4` (matching `baseline_runs.py:31` `hold4`). Learner and `copy_*` opponents choose a move every `4` steps (`3.75 Hz`, `0.267 s` per move, `~338` choices per `90 s` match), wrapped in `Held(net, 4)` so the `k=4` frame stack spans `1.07 s` (vs `0.27 s` at `hold=1`), and `n_step=4` spans `16` game steps (`1.07 s` vs `15` steps / `1.00 s`). Anchors (`scripted_anchor`, `s2_anchor`) play at their native rate.
+- **Disclosed side effect (`stream_train.py:435`):** `updates = steps // 2` when `hold != 1` (vs `steps` when `hold == 1`), halving total gradient updates per match while roughly doubling updates per held-choice transition (`~2x` replay reuse).
+- **Hygiene deltas carried:** includes `37581a1` (`FrameRate._run` catches `subprocess.TimeoutExpired`) and `9a087fe` (`sample_mixed` / `train_anchor_share`, inactive when unset).
+- **Unchanged vs Run C:** `r_forward=1.0`, `r_kill=0.0`, `r_death=0.0`, `terminal={'win':+1,'loss':-1,'timeout':0}`, `gamma=0.999`, `pbrs='cont_trunc'`, `recent_k=5`, `recent_share=0.80`, `0%` training anchors, shared `metrics.epsilon_for(valid_n)`, `both_sides=True`, `COPY_EVERY=100`, `TEST_EVERY=250`, `TEST_PER_OPPONENT=20`, fresh warm-start from `v10` `s000100.npz` (`5cc8ddedd706d7b4daedd0aef746de75a42636276ed5472f063d7fbc962bddb5`, `weights_only=True`), `5,000` valid matches, `80` sessions games `192–271`.
+- **Pre-registered success rule (both bars required):**
+  1. **Anchor bar (last 5 tests `m4000..m5000`, `n=100` each, `eps=0.0`):** `scripted_anchor` wins `>= 20/100` AND `s2_anchor` avg `net_rooms >= 1.00`.
+  2. **Held-out generalization bar (`test_m5000.npz`, `n=80` each, balanced `40/40` slots, `eps=0.0`; `test_m5000.npz` wrapped in `Held(net, 4)` while unseen `D_m3000` and `A_m3750` play natively at `hold=1`):** against unseen `D_m3000` (`cd002a894dd16cc48ff0ee28e0f74f18eaaf0391d685c8f5a441814df4abdf09`) AND unseen `A_m3750` (`628194e368c77232113ab819faf6449495af06f16359a7af2390a5b9f306b61d`): **`mean net_rooms >= -0.10` vs both AND `> 0` with `z >= 2.0` vs at least one**; report count of unique `(slot, net_rooms, kills_ours, kills_theirs)` tuples to audit deterministic seed degeneracy (`_seed_for(slot)`).
+- **Operational abort & drop-cap change (`2026-12-27`, `b270502` → relaunch):** the first launch (`b270502`, PID `1580118`) aborted at `valid_n=294`, `eval=40`, `dropped=60` (`15.2%` > `20 + 0.10 * 394 = 59.4`; `55` `slow_hz` `7.6–13.5`, `4` `slow_fps` `48–50`, `1` unreadable fighter). Valid `hold4` matches stayed at `steps=1350` / `90.0 s` (`hz_med=15.00`, `fps_med=59.5`) — not a `hold=4` bug. Position log `game-205/positions/m900014-*.jsonl` showed `10` pauses `> 0.2 s` totaling `48.2 s` (`8.59 s` max) during `env.rebind()` `/proc/<pid>/mem` scans under Freja shared-host contention (`load average` `393–444` on `384` CPUs, `hussam` running `238` `chrome-headless` processes; `anc25` had the same `15.0%` drop rate in `m4500–5000`, `75/500`, surviving only because the cap is cumulative from match `0`). Raised `MAX_DROP_SHARE` from `0.10` to `0.25` in `stream_train.py` while keeping `MIN_HZ=13.5` and `MIN_FRAMES=50` strict (slow/paused matches are still dropped, never trained on). Because `config_hash` changes, the aborted `294`-match `b270502` directory and `s3_failure.json` are archived under `results-failures/` and `hold4` relaunches fresh from `m0`.

@@ -89,7 +89,7 @@ class StreamTests(PairTests):
     def setUp(self):
         super().setUp()
         stack = ExitStack(); self.addCleanup(stack.close)
-        self.workers = {i: stack.enter_context(ThreadPoolExecutor(1)) for i in range(38, 192)}
+        self.workers = {i: stack.enter_context(ThreadPoolExecutor(1)) for i in range(38, 272)}
         stack.enter_context(patch.object(stream.game_actor, 'play', self.quick))
         stack.enter_context(patch.object(stream, 'side', self.fake_side))
         from tools.paired_eval_test import write_positions
@@ -162,7 +162,7 @@ class Runs(StreamTests):
 
     def test_full_run_selfplay_and_fixed(self):
         self.small()
-        for option in ('selfplay', 'fixed', 'forward', 'progress', 'forward-notime'):
+        for option in ('selfplay', 'selfplay-forward', 'fixed', 'forward', 'progress', 'forward-notime'):
             with self.subTest(option=option):
                 self.together, self.nap = 0, .04
                 a = self.run_stream(option, option, target=40)
@@ -173,7 +173,7 @@ class Runs(StreamTests):
                 self.assertEqual(sum(r['train_delta'] for r in a.matches), 40*66)
                 copies = [m for m in a.pool.members if m.startswith('copy_')]
                 against = [r for r in a.matches if r['opp_id'].startswith('copy_')]
-                if option == 'selfplay':
+                if option in ('selfplay', 'selfplay-forward'):
                     self.assertEqual(copies, ['copy_m10', 'copy_m20', 'copy_m30', 'copy_m40'])
                     self.assertTrue(against and all(r['other_side_steps'] == 66 for r in against))
                     self.assertGreaterEqual(min(int(r['opp_id'][6:]) for r in against), 10)
@@ -357,8 +357,296 @@ class NumbersTests(unittest.TestCase):
         self.assertEqual(len(set(ids)), 126)
         self.assertTrue(min(ids) == 64 and max(ids) < 192)
         self.assertEqual(baseline_runs.folder('selfplay', 1, 21), 'selfplay-w21-s1')
-        ids = [i for o in baseline_runs.STREAM if o != 'selfplay' for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
+        ids = [i for o in baseline_runs.STREAM if o not in ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay') for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
         self.assertEqual(sorted(ids), [*range(38, 62), *range(64, 184)])
+        sp_fwd = baseline_runs.settings('selfplay-forward', 0, 80)
+        self.assertEqual(sp_fwd['instances'], list(range(192, 272)))
+        self.assertEqual(sp_fwd['r_forward'], 1.)
+        self.assertEqual(baseline_runs.folder('selfplay-forward', 0, 80), 'selfplay-forward-w80-s0')
+        with self.assertRaises(ValueError):
+            baseline_runs.settings('selfplay-forward', 1, 80)
+        sp_rec = baseline_runs.settings('selfplay-recent-forward', 0, 80)
+        self.assertEqual((sp_rec['instances'], sp_rec['r_forward'], sp_rec['r_kill'], sp_rec['recent_k'], sp_rec['recent_share']),
+                         (list(range(192, 272)), 1., 0.05, 5, 0.80))
+        self.assertEqual(baseline_runs.folder('selfplay-recent-forward', 0, 80), 'selfplay-recent-forward-w80-s0')
+        sp_prg = baseline_runs.settings('selfplay-recent-progress', 0, 80)
+        self.assertEqual((sp_prg['instances'], sp_prg['r_forward'], sp_prg['r_kill'], sp_prg['terminal']['timeout'], sp_prg['recent_k'], sp_prg['recent_share']),
+                         (list(range(192, 272)), 1., 0., 0., 5, 0.80))
+        self.assertEqual(baseline_runs.folder('selfplay-recent-progress', 0, 80), 'selfplay-recent-progress-w80-s0')
+        sp_apx = baseline_runs.settings('selfplay-recent-apex', 0, 80)
+        want_eps = [0.4 ** (1 + 7 * i / 79) for i in range(80)]
+        self.assertEqual((sp_apx['instances'], sp_apx['r_forward'], sp_apx['r_kill'], sp_apx['r_death'],
+                          sp_apx['terminal'], sp_apx['recent_k'], sp_apx['recent_share'], sp_apx['session_eps']),
+                         (list(range(192, 272)), 1., 0., 0., {'win': 1., 'loss': -1., 'timeout': 0.}, 5, 0.80, want_eps))
+        self.assertEqual(len(sp_apx['session_eps']), 80)
+        self.assertAlmostEqual(sp_apx['session_eps'][0], 0.4)
+        self.assertAlmostEqual(sp_apx['session_eps'][-1], 0.4 ** 8)
+        self.assertEqual(baseline_runs.folder('selfplay-recent-apex', 0, 80), 'selfplay-recent-apex-w80-s0')
+        self.assertNotIn('session_eps', sp_prg)
+        sp_dec = baseline_runs.settings('selfplay-recent-decay', 0, 80)
+        self.assertEqual((sp_dec['instances'], sp_dec['r_forward'], sp_dec['r_kill'], sp_dec['r_death'],
+                          sp_dec['terminal'], sp_dec['recent_k'], sp_dec['recent_share'],
+                          sp_dec['match_offset'], sp_dec['decay_matches']),
+                         (list(range(192, 272)), 1., 0.05, 0., {'win': 1., 'loss': -1., 'timeout': -1.}, 5, 0.80, 5000, 1000))
+        self.assertNotIn('session_eps', sp_dec)
+        self.assertEqual(sp_dec['continue_from']['ckpt_sha256'], '01378a712adcebf750d3f671cb7a0fa27d4aa479e95cb231fa7f197b7e4836ae')
+        self.assertEqual(baseline_runs.folder('selfplay-recent-decay', 0, 80), 'selfplay-recent-decay-w80-s0')
+        sp_a25 = baseline_runs.settings('selfplay-recent-progress-anc25', 0, 80)
+        self.assertEqual((sp_a25['instances'], sp_a25['r_forward'], sp_a25['r_kill'], sp_a25['r_death'],
+                          sp_a25['terminal'], sp_a25['recent_k'], sp_a25['recent_share'], sp_a25['train_anchor_share']),
+                         (list(range(192, 272)), 1., 0., 0., {'win': 1., 'loss': -1., 'timeout': 0.}, 5, 0.80, 0.25))
+        for bad_key in ('session_eps', 'match_offset', 'decay_matches', 'continue_from'):
+            self.assertNotIn(bad_key, sp_a25)
+        self.assertEqual(baseline_runs.folder('selfplay-recent-progress-anc25', 0, 80), 'selfplay-recent-progress-anc25-w80-s0')
+        sp_h4 = baseline_runs.settings('selfplay-recent-progress-hold4', 0, 80)
+        self.assertEqual((sp_h4['instances'], sp_h4['r_forward'], sp_h4['r_kill'], sp_h4['r_death'],
+                          sp_h4['terminal'], sp_h4['recent_k'], sp_h4['recent_share'], sp_h4['hold'], sp_h4['n_step']),
+                         (list(range(192, 272)), 1., 0., 0., {'win': 1., 'loss': -1., 'timeout': 0.}, 5, 0.80, 4, 4))
+        for bad_key in ('train_anchor_share', 'session_eps', 'match_offset', 'decay_matches', 'continue_from'):
+            self.assertNotIn(bad_key, sp_h4)
+        self.assertEqual(baseline_runs.folder('selfplay-recent-progress-hold4', 0, 80), 'selfplay-recent-progress-hold4-w80-s0')
+        self.assertIn('selfplay-recent-progress-hold4', stream.SELFPLAY_OPTS)
+
+    def test_recent_progress_hold4_wraps_and_samples_copies_only(self):
+        import random
+        pool = league.LeaguePool(anchor_share=0.50)
+        pool.register_s2_anchor(path='s2.npz', created_match=0)
+        pool.add_member(league.Opponent(opp_id='copy_m0', kind='snapshot', path='0.npz', is_anchor=False, created_match=0))
+        cfg = baseline_runs.settings('selfplay-recent-progress-hold4', 0, 80)
+        obj = stream.Stream.__new__(stream.Stream)
+        obj.cfg = dict(cfg, matches_target=5000, config_hash='h')
+        obj.valid_n, obj.jobs, obj.eval_rows, obj.state, obj.rng = 100, {}, [], {'next_episode': 1}, random.Random(3)
+        obj.sessions, obj.pool = list(cfg['instances']), pool
+        obj.learner = agent.DoubleDQN(obs_dim=10, k=4, n_actions=9, hidden=(8,), seed=0, n_step=4)
+        obj._opp_policy = lambda opp: agent.DoubleDQN(obs_dim=10, k=4, n_actions=9, hidden=(8,), seed=1, n_step=4) if opp.opp_id.startswith('copy_') else None
+        seen = []
+        class _W:
+            def submit(self, fn, *args):
+                seen.append((args[3], args[4].opp_id, args[5], args[6]))
+                return object()
+        obj.workers = {iid: _W() for iid in cfg['instances']}
+        with tempfile.TemporaryDirectory() as td:
+            obj.out = td
+            (Path(td) / 'checkpoints').mkdir()
+            obj.learner.save(str(Path(td) / 'checkpoints' / 'test_m0.npz'))
+            with patch('tools.stream_train.copy.deepcopy', side_effect=lambda x: x), \
+                 patch('tools.stream_train.agent.learner_hash', return_value='sha'), \
+                 patch('tools.stream_train.actor_config', return_value={'_position_attempt': 'a'}):
+                obj.tests = [(0, 'scripted_anchor', 1)]
+                obj._submit(192)
+                for _ in range(20):
+                    obj._submit(192)
+        test_learner, test_opp, test_rival, test_eps = seen[0]
+        self.assertIsInstance(test_learner, stream.Held)
+        self.assertEqual(test_learner.hold, 4)
+        self.assertEqual(test_opp, 'scripted_anchor')
+        self.assertIsNone(test_rival)
+        self.assertEqual(test_eps, 0.0)
+        train_rows = seen[1:]
+        self.assertTrue(all(opp == 'copy_m0' for _, opp, _, _ in train_rows))
+        self.assertTrue(all(isinstance(l, stream.Held) and l.hold == 4 for l, _, _, _ in train_rows))
+        self.assertTrue(all(isinstance(r, stream.Held) and r.hold == 4 for _, _, r, _ in train_rows))
+        self.assertEqual({e for _, _, _, e in train_rows}, {stream.metrics.epsilon_for(100)})
+
+    def test_drop_cap_allows_up_to_quarter_and_rejects_above(self):
+        self.assertEqual((stream.MIN_HZ, stream.MIN_FRAMES, stream.MAX_DROP_SHARE), (13.5, 50, 0.25))
+        with tempfile.TemporaryDirectory() as td:
+            obj = stream.Stream.__new__(stream.Stream)
+            obj.out, obj.valid_n, obj.eval_rows = td, 294, [{}] * 40
+            obj.dropped, obj.failed_in_a_row, obj.tests, obj.sessions = 59, {}, [], [192]
+            obj._drop(dict(iid=192, episode=1, opp=league.Opponent(opp_id='copy_m0', kind='snapshot', path='0.npz', is_anchor=False, created_match=0), policy_sha256='sha'), 'slow game: 12.8 steps per second')
+            self.assertEqual(obj.dropped, 60)  # 60 <= 20 + 0.25 * 394 = 118.5
+            # Push past 20 + 0.25 * total (with valid=0, eval=0, dropped=27 -> 27 > 20 + 6.75 = 26.75).
+            obj.valid_n, obj.eval_rows, obj.dropped, obj.failed_in_a_row = 0, [], 26, {}
+            with self.assertRaisesRegex(stream.train.IntegrityError, 'more than a quarter'):
+                obj._drop(dict(iid=192, episode=2, opp=league.Opponent(opp_id='copy_m0', kind='snapshot', path='0.npz', is_anchor=False, created_match=0), policy_sha256='sha'), 'slow game: 12.8 steps per second')
+
+    def test_sample_mixed_anc25_and_submit(self):
+        import random
+        pool = league.LeaguePool(anchor_share=0.50)
+        pool.register_s2_anchor(path='s2.npz', created_match=0)
+        for m in range(0, 1001, 100):
+            pool.add_member(league.Opponent(opp_id=f'copy_m{m}', kind='snapshot', path=f'{m}.npz', is_anchor=False, created_match=m))
+        rng = random.Random(7)
+        draws = [stream.sample_mixed(pool, rng, 5, 0.80, 0.25) for _ in range(20000)]
+        self.assertEqual(pool.anchor_share, 0.50)  # never mutated/reused
+        self.assertEqual(pool.anchor_cursor, 0)
+        f_scr = sum(d.opp_id == 'scripted_anchor' for d in draws) / len(draws)
+        f_s2 = sum(d.opp_id == 's2_anchor' for d in draws) / len(draws)
+        newest = {f'copy_m{m}' for m in range(600, 1001, 100)}
+        copies = [d for d in draws if not d.is_anchor]
+        f_new_given_copy = sum(d.opp_id in newest for d in copies) / len(copies)
+        self.assertTrue(0.115 < f_scr < 0.135, f_scr)
+        self.assertTrue(0.115 < f_s2 < 0.135, f_s2)
+        self.assertTrue(0.78 < f_new_given_copy < 0.82, f_new_given_copy)
+        with self.assertRaisesRegex(stream.train.IntegrityError, 'train_anchor_share'):
+            stream.sample_mixed(pool, rng, 5, 0.80, 1.5)
+        # Stream._submit uses train_anchor_share (ignoring pool.anchor_share=1.0) and shared epsilon_for(valid_n).
+        cfg = baseline_runs.settings('selfplay-recent-progress-anc25', 0, 80)
+        obj = stream.Stream.__new__(stream.Stream)
+        obj.cfg = dict(cfg, matches_target=5000, hold=1, config_hash='h')
+        obj.valid_n, obj.jobs, obj.tests, obj.state, obj.rng = 500, {}, [], {'next_episode': 1}, random.Random(1)
+        obj.sessions, obj.out, obj.pool = list(cfg['instances']), '/nonexistent', pool
+        obj.pool.anchor_share = 1.0  # must NOT affect train_anchor_share=0.25
+        obj.learner, obj._opp_policy = object(), lambda opp: object()
+        seen = []
+        class _W:
+            def submit(self, fn, *args):
+                seen.append((args[4].opp_id, args[6]))
+                return object()
+        obj.workers = {iid: _W() for iid in cfg['instances']}
+        with patch('tools.stream_train.copy.deepcopy', side_effect=lambda x: x), \
+             patch('tools.stream_train.agent.learner_hash', return_value='sha'), \
+             patch('tools.stream_train.actor_config', return_value={'_position_attempt': 'a'}):
+            for _ in range(200):
+                obj._submit(192)
+        self.assertEqual({e for _, e in seen}, {stream.metrics.epsilon_for(500)})
+        anc_frac = sum(o in ('scripted_anchor', 's2_anchor') for o, _ in seen) / len(seen)
+        self.assertTrue(0.15 < anc_frac < 0.35, anc_frac)
+
+    def test_decay_schedule_shared_eps_and_continuation(self):
+        import random
+        cfg = baseline_runs.settings('selfplay-recent-decay', 0, 80)
+        # Linear forward decay 1.0 -> 0.0 over 1000 matches, then 0.0 for the 2000-match tail.
+        self.assertAlmostEqual(stream.forward_weight(cfg, 0), 1.0)
+        self.assertAlmostEqual(stream.forward_weight(cfg, 250), 0.75)
+        self.assertAlmostEqual(stream.forward_weight(cfg, 500), 0.50)
+        self.assertAlmostEqual(stream.forward_weight(cfg, 999), 0.001)
+        self.assertEqual(stream.forward_weight(cfg, 1000), 0.0)
+        self.assertEqual(stream.forward_weight(cfg, 2999), 0.0)
+        self.assertEqual(stream.forward_weight({'r_forward': 1.0}, 1500), 1.0)
+        # Shared eps=0.05 (NOT Ape-X), eps=0 on tests, copy_m5100+ avoids colliding with copy_m0..5000.
+        obj = stream.Stream.__new__(stream.Stream)
+        obj.cfg = dict(cfg, matches_target=3000, hold=1, config_hash='h')
+        obj.valid_n, obj.jobs, obj.tests, obj.state, obj.rng = 0, {}, [], {'next_episode': 1}, random.Random(0)
+        obj.sessions, obj.out, obj.pool = list(cfg['instances']), '/nonexistent', league.LeaguePool()
+        obj.pool.add_member(league.Opponent(opp_id='copy_m5000', kind='snapshot', path='5000.npz', is_anchor=False, created_match=5000))
+        obj.pool.register_s2_anchor(path='s2.npz', created_match=0)
+        obj.learner, obj._opp_policy = object(), lambda opp: object()
+        submitted = []
+        class _W:
+            def __init__(self, iid): self.iid = iid
+            def submit(self, fn, *args):
+                submitted.append((self.iid, args[6]))
+                return object()
+        obj.workers = {iid: _W(iid) for iid in cfg['instances']}
+        with patch('tools.stream_train.copy.deepcopy', side_effect=lambda x: x), \
+             patch('tools.stream_train.agent.learner_hash', return_value='sha'), \
+             patch('tools.stream_train.actor_config', return_value={'_position_attempt': 'a'}):
+            for iid in (192, 230, 271):
+                obj._submit(iid)
+            obj.tests = [(0, 's2_anchor', 1)]
+            obj.eval_rows = []
+            with patch('tools.stream_train.agent.DoubleDQN.load', return_value=object()):
+                obj._submit(192)
+        self.assertEqual([e for _, e in submitted], [0.05, 0.05, 0.05, 0.0])
+        # Continuation loader preserves full learner (incl. train_steps/Adam) and copies while resetting total_matches=0.
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            src = agent.DoubleDQN(obs_dim=10, k=4, n_actions=9, hidden=(128, 128), gamma=0.999, lr=1e-4,
+                                  target_sync_every=5000, grad_clip=10.0, seed=0, n_step=15)
+            src.train_steps = 6697424
+            src._m[0][0][0, 0] = 0.25
+            ckpt = td / 's001000.npz'
+            src.save(str(ckpt))
+            sp = league.LeaguePool()
+            sp.register_s2_anchor(path='s2.npz', created_match=0)
+            for m in (0, 100, 5000):
+                sp.add_member(league.Opponent(opp_id=f'copy_m{m}', kind='snapshot', path=str(td/f'c{m}.npz'),
+                                              is_anchor=False, created_match=m))
+            sp.total_matches = 5000
+            pp = td / 'pool_s001000.json'
+            sp.save(str(pp))
+            cont = dict(ckpt_path=str(ckpt), ckpt_sha256=stream.metrics.file_sha256(str(ckpt)),
+                        pool_path=str(pp), pool_sha256=stream.metrics.file_sha256(str(pp)))
+            dst = stream.Stream.__new__(stream.Stream)
+            dst.cfg = dict(cfg, continue_from=cont, matches_target=3000)
+            dst.learner = agent.DoubleDQN(obs_dim=10, k=4, n_actions=9, hidden=(128, 128), gamma=0.999, lr=1e-4,
+                                          target_sync_every=5000, grad_clip=10.0, seed=1, n_step=15)
+            dst.pool = league.LeaguePool()
+            dst.pool.register_s2_anchor(path='s2.npz', created_match=0)
+            stream._load_continuation(dst)
+            self.assertEqual(dst.learner.train_steps, 6697424)
+            self.assertEqual(float(dst.learner._m[0][0][0, 0]), 0.25)
+            self.assertEqual(dst.pool.total_matches, 0)
+            self.assertEqual([m.opp_id for m in dst.pool.active_non_anchors()], ['copy_m0', 'copy_m100', 'copy_m5000'])
+            # Planted fault: tampered checkpoint hash must fail loudly.
+            bad = stream.Stream.__new__(stream.Stream)
+            bad.cfg = dict(dst.cfg, continue_from=dict(cont, ckpt_sha256='0' * 64))
+            bad.learner, bad.pool = dst.learner, league.LeaguePool()
+            with self.assertRaisesRegex(stream.train.IntegrityError, 'checkpoint hash'):
+                stream._load_continuation(bad)
+            # Milestone saves new copy as copy_m5100 (offset + valid_n), not colliding with copy_m100.
+            dst.valid_n, dst.out = 100, str(td)
+            dst._update_alarms = lambda: None
+            dst._queue_tests = lambda: None
+            dst._save = lambda: None
+            dst._milestones()
+            self.assertIn('copy_m5100', dst.pool.members)
+            self.assertEqual(dst.pool.members['copy_m5100'].created_match, 5100)
+            self.assertTrue((td / 'checkpoints' / 'copy_m5100.npz').exists())
+
+    def test_apex_fixed_per_session_eps_and_zero_on_tests(self):
+        import random
+        cfg = baseline_runs.settings('selfplay-recent-apex', 0, 80)
+        cfg.update(matches_target=5000, hold=1, config_hash='h')
+        obj = stream.Stream.__new__(stream.Stream)
+        obj.cfg, obj.valid_n, obj.jobs, obj.tests, obj.state, obj.rng = cfg, 0, {}, [], {'next_episode': 1}, random.Random(0)
+        obj.sessions = list(cfg['instances'])
+        obj.out, obj.pool = '/nonexistent', league.LeaguePool()
+        obj.pool.add_member(league.Opponent(opp_id='copy_m0', kind='snapshot', path='0.npz', is_anchor=False, created_match=0))
+        obj.pool.register_s2_anchor(path='s2.npz', created_match=0)
+        obj.learner, obj._opp_policy = object(), lambda opp: object()
+        submitted = []
+        class _W:
+            def __init__(self, iid): self.iid = iid
+            def submit(self, fn, *args):
+                submitted.append((self.iid, args[6]))
+                return object()
+        obj.workers = {iid: _W(iid) for iid in cfg['instances']}
+        with patch('tools.stream_train.copy.deepcopy', side_effect=lambda x: x), \
+             patch('tools.stream_train.agent.learner_hash', return_value='sha'), \
+             patch('tools.stream_train.actor_config', return_value={'_position_attempt': 'a'}):
+            for iid in (192, 193, 230, 271):
+                obj._submit(iid)
+            obj.valid_n = 2500
+            obj.sessions.remove(192)  # surviving session keeps its own index/eps
+            for iid in (193, 230, 271):
+                obj._submit(iid)
+            obj.tests = [(0, 's2_anchor', 1)]
+            obj.eval_rows = []
+            with patch('tools.stream_train.agent.DoubleDQN.load', return_value=object()):
+                obj._submit(193)
+            # Wrong-length session_eps must fail loudly
+            obj.tests = []
+            obj.cfg = dict(cfg, session_eps=cfg['session_eps'][:-1])
+            with self.assertRaisesRegex(stream.train.IntegrityError, 'session_eps length'):
+                obj._submit(193)
+        want = [0.4 ** (1 + 7 * i / 79) for i in range(80)]
+        self.assertEqual([e for _, e in submitted[:4]], [want[0], want[1], want[38], want[79]])
+        self.assertEqual([e for _, e in submitted[4:7]], [want[1], want[38], want[79]])
+        self.assertEqual(submitted[7], (193, 0.))
+
+    def test_sample_recent_80_20_and_no_anchors(self):
+        import random
+        pool = league.LeaguePool()
+        pool.register_s2_anchor(path='s2.npz', created_match=0)
+        for m in range(0, 1001, 100):  # 11 copies: 0..1000
+            pool.add_member(league.Opponent(opp_id=f'copy_m{m}', kind='snapshot', path=f'{m}.npz', is_anchor=False, created_match=m))
+        rng = random.Random(42)
+        draws = [stream.sample_recent(pool, rng, 5, 0.80) for _ in range(10000)]
+        self.assertTrue(all(not d.is_anchor for d in draws))
+        newest = {f'copy_m{m}' for m in range(600, 1001, 100)}
+        older = {f'copy_m{m}' for m in range(0, 501, 100)}
+        frac_new = sum(d.opp_id in newest for d in draws) / len(draws)
+        self.assertGreater(frac_new, 0.78)
+        self.assertLess(frac_new, 0.82)
+        self.assertEqual({d.opp_id for d in draws if d.opp_id in older}, older)
+        # With <=5 copies, draws only from copies, never anchors
+        small = league.LeaguePool()
+        small.register_s2_anchor(path='s2.npz', created_match=0)
+        small.add_member(league.Opponent(opp_id='copy_m0', kind='snapshot', path='0.npz', is_anchor=False, created_match=0))
+        self.assertEqual({stream.sample_recent(small, rng, 5, 0.80).opp_id for _ in range(50)}, {'copy_m0'})
 
     def test_forward_reward_pays_net_progress(self):
         def tr(room, pos, gone=False, y=.4):
@@ -373,8 +661,8 @@ class NumbersTests(unittest.TestCase):
     def test_reward_options(self):
         get = lambda o: baseline_runs.settings(o, 0, 8)
         self.assertEqual([(get(o)['r_forward'], get(o)['r_kill'], get(o)['terminal']['timeout']) for o in baseline_runs.STREAM],
-                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.)])
-        self.assertEqual([(get(o)['hold'], get(o).get('n_step')) for o in ('forward', 'hold4', 'hold8')], [(1, None), (4, 4), (8, 4)])
+                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., .05, -1.)])
+        self.assertEqual([(get(o)['hold'], get(o).get('n_step')) for o in ('forward', 'hold4', 'hold8', 'selfplay-recent-progress-hold4')], [(1, None), (4, 4), (8, 4), (4, 4)])
 
     def test_each_session_has_two_whole_cores(self):
         from tools import paired_launch as launch

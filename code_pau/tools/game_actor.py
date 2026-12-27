@@ -111,9 +111,12 @@ class FrameRate:
         wait = 3
         while not self.stop.wait(wait) and len(self.values) < 3:
             x, y, w, h = self.crop
-            raw = subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-f', 'x11grab', '-video_size', f'{w}x{h}',
-                                  '-framerate', str(self.CAPTURE), '-i', f'{self.display}+{x},{y}', '-t', str(self.SECONDS),
-                                  '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], capture_output=True, timeout=20).stdout
+            try:
+                raw = subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-f', 'x11grab', '-video_size', f'{w}x{h}',
+                                      '-framerate', str(self.CAPTURE), '-i', f'{self.display}+{x},{y}', '-t', str(self.SECONDS),
+                                      '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], capture_output=True, timeout=20).stdout
+            except subprocess.TimeoutExpired:
+                continue
             if self.stop.is_set():  # the match ended while measuring
                 return
             self.values.append(pictures_per_s(raw, w, h, self.SECONDS))
