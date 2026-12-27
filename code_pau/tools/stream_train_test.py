@@ -357,7 +357,7 @@ class NumbersTests(unittest.TestCase):
         self.assertEqual(len(set(ids)), 126)
         self.assertTrue(min(ids) == 64 and max(ids) < 192)
         self.assertEqual(baseline_runs.folder('selfplay', 1, 21), 'selfplay-w21-s1')
-        ids = [i for o in baseline_runs.STREAM if o not in ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay') for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
+        ids = [i for o in baseline_runs.STREAM if o not in ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay', 'selfplay-best-long') for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
         self.assertEqual(sorted(ids), [*range(38, 62), *range(64, 184)])
         sp_fwd = baseline_runs.settings('selfplay-forward', 0, 80)
         self.assertEqual(sp_fwd['instances'], list(range(192, 272)))
@@ -661,7 +661,7 @@ class NumbersTests(unittest.TestCase):
     def test_reward_options(self):
         get = lambda o: baseline_runs.settings(o, 0, 8)
         self.assertEqual([(get(o)['r_forward'], get(o)['r_kill'], get(o)['terminal']['timeout']) for o in baseline_runs.STREAM],
-                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., .05, -1.)])
+                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., .05, -1.)])
         self.assertEqual([(get(o)['hold'], get(o).get('n_step')) for o in ('forward', 'hold4', 'hold8', 'selfplay-recent-progress-hold4')], [(1, None), (4, 4), (8, 4), (4, 4)])
 
     def test_each_session_has_two_whole_cores(self):
@@ -698,6 +698,47 @@ class NumbersTests(unittest.TestCase):
         new = launch.freja_release(old, {0, 1})
         self.assertEqual(new, dict(games=[[0], [1], [], []], displays=[[4], [5], [], []], actors=[[4], [5], [], []], learners=[[8], []]))
         self.assertEqual(old['games'][2], [2])
+
+
+class BestLongTests(unittest.TestCase):
+    """selfplay-best-long (Ruggero 2026-12-28): faster wins pay more; promotion of the best copy."""
+
+    def tr(self, i, reward):
+        return (1, i, 29, np.zeros(10), 0, reward, np.zeros(10), False, 1, 'learner')
+
+    def test_win_speed_pays_more_for_a_quick_win(self):
+        trs = [self.tr(i, 0.) for i in range(675)]
+        out = stream.win_speed(trs, 'win', 2700, 1.)
+        self.assertAlmostEqual(out[-1][5], 0.75)  # won at a quarter of the 180 s
+        self.assertEqual([t[5] for t in out[:-1]], [0.] * 674)
+        self.assertEqual(stream.win_speed(trs, 'loss', 2700, 1.), trs)
+        self.assertEqual(stream.win_speed(trs, 'timeout', 2700, 1.), trs)
+        self.assertEqual(stream.win_speed(trs, 'win', 2700, 0.), trs)
+        late = stream.win_speed([self.tr(i, 0.) for i in range(2700)], 'win', 2700, 1.)
+        self.assertAlmostEqual(late[-1][5], 0.)
+
+    def test_gate_score(self):
+        self.assertAlmostEqual(stream.gate_score(['win'] * 10 + ['timeout'] * 20 + ['loss'] * 10), 0.5)
+        self.assertGreater(stream.gate_score(['win'] * 3 + ['timeout'] * 37), 0.53)
+        self.assertLess(stream.gate_score(['win'] * 3 + ['timeout'] * 37), 0.55)  # 3 net wins of 40 do not promote
+
+    def test_sample_gated_shares(self):
+        import random
+        pool = league.LeaguePool(anchor_share=0.5)
+        for oid, anchor in (('scripted_anchor', True), ('s2_anchor', True), ('copy_m0', False), ('copy_m100', False), ('best_m250', False)):
+            pool.add_member(league.Opponent(opp_id=oid, kind='scripted' if oid == 'scripted_anchor' else 'snapshot', path=None, is_anchor=anchor, created_match=0))
+        rng, n = random.Random(0), 20000
+        got = [stream.sample_gated(pool, rng, 'best_m250', 0.5, 0.25).opp_id for _ in range(n)]
+        self.assertAlmostEqual(got.count('best_m250') / n, 0.5, delta=0.02)
+        self.assertAlmostEqual((got.count('copy_m0') + got.count('copy_m100')) / n, 0.25, delta=0.02)
+        self.assertAlmostEqual((got.count('scripted_anchor') + got.count('s2_anchor')) / n, 0.25, delta=0.02)
+
+    def test_settings(self):
+        cfg = baseline_runs.settings('selfplay-best-long', 0, 80)
+        self.assertEqual((cfg['T_max'], cfg['win_speed_bonus'], cfg['gate']['n']), (180., 1., 40))
+        self.assertEqual(cfg['instances'], list(range(192, 272)))
+        self.assertIn('selfplay-best-long', stream.SELFPLAY_OPTS)
+        self.assertTrue(stream.is_copy('best_m250') and stream.is_copy('copy_m0') and not stream.is_copy('s2_anchor'))
 
 
 if __name__ == '__main__':

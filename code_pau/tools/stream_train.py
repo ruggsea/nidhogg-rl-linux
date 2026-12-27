@@ -17,13 +17,13 @@ from pathlib import Path
 
 import numpy as np
 
-from league import agent, fsm, league, metrics, slots, train
+from league import agent, fsm, league, metrics, roll, slots, train
 from tools import baseline_runs, game_actor
 from tools.paired_eval import _seed_for, actor_config, check_positions
 from tools.paired_train import Paired, require, validate
 
 COPY_EVERY, COPY_SHARE = 100, 0.5
-SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay')
+SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay', 'selfplay-best-long')
 TEST_EVERY, TEST_PER_OPPONENT = 250, 20
 COMMIT_EVERY = 5
 MIN_HZ = 13.5
@@ -118,6 +118,35 @@ def sample_mixed(pool, rng, recent_k=5, recent_share=0.80, train_anchor_share=0.
         require(bool(anchors), 'anchor sampling requires at least one active anchor')
         return anchors[rng.randrange(len(anchors))]
     return sample_recent(pool, rng, recent_k, recent_share)
+
+
+def win_speed(trs, outcome, steps_per_match, bonus):
+    """A win pays `bonus` more the sooner it comes: the last reward of a won match gets bonus * (1 - steps / steps_per_match)."""
+    if not bonus or outcome != 'win' or not trs:
+        return trs
+    extra = bonus * max(0., 1. - len(trs) / steps_per_match)
+    return trs[:-1] + [(*trs[-1][:5], trs[-1][5] + extra, *trs[-1][6:])]
+
+
+def gate_score(outcomes):
+    """Score of the learner in check matches against the best copy: win 1, timeout 0.5, loss 0."""
+    return sum({'win': 1., 'timeout': .5}.get(o, 0.) for o in outcomes) / len(outcomes)
+
+
+def sample_gated(pool, rng, best_id, best_share, older_share):
+    """best_share of matches against the best copy, older_share against any other saved copy, the rest against the anchors."""
+    r = rng.random()
+    if r < best_share:
+        return pool.members[best_id]
+    others = [m for m in pool.active_non_anchors() if m.opp_id != best_id]
+    if r < best_share + older_share and others:
+        return others[rng.randrange(len(others))]
+    anchors = pool.active_anchors()
+    return anchors[rng.randrange(len(anchors))]
+
+
+def is_copy(opp_id):
+    return opp_id.startswith(('copy_', 'best_'))
 
 
 def forward_weight(cfg, valid_n):
@@ -313,19 +342,35 @@ class Stream(Paired):
                     missing = TEST_PER_OPPONENT // 2 - have.get((point, opp.opp_id, slot), 0)
                     running = sum(j.get('test') == (point, opp.opp_id, slot) for j in self.jobs.values())
                     self.tests += [(point, opp.opp_id, slot)] * max(0, missing - running)
+        gate = self.cfg.get('gate')
+        if gate:
+            done, opps = self.state.setdefault('gate_done', {}), self.state.setdefault('gate_opp', {})
+            for point in range(gate['every'], self.valid_n + 1, gate['every']):
+                if str(point) in done:
+                    continue
+                opp = opps.setdefault(str(point), self.state.setdefault('best', 'copy_m0'))
+                for slot in (1, 2):
+                    have = sum(r['test_point'] == point and r.get('eval_type') == 'gate' and r['opp_id'] == opp
+                               and r['learner_slot'] == slot for r in self.eval_rows)
+                    running = sum(j.get('test') == (point, opp, slot, 'gate') for j in self.jobs.values())
+                    self.tests += [(point, opp, slot, 'gate')] * max(0, gate['n'] // 2 - have - running)
 
     def _submit(self, iid):
         training = sum(not j.get('test') for j in self.jobs.values())
         job = dict(iid=iid, episode=self.state['next_episode'])
         if self.tests:
-            job['test'] = point, opp_id, slot = self.tests.pop(0)
+            job['test'] = self.tests.pop(0)
+            point, opp_id, slot = job['test'][:3]
             learner = agent.DoubleDQN.load(str(Path(self.out) / 'checkpoints' / f'test_m{point}.npz'))
             job.update(opp=self.pool.members[opp_id], eps=0., rng_seed=_seed_for(slot))
             job['episode'] += TEST_EPISODES
         elif self.valid_n + training < self.cfg['matches_target']:
             # The executor pickles its arguments later, while this process keeps learning: hand over a copy.
             learner = copy.deepcopy(self.learner)
-            if self.cfg.get('train_anchor_share'):
+            if self.cfg.get('gate'):
+                gate = self.cfg['gate']
+                opp = sample_gated(self.pool, self.rng, self.state.setdefault('best', 'copy_m0'), gate['best_share'], gate['older_share'])
+            elif self.cfg.get('train_anchor_share'):
                 opp = sample_mixed(self.pool, self.rng, self.cfg['recent_k'], self.cfg['recent_share'],
                                    self.cfg['train_anchor_share'])
             elif self.cfg.get('recent_k'):
@@ -349,7 +394,7 @@ class Stream(Paired):
         rival = self._opp_policy(job['opp'])
         if self.cfg['hold'] > 1:
             learner = Held(learner, self.cfg['hold'])
-            if job['opp'].opp_id.startswith('copy_'):
+            if is_copy(job['opp'].opp_id):
                 rival = Held(rival, self.cfg['hold'])
         cfg = actor_config(self.cfg)
         job['attempt'] = cfg['_position_attempt']
@@ -407,7 +452,7 @@ class Stream(Paired):
                    policy_sha256=job['policy_sha256'], policy_match=job['policy_match'], opp_sha256=self._opp_sha(job['opp']),
                    reportable=True)
         extra = []
-        if job['opp'].opp_id.startswith('copy_'):
+        if is_copy(job['opp'].opp_id):
             with (Path(self.out) / row['position_log']).open() as src:
                 extra = side(self.cfg, row, [json.loads(line) for line in src], 3 - row['learner_slot'],
                              self._opp_policy(job['opp']), job['episode'] + OTHER_SIDE)
@@ -417,14 +462,39 @@ class Stream(Paired):
         row = baseline_runs.match_row(self.cfg, job['iid'], rec)
         require(trs == [] and rec['config_hash'] == self.cfg['config_hash'] and rec['episode_id'] == job['episode']
                 and rec['opp_id'] == job['opp'].opp_id and rec['learner_slot'] == job['test'][2], 'invalid test match')
-        check_positions(self.out, job['attempt'], self.cfg, row)
-        row.update(eval_type='test', test_point=job['test'][0], actor_seed=job['rng_seed'], eps=0., train=False, replay=False,
+        check_positions(self.out, job['attempt'], dict(self.cfg, T_max=roll.T_MAX), row)
+        row.update(eval_type='gate' if len(job['test']) == 4 else 'test', test_point=job['test'][0], actor_seed=job['rng_seed'], eps=0., train=False, replay=False,
                    policy_sha256=job['policy_sha256'], finished_at=metrics.now_iso())
         self._eval_log(row)
+        if len(job['test']) == 4:
+            self._gate_check(job['test'][0])
+
+    def _gate_check(self, point):
+        """After all check matches of a test point: the learner of that point becomes the best copy if it scored above the threshold."""
+        gate, opp = self.cfg['gate'], self.state['gate_opp'][str(point)]
+        rows = [r for r in self.eval_rows if r['test_point'] == point and r.get('eval_type') == 'gate' and r['opp_id'] == opp]
+        if len(rows) < gate['n'] or str(point) in self.state['gate_done']:
+            return
+        score = gate_score([r['outcome'] for r in rows])
+        promoted = score > gate['threshold']
+        if promoted:
+            oid = f'best_m{point}'
+            path = str(Path(self.out) / 'checkpoints' / f'test_m{point}.npz')
+            self.pool.add_member(league.Opponent(opp_id=oid, kind='snapshot', path=path, is_anchor=False, created_match=point))
+            self.state['best'] = oid
+        entry = dict(point=point, against=opp, n=len(rows), score=score, promoted=promoted, best=self.state['best'],
+                     outcomes={o: sum(r['outcome'] == o for r in rows) for o in ('win', 'loss', 'timeout')}, ts=metrics.now_iso())
+        self.state['gate_done'][str(point)] = entry
+        metrics.append_fsync(str(Path(self.out) / 'gates.jsonl'), entry)
+        self._log(f"gate point={point} against={opp} score={score:.3f} promoted={promoted} best={self.state['best']}")
 
     def _learn_match(self, row, trs, extra):
         steps = len(trs)
         r_fwd = forward_weight(self.cfg, self.valid_n)
+        bonus, per_match = self.cfg.get('win_speed_bonus', 0.), self.cfg['T_max'] * self.cfg['step_hz']
+        other = {'win': 'loss', 'loss': 'win'}.get(row['outcome'], row['outcome'])
+        trs = win_speed(trs, row['outcome'], per_match, bonus)
+        extra = win_speed(extra, other, per_match, bonus)
         trs, extra = (choices(forward(x, r_fwd), self.cfg['hold']) for x in (trs, extra))
         if self.cfg.get('decay_matches'):
             row['r_forward_used'] = r_fwd

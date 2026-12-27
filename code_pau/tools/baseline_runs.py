@@ -45,6 +45,12 @@ STREAM = {
     'selfplay-recent-apex': ('Self-play (recent 5 copies 80/20), progress only, Ape-X eps', 6,
                              dict(r_forward=1., r_kill=0., terminal={'win': 1., 'loss': -1., 'timeout': 0.},
                                   recent_k=5, recent_share=0.80, apex_eps=True)),
+    # Ruggero 2026-12-28: play the best copy so far (AlphaZero-style promotion), longer matches, faster wins pay more.
+    'selfplay-best-long': ('Self-play against the best copy (promoted at >55% of 40 check matches), 180 s matches, '
+                           'faster wins pay more', 6,
+                           dict(r_forward=1., r_kill=0., terminal={'win': 1., 'loss': -1., 'timeout': 0.},
+                                recent_k=5, recent_share=0.80, T_max=180., win_speed_bonus=1.,
+                                gate=dict(every=250, n=40, threshold=0.55, best_share=0.5, older_share=0.25))),
     'selfplay-recent-decay': ('Self-play (recent 5 copies 80/20), forward decay 1->0 from Run C', 6,
                               dict(r_forward=1., r_kill=0.05, r_death=0.,
                                    terminal={'win': 1., 'loss': -1., 'timeout': -1.},
