@@ -23,7 +23,7 @@ from tools.paired_eval import _seed_for, actor_config, check_positions
 from tools.paired_train import Paired, require, validate
 
 COPY_EVERY, COPY_SHARE = 100, 0.5
-SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-apex')
+SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-apex', 'selfplay-recent-decay')
 TEST_EVERY, TEST_PER_OPPONENT = 250, 20
 COMMIT_EVERY = 5
 MIN_HZ = 13.5
@@ -107,6 +107,36 @@ def sample_recent(pool, rng, recent_k=5, recent_share=0.80):
     if not older or rng.random() < recent_share:
         return newest[rng.randrange(len(newest))]
     return older[rng.randrange(len(older))]
+
+
+def forward_weight(cfg, valid_n):
+    """Forward-reward weight for match valid_n (decays linearly from r_forward to 0 over decay_matches when set)."""
+    r_fwd = float(cfg['r_forward'])
+    decay = cfg.get('decay_matches')
+    return r_fwd * max(0., 1. - valid_n / decay) if decay else r_fwd
+
+
+def _load_continuation(self_obj):
+    """Seed learner (weights, target, Adam moments, train_steps) and copy pool from a pinned checkpoint."""
+    cont = self_obj.cfg['continue_from']
+    ckpt, pool_path = cont['ckpt_path'], cont['pool_path']
+    require(metrics.file_sha256(ckpt) == cont['ckpt_sha256'], 'continue_from checkpoint hash mismatch')
+    require(metrics.file_sha256(pool_path) == cont['pool_sha256'], 'continue_from pool hash mismatch')
+    loaded = agent.DoubleDQN.load(ckpt)
+    want = self_obj.learner
+    require((loaded.obs_dim, loaded.k, loaded.n_actions, loaded.hidden, loaded.gamma, loaded.lr,
+             loaded.target_sync_every, loaded.grad_clip, loaded.n_step) ==
+            (want.obs_dim, want.k, want.n_actions, want.hidden, want.gamma, want.lr,
+             want.target_sync_every, want.grad_clip, want.n_step), 'continue_from learner shape mismatch')
+    for group in (loaded.params, loaded.target_params, loaded._m, loaded._v):
+        require(all(np.isfinite(x).all() for layer in group for x in layer), 'non-finite continue_from learner')
+    saved = league.LeaguePool.load(pool_path)
+    copies = [saved.members[oid] for oid in saved._order if not saved.members[oid].is_anchor]
+    require(bool(copies), 'continue_from pool has no saved copies')
+    self_obj.learner = loaded
+    for m in copies:
+        self_obj.pool.add_member(league.Opponent(opp_id=m.opp_id, kind=m.kind, path=m.path,
+                                                 is_anchor=False, active=m.active, created_match=m.created_match))
 
 
 def forward(trs, r_forward):
@@ -228,9 +258,11 @@ class Stream(Paired):
         self.pending = []
         self._publish_pending()
         if not self.valid_n:
+            if self.cfg.get('continue_from'):
+                _load_continuation(self)
             init_path = str(Path(self.out) / 'checkpoints' / 'test_m0.npz')
             self.learner.save(init_path)
-            if self.cfg.get('recent_k'):
+            if self.cfg.get('recent_k') and not self.cfg.get('continue_from'):
                 copy0 = str(Path(self.out) / 'checkpoints' / 'copy_m0.npz')
                 self.learner.save(copy0)
                 self.pool.add_member(league.Opponent(opp_id='copy_m0', kind='snapshot', path=copy0, is_anchor=False, created_match=0))
@@ -289,7 +321,7 @@ class Stream(Paired):
                 require(len(eps_list) == len(self.cfg['instances']), 'session_eps length mismatch')
                 eps = eps_list[self.cfg['instances'].index(iid)]
             else:
-                eps = metrics.epsilon_for(self.valid_n)
+                eps = metrics.epsilon_for(self.cfg.get('match_offset', 0) + self.valid_n)
             job.update(opp=opp, eps=eps, rng_seed=self.rng.getrandbits(63))
         else:
             return
@@ -376,7 +408,10 @@ class Stream(Paired):
 
     def _learn_match(self, row, trs, extra):
         steps = len(trs)
-        trs, extra = (choices(forward(x, self.cfg['r_forward']), self.cfg['hold']) for x in (trs, extra))
+        r_fwd = forward_weight(self.cfg, self.valid_n)
+        trs, extra = (choices(forward(x, r_fwd), self.cfg['hold']) for x in (trs, extra))
+        if self.cfg.get('decay_matches'):
+            row['r_forward_used'] = r_fwd
         row.update(return_trained=float(sum(t[5] for t in trs)), train_steps_start=self.learner.train_steps, replay_ready=len(self.replay) >= train.BATCH,
                    other_side_steps=len(extra))
         for tr in trs + extra:
@@ -409,9 +444,10 @@ class Stream(Paired):
         if n % 100 == 0:
             self._update_alarms()
         if self.cfg['option'] in SELFPLAY_OPTS and n % COPY_EVERY == 0:
-            path = str(folder / f'copy_m{n}.npz')
+            cm = self.cfg.get('match_offset', 0) + n
+            path = str(folder / f'copy_m{cm}.npz')
             self.learner.save(path)
-            self.pool.add_member(league.Opponent(opp_id=f'copy_m{n}', kind='snapshot', path=path, is_anchor=False, created_match=n))
+            self.pool.add_member(league.Opponent(opp_id=f'copy_m{cm}', kind='snapshot', path=path, is_anchor=False, created_match=cm))
         if n % TEST_EVERY == 0:
             self.learner.save(str(folder / f'test_m{n}.npz'))
             self._queue_tests()
