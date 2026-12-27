@@ -1807,3 +1807,22 @@ Ruggero (2026-12-26, Ape-X follow-up, verbatim):
 - **Verdict: `FAIL`** (`0/100 < 20/100` scripted wins AND `+0.730 < +1.00` S2 avg `net_rooms`; `99.58%` training timeouts).
 - **Next per `D-2026-12-26-selfplay-recent` (`B -> C -> E -> D`):** prepare **Run D (`selfplay-recent-decay-w80-s0`)** — continue from **Run C** `s001000.npz` (`01378a712adcebf750d3f671cb7a0fa27d4aa479e95cb231fa7f197b7e4836ae`, `train_steps=6,697,424`, full Adam moments + target network) and `pool_s001000.json` (`be49117ee077da4ac65ecfb2686933c82b5c46beaf4be5df35bbc6c337f45929`, `51` copies `copy_m0..copy_m5000`), fresh replay buffer, `80` sessions games `192–271`, shared `eps=0.05` (`match_offset=5000`, NOT Ape-X), `3,000` new matches (`1,000` linear `r_forward` decay `1.0 -> 0.0` + `2,000` win-only tail), `cfe307c` terms active (`r_kill=0.05`, `r_death=0.0`, `terminal={'win':+1,'loss':-1,'timeout':-1}`, base `0.15` `cont_trunc` PBRS unchanged), new copies saved as `copy_m5100..copy_m8000`, `game_actor.py` unchanged. Hold launch until `nid-critic` audits the commit.
 - **Confound note (`nid-critic` `4ef745`, pre-launch):** relative to Run C (`progress-only`), Run D changes **three** reward terms simultaneously (`r_forward` linear decay `1.0 -> 0.0`, `r_kill` `0 -> 0.05`, and `timeout` `0 -> -1.0`), so any Run D vs Run C delta cannot be attributed to one term alone. Cleared to launch from `9454b32`.
+
+## D-2026-12-27-selfplay-recent-run-d-verdict: Run D **FAIL** on last-5 rule; running higher-n offline eval of D m3000 / C m4750 / A m3750
+
+**Run D completed (`selfplay-recent-decay-w80-s0`, `base_9454b32`, Freja games `192–271`, `2026-12-27T01:12:38Z–02:36:29Z`):**
+- `3,000 / 3,000` valid matches (`1,000` linear `r_forward` decay `1.0 -> 0.0` + `2,000` win-only tail), `dropped=92` (`2.98%` of `3,092` attempts; `83` `'frame rate not measured'`, `6` `'unreadable fighter'`, `3` slow fps), `eval_rows=520`, `anchor_train=0` (strictly `0%` anchors in training), `W/L/T=38/21/2941` (`98.03%` timeouts), `fps med=59.5 min=50.0`, `train_steps=10,709,109`, `110` `Exception in thread` ffmpeg timeout events, `0` `SESSION_LEFT`.
+- `r_forward_used` verified across schedule: `gm=1: 1.0`, `gm=250: 0.751`, `gm=500: 0.501`, `gm=750: 0.251`, `gm=1000: 0.001`, `gm=1001..3000: 0.0`.
+- **Combined-switch note vs Run C:** relative to Run C (`progress-only`), Run D switched three terms simultaneously (`r_forward` decay `1.0 -> 0.0`, `r_kill` `0 -> 0.05`, and `timeout` `0 -> -1.0`), so any D vs C difference cannot be isolated to one term.
+- **All eval points (`n=20` each, `W/L/T` / avg `net_rooms`):**
+  - `scripted_anchor`: `m0=0/0/20 (+0.400)`, `m250=0/0/20 (+0.950)`, `m500=0/1/19 (+0.400)`, `m750=5/1/14 (+0.850)`, `m1000=0/0/20 (+0.950)`, `m1250=4/0/16 (+1.250)`, `m1500=0/0/20 (+0.100)`, `m1750=1/2/17 (+0.400)`, `m2000=0/0/20 (+0.600)`, `m2250=0/0/20 (+1.150)`, `m2500=0/1/19 (+0.650)`, `m2750=6/0/14 (+1.200)`, `m3000=4/0/16 (+1.500)`.
+  - `s2_anchor`: `m0=0/0/20 (+0.750)`, `m250=0/0/20 (+0.200)`, `m500=0/0/20 (+0.050)`, `m750=0/0/20 (+0.750)`, `m1000=0/0/20 (+0.500)`, `m1250=0/0/20 (+1.150)`, `m1500=0/0/20 (+0.950)`, `m1750=0/0/20 (+0.450)`, `m2000=0/0/20 (+0.100)`, `m2250=0/0/20 (+0.650)`, `m2500=0/0/20 (+0.150)`, `m2750=0/0/20 (+0.850)`, `m3000=0/0/20 (+0.350)`.
+- **Last 5 tests (`m2000, m2250, m2500, m2750, m3000`, `n=100` per anchor):**
+  - `scripted_anchor`: **`10/100` wins (`10/1/89`), avg `net_rooms = +1.0200`** (SD `1.1545`). Tail `m1000..m3000` (`n=180`): `15/3/162 (+0.8667)`.
+  - `s2_anchor`: **`0/100` wins (`0/0/100`), avg `net_rooms = +0.4200`** (SD `0.5352`). Tail `m1000..m3000` (`n=180`): `0/0/180 (+0.5722)`.
+- **Exact D - C comparison (last 5, `n=100` each, Welch two-sample z on `net_rooms`):**
+  - `scripted_anchor`: `+1.0200 - +0.8700 = +0.1500` (SE `0.1612`, `z = +0.9305`); wins `10/100` vs `7/100` (`z_pooled = +0.7607`, `z_unpooled = +0.7618`).
+  - `s2_anchor`: `+0.4200 - +0.6500 = -0.2300` (SE `0.0773`, `z = -2.9766`); wins `0/100` vs `0/100`.
+- **Pre-registered success rule (`D-2026-12-26-selfplay-recent`):** scripted wins `>= 20/100` AND S2 avg `net_rooms >= 1.00`.
+- **Verdict: `FAIL`** (`10/100 < 20/100` scripted wins AND `+0.420 < +1.00` S2 avg `net_rooms`). Higher-n offline eval of `D m3000`, `C m4750`, and `A m3750` (head-to-head + `scripted_anchor` + `s2_anchor`) queued to separate real scripted surge from `n=20` variance.
+- **Note (deferred):** `FrameRate._run` `TimeoutExpired` handling fix in `game_actor.py` waits until after picking the next run.
