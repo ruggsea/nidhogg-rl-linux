@@ -23,7 +23,7 @@ from tools.paired_eval import _seed_for, actor_config, check_positions
 from tools.paired_train import Paired, require, validate
 
 COPY_EVERY, COPY_SHARE = 100, 0.5
-SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-apex', 'selfplay-recent-decay')
+SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-apex', 'selfplay-recent-decay')
 TEST_EVERY, TEST_PER_OPPONENT = 250, 20
 COMMIT_EVERY = 5
 MIN_HZ = 13.5
@@ -107,6 +107,16 @@ def sample_recent(pool, rng, recent_k=5, recent_share=0.80):
     if not older or rng.random() < recent_share:
         return newest[rng.randrange(len(newest))]
     return older[rng.randrange(len(older))]
+
+
+def sample_mixed(pool, rng, recent_k=5, recent_share=0.80, train_anchor_share=0.0):
+    """Draw train_anchor_share uniformly from active anchors, else sample_recent from non-anchor copies."""
+    require(0. <= train_anchor_share <= 1., 'invalid train_anchor_share')
+    if train_anchor_share > 0 and rng.random() < train_anchor_share:
+        anchors = pool.active_anchors()
+        require(bool(anchors), 'anchor sampling requires at least one active anchor')
+        return anchors[rng.randrange(len(anchors))]
+    return sample_recent(pool, rng, recent_k, recent_share)
 
 
 def forward_weight(cfg, valid_n):
@@ -314,8 +324,13 @@ class Stream(Paired):
         elif self.valid_n + training < self.cfg['matches_target']:
             # The executor pickles its arguments later, while this process keeps learning: hand over a copy.
             learner = copy.deepcopy(self.learner)
-            opp = (sample_recent(self.pool, self.rng, self.cfg['recent_k'], self.cfg['recent_share'])
-                   if self.cfg.get('recent_k') else self.pool.sample_opponent(rng=self.rng))
+            if self.cfg.get('train_anchor_share'):
+                opp = sample_mixed(self.pool, self.rng, self.cfg['recent_k'], self.cfg['recent_share'],
+                                   self.cfg['train_anchor_share'])
+            elif self.cfg.get('recent_k'):
+                opp = sample_recent(self.pool, self.rng, self.cfg['recent_k'], self.cfg['recent_share'])
+            else:
+                opp = self.pool.sample_opponent(rng=self.rng)
             eps_list = self.cfg.get('session_eps')
             if eps_list is not None:
                 require(len(eps_list) == len(self.cfg['instances']), 'session_eps length mismatch')

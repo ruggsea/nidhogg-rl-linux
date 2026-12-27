@@ -357,7 +357,7 @@ class NumbersTests(unittest.TestCase):
         self.assertEqual(len(set(ids)), 126)
         self.assertTrue(min(ids) == 64 and max(ids) < 192)
         self.assertEqual(baseline_runs.folder('selfplay', 1, 21), 'selfplay-w21-s1')
-        ids = [i for o in baseline_runs.STREAM if o not in ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-apex', 'selfplay-recent-decay') for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
+        ids = [i for o in baseline_runs.STREAM if o not in ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-apex', 'selfplay-recent-decay') for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
         self.assertEqual(sorted(ids), [*range(38, 62), *range(64, 184)])
         sp_fwd = baseline_runs.settings('selfplay-forward', 0, 80)
         self.assertEqual(sp_fwd['instances'], list(range(192, 272)))
@@ -391,6 +391,56 @@ class NumbersTests(unittest.TestCase):
         self.assertNotIn('session_eps', sp_dec)
         self.assertEqual(sp_dec['continue_from']['ckpt_sha256'], '01378a712adcebf750d3f671cb7a0fa27d4aa479e95cb231fa7f197b7e4836ae')
         self.assertEqual(baseline_runs.folder('selfplay-recent-decay', 0, 80), 'selfplay-recent-decay-w80-s0')
+        sp_a25 = baseline_runs.settings('selfplay-recent-progress-anc25', 0, 80)
+        self.assertEqual((sp_a25['instances'], sp_a25['r_forward'], sp_a25['r_kill'], sp_a25['r_death'],
+                          sp_a25['terminal'], sp_a25['recent_k'], sp_a25['recent_share'], sp_a25['train_anchor_share']),
+                         (list(range(192, 272)), 1., 0., 0., {'win': 1., 'loss': -1., 'timeout': 0.}, 5, 0.80, 0.25))
+        for bad_key in ('session_eps', 'match_offset', 'decay_matches', 'continue_from'):
+            self.assertNotIn(bad_key, sp_a25)
+        self.assertEqual(baseline_runs.folder('selfplay-recent-progress-anc25', 0, 80), 'selfplay-recent-progress-anc25-w80-s0')
+
+    def test_sample_mixed_anc25_and_submit(self):
+        import random
+        pool = league.LeaguePool(anchor_share=0.50)
+        pool.register_s2_anchor(path='s2.npz', created_match=0)
+        for m in range(0, 1001, 100):
+            pool.add_member(league.Opponent(opp_id=f'copy_m{m}', kind='snapshot', path=f'{m}.npz', is_anchor=False, created_match=m))
+        rng = random.Random(7)
+        draws = [stream.sample_mixed(pool, rng, 5, 0.80, 0.25) for _ in range(20000)]
+        self.assertEqual(pool.anchor_share, 0.50)  # never mutated/reused
+        self.assertEqual(pool.anchor_cursor, 0)
+        f_scr = sum(d.opp_id == 'scripted_anchor' for d in draws) / len(draws)
+        f_s2 = sum(d.opp_id == 's2_anchor' for d in draws) / len(draws)
+        newest = {f'copy_m{m}' for m in range(600, 1001, 100)}
+        copies = [d for d in draws if not d.is_anchor]
+        f_new_given_copy = sum(d.opp_id in newest for d in copies) / len(copies)
+        self.assertTrue(0.115 < f_scr < 0.135, f_scr)
+        self.assertTrue(0.115 < f_s2 < 0.135, f_s2)
+        self.assertTrue(0.78 < f_new_given_copy < 0.82, f_new_given_copy)
+        with self.assertRaisesRegex(stream.train.IntegrityError, 'train_anchor_share'):
+            stream.sample_mixed(pool, rng, 5, 0.80, 1.5)
+        # Stream._submit uses train_anchor_share (ignoring pool.anchor_share=1.0) and shared epsilon_for(valid_n).
+        cfg = baseline_runs.settings('selfplay-recent-progress-anc25', 0, 80)
+        obj = stream.Stream.__new__(stream.Stream)
+        obj.cfg = dict(cfg, matches_target=5000, hold=1, config_hash='h')
+        obj.valid_n, obj.jobs, obj.tests, obj.state, obj.rng = 500, {}, [], {'next_episode': 1}, random.Random(1)
+        obj.sessions, obj.out, obj.pool = list(cfg['instances']), '/nonexistent', pool
+        obj.pool.anchor_share = 1.0  # must NOT affect train_anchor_share=0.25
+        obj.learner, obj._opp_policy = object(), lambda opp: object()
+        seen = []
+        class _W:
+            def submit(self, fn, *args):
+                seen.append((args[4].opp_id, args[6]))
+                return object()
+        obj.workers = {iid: _W() for iid in cfg['instances']}
+        with patch('tools.stream_train.copy.deepcopy', side_effect=lambda x: x), \
+             patch('tools.stream_train.agent.learner_hash', return_value='sha'), \
+             patch('tools.stream_train.actor_config', return_value={'_position_attempt': 'a'}):
+            for _ in range(200):
+                obj._submit(192)
+        self.assertEqual({e for _, e in seen}, {stream.metrics.epsilon_for(500)})
+        anc_frac = sum(o in ('scripted_anchor', 's2_anchor') for o, _ in seen) / len(seen)
+        self.assertTrue(0.15 < anc_frac < 0.35, anc_frac)
 
     def test_decay_schedule_shared_eps_and_continuation(self):
         import random
@@ -549,7 +599,7 @@ class NumbersTests(unittest.TestCase):
     def test_reward_options(self):
         get = lambda o: baseline_runs.settings(o, 0, 8)
         self.assertEqual([(get(o)['r_forward'], get(o)['r_kill'], get(o)['terminal']['timeout']) for o in baseline_runs.STREAM],
-                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., 0., 0.), (1., .05, -1.)])
+                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., .05, -1.)])
         self.assertEqual([(get(o)['hold'], get(o).get('n_step')) for o in ('forward', 'hold4', 'hold8')], [(1, None), (4, 4), (8, 4)])
 
     def test_each_session_has_two_whole_cores(self):
