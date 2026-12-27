@@ -1825,4 +1825,21 @@ Ruggero (2026-12-26, Ape-X follow-up, verbatim):
   - `s2_anchor`: `+0.4200 - +0.6500 = -0.2300` (SE `0.0773`, `z = -2.9766`); wins `0/100` vs `0/100`.
 - **Pre-registered success rule (`D-2026-12-26-selfplay-recent`):** scripted wins `>= 20/100` AND S2 avg `net_rooms >= 1.00`.
 - **Verdict: `FAIL`** (`10/100 < 20/100` scripted wins AND `+0.420 < +1.00` S2 avg `net_rooms`). Higher-n offline eval of `D m3000`, `C m4750`, and `A m3750` (head-to-head + `scripted_anchor` + `s2_anchor`) queued to separate real scripted surge from `n=20` variance.
+- **Higher-n offline eval (`eval-dca-20261227`, Freja CPU-only, `80/80` games, `720` valid / `30` dropped [`4.00%`: `20` unmeasured fps, `6` slow fps, `4` slow steps/s], `57` ffmpeg timeout events, `eps=0.0`, balanced 50/50 slots, `_seed_for(slot)`, `base_9454b32`):**
+  - Checkpoints: `D_m3000` (`cd002a89...`), `C_m4750` (`7cd257a9...`), `A_m3750` (`628194e3...`), `s2_anchor` (`2b75778c...`).
+  - `vs scripted_anchor` (`n=100` each, `50/50` slots; `0` losses across all `300` matches):
+    - `A_m3750`: **`36/100` (`36/0/64`), `+1.6000 ± 0.1428`** (`s1: 22/50 +1.76`, `s2: 14/50 +1.44`, `kills=4.53`, `deaths=3.02`)
+    - `C_m4750`: **`35/100` (`35/0/65`), `+1.6100 ± 0.1310`** (`s1: 14/50 +1.48`, `s2: 21/50 +1.74`, `kills=2.93`, `deaths=1.20`)
+    - `D_m3000`: **`12/100` (`12/0/88`), `+1.4700 ± 0.0979`** (`s1: 6/50 +1.36`, `s2: 6/50 +1.58`, `kills=4.09`, `deaths=1.36`)
+    - Pairwise vs `scripted_anchor`: `D - C` wins `z=-3.84`, `nr -0.1400 (z=-0.86)`; `D - A` wins `z=-3.97`, `nr -0.1300 (z=-0.75)`; `C - A` wins `z=-0.15`, `nr +0.0100 (z=+0.05)`.
+  - `vs s2_anchor` (`n=60` each, `30/30` slots):
+    - `C_m4750`: `0/0/60`, **`+0.8833 ± 0.0676`** (`s1: +0.9667`, `s2: +0.8000`, `kills=3.00`, `deaths=2.133`)
+    - `D_m3000`: `0/0/60`, **`+0.7167 ± 0.0827`** (`s1: +0.7667`, `s2: +0.6667`, `kills=2.083`, `deaths=3.667`)
+    - `A_m3750`: `0/0/60`, **`+0.7167 ± 0.0717`** (`s1: +0.8000`, `s2: +0.6333`, `kills=1.933`, `deaths=4.950`)
+    - Pairwise vs `s2_anchor`: `D - C` `-0.1666 (z=-1.56)`; `D - A` `0.0000 (z=0.00)`; `C - A` `+0.1666 (z=+1.69)`.
+  - Head-to-head (`n=80` each, `40/40` slots):
+    - `D_m3000 vs C_m4750`: `0/0/80`, **`+0.7750 ± 0.0470` (`z=+16.49`)** (`s1: +0.7750`, `s2: +0.7750`, `kills=2.487`, `deaths=0.150`)
+    - `D_m3000 vs A_m3750`: `0/0/80`, **`+0.0375 ± 0.0375` (`z=+1.00`)** (`s1: +0.0250`, `s2: +0.0500`, `kills=2.225`, `deaths=1.050`)
+    - `C_m4750 vs A_m3750`: `0/1/79`, **`-0.3875 ± 0.1089` (`z=-3.56`)** (`s1: -0.6250`, `s2: -0.1500`, `kills=4.888`, `deaths=4.812`)
+  - **Reading:** the scripted surge is **real** (not pure `n=20` noise — `0` losses across `300` matches vs `scripted_anchor`, and `n=100` reproduced the exact training-point ranking `A_m3750 > C_m4750 > D_m3000`: `36% > 35% > 12%`), while `D_m3000` beats `C_m4750` decisively head-to-head (`+0.775`, `z=+16.49`) and ties `A_m3750` (`+0.038`). Because `A_m3750` and `C_m4750` are selected **peak** checkpoints (and `_seed_for(slot)` uses fixed RNG seeds per slot), this does **not** reverse the pre-registered last-5 `FAIL` verdicts of Runs A–E — it shows self-play oscillates around `~35%`-win policies against `scripted_anchor` rather than holding them monotonically.
 - **Note (deferred):** `FrameRate._run` `TimeoutExpired` handling fix in `game_actor.py` waits until after picking the next run.
