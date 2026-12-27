@@ -320,7 +320,9 @@ def checked_config(cfg):
                                                           'd23d1a9568920014a5e07a7360a3061e15e7e435526559834bc362db9e11a446',
                                                           '1555aa6ae1dbce62f6119d512a887f2fddbbe7da581b28b8f7ffbc178067e508',
                                                           '7fe1c0ebee49075b0da698edf4a9f6aca89047fe79612f55ab0f4b1baefb10d4',
-                                                          'd861651e35f97842ad6e982e459d369d37a878e2363e65b3fa1cd097a498365b'):
+                                                          'd861651e35f97842ad6e982e459d369d37a878e2363e65b3fa1cd097a498365b',
+                                                          '5e30e4a9f5af16d0e39088dd961818ea938fa11fd301ea64b3e7fc52a3471a22',
+                                                          'b8068bc6b0ab19b66031ad781b709be8d95fd5b9f85d8926f9124db3e892b5a3'):
         raise RuntimeError('training sources differ from the five-clip check')
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')
@@ -329,7 +331,7 @@ def checked_config(cfg):
 
 
 STREAM_MATCHES = 3000  # about 5 hours at 21 sessions if the learner keeps up
-STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000, 'selfplay-recent-progress': 5000, 'selfplay-recent-progress-anc25': 5000, 'selfplay-recent-apex': 5000, 'selfplay-recent-decay': 3000}
+STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000, 'selfplay-recent-progress': 5000, 'selfplay-recent-progress-anc25': 5000, 'selfplay-recent-progress-hold4': 5000, 'selfplay-recent-apex': 5000, 'selfplay-recent-decay': 3000}
 
 
 def train(option, start, commit, width=2):
