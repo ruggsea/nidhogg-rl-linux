@@ -230,3 +230,18 @@ class Actor(unittest.TestCase):
         self.assertFalse((self.game/'clips/900001.json').exists())
         kw = run.call_args.kwargs
         self.assertEqual((kw['train'], kw['eps'], kw['replay']), (False, 0, None))
+
+    def test_framerate_skips_timeout_and_keeps_measuring(self):
+        import subprocess
+        from types import SimpleNamespace
+        rate = self.actor.FrameRate.__new__(self.actor.FrameRate)
+        rate.display, rate.crop, rate.values = ':88', (0, 0, 2, 2), []
+        waits = []
+        rate.stop = Mock(wait=lambda d: (waits.append(d), False)[1], is_set=lambda: False)
+        calls = [subprocess.TimeoutExpired('ffmpeg', 20), SimpleNamespace(stdout=b''),
+                 SimpleNamespace(stdout=b''), SimpleNamespace(stdout=b'')]
+        with patch.object(self.actor.subprocess, 'run', side_effect=calls), \
+             patch.object(self.actor, 'pictures_per_s', side_effect=[60.0, 59.5, 58.0]):
+            rate._run()
+        self.assertEqual(rate.values, [60.0, 59.5, 58.0])
+        self.assertEqual(waits, [3, 3, 28, 28, 28])
