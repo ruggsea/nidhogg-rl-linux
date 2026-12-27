@@ -448,6 +448,19 @@ class NumbersTests(unittest.TestCase):
         self.assertTrue(all(isinstance(r, stream.Held) and r.hold == 4 for _, _, r, _ in train_rows))
         self.assertEqual({e for _, _, _, e in train_rows}, {stream.metrics.epsilon_for(100)})
 
+    def test_drop_cap_allows_up_to_quarter_and_rejects_above(self):
+        self.assertEqual((stream.MIN_HZ, stream.MIN_FRAMES, stream.MAX_DROP_SHARE), (13.5, 50, 0.25))
+        with tempfile.TemporaryDirectory() as td:
+            obj = stream.Stream.__new__(stream.Stream)
+            obj.out, obj.valid_n, obj.eval_rows = td, 294, [{}] * 40
+            obj.dropped, obj.failed_in_a_row, obj.tests, obj.sessions = 59, {}, [], [192]
+            obj._drop(dict(iid=192, episode=1, opp=league.Opponent(opp_id='copy_m0', kind='snapshot', path='0.npz', is_anchor=False, created_match=0), policy_sha256='sha'), 'slow game: 12.8 steps per second')
+            self.assertEqual(obj.dropped, 60)  # 60 <= 20 + 0.25 * 394 = 118.5
+            # Push past 20 + 0.25 * total (with valid=0, eval=0, dropped=27 -> 27 > 20 + 6.75 = 26.75).
+            obj.valid_n, obj.eval_rows, obj.dropped, obj.failed_in_a_row = 0, [], 26, {}
+            with self.assertRaisesRegex(stream.train.IntegrityError, 'more than a quarter'):
+                obj._drop(dict(iid=192, episode=2, opp=league.Opponent(opp_id='copy_m0', kind='snapshot', path='0.npz', is_anchor=False, created_match=0), policy_sha256='sha'), 'slow game: 12.8 steps per second')
+
     def test_sample_mixed_anc25_and_submit(self):
         import random
         pool = league.LeaguePool(anchor_share=0.50)

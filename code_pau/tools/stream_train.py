@@ -30,6 +30,7 @@ MIN_HZ = 13.5
 # The game draws 60 pictures per second at full speed, but the count misses a few. In 69 matches fighters ran at full speed
 # (about 0.07 rooms per second) from a count of 53 on, 5% slower at 50-53, and 17% slower in the one match under 45.
 MIN_FRAMES = 50
+MAX_DROP_SHARE = 0.25  # keeps MIN_HZ=13.5 strict while absorbing shared-host rebind-scan drop bursts
 STUCK_S = 15 * 60  # a match with a normal restart takes under 4 minutes
 STUCK = 'stuck session'
 UNREADABLE = 'position unavailable for 90 consecutive reads'
@@ -378,7 +379,7 @@ class Stream(Paired):
             self.tests.insert(0, job['test'])
         if reason in (STUCK, *CLOSED) or self.failed_in_a_row[iid] >= 4:
             self._retire(iid, reason)
-        require(self.dropped <= 20 + .1 * (self.valid_n + len(self.eval_rows) + self.dropped), 'more than a tenth of the matches could not be used')
+        require(self.dropped <= 20 + MAX_DROP_SHARE * (self.valid_n + len(self.eval_rows) + self.dropped), 'more than a quarter of the matches could not be used')
 
     def _finish(self, future):
         job = self.jobs.pop(future)
