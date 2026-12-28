@@ -326,7 +326,9 @@ def checked_config(cfg):
                                                           '9e4b600582d2c5443de917cb98b3fe9ba60d8a2b7b9853099a949e2c6d1a9f2d',
                                                           # selfplay-best-long (2026-12-28): game_actor passes T_max to training matches (180 s); tests stay 90 s.
                                                           '04fdac255fb7a95eb4b3b507ca2310ad533d0138f967a46c776380684d117f2a',
-                                                          'aa8f927c9af014e372b86d758c5de6cea2a8910f5e6a7b2e6154cd1a669b667e'):  # the same for runs without stream_train
+                                                          'aa8f927c9af014e372b86d758c5de6cea2a8910f5e6a7b2e6154cd1a669b667e',  # the same for runs without stream_train
+                                                          'b23eccb2525c15a3f4a17b5d33165717e66c889a2324b1c5181f02d605bf239c',  # 2026-12-28 clip buffer sized by T_max
+                                                          '4dbe23e919ed323af5d8be327d49e23087e4cab21df8b75da7384ddd407a4712'):  # the same with stream_train
         raise RuntimeError(f"training sources differ from the five-clip check: {metrics.canonical_hash(cfg['code_sha256'])}")
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')

@@ -21,8 +21,8 @@ ALL_KEYS = sorted({key for keys in roll.slots.KEYS.values() for key in keys.valu
 
 class _Capture:
     """Start at the first policy tick. Sample independently of rollout overruns."""
-    def __init__(self, grabber):
-        self.grabber = grabber
+    def __init__(self, grabber, seconds=clips.DEFAULT_BUF_SECONDS):
+        self.grabber, self.seconds = grabber, seconds
         self.times, self.frames = [], []
         self.stop = threading.Event()
         self.thread = self.error = None
@@ -44,7 +44,7 @@ class _Capture:
         due = self.times[0] + period
         try:
             while not self.stop.wait(max(0, due-time.monotonic())):
-                if len(self.frames) >= clips.DEFAULT_FPS * clips.DEFAULT_BUF_SECONDS:
+                if len(self.frames) >= clips.DEFAULT_FPS * self.seconds:
                     raise RuntimeError('clip buffer exhausted')
                 self._grab()
                 due += period
@@ -222,7 +222,8 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
             session.load_tolerant = True
             grabber = clips.X11Grabber(display_name=display)
             stack.callback(grabber.close)
-            capture = _Capture(grabber)
+            # A 180 s training match plus its end screens needs more than the 150 s buffer (selfplay-best-long, 2026-12-28).
+            capture = _Capture(grabber, max(clips.DEFAULT_BUF_SECONDS, cfg.get('T_max', roll.T_MAX) + 60) if training else clips.DEFAULT_BUF_SECONDS)
             if capture.crop[:2] != (fs.gx, fs.gy):
                 raise RuntimeError('policy and recording window mismatch')
             def dispatch(commands):
