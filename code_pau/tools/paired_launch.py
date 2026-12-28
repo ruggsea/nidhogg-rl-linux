@@ -323,8 +323,10 @@ def checked_config(cfg):
                                                           'd861651e35f97842ad6e982e459d369d37a878e2363e65b3fa1cd097a498365b',
                                                           '5e30e4a9f5af16d0e39088dd961818ea938fa11fd301ea64b3e7fc52a3471a22',
                                                           'b8068bc6b0ab19b66031ad781b709be8d95fd5b9f85d8926f9124db3e892b5a3',
-                                                          '9e4b600582d2c5443de917cb98b3fe9ba60d8a2b7b9853099a949e2c6d1a9f2d'):
-        raise RuntimeError('training sources differ from the five-clip check')
+                                                          '9e4b600582d2c5443de917cb98b3fe9ba60d8a2b7b9853099a949e2c6d1a9f2d',
+                                                          # selfplay-best-long (2026-12-28): game_actor passes T_max to training matches (180 s); tests stay 90 s.
+                                                          '04fdac255fb7a95eb4b3b507ca2310ad533d0138f967a46c776380684d117f2a'):
+        raise RuntimeError(f"training sources differ from the five-clip check: {metrics.canonical_hash(cfg['code_sha256'])}")
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')
     marked['config_hash'] = metrics.canonical_hash(marked)
@@ -332,7 +334,7 @@ def checked_config(cfg):
 
 
 STREAM_MATCHES = 3000  # about 5 hours at 21 sessions if the learner keeps up
-STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000, 'selfplay-recent-progress': 5000, 'selfplay-recent-progress-anc25': 5000, 'selfplay-recent-progress-hold4': 5000, 'selfplay-recent-apex': 5000, 'selfplay-recent-decay': 3000}
+STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000, 'selfplay-recent-progress': 5000, 'selfplay-recent-progress-anc25': 5000, 'selfplay-recent-progress-hold4': 5000, 'selfplay-recent-apex': 5000, 'selfplay-recent-decay': 3000, 'selfplay-best-long': 5000}
 
 
 def train(option, start, commit, width=2):
