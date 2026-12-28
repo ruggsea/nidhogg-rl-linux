@@ -1892,3 +1892,9 @@ Ruggero (chat, 2026-12-28): "maybe discount wins by how long they take so the mo
 - **Unchanged:** progress reward (`r_forward=1`, `r_kill=0`, timeout `0`), `hold=1`, `n_step=15`, `gamma=0.999`, exploration schedule, `5,000` training matches, tests every `250` matches against `scripted_anchor` and `s2_anchor` (`20` each).
 - **Success rule (same anchor bar as before):** last `5` test points, `scripted_anchor` wins `>= 20/100` and `s2_anchor` net rooms `>= 1.00`. Because three things change at once, a pass is followed by single-change runs before any claim about which one helped.
 - **Tests:** `63/63` (`stream_train_test`, `baseline_runs_test`, `game_actor_test`), including new tests for the win payment, the check score, the `50/25/25` opponent shares and the settings.
+
+## D-2026-12-28-selfplay-best-long-fwd: pre-register the next variant (queued behind `selfplay-best-long-w80-s0`)
+- **Why:** at `3,331` of `5,000` matches `selfplay-best-long` has not promoted once (all `13` check rounds `0/0/40` timeouts against `copy_m0`) and test wins against `scripted_anchor` stay `0-2/20` per test point. With `timeout = 0` a draw costs nothing, so neither side is pushed to finish.
+- **Single change vs `selfplay-best-long`:** the reward of the reward-test winner: `r_forward=1`, `r_kill=0.05`, `timeout=-1` (as `forward` / `selfplay-forward`). Everything else unchanged (`180 s`, faster wins pay more, best-copy promotion, `50/25/25` opponents, `5,000` matches, tests at `90 s`).
+- **Success rule:** as before (`scripted_anchor` wins `>= 20/100` over the last `5` test points and `s2_anchor` net rooms `>= 1.00`).
+- **Start:** when `selfplay-best-long` reaches `5,000` matches, on the same games `192-271`.
