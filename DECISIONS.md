@@ -1908,4 +1908,4 @@ Ruggero (chat, 2026-12-28): "maybe discount wins by how long they take so the mo
 ## D-2026-12-29-selfplay-best-long-fwd-verdict: FAIL
 - `selfplay-best-long-fwd-w80-s0`, commit `fa75bc0`, 5,000 matches, finished 2026-12-29 04:23Z, `PASS=False`. Promotions: `0` (every check round 40/40 timeouts against `copy_m0`).
 - Last 5 test points (4000-5000), 100 matches each: `scripted_anchor` 8 wins, 2 losses, 90 timeouts, net rooms `+1.03`; `s2_anchor` 0 wins, 0 losses, 100 timeouts, net rooms `+0.55`. Rule needs `>= 20/100` wins vs scripted and net rooms `>= 1.00` vs s2.
-- Against `selfplay-best-long` (last 5 points: about 5 wins vs scripted; vs s2 net about `+0.47`): slightly more wins, still far from the rule. Next: `selfplay-best-long-win5` (D-2026-12-29-selfplay-best-long-win5), started 04:24Z on commit `d10566c`.
+- Against `selfplay-best-long` (last 5 points: about 5 wins vs scripted; vs s2 net rooms +0.53 (mean of the 5 points)): slightly more wins, still far from the rule. Next: `selfplay-best-long-win5` (D-2026-12-29-selfplay-best-long-win5), started 04:24Z on commit `d10566c`.
