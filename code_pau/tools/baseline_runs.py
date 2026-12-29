@@ -45,6 +45,31 @@ STREAM = {
     'selfplay-recent-apex': ('Self-play (recent 5 copies 80/20), progress only, Ape-X eps', 6,
                              dict(r_forward=1., r_kill=0., terminal={'win': 1., 'loss': -1., 'timeout': 0.},
                                   recent_k=5, recent_share=0.80, apex_eps=True)),
+    # Ruggero 2026-12-28: play the best copy so far (AlphaZero-style promotion), longer matches, faster wins pay more.
+    'selfplay-best-long': ('Self-play against the best copy (promoted at >55% of 40 check matches), 180 s matches, '
+                           'faster wins pay more', 6,
+                           dict(r_forward=1., r_kill=0., terminal={'win': 1., 'loss': -1., 'timeout': 0.},
+                                recent_k=5, recent_share=0.80, T_max=180., win_speed_bonus=1.,
+                                gate=dict(every=250, n=40, threshold=0.55, best_share=0.5, older_share=0.25))),
+    # Next variant (2026-12-28): the same, with the reward that won the reward test (forward + kills, a timeout costs as a loss).
+    'selfplay-best-long-fwd': ('Self-play against the best copy, 180 s matches, faster wins pay more, forward reward and kills, '
+                               'timeout costs as a loss', 6,
+                               dict(r_forward=1., r_kill=0.05, terminal={'win': 1., 'loss': -1., 'timeout': -1.},
+                                    recent_k=5, recent_share=0.80, T_max=180., win_speed_bonus=1.,
+                                    gate=dict(every=250, n=40, threshold=0.55, best_share=0.5, older_share=0.25))),
+    # Next (2026-12-29): the same as selfplay-best-long-fwd, but a win pays 5 (the agent pushes forward and never finishes).
+    'selfplay-best-long-win5': ('Self-play against the best copy, 180 s matches, a win pays 5 and faster wins pay more, forward reward '
+                                'and kills, timeout costs as a loss', 6,
+                                dict(r_forward=1., r_kill=0.05, terminal={'win': 5., 'loss': -1., 'timeout': -1.},
+                                     recent_k=5, recent_share=0.80, T_max=180., win_speed_bonus=1.,
+                                     gate=dict(every=250, n=40, threshold=0.55, best_share=0.5, older_share=0.25))),
+    # Next (2026-12-29): as selfplay-best-long-win5, but a copy becomes best when it pushes >= 0.5 rooms further on average
+    # over 40 check matches and wins no fewer than it loses (every win/timeout-only check so far was 40/40 timeouts).
+    'selfplay-best-rooms': ('Self-play against the best copy, a copy becomes best when it pushes 0.5 rooms further on average, '
+                            '180 s matches, a win pays 5, forward reward and kills, timeout costs as a loss', 6,
+                            dict(r_forward=1., r_kill=0.05, terminal={'win': 5., 'loss': -1., 'timeout': -1.},
+                                 recent_k=5, recent_share=0.80, T_max=180., win_speed_bonus=1.,
+                                 gate=dict(every=250, n=40, threshold=0.5, metric='rooms', best_share=0.5, older_share=0.25))),
     'selfplay-recent-decay': ('Self-play (recent 5 copies 80/20), forward decay 1->0 from Run C', 6,
                               dict(r_forward=1., r_kill=0.05, r_death=0.,
                                    terminal={'win': 1., 'loss': -1., 'timeout': -1.},
