@@ -357,7 +357,7 @@ class NumbersTests(unittest.TestCase):
         self.assertEqual(len(set(ids)), 126)
         self.assertTrue(min(ids) == 64 and max(ids) < 192)
         self.assertEqual(baseline_runs.folder('selfplay', 1, 21), 'selfplay-w21-s1')
-        ids = [i for o in baseline_runs.STREAM if o not in ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay', 'selfplay-best-long', 'selfplay-best-long-fwd') for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
+        ids = [i for o in baseline_runs.STREAM if o not in ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay', 'selfplay-best-long', 'selfplay-best-long-fwd', 'selfplay-best-long-win5') for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
         self.assertEqual(sorted(ids), [*range(38, 62), *range(64, 184)])
         sp_fwd = baseline_runs.settings('selfplay-forward', 0, 80)
         self.assertEqual(sp_fwd['instances'], list(range(192, 272)))
@@ -661,7 +661,7 @@ class NumbersTests(unittest.TestCase):
     def test_reward_options(self):
         get = lambda o: baseline_runs.settings(o, 0, 8)
         self.assertEqual([(get(o)['r_forward'], get(o)['r_kill'], get(o)['terminal']['timeout']) for o in baseline_runs.STREAM],
-                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., .05, -1.), (1., .05, -1.)])
+                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.)])
         self.assertEqual([(get(o)['hold'], get(o).get('n_step')) for o in ('forward', 'hold4', 'hold8', 'selfplay-recent-progress-hold4')], [(1, None), (4, 4), (8, 4), (4, 4)])
 
     def test_each_session_has_two_whole_cores(self):

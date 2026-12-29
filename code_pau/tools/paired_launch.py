@@ -330,7 +330,9 @@ def checked_config(cfg):
                                                           'b23eccb2525c15a3f4a17b5d33165717e66c889a2324b1c5181f02d605bf239c',  # 2026-12-28 clip buffer sized by T_max
                                                           '4dbe23e919ed323af5d8be327d49e23087e4cab21df8b75da7384ddd407a4712',  # the same with stream_train
                                                           '76a14cf30981bc5fccca5fd844f8dacbaf60cd4e71d659c49bfc38622eeb7443',  # selfplay-best-long-fwd option added (2026-12-28)
-                                                          'd8563eb342b5cc3f79d8ce453421205f982d48fb89ec5d58af68cfe612483c68'):  # the same with stream_train
+                                                          'd8563eb342b5cc3f79d8ce453421205f982d48fb89ec5d58af68cfe612483c68',  # selfplay-best-long-win5 option added (2026-12-29)
+                                                          'da2db99828af879dfb634f9cd1253fbd98c8f1abac1ae5db04edde2149ce29e4',  # selfplay-best-long-win5 option added (2026-12-29)
+                                                          '7cc8755461940175e466434c4dd51d84355502b432793259f551cf70427b8589'):  # the same with stream_train
         raise RuntimeError(f"training sources differ from the five-clip check: {metrics.canonical_hash(cfg['code_sha256'])}")
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')
@@ -339,7 +341,7 @@ def checked_config(cfg):
 
 
 STREAM_MATCHES = 3000  # about 5 hours at 21 sessions if the learner keeps up
-STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000, 'selfplay-recent-progress': 5000, 'selfplay-recent-progress-anc25': 5000, 'selfplay-recent-progress-hold4': 5000, 'selfplay-recent-apex': 5000, 'selfplay-recent-decay': 3000, 'selfplay-best-long': 5000, 'selfplay-best-long-fwd': 5000}
+STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000, 'selfplay-recent-progress': 5000, 'selfplay-recent-progress-anc25': 5000, 'selfplay-recent-progress-hold4': 5000, 'selfplay-recent-apex': 5000, 'selfplay-recent-decay': 3000, 'selfplay-best-long': 5000, 'selfplay-best-long-fwd': 5000, 'selfplay-best-long-win5': 5000}
 
 
 def train(option, start, commit, width=2):

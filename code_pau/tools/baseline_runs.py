@@ -57,6 +57,12 @@ STREAM = {
                                dict(r_forward=1., r_kill=0.05, terminal={'win': 1., 'loss': -1., 'timeout': -1.},
                                     recent_k=5, recent_share=0.80, T_max=180., win_speed_bonus=1.,
                                     gate=dict(every=250, n=40, threshold=0.55, best_share=0.5, older_share=0.25))),
+    # Next (2026-12-29): the same as selfplay-best-long-fwd, but a win pays 5 (the agent pushes forward and never finishes).
+    'selfplay-best-long-win5': ('Self-play against the best copy, 180 s matches, a win pays 5 and faster wins pay more, forward reward '
+                                'and kills, timeout costs as a loss', 6,
+                                dict(r_forward=1., r_kill=0.05, terminal={'win': 5., 'loss': -1., 'timeout': -1.},
+                                     recent_k=5, recent_share=0.80, T_max=180., win_speed_bonus=1.,
+                                     gate=dict(every=250, n=40, threshold=0.55, best_share=0.5, older_share=0.25))),
     'selfplay-recent-decay': ('Self-play (recent 5 copies 80/20), forward decay 1->0 from Run C', 6,
                               dict(r_forward=1., r_kill=0.05, r_death=0.,
                                    terminal={'win': 1., 'loss': -1., 'timeout': -1.},

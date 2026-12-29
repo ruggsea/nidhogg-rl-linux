@@ -1898,3 +1898,9 @@ Ruggero (chat, 2026-12-28): "maybe discount wins by how long they take so the mo
 - **Single change vs `selfplay-best-long`:** the reward of the reward-test winner: `r_forward=1`, `r_kill=0.05`, `timeout=-1` (as `forward` / `selfplay-forward`). Everything else unchanged (`180 s`, faster wins pay more, best-copy promotion, `50/25/25` opponents, `5,000` matches, tests at `90 s`).
 - **Success rule:** as before (`scripted_anchor` wins `>= 20/100` over the last `5` test points and `s2_anchor` net rooms `>= 1.00`).
 - **Start:** when `selfplay-best-long` reaches `5,000` matches, on the same games `192-271`.
+
+## D-2026-12-29-selfplay-best-long-win5: pre-register the next variant (after `selfplay-best-long-fwd`)
+- **Why:** both 180 s best-copy runs never promoted (every check round `40/40` timeouts) and test wins vs `scripted_anchor` stay `0-5/20` per point. `selfplay-best-long-fwd` at `4,434` matches: tests `4/20` wins at 4000, `0/20` (2 losses) at 4250; vs `s2_anchor` all timeouts. The agent pushes rooms forward but almost never finishes, so the payment for finishing is too small beside the forward reward.
+- **Single change vs `selfplay-best-long-fwd`:** a win pays `5` (was `1`); loss `-1`, timeout `-1`, forward `1`, kills `0.05`, faster-win bonus, 180 s, best-copy promotion and 5,000 matches unchanged. Tests unchanged (90 s).
+- **Success rule:** as before. Early sign to look for by 2,500 matches: test wins vs `scripted_anchor` above `5/20` at two points in a row, or any promotion.
+- Decided by the lead under the 2026-11-10 delegation (a Fable consult was blocked by the helper rule; Carbon quota is out).
