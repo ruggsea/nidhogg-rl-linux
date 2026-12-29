@@ -1914,3 +1914,8 @@ Ruggero (chat, 2026-12-28): "maybe discount wins by how long they take so the mo
 - **Why:** in all three 180 s best-copy runs the best copy never changed: copies time out against each other in every check match (`40/40` timeouts in every round), so the win/timeout score is always exactly `0.5` and never passes `0.55`. The agent trains against its first copy for the whole run. Win5 at `4,317` matches: tests vs `scripted_anchor` `0-3/20` per point, vs `s2_anchor` 1 win in 220. A richer observation was considered and dropped: the agent already sees the time left and a stack of the last frames (which carries speeds).
 - **Single change vs `selfplay-best-long-win5`:** a copy becomes the best when, over its 40 check matches against the best, it pushes at least `0.5` rooms further on average (mean net rooms `>= 0.5`) and wins no fewer matches than it loses. Rewards, 180 s, opponent shares, 5,000 matches and tests unchanged. Test `test_gate_by_rooms` (75/75 tests pass).
 - **Success rule:** as before. Early sign by 2,500 matches: at least one promotion, and test wins vs `scripted_anchor` above `5/20` at two points in a row.
+
+## D-2026-12-29-selfplay-best-long-win5-verdict: FAIL
+- `selfplay-best-long-win5-w80-s0`, commit `d10566c`, 5,000 matches, finished 2026-12-29 09:30Z, `PASS=False`. Promotions: `0`.
+- Last 5 test points (4000-5000), 100 matches each: `scripted_anchor` 1 win, 1 loss, 98 timeouts, net rooms `+0.32`; `s2_anchor` 1 win, 0 losses, 99 timeouts, net rooms `+0.52`. Worse than `selfplay-best-long-fwd` (8 wins vs scripted, `+1.03`): a larger win payment did not help while the best copy never changes.
+- Next: `selfplay-best-rooms` (D-2026-12-29-selfplay-best-rooms), started 09:31Z on commit `23e8330`.
