@@ -1904,3 +1904,8 @@ Ruggero (chat, 2026-12-28): "maybe discount wins by how long they take so the mo
 - **Single change vs `selfplay-best-long-fwd`:** a win pays `5` (was `1`); loss `-1`, timeout `-1`, forward `1`, kills `0.05`, faster-win bonus, 180 s, best-copy promotion and 5,000 matches unchanged. Tests unchanged (90 s).
 - **Success rule:** as before. Early sign to look for by 2,500 matches: test wins vs `scripted_anchor` above `5/20` at two points in a row, or any promotion.
 - Decided by the lead under the 2026-11-10 delegation (a Fable consult was blocked by the helper rule; Carbon quota is out).
+
+## D-2026-12-29-selfplay-best-long-fwd-verdict: FAIL
+- `selfplay-best-long-fwd-w80-s0`, commit `fa75bc0`, 5,000 matches, finished 2026-12-29 04:23Z, `PASS=False`. Promotions: `0` (every check round 40/40 timeouts against `copy_m0`).
+- Last 5 test points (4000-5000), 100 matches each: `scripted_anchor` 8 wins, 2 losses, 90 timeouts, net rooms `+1.03`; `s2_anchor` 0 wins, 0 losses, 100 timeouts, net rooms `+0.55`. Rule needs `>= 20/100` wins vs scripted and net rooms `>= 1.00` vs s2.
+- Against `selfplay-best-long` (last 5 points: about 5 wins vs scripted; vs s2 net about `+0.47`): slightly more wins, still far from the rule. Next: `selfplay-best-long-win5` (D-2026-12-29-selfplay-best-long-win5), started 04:24Z on commit `d10566c`.
