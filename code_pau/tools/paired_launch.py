@@ -334,7 +334,8 @@ def checked_config(cfg):
                                                           'da2db99828af879dfb634f9cd1253fbd98c8f1abac1ae5db04edde2149ce29e4',  # selfplay-best-long-win5 option added (2026-12-29)
                                                           '7cc8755461940175e466434c4dd51d84355502b432793259f551cf70427b8589',  # selfplay-best-rooms option added (2026-12-29)
                                                           '6eca692da114214f7979340f7eca1dd8c94fb4bf65b6a7ce06841aa555583dc9',  # selfplay-best-rooms option added (2026-12-29)
-                                                          'ee58b33efe495a106fb5cd75534a6ba77f0c1ec83ca05117274646a8d3278b25'):  # the same with stream_train
+                                                          'ee58b33efe495a106fb5cd75534a6ba77f0c1ec83ca05117274646a8d3278b25',  # the same with stream_train
+                                                          '5a2770cac717c8dc8bdf99179ecd95823562076b90fc4a199e147e0e6b61940c'):  # a match that ends in an unexpected room is dropped, not fatal (2026-12-29)
         raise RuntimeError(f"training sources differ from the five-clip check: {metrics.canonical_hash(cfg['code_sha256'])}")
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')

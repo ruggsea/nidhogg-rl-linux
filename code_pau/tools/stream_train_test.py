@@ -228,17 +228,17 @@ class Runs(StreamTests):
 
     def test_unusable_matches_are_dropped_and_replaced(self):
         self.small()
-        self.fail = {20: RuntimeError(stream.UNREADABLE), 22: RuntimeError(stream.BAD_END[0]), 25: 'slow', 30: 'aborted', 32: 'slow picture', 34: 'unmeasured', 900003: RuntimeError(stream.UNREADABLE)}
+        self.fail = {20: RuntimeError(stream.UNREADABLE), 22: RuntimeError(stream.BAD_END[0]), 25: 'slow', 30: 'aborted', 32: 'slow picture', 34: 'unmeasured', 36: RuntimeError(stream.LOST_ROOM + '20 without playable history'), 900003: RuntimeError(stream.UNREADABLE)}
         a = self.run_stream(target=40)
         a.run()
         dropped = [json.loads(x) for x in (Path(a.out)/'dropped.jsonl').open()]
         self.assertEqual(sorted(d['reason'].split(':')[0] for d in dropped),
-                         ['aborted', 'frame rate not measured', 'slow game', 'slow game', 'unreadable end screen', 'unreadable fighter', 'unreadable fighter'])
+                         ['aborted', 'frame rate not measured', 'lost room', 'slow game', 'slow game', 'unreadable end screen', 'unreadable fighter', 'unreadable fighter'])
         self.assertEqual((a.valid_n, len(a.eval_rows)), (40, 3*2*4))
-        self.assertFalse({r['episode_id'] for r in a.matches} & {20, 22, 25, 30, 32, 34})
+        self.assertFalse({r['episode_id'] for r in a.matches} & {20, 22, 25, 30, 32, 34, 36})
         self.assertEqual([d['test_point'] for d in dropped if d['test']], [0])
         b = self.run_stream(target=40)
-        self.assertEqual(b.dropped, 7)  # a restart does not forget them
+        self.assertEqual(b.dropped, 8)  # a restart does not forget them
 
     def test_the_number_of_a_dropped_match_is_not_used_again(self):
         self.small()

@@ -35,6 +35,7 @@ STUCK_S = 15 * 60  # a match with a normal restart takes under 4 minutes
 STUCK = 'stuck session'
 UNREADABLE = 'position unavailable for 90 consecutive reads'
 BAD_END = ('end room without match stats', 'unexpected end sequence')  # the game's end screen could not be read
+LOST_ROOM = 'unexpected room '  # the match ended outside the end rooms (seen once on Freja, 2026-12-29, room 20 at match 2,425)
 CLOSED = ('game disappeared or was replaced', 'ambiguous game or display mismatch', 'missing native game window')
 TEST_EPISODES = 900_000  # added to the episode id of a test match
 OTHER_SIDE = 10_000_000  # added to the episode id, so stacks and n-step sums never mix the two sides
@@ -435,6 +436,8 @@ class Stream(Paired):
                 return self._drop(job, 'unreadable fighter')
             if str(exc).startswith(BAD_END):
                 return self._drop(job, 'unreadable end screen')
+            if str(exc).startswith(LOST_ROOM):
+                return self._drop(job, 'lost room')
             if str(exc) in CLOSED:
                 return self._drop(job, str(exc))
             raise
