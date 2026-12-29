@@ -23,7 +23,7 @@ from tools.paired_eval import _seed_for, actor_config, check_positions
 from tools.paired_train import Paired, require, validate
 
 COPY_EVERY, COPY_SHARE = 100, 0.5
-SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay', 'selfplay-best-long', 'selfplay-best-long-fwd', 'selfplay-best-long-win5')
+SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay', 'selfplay-best-long', 'selfplay-best-long-fwd', 'selfplay-best-long-win5', 'selfplay-best-rooms')
 TEST_EVERY, TEST_PER_OPPONENT = 250, 20
 COMMIT_EVERY = 5
 MIN_HZ = 13.5
@@ -475,8 +475,13 @@ class Stream(Paired):
         rows = [r for r in self.eval_rows if r['test_point'] == point and r.get('eval_type') == 'gate' and r['opp_id'] == opp]
         if len(rows) < gate['n'] or str(point) in self.state['gate_done']:
             return
-        score = gate_score([r['outcome'] for r in rows])
-        promoted = score > gate['threshold']
+        if gate.get('metric') == 'rooms':  # copies time out against each other, so wins alone never decide: count rooms pushed
+            score = sum(r['net_rooms'] for r in rows) / len(rows)
+            wl = sum(r['outcome'] == 'win' for r in rows) - sum(r['outcome'] == 'loss' for r in rows)
+            promoted = score >= gate['threshold'] and wl >= 0
+        else:
+            score = gate_score([r['outcome'] for r in rows])
+            promoted = score > gate['threshold']
         if promoted:
             oid = f'best_m{point}'
             path = str(Path(self.out) / 'checkpoints' / f'test_m{point}.npz')
