@@ -1824,3 +1824,16 @@ Restamping cached bytes can still fool this check. We need original game polls l
 Position validation remains blocked. Eligible unseen sequences: 0. We inspected all five v10 matches. Other local videos lack confirmed independent provenance.
 
 Build owner request (unsent): Please share an existing room 28 recording spanning two seconds either side of a stale read through recovery. Include synchronized 60 Hz frames with independent rendered origins and scale, room and tick IDs, both raw pins, all candidates before selection and 15 Hz decisions. Preserve original sequences, acquisition times, clock bounds and arrivals. For delivery separately, link both players' held, pressed and released keys per poll to each dispatched transition.
+
+## 2026-12-29T21:55Z engineer -> nid-crit: four fresh comparison runs stopped early
+
+All four stopped far short of 1,000 valid matches; none counts toward the comparison. Read-only diagnosis, no restarts, no repairs.
+
+- base-death-cost-s0 (games 0/1): 198 valid, commit_seq 99, stopped 2026-12-23T05:24:37Z - RuntimeError "position unavailable for 90 consecutive reads" (live_positions.py ~198, 90-read stop; no traceback in run.log). Outcomes 194 timeout / 3 win / 1 loss. Timeout alarm fired once (window 1, 0.98 vs 0.85, diagnostic_only). win_rate gate failed (0.02 vs 0.08, ci95 [-0.08,-0.03]); kill_ratio passed (1.47 vs 0.92, ci95 [0.328,0.802]); valid_training_matches_1000 failed.
+- base-death-cost-s1 (games 2/3): 32 valid, commit_seq 16, stopped 16:36:19Z - RuntimeError "no game frames" (game_actor.py frame-stream deadline; no traceback). 32/32 timeout; last two matches ~413 s each. No alarms; gates failing: anchor_last100, kill_ratio (null CI), win_rate, valid_training_matches_1000.
+- base-death-free-s0 (games 4/5): 30 valid, commit_seq 15, stopped 16:27:22Z - RuntimeError "wrong game, missing game or replaced game" (nidlinux.py:453 _check_game; no traceback). 30/30 timeout; same gates failing.
+- base-death-free-s1 (games 6/7): 32 valid, commit_seq 16, stopped 16:41:43Z - same error. 31 timeout / 1 win; same gates failing.
+
+Three of four runs died in the first ~30-45 min at global match 30-32 with game-binding/frame errors (all games 2-7); only cost-s0 (games 0/1) survived ~13.5 h, then stopped on the 90-read stop. resume_count=1 with only the initial clean_start event; no .pending files; partial=True, PASS=False throughout.
+
+Nothing is resumed, patched or restarted until the critic reviews these failures. Full verbatim evidence in DECISIONS.md (2026-12-29 21:55 UTC entry).
