@@ -81,11 +81,14 @@ class LaunchTests(unittest.TestCase):
             obj = kind.__new__(kind)
             for start in range(2):
                 obj.settings = baseline_runs.settings(option, start)
+                # Exactly what __init__ sets for the default 25-D path; the geometry
+                # path is deliberately outside the pinned five-clip gate.
+                obj.geometry_obs = False
                 with patch('league.train.make_learner'), patch('league.agent.learner_hash', return_value='test'):
                     cfg = obj._config('out', 'base', 'sha', baseline, 'launch', start, 1000, True)
                 marked = launch.checked_config(cfg)
                 self.assertIs(marked['valid'], True)
-                self.assertEqual(marked['check_commit'], '9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
+                self.assertEqual(marked['check_commit'], 'ea0cd9b6f4520c4a794ac88547c8c6c5e2eefb10')
                 self.assertEqual(marked.pop('config_hash'), metrics.canonical_hash(marked))
                 cfg['code_sha256']['../tools/combat.py'] = 'changed'
                 with self.assertRaisesRegex(RuntimeError, 'five-clip'):
@@ -132,3 +135,48 @@ class LaunchTests(unittest.TestCase):
             (Path(td)/'inst/1').mkdir(parents=True)
             with self.assertRaises(RuntimeError): launch.fresh(1)
             with self.assertRaises(RuntimeError): launch.fresh(0)
+
+    def test_geometry_obs_run_never_marked_valid(self):
+        from league import metrics
+        from tools import paired_launch
+        marked = paired_launch.checked_config(dict(code_sha256={'x': 'y'}, config_hash='old', geometry_obs=True, valid=True, check_commit='abc'))
+        self.assertIs(marked['valid'], False)
+        self.assertNotIn('check_commit', marked)
+        self.assertEqual(marked['config_hash'],
+                         metrics.canonical_hash({k: v for k, v in marked.items() if k != 'config_hash'}))
+
+    def test_geometry_obs_flag_reaches_the_runner(self):
+        from pathlib import Path
+        import sys
+        import unittest.mock as mock
+        import threading
+        import tools.paired_launch as pl
+        captured = {}
+
+        class FakeRunner:
+            def __init__(self, out, option, start, workers, width=2, git_commit=None,
+                         geometry_obs=False, matches_target=None):
+                captured['geometry_obs'] = geometry_obs
+                self.cfg = {'config_hash': 'h'}
+                self.valid_n = 0
+
+            def run(self):
+                return {'valid_training_matches': 0}
+
+        fake_module = type(sys.modules['tools.stream_train'])('tools.stream_train')
+        fake_module.Stream = FakeRunner
+
+        class FakeContext:
+            def Event(self):
+                return threading.Event()
+
+        with mock.patch.object(pl, 'pin'), \
+             mock.patch.object(pl, 'verified', side_effect=RuntimeError('game 0: missing game')), \
+             mock.patch.object(pl, 'reserve') as reserve, \
+             mock.patch.object(pl.baseline_runs, 'settings', return_value={'instances': [0]}), \
+             mock.patch.object(pl.baseline_runs, 'STREAM', {'selfplay-forward-sword': 'x'}), \
+             mock.patch.object(pl.mp, 'get_context', return_value=FakeContext()), \
+             mock.patch.dict(sys.modules, {'tools.stream_train': fake_module}):
+            reserve.return_value.__enter__.return_value = Path('/tmp/geometry-launch-test')
+            pl.train('selfplay-forward-sword', 0, 'deadbeef', width=2, geometry_obs=True)
+        self.assertIs(captured['geometry_obs'], True)

@@ -293,6 +293,14 @@ def init_actor(iid, identity, cancel):
 
 def checked_config(cfg):
     from league import metrics
+    # The 29-D geometry path is not replay-verified against the five labelled recordings yet.
+    # It must be able to train, but never marked valid for the dashboard.
+    if cfg.get('geometry_obs'):
+        marked = dict(cfg, valid=False)
+        marked.pop('config_hash', None)
+        marked.pop('check_commit', None)
+        marked['config_hash'] = metrics.canonical_hash(marked)
+        return marked
     # Pin the 20 source hashes replayed against the five labelled recordings.
     # 207a9e... = the five-clip check (0c6526c). b815d3... = the same sources with only the run identities
     # widened to 16 random starts and games 0-63 (baseline_runs.py, game_actor.py range check).
@@ -331,9 +339,16 @@ def checked_config(cfg):
                                                           '7f4f43f99905cd27d4467135fa7267c0b34ea2831f89616e0f3a11f1d2e23bcf',  # stream (selfplay-forward etc.), same fix
                                                           '77e9b40c1b522657923e3459391da74f9c20d0266f31c3e034f2275461e04a90',  # paired, same fix
                                                           '740127d702aed759b5ba1929e23fe86800e3d8fb4fa66ac10379a340b90dfac1',  # stream with 25-D sword obs, after the side() recorded-type fix (cb2d244)
-                                                          'bf4b7f89b8a55db594169181e0d887414ae0ebaf80e4ffd8a95a99e04755b025'):  # stream non-sword, same fix
+                                                          'bf4b7f89b8a55db594169181e0d887414ae0ebaf80e4ffd8a95a99e04755b025',  # stream non-sword, same fix
+                                                          # Fork sources after the 29-D anchored-load fix (ea0cd9b, anchor load now passes
+                                                          # geometry_obs): behavior-neutral for the 25-D path, reader unchanged, five-clip
+                                                          # check re-run green offline against the spare recordings (7 sequences, 582 frames,
+                                                          # 20 samples, 6 standing guard checks).
+                                                          'c3febe72b76dfa42844bfb656d24198cc90d12e8646638d3f420d5ce820f6e2d',  # paired (base-death), fork tree
+                                                          '4b1b3fbb0313dccab06667c4a55a8ab66c649a9ab91906aa72c9c61c1aef4c07',  # stream non-sword, fork tree
+                                                          '721915cca3f5c662eaca8a27977cba861b833c69ba814958e53dd5d52711fe1a'):  # stream 25-D sword, fork tree
         raise RuntimeError('training sources differ from the five-clip check')
-    marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
+    marked = dict(cfg, valid=True, check_commit='ea0cd9b6f4520c4a794ac88547c8c6c5e2eefb10')
     marked.pop('config_hash')
     marked['config_hash'] = metrics.canonical_hash(marked)
     return marked
@@ -343,7 +358,7 @@ STREAM_MATCHES = 3000  # about 5 hours at 21 sessions if the learner keeps up
 STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000, 'selfplay-recent-progress': 5000, 'selfplay-recent-progress-anc25': 5000, 'selfplay-recent-progress-hold4': 5000, 'selfplay-recent-apex': 5000, 'selfplay-recent-decay': 3000, 'selfplay-forward-sword': 5000}
 
 
-def train(option, start, commit, width=2):
+def train(option, start, commit, width=2, geometry_obs=False):
     from tools.paired_train import Paired
     from tools.stream_train import Stream
 
@@ -369,7 +384,7 @@ def train(option, start, commit, width=2):
                                        initializer=init_actor, initargs=(iid, identity, cancel))
             workers[iid] = stack.enter_context(pool)
         stack.callback(cancel.set)  # Wake retrying actors before waiting for shutdown.
-        runner = CheckedRun(str(out), option, start, workers, width=width, git_commit=commit,
+        runner = CheckedRun(str(out), option, start, workers, width=width, git_commit=commit, geometry_obs=geometry_obs,
                             matches_target=STREAM_TARGETS.get(option, STREAM_MATCHES) if option in baseline_runs.STREAM else 1000)
         print('TRAIN', os.getpid(), out, runner.valid_n, runner.cfg['config_hash'], flush=True)
         result = runner.run()
@@ -386,10 +401,12 @@ def main():
     run.add_argument('start', type=int, choices=range(baseline_runs.STARTS) if FREJA else (0, 1))
     run.add_argument('commit')
     run.add_argument('--games', type=int, default=2, help='games that play at the same time for this learner')
+    run.add_argument('--geometry-obs', action='store_true',
+                     help='extend 25-D sword frames with the 4 geometry features (needs a sword_obs option)')
     args = parser.parse_args()
     cpu_only()
     if args.command == 'train':
-        train(args.option, args.start, args.commit, args.games)
+        train(args.option, args.start, args.commit, args.games, args.geometry_obs)
         return
     if Path(os.environ['NIDART']) != n.FARM/'art'/str(args.iid):
         raise RuntimeError('game needs its own screenshot directory')
