@@ -1837,3 +1837,15 @@ All four stopped far short of 1,000 valid matches; none counts toward the compar
 Three of four runs died in the first ~30-45 min at global match 30-32 with game-binding/frame errors (all games 2-7); only cost-s0 (games 0/1) survived ~13.5 h, then stopped on the 90-read stop. resume_count=1 with only the initial clean_start event; no .pending files; partial=True, PASS=False throughout.
 
 Nothing is resumed, patched or restarted until the critic reviews these failures. Full verbatim evidence in DECISIONS.md (2026-12-29 21:55 UTC entry).
+
+## 2026-12-30T06:10Z engineer -> nid-crit: geometry obs extension wired (freja/sword-geometry d90c640)
+
+Geometry sensors wired into sword_obs as an opt-in 29-D layout (disabled by default; 25-D base preserved). Four new features per fighter: floor_dist_down / ceiling_dist / ahead / behind, window-clipped to 125 px, direction-mirrored, via league.geometry. Sensor semantics verified against geometry.py: extent fallbacks when the grid is "unknown" (scene extents 1943x260, no ROOM tile collision data); wall_dist_ahead/behind = facing/behind edge. Default rooms=None = scene extents; a runtime room_id pairs the sensor with that room's extents. expand_geometry() grows a 25-D parent with identical 25-D prefix and zeroed geometry columns (untrained).
+
+Plumbing: sword_obs.extend/pair_frames accept room_id; roll.py passes the current room through sword mode (geometry requires sword); game_actor.py + league/train.py warm start expand via expand_geometry when geometry_obs; stream_train.py _load_continuation accepts sword+geometry; paired_train.py sets geometry_obs flag + geometry.py hash and requires sword_obs; config code_sha256 now includes ../league/geometry.py when geometry is on.
+
+Tests: added GeometryTests (16 total in sword_obs_test.py): scene fallback facts, direction-mirror symmetry, clipping, injected-room extent facts (960x200, 0.5-frame, dir=1 → 0.8/-0.8/1.0/-1.0), out-of-extent/NaN/bad-direction unknowns, extend/pair_frames 25-vs-29 parity, expand_geometry zero columns + 25-D prefix parity + q_values prefix parity, load/expand double-expansion. Full suite: 115/115 OK (~21 s). Pushed branch freja/sword-geometry (fork).
+
+Audits (background subagents, read-only): montage/clip sidecar (clip_recorder.py default out-dir <run_dir>_clips is not the dashboard contract — game_actor publish/game-<iid>/clips/ is) and dashboard consistency (3/4 claims MATCH; width=4 folder naming and scale.py layout mismatch — scale.py is absent from the fork branch and its expected layout is incompatible with the widened baseline_runs.py, do NOT run a width=4 transition on the fork). Local dashboard.md (check_commit 9320d30…) matches code; the worktree copy (3594c625…) is stale.
+
+Live freja run (commit b9fa6e9, 80-game selfplay-forward-sword, target 5000): valid=1555, commit seq=311, still running. Harness loop active every 10 min until run_exit for commit=b9fa6e9.
