@@ -353,7 +353,13 @@ def checked_config(cfg):
                           # offline at that commit (7 sequences, 582 frames, 20 samples, 6 standing checks).
                           '2c69e78c400ef4181b067650d83537aa111584aaa1b4cf91d22ee4fbf291fe2e',  # paired (base-death), fork tree 14611ac
                           '2a6f4be5ac54d29933a2b84e7c5b6fd29394d17627593311a73dcccf3247d887',  # stream non-sword, fork tree 14611ac
-                          '57e6a31a04d407705d4c29d2b2fd113a3c6192c016396406429975fee86572c2'):  # stream 25-D sword, fork tree 14611ac
+                          '57e6a31a04d407705d4c29d2b2fd113a3c6192c016396406429975fee86572c2',  # stream 25-D sword, fork tree 14611ac
+                          # Stream tree with selfplay-best-long-sword (180 s matches, best-copy gate, win_speed bonus):
+                          # behavior-neutral for the reader, the five-clip check was re-run green offline at that commit
+                          # (7 sequences, 582 frames, 20 samples, 6 standing guard checks).
+                          'c9a3f48a4faa80fe89c6c1999e9518d0f2dd6e284761b5661630de70579f8b24',  # stream 25-D sword, fork tree 94ad43e
+                          'b6c20be4673562d777b1540b90368cd23a077dad7db309d5355a3cb0b7dbd737',  # stream non-sword, fork tree 94ad43e
+                          '26852522d52152b6e91deb09219bbbf551bf33e73359f55efb78af2b0c759653'):  # paired (base-death), fork tree 94ad43e
         raise RuntimeError('training sources differ from the five-clip check')
     # check_commit identifies the commit at which the five-clip check was re-run green.
     if metrics.canonical_hash(cfg['code_sha256']) in (
@@ -361,6 +367,11 @@ def checked_config(cfg):
             '2a6f4be5ac54d29933a2b84e7c5b6fd29394d17627593311a73dcccf3247d887',
             '57e6a31a04d407705d4c29d2b2fd113a3c6192c016396406429975fee86572c2'):
         check_commit = '14611acf767fa2a89067934a3d82312d5c50a7b9'
+    elif metrics.canonical_hash(cfg['code_sha256']) in (
+            'c9a3f48a4faa80fe89c6c1999e9518d0f2dd6e284761b5661630de70579f8b24',
+            'b6c20be4673562d777b1540b90368cd23a077dad7db309d5355a3cb0b7dbd737',
+            '26852522d52152b6e91deb09219bbbf551bf33e73359f55efb78af2b0c759653'):
+        check_commit = '94ad43e4e6bd600a19735fac218d88d7f6ad48bc'
     else:
         check_commit = 'ea0cd9b6f4520c4a794ac88547c8c6c5e2eefb10'
     marked = dict(cfg, valid=True, check_commit=check_commit)
