@@ -126,6 +126,57 @@ class SideTests(unittest.TestCase):
                 for k, t in enumerate(theirs):
                     np.testing.assert_array_equal(t[3], given[k][-25:])
 
+    def test_sword_side_unreadable_other_slot_uses_last_seen_type(self):
+        """A swapped match whose other fighter goes unreadable mid-match still builds frames.
+
+        The reset table is fixed {1: 155, 2: 244}; the game picks the actual binding per match,
+        so a match with slot 1 = 244 and slot 2 = 155 must not crash when slot 2's record is
+        unreadable -- the recorded type of that slot is used instead.
+        """
+        cfg = dict(gamma=.999, obs_dim=25, sword_obs=True, r_kill=.05, r_death=-.02,
+                   terminal={'win': 1., 'loss': -1., 'timeout': -1.})
+
+        def players(slot1_type, slot2_type, live1=True, live2=True):
+            def player(slot, kind, x, live):
+                rid = 1000 + slot * 100 + int(round(x))
+                body = {'id': rid + 1, 'type': 74, 'x': x, 'y': 190.0, 'facing': 1.0, 'spr': 255,
+                        'dw1': 0x6FFF, 'prev_x': x - 1, 'prev_y': 190.0}
+                used = {'id': rid, 'type': kind, 'x': x, 'y': 190.0, 'facing': 1.0, 'spr': 512,
+                        'dw1': 0x6FFF, 'dw98': 0xFF, 'prev_x': x - 1, 'prev_y': 190.0,
+                        'addr': rid * 512, 'body_spr': 465, 'facing_ok': True, 'body': body} if live else None
+                return {'slot': slot, 'valid': live, 'gap': 0, 'reason': None, 'still': 0,
+                        'raw': dict(used) if live else None, 'used': used, 'death': False, 'cause': None}
+            return [player(1, slot1_type, 900.0, live1), player(2, slot2_type, 1023.0, live2)]
+
+        records = [
+            {'episode_id': 7, 'attempt': 'a', 'step': 0, 'room': 29, 'learner_slot': 1, 'go': 30,
+             'hud_owner': 1, 'obs': [0.1] * 8 + [0.2], 'spawn_x': {'1': 900.0, '2': 1023.0},
+             'players': players(244, 155, True, True)},
+            {'episode_id': 7, 'attempt': 'a', 'step': 1, 'room': 30, 'learner_slot': 1, 'go': 30,
+             'hud_owner': 1, 'obs': [0.1] * 8 + [0.2], 'spawn_x': {'1': 900.0, '2': 1023.0},
+             'players': players(244, 155, True, False)},
+            {'episode_id': 7, 'attempt': 'a', 'step': 2, 'room': 30, 'learner_slot': 1, 'go': 30,
+             'hud_owner': 1, 'obs': [0.1] * 8 + [0.2], 'spawn_x': {'1': 900.0, '2': 1023.0},
+             'players': players(244, 155, True, False)},
+            {'episode_id': 7, 'attempt': 'a', 'step': 3, 'room': 30, 'learner_slot': 1, 'go': 30,
+             'hud_owner': 1, 'obs': [0.1] * 8 + [0.2], 'spawn_x': {'1': 900.0, '2': 1023.0},
+             'players': players(244, 155, True, True)},
+        ]
+        row = {'learner_slot': 1, 'outcome': 'timeout', 'dir_of': {'1': 1, '2': -1},
+               'steps': 3, 'episode_id': 7, 'opp_id': 'copy_m100'}
+        captured = []
+        real_extend = stream.sword_obs.extend
+
+        def spy(obs, rows, me, them, direction):
+            captured.append((me, them))
+            return real_extend(obs, rows, me, them, direction)
+
+        with patch.object(stream.sword_obs, 'extend', spy):
+            trs = stream.side(cfg, row, records, 2, agent.DoubleDQN(obs_dim=25, seed=1), 7)
+        self.assertEqual(len(trs), 3)
+        self.assertEqual({me for me, _ in captured}, {155})
+        self.assertEqual({them for _, them in captured}, {244})
+
 
 class StreamTests(PairTests):
     """Reuse the fixtures only; the inherited tests belong to paired_train."""
