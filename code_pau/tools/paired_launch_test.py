@@ -88,8 +88,8 @@ class LaunchTests(unittest.TestCase):
                     cfg = obj._config('out', 'base', 'sha', baseline, 'launch', start, 1000, True)
                 marked = launch.checked_config(cfg)
                 self.assertIs(marked['valid'], True)
-                # The fork tree with selfplay-best-long-sword is re-pinned against a fresh green five-clip check.
-                self.assertEqual(marked['check_commit'], '623ce35adb4a25caf4347a2acd9940ff089b9ffe')
+                # The fork tree with the sword reward tweak is re-pinned against a fresh green five-clip check.
+                self.assertEqual(marked['check_commit'], 'f51a9261123aee8e35c802ce1242520bb28d1983')
                 self.assertEqual(marked.pop('config_hash'), metrics.canonical_hash(marked))
                 cfg['code_sha256']['../tools/combat.py'] = 'changed'
                 with self.assertRaisesRegex(RuntimeError, 'five-clip'):
