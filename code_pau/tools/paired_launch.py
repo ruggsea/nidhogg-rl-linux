@@ -326,7 +326,10 @@ def checked_config(cfg):
                                                           '9e4b600582d2c5443de917cb98b3fe9ba60d8a2b7b9853099a949e2c6d1a9f2d',
                                                           'c17eb4db1b7c7463f41821ac9b774b2a8387c1682fa6754618d59c9f3dc0b3ef',  # paired (base-death) path after sword_obs commit
                                                           'ea27b388d3d0fed9f5f1a90c60dd34773a8a9ea568ff3624c32ed761f0d1294b',  # stream (selfplay-forward etc.) after sword_obs commit
-                                                          '8248e89027aa48727c3f6cbeafdc3c33674d4d0e2f3b00d68c82a74f4af0c76e'):  # stream with 25-D sword obs (option selfplay-forward-sword)
+                                                          '8248e89027aa48727c3f6cbeafdc3c33674d4d0e2f3b00d68c82a74f4af0c76e',  # stream with 25-D sword obs (option selfplay-forward-sword)
+                                                          'a45bf1f9a1f16d37faa68a51851182a7ce0accb174e858953999f04cd6f0cd8f',  # same, with the 9b9f0d7 opponent-checkpoint expansion fix
+                                                          '7f4f43f99905cd27d4467135fa7267c0b34ea2831f89616e0f3a11f1d2e23bcf',  # stream (selfplay-forward etc.), same fix
+                                                          '77e9b40c1b522657923e3459391da74f9c20d0266f31c3e034f2275461e04a90'):  # paired, same fix
         raise RuntimeError('training sources differ from the five-clip check')
     marked = dict(cfg, valid=True, check_commit='9320d30fb75abbf1a3223e8bd0a163ce2894f2db')
     marked.pop('config_hash')
