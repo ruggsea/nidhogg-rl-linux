@@ -83,6 +83,49 @@ class SideTests(unittest.TestCase):
                 if row['outcome'] != 'timeout':
                     self.assertGreater((1 if row['outcome'] == 'loss' else -1) * theirs[-1][5], .5)
 
+    def test_sword_frames_match_what_was_played(self):
+        """25-D sword path: the log reconstructs both sides exactly, like the 10-D test."""
+        from league.roll_test import MockMatchEnv, _StubResetSess
+        cfg = dict(gamma=.999, obs_dim=25, sword_obs=True, r_kill=.05, r_death=-.02, terminal={'win': 1., 'loss': -1., 'timeout': -1.})
+
+        def sword_rec(rid, kind, x):
+            body = dict(addr=rid*512+1, id=rid+1, type=74, x=x, y=192.0, facing=1.0, spr=255, dw1=0x6FFF)
+            return dict(addr=rid*512, id=rid, type=kind, x=x, y=192.0, facing=1.0, spr=255,
+                        dw1=0x6FFF, prev_x=x-1.0, prev_y=192.0, body=body)
+
+        learner, copy = agent.DoubleDQN(obs_dim=25, seed=1), agent.DoubleDQN(obs_dim=25, seed=2)
+        for seed in range(3):
+            with self.subTest(seed=seed), tempfile.TemporaryDirectory() as tmp:
+                end = {'room': 32 if seed % 2 else 26}
+                env = MockMatchEnv([{}, {}, {'room': 30}, {}, {'room': 29}, {}, {}, {}] + [end, {'room': 20}])
+                env.position_dir, env.position_attempt = tmp, '7'
+                env.read_fighters = lambda b, env=env: {
+                    1: {'rec': sword_rec(100001 + int(env.step >= 2), 155, x=900 + 9*env.step)},
+                    2: {'rec': sword_rec(100003, 244, x=1000 - 7*env.step)}}
+                env.repin = lambda slot, r: r
+                env.rebind = lambda slot, b, **kw: sword_rec(100010+slot, b['type_of'][slot], 200*slot)
+                sent = Mock()
+                seen = agent.ReplayProxy(agent.ReplayBuffer(capacity=50, obs_dim=25))
+                opp = league.Opponent(opp_id='copy_m100', kind='snapshot')
+                given = []
+                act = copy.act
+                with patch.object(copy, 'act', lambda s, **kw: (given.append(s), act(s, **kw))[1]):
+                    row = roll.run_match(env, _StubResetSess(env), sent, 1, learner, opp, opp_policy=copy,
+                                         replay=seen, rng=roll.random.Random(seed), eps=0., tick_fn=Mock(),
+                                         gamma=.999, r_kill=.05, r_death=-.02, terminal=cfg['terminal'], sword=True)
+                records = [json.loads(x) for x in next(Path(tmp).glob('*.jsonl')).open()]
+                own, other = row['learner_slot'], 3 - row['learner_slot']
+                for a, b in zip(stream.side(cfg, row, records, own, learner, 1), seen.trs, strict=True):
+                    np.testing.assert_array_equal(a[3], b[3]); np.testing.assert_array_equal(a[6], b[6])
+                    np.testing.assert_array_equal(a[3].shape, (25,))
+                    self.assertEqual(a[4], b[4]); self.assertAlmostEqual(a[5], b[5], places=6)
+                theirs = stream.side(cfg, row, records, other, copy, 5)
+                played = [c.args[0][other] for c in sent.apply.call_args_list]
+                self.assertEqual([t[4] for t in theirs], played[:len(theirs)])
+                self.assertEqual(len(theirs), row['steps'])
+                for k, t in enumerate(theirs):
+                    np.testing.assert_array_equal(t[3], given[k][-25:])
+
 
 class StreamTests(PairTests):
     """Reuse the fixtures only; the inherited tests belong to paired_train."""
@@ -357,7 +400,7 @@ class NumbersTests(unittest.TestCase):
         self.assertEqual(len(set(ids)), 126)
         self.assertTrue(min(ids) == 64 and max(ids) < 192)
         self.assertEqual(baseline_runs.folder('selfplay', 1, 21), 'selfplay-w21-s1')
-        ids = [i for o in baseline_runs.STREAM if o not in ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay') for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
+        ids = [i for o in baseline_runs.STREAM if o not in ('selfplay', 'selfplay-forward', 'selfplay-forward-sword', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay') for s in range(3) for i in baseline_runs.settings(o, s, 8)['instances']]
         self.assertEqual(sorted(ids), [*range(38, 62), *range(64, 184)])
         sp_fwd = baseline_runs.settings('selfplay-forward', 0, 80)
         self.assertEqual(sp_fwd['instances'], list(range(192, 272)))
@@ -406,6 +449,11 @@ class NumbersTests(unittest.TestCase):
             self.assertNotIn(bad_key, sp_h4)
         self.assertEqual(baseline_runs.folder('selfplay-recent-progress-hold4', 0, 80), 'selfplay-recent-progress-hold4-w80-s0')
         self.assertIn('selfplay-recent-progress-hold4', stream.SELFPLAY_OPTS)
+        sp_sword = baseline_runs.settings('selfplay-forward-sword', 0, 80)
+        self.assertEqual((sp_sword['instances'], sp_sword['r_forward'], sp_sword['r_kill'], sp_sword['sword_obs']),
+                         (list(range(192, 272)), 1., 0.05, True))
+        self.assertEqual(baseline_runs.folder('selfplay-forward-sword', 0, 80), 'selfplay-forward-sword-w80-s0')
+        self.assertIn('selfplay-forward-sword', stream.SELFPLAY_OPTS)
 
     def test_recent_progress_hold4_wraps_and_samples_copies_only(self):
         import random
@@ -661,7 +709,7 @@ class NumbersTests(unittest.TestCase):
     def test_reward_options(self):
         get = lambda o: baseline_runs.settings(o, 0, 8)
         self.assertEqual([(get(o)['r_forward'], get(o)['r_kill'], get(o)['terminal']['timeout']) for o in baseline_runs.STREAM],
-                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., .05, -1.)])
+                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., .05, -1.), (1., .05, -1.)])
         self.assertEqual([(get(o)['hold'], get(o).get('n_step')) for o in ('forward', 'hold4', 'hold8', 'selfplay-recent-progress-hold4')], [(1, None), (4, 4), (8, 4), (4, 4)])
 
     def test_each_session_has_two_whole_cores(self):

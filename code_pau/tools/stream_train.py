@@ -23,7 +23,7 @@ from tools.paired_eval import _seed_for, actor_config, check_positions
 from tools.paired_train import Paired, require, validate
 
 COPY_EVERY, COPY_SHARE = 100, 0.5
-SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay')
+SELFPLAY_OPTS = ('selfplay', 'selfplay-forward', 'selfplay-recent-forward', 'selfplay-recent-progress', 'selfplay-recent-progress-anc25', 'selfplay-recent-progress-hold4', 'selfplay-recent-apex', 'selfplay-recent-decay', 'selfplay-forward-sword')
 TEST_EVERY, TEST_PER_OPPONENT = 250, 20
 COMMIT_EVERY = 5
 MIN_HZ = 13.5
@@ -208,6 +208,9 @@ def side(cfg, row, records, slot, policy, episode):
     if slot != row['learner_slot']:
         outcome = {'win': 'loss', 'loss': 'win'}.get(outcome, outcome)
     frames, rooms, rewards = [], [], []
+    sword = bool(cfg.get('sword_obs'))
+    # The reset binding is fixed {1: 155, 2: 244}; the recorded types win when they exist.
+    fixed_types = {1: 155, 2: 244}
     awaiting, prev, phi = {}, None, None
     for step, r in enumerate(records):
         done = step == row['steps']
@@ -227,7 +230,15 @@ def side(cfg, row, records, slot, policy, episode):
             if p['valid']:
                 awaiting.pop(p['slot'], None)
         seen = {p['slot']: p['used'] for p in players if p['slot'] not in awaiting}
-        obs = slots.canonical_obs(slot, direction, seen.get(slot), seen.get(3 - slot), r['room'], r['go'], r['obs'][8], 1.)
+        me_rec, them_rec = seen.get(slot), seen.get(3 - slot)
+        obs = slots.canonical_obs(slot, direction, me_rec, them_rec, r['room'], r['go'], r['obs'][8], 1.)
+        if sword:
+            # Rebuild the 25-D frame from the logged records, exactly as pair_frames does.
+            rows = [r for r in (me_rec, them_rec) if r]
+            rows += [r['body'] for r in rows if r.get('body')]
+            me, them = (me_rec.get('type') if me_rec else None) or fixed_types[slot], \
+                       (them_rec.get('type') if them_rec else None) or fixed_types[3 - slot]
+            obs = sword_obs.extend(obs, rows, me, them, direction)
         now = league.potential_cont(r['room'], float(obs[2]), direction, done=done and step > 0, outcome=outcome)
         if prev and not players[slot - 1]['valid']:
             now = phi

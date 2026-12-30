@@ -51,6 +51,8 @@ STREAM = {
                                    recent_k=5, recent_share=0.80, match_offset=5000, decay_matches=1000,
                                    continue_from=dict(ckpt_path=RUN_C_CKPT, ckpt_sha256=RUN_C_CKPT_SHA,
                                                       pool_path=RUN_C_POOL, pool_sha256=RUN_C_POOL_SHA))),
+    'selfplay-forward-sword': ('Self-play (25-D sword obs), forward reward and kills', 6,
+                              dict(r_forward=1., sword_obs=True)),
 }
 STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 272
 
