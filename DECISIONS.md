@@ -6,6 +6,30 @@ Dated forks. Format: **Chosen / Alternatives / Why / Decided by / Change if / Ev
 
 ---
 
+## 2026-12-31T00:0xZ — Sword run tweak (f51a926): stronger forward/win/timeout signal, smoke run held
+
+**What the 80-game selfplay-best-long-sword run showed (freja, results/selfplay-best-long-sword-w80-s0):** ~95% of
+matches time out; eval timeouts 703/752 (93%); every gate promoted nothing (9 gates, score 0.500–0.5125; wins 0–12).
+Root causes found in code, not in the run: (1) `record_match` counts a timeout as score 0.0 / draws+1, and the pool
+eval EMA therefore never exceeds ~0.5 no matter how many of 40 gate matches win; (2) `potential_cont` gives a flat
+0.15*(arena_d + dir) intra-room reward, so room 29 (dir 0) pays nothing for progress; (3) the 25-D progress reward
+was only 1.0/step — too weak to push the fighter out of the entry room.
+
+**Chosen:** new branch `sword-reward-tweak` (fork, f51a926), same option `selfplay-best-long-sword`, same games 192–271:
+r_forward 1.0→4.0, r_kill 0.05→0.02, terminal win 5.0→20.0, terminal timeout -1.0→-3.0, win_speed_bonus 1.0→4.0.
+**Not changed:** gate threshold (0.55), best_share (0.5), epsilon schedule, recent_k/share, 25-D obs, games.
+Gate eval stays deterministic (eps 0.0) and unchanged; the gate still has to beat 0.55 with real wins to promote.
+**Alternatives:** epsilon 0.05→0.15 (rejected: epsilon is an exploration axis, not a reward axis; 200–300 match smoke
+stays in the early part of the 0.20→0.05 decay anyway); changing record_match timeout to 0.5 and gate_score (rejected:
+touches the selection metric, needs a separate protocol-conforming change).
+**Change if:** the smoke run still shows >50% timeouts with the tweak, or promotions never happen: then revisit the
+timeout-in-gate and timeout-score handling rather than stacking more reward terms.
+**Evidence:** `baseline_runs.py` option + `stream_train_test.py` updated, 54/54 OK in worktree; numbers above from
+matches.jsonl / eval_matches.jsonl / gates.jsonl on freja. Smoke run itself not launched yet (games collision —
+see session note).
+
+---
+
 ## 2026-12-06T14:2xZ — Cleanup item 1 **re-blocked, not closed**: the stuck decision is one rule, two relaunch triggers still bypass it
 
 Judged at the artefact on pippi (read-only), against the 2026-12-03T01:25Z decision's own change-if: *"the four remaining
