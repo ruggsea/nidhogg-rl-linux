@@ -346,9 +346,24 @@ def checked_config(cfg):
                                                           # 20 samples, 6 standing guard checks).
                                                           'c3febe72b76dfa42844bfb656d24198cc90d12e8646638d3f420d5ce820f6e2d',  # paired (base-death), fork tree
                                                           '4b1b3fbb0313dccab06667c4a55a8ab66c649a9ab91906aa72c9c61c1aef4c07',  # stream non-sword, fork tree
-                                                          '721915cca3f5c662eaca8a27977cba861b833c69ba814958e53dd5d52711fe1a'):  # stream 25-D sword, fork tree
+                                                          '721915cca3f5c662eaca8a27977cba861b833c69ba814958e53dd5d52711fe1a',  # stream 25-D sword, fork tree ea0cd9b
+                          # The same tree at the fork commit 14611ac (29-D geometry replay: room_id passed
+                          # through side(), geometry code_sha256 slash fix): both changes are geometry-only,
+                          # behavior-neutral for the non-geometry path; the five-clip check was re-run green
+                          # offline at that commit (7 sequences, 582 frames, 20 samples, 6 standing checks).
+                          '2c69e78c400ef4181b067650d83537aa111584aaa1b4cf91d22ee4fbf291fe2e',  # paired (base-death), fork tree 14611ac
+                          '2a6f4be5ac54d29933a2b84e7c5b6fd29394d17627593311a73dcccf3247d887',  # stream non-sword, fork tree 14611ac
+                          '57e6a31a04d407705d4c29d2b2fd113a3c6192c016396406429975fee86572c2'):  # stream 25-D sword, fork tree 14611ac
         raise RuntimeError('training sources differ from the five-clip check')
-    marked = dict(cfg, valid=True, check_commit='ea0cd9b6f4520c4a794ac88547c8c6c5e2eefb10')
+    # check_commit identifies the commit at which the five-clip check was re-run green.
+    if metrics.canonical_hash(cfg['code_sha256']) in (
+            '2c69e78c400ef4181b067650d83537aa111584aaa1b4cf91d22ee4fbf291fe2e',
+            '2a6f4be5ac54d29933a2b84e7c5b6fd29394d17627593311a73dcccf3247d887',
+            '57e6a31a04d407705d4c29d2b2fd113a3c6192c016396406429975fee86572c2'):
+        check_commit = '14611acf767fa2a89067934a3d82312d5c50a7b9'
+    else:
+        check_commit = 'ea0cd9b6f4520c4a794ac88547c8c6c5e2eefb10'
+    marked = dict(cfg, valid=True, check_commit=check_commit)
     marked.pop('config_hash')
     marked['config_hash'] = metrics.canonical_hash(marked)
     return marked
