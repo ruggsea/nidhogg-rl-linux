@@ -989,6 +989,26 @@ class TrainTest(unittest.TestCase):
             valid_opps = [r["opp_id"] for r in tr.matches if r["outcome"] in metrics.VALID_OUTCOMES]
             self.assertEqual(valid_opps, ["scripted_anchor", "s2_anchor"])
 
+    def test_sword_cfg_expands_snapshot_anchor(self):
+        from tools import sword_obs
+        with tempfile.TemporaryDirectory() as td:
+            bp = make_baseline(os.path.join(td, 'base'))
+            tr, _ = make_trainer(td, target=1, baseline=bp)
+            path = os.path.join(td, 'base', 's2_anchor.npz')
+            opp = league.Opponent(opp_id='s2_anchor', kind='snapshot', path=path, is_anchor=True)
+            self.assertEqual(tr._opp_policy(opp).obs_dim, agent.OBS_DIM)
+            tr._policy_cache.clear()
+            tr.cfg['sword_obs'] = True
+            expanded = tr._opp_policy(opp)
+            self.assertEqual(expanded.obs_dim, sword_obs.DIM)
+            self.assertEqual(expanded.k, agent.DEFAULT_K)
+            loaded = agent.DoubleDQN.load(path)
+            rng = np.random.default_rng(7)
+            x10 = rng.normal(size=(3, agent.DEFAULT_K * agent.OBS_DIM))
+            y = np.zeros((3, agent.DEFAULT_K * sword_obs.DIM))
+            y.reshape(3, agent.DEFAULT_K, sword_obs.DIM)[:, :, :10] = x10.reshape(3, agent.DEFAULT_K, agent.OBS_DIM)
+            np.testing.assert_allclose(expanded.q_values(y), loaded.q_values(x10), atol=1e-12)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -79,3 +79,16 @@ class SwordTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             f=str(Path(td)/'roundtrip.npz');child.save(f)
             self.assertEqual(agent.learner_hash(agent.DoubleDQN.load(f)),agent.learner_hash(child))
+
+    def test_load_expands_only_when_sword_is_on(self):
+        rng=np.random.default_rng(3)
+        parent=agent.DoubleDQN(seed=2)
+        child=so.expand(parent)
+        batch=rng.normal(size=(8,4,25));x=batch.reshape(8,-1);old=batch[:,:,:10].reshape(8,-1)
+        with tempfile.TemporaryDirectory() as td:
+            f=str(Path(td)/'a.npz');parent.save(f);g=str(Path(td)/'b.npz');child.save(g)
+            self.assertEqual(so.load(f,sword=True).obs_dim,so.DIM)
+            np.testing.assert_allclose(so.load(f,sword=True).q_values(x),so.load(f,sword=False).q_values(old),atol=1e-12)
+            self.assertEqual(so.load(f,sword=False).obs_dim,agent.OBS_DIM)
+            self.assertEqual(so.load(g,sword=True).obs_dim,so.DIM)
+            np.testing.assert_allclose(so.load(g,sword=True).q_values(x),child.q_values(x),atol=1e-12)

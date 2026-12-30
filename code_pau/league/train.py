@@ -143,7 +143,7 @@ class Trainer:
         with open(self.log_path, "a") as fh: fh.write(f"{metrics.now_iso()} {msg}\n"); fh.flush(); os.fsync(fh.fileno())
     def _opp_policy(self, opp):
         if opp is None or opp.kind == "scripted" or not opp.path: return None
-        if opp.opp_id not in self._policy_cache: self._policy_cache[opp.opp_id] = agent.DoubleDQN.load(opp.path)
+        if opp.opp_id not in self._policy_cache: self._policy_cache[opp.opp_id] = sword_obs.load(opp.path, self.cfg.get('sword_obs'))
         return self._policy_cache[opp.opp_id]
     def _opp_sha(self, opp):
         if opp is None: return None

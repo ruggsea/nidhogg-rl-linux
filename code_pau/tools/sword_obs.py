@@ -117,3 +117,9 @@ def expand(parent):
         b[:] = bias
     child.sync_target()
     return child
+
+
+def load(path, sword=False):
+    """Load a checkpoint, expanding it to the 25-D sword layout when sword is on."""
+    pol = agent.DoubleDQN.load(path)
+    return expand(pol) if sword and pol.obs_dim != DIM else pol
