@@ -248,7 +248,8 @@ def side(cfg, row, records, slot, policy, episode):
                        (them_rec.get('type') if them_rec else None) or known_types.get(3 - slot)
             if me is None or them is None:
                 raise ValueError('no recorded fighter type for slot %d or %d' % (slot, 3 - slot))
-            obs = sword_obs.extend(obs, rows, me, them, direction)
+            geometry = bool(cfg.get('geometry_obs'))
+            obs = sword_obs.extend(obs, rows, me, them, direction, room_id=r['room'] if geometry else None)
         now = league.potential_cont(r['room'], float(obs[2]), direction, done=done and step > 0, outcome=outcome)
         if prev and not players[slot - 1]['valid']:
             now = phi
@@ -270,8 +271,12 @@ def side(cfg, row, records, slot, policy, episode):
 
 
 class Stream(Paired):
-    def __init__(self, out, option, start, workers, width, **kwargs):
+    def __init__(self, out, option, start, workers, width, geometry_obs=False, **kwargs):
         self.settings = baseline_runs.settings(option, start, width)
+        geometry_obs = bool(geometry_obs)
+        if geometry_obs and not self.settings.get('sword_obs'):
+            raise train.ConfigError('geometry_obs requires sword_obs')
+        self.geometry_obs = geometry_obs
         self.workers = workers
         train.Trainer.__init__(self, out, seed=start, env=workers, v11=True, config_factory=self._config, **kwargs)
         require(len(self.matches) == self.valid_n == self.global_match == len(self.state['transitions'])

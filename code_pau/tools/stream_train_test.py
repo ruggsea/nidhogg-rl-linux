@@ -126,6 +126,51 @@ class SideTests(unittest.TestCase):
                 for k, t in enumerate(theirs):
                     np.testing.assert_array_equal(t[3], given[k][-25:])
 
+    def test_geometry_frames_match_what_was_played(self):
+        """29-D geometry path: the log reconstructs both sides exactly, like the sword test."""
+        from league.roll_test import MockMatchEnv, _StubResetSess
+        cfg = dict(gamma=.999, obs_dim=29, sword_obs=True, geometry_obs=True, r_kill=.05, r_death=-.02, terminal={'win': 1., 'loss': -1., 'timeout': -1.})
+
+        def sword_rec(rid, kind, x):
+            body = dict(addr=rid*512+1, id=rid+1, type=74, x=x, y=192.0, facing=1.0, spr=255, dw1=0x6FFF)
+            return dict(addr=rid*512, id=rid, type=kind, x=x, y=192.0, facing=1.0, spr=255,
+                        dw1=0x6FFF, prev_x=x-1.0, prev_y=192.0, body=body)
+
+        learner, copy = agent.DoubleDQN(obs_dim=29, seed=1), agent.DoubleDQN(obs_dim=29, seed=2)
+        for seed in range(3):
+            with self.subTest(seed=seed), tempfile.TemporaryDirectory() as tmp:
+                end = {'room': 32 if seed % 2 else 26}
+                env = MockMatchEnv([{}, {}, {'room': 30}, {}, {'room': 29}, {}, {}, {}] + [end, {'room': 20}])
+                env.position_dir, env.position_attempt = tmp, '7'
+                env.read_fighters = lambda b, env=env: {
+                    1: {'rec': sword_rec(100001 + int(env.step >= 2), 155, x=900 + 9*env.step)},
+                    2: {'rec': sword_rec(100003, 244, x=1000 - 7*env.step)}}
+                env.repin = lambda slot, r: r
+                env.rebind = lambda slot, b, **kw: sword_rec(100010+slot, b['type_of'][slot], 200*slot)
+                sent = Mock()
+                seen = agent.ReplayProxy(agent.ReplayBuffer(capacity=50, obs_dim=29))
+                opp = league.Opponent(opp_id='copy_m100', kind='snapshot')
+                given = []
+                act = copy.act
+                with patch.object(copy, 'act', lambda s, **kw: (given.append(s), act(s, **kw))[1]):
+                    row = roll.run_match(env, _StubResetSess(env), sent, 1, learner, opp, opp_policy=copy,
+                                         replay=seen, rng=roll.random.Random(seed), eps=0., tick_fn=Mock(),
+                                         gamma=.999, r_kill=.05, r_death=-.02, terminal=cfg['terminal'],
+                                         sword=True, geometry=True)
+                records = [json.loads(x) for x in next(Path(tmp).glob('*.jsonl')).open()]
+                own, other = row['learner_slot'], 3 - row['learner_slot']
+                for a, b in zip(stream.side(cfg, row, records, own, learner, 1), seen.trs, strict=True):
+                    np.testing.assert_array_equal(a[3], b[3]); np.testing.assert_array_equal(a[6], b[6])
+                    self.assertEqual(a[3].shape, (29,))
+                    self.assertEqual(a[4], b[4]); self.assertAlmostEqual(a[5], b[5], places=6)
+                played = [c.args[0][other] for c in sent.apply.call_args_list]
+                theirs = stream.side(cfg, row, records, other, copy, 5)
+                self.assertEqual(len(theirs), row['steps'])
+                self.assertEqual([t[4] for t in theirs], played[:len(theirs)])
+                for k, t in enumerate(theirs):
+                    np.testing.assert_array_equal(t[3], given[k][-29:])
+                    self.assertEqual(t[3].shape, (29,))
+
     def test_sword_side_unreadable_other_slot_uses_last_seen_type(self):
         """A swapped match whose other fighter goes unreadable mid-match still builds frames.
 
@@ -167,9 +212,9 @@ class SideTests(unittest.TestCase):
         captured = []
         real_extend = stream.sword_obs.extend
 
-        def spy(obs, rows, me, them, direction):
+        def spy(obs, rows, me, them, direction, room_id=None, rooms=None):
             captured.append((me, them))
-            return real_extend(obs, rows, me, them, direction)
+            return real_extend(obs, rows, me, them, direction, room_id=room_id, rooms=rooms)
 
         with patch.object(stream.sword_obs, 'extend', spy):
             trs = stream.side(cfg, row, records, 2, agent.DoubleDQN(obs_dim=25, seed=1), 7)
@@ -240,6 +285,23 @@ class StreamTests(PairTests):
 for name in dir(PairTests):  # do not run paired_train's own tests a second time
     if name.startswith('test_'):
         setattr(StreamTests, name, None)
+
+
+class GeometryLaunchTests(StreamTests):
+    def test_geometry_obs_init_wires_29_dim_learner_and_config(self):
+        a = self.run_stream('geominit', 'selfplay-forward-sword', geometry_obs=True)
+        self.assertTrue(a.geometry_obs)
+        self.assertTrue(a.cfg['geometry_obs'])
+        self.assertTrue(a.cfg['sword_obs'])
+        self.assertEqual(a.cfg['obs_dim'], stream.sword_obs.DIM_GEOMETRY)
+        self.assertEqual(a.learner.obs_dim, stream.sword_obs.DIM_GEOMETRY)
+        self.assertEqual(a.replay.obs_dim, stream.sword_obs.DIM_GEOMETRY)
+
+    def test_geometry_obs_requires_sword_obs(self):
+        with self.assertRaisesRegex(train.ConfigError, 'geometry_obs'):
+            stream.Stream(str(self.root/'nosword'), 'forward-notime', 0, self.workers, 8,
+                          baseline_path=self.base, baseline_sha=metrics.file_sha256(self.base),
+                          git_commit='test', matches_target=1000, geometry_obs=True)
 
 
 class Runs(StreamTests):

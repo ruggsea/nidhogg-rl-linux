@@ -101,7 +101,7 @@ class Paired(EvalMixin, train.Trainer):
             if self.geometry_obs:
                 cfg['geometry_obs'] = True
                 cfg['obs_dim'] = sword_obs.DIM_GEOMETRY
-                cfg['code_sha256']['../league/geometry.py'] = metrics.file_sha256(Path(__file__).with_name('../league/geometry.py'))
+                cfg['code_sha256']['../league/geometry.py'] = metrics.file_sha256(Path(__file__).parent.parent / 'league' / 'geometry.py')
             cfg['initial_learner_sha256'] = agent.learner_hash(train.make_learner(cfg))
         for file in ('baseline_runs', 'game_actor', 'paired_train', 'paired_eval', 'clip_recorder',
                      'v11_watch', 'combat', 'death_detector', 'p1_impact_probe', 'identity', 's0_measure'):
