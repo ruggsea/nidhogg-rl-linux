@@ -822,7 +822,7 @@ class NumbersTests(unittest.TestCase):
     def test_reward_options(self):
         get = lambda o: baseline_runs.settings(o, 0, 8)
         self.assertEqual([(get(o)['r_forward'], get(o)['r_kill'], get(o)['terminal']['timeout']) for o in baseline_runs.STREAM],
-                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.)])
+                         [(0., .05, -1.), (0., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., .05, 0.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., .05, -1.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., 0., 0.), (1., .05, -1.), (1., .05, -1.), (4., .02, -3.)])
         self.assertEqual([(get(o)['hold'], get(o).get('n_step')) for o in ('forward', 'hold4', 'hold8', 'selfplay-recent-progress-hold4')], [(1, None), (4, 4), (8, 4), (4, 4)])
 
     def test_each_session_has_two_whole_cores(self):
@@ -896,9 +896,10 @@ class BestLongSwordTests(unittest.TestCase):
 
     def test_settings(self):
         cfg = baseline_runs.settings('selfplay-best-long-sword', 0, 80)
-        self.assertEqual((cfg['T_max'], cfg['win_speed_bonus'], cfg['gate']['n']), (180., 1., 40))
+        self.assertEqual((cfg['T_max'], cfg['win_speed_bonus'], cfg['gate']['n']), (180., 4., 40))
         self.assertEqual(cfg['instances'], list(range(192, 272)))
-        self.assertEqual((cfg['r_forward'], cfg['r_kill'], cfg['terminal']['win'], cfg['sword_obs']), (1., 0.05, 5., True))
+        self.assertEqual((cfg['r_forward'], cfg['r_kill'], cfg['terminal']['win'], cfg['sword_obs']), (4., 0.02, 20., True))
+        self.assertEqual(cfg['terminal']['timeout'], -3.)
         self.assertIn('selfplay-best-long-sword', stream.SELFPLAY_OPTS)
         self.assertTrue(stream.is_copy('best_m250') and stream.is_copy('copy_m0') and not stream.is_copy('s2_anchor'))
 
