@@ -263,8 +263,8 @@ def enter(iid):
 
 
 @contextmanager
-def reserve(root, option, start, width=2):
-    name = baseline_runs.folder(option, start, width)
+def reserve(root, option, start, width=2, geometry_obs=False):
+    name = baseline_runs.folder(option, start, width) + ('-geom' if geometry_obs else '')
     out = root/name
     with ExitStack() as stack:
         stack.enter_context(v11_watch.exclusive(root/f'.{name}.lock'))
@@ -368,7 +368,7 @@ def train(option, start, commit, width=2, geometry_obs=False):
 
     ids = baseline_runs.settings(option, start, width)['instances']
     pin(LEARNERS[ids[0]//2])
-    with reserve(n.FARM/'results', option, start, width) as out, ExitStack() as stack:
+    with reserve(n.FARM/'results', option, start, width, geometry_obs) as out, ExitStack() as stack:
         workers = {}
         ctx = mp.get_context('spawn')
         cancel = ctx.Event()

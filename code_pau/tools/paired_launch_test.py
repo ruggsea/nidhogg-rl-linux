@@ -136,6 +136,12 @@ class LaunchTests(unittest.TestCase):
             with self.assertRaises(RuntimeError): launch.fresh(1)
             with self.assertRaises(RuntimeError): launch.fresh(0)
 
+    def test_geometry_obs_folder_gets_geom_suffix(self):
+        with tempfile.TemporaryDirectory() as td, launch.reserve(Path(td), 'selfplay-forward-sword', 0, 80, True) as out:
+            self.assertEqual(out.name, 'selfplay-forward-sword-w80-s0-geom')
+        with tempfile.TemporaryDirectory() as td, launch.reserve(Path(td), 'selfplay-forward-sword', 0, 80) as out:
+            self.assertEqual(out.name, 'selfplay-forward-sword-w80-s0')
+
     def test_geometry_obs_run_never_marked_valid(self):
         from league import metrics
         from tools import paired_launch
