@@ -310,6 +310,8 @@ def checked_config(cfg):
     # and can add a forward reward and hold a move for several steps (both after or around the match code, not in it).
     # Observations, rewards of the game code, positions, combat and the learner are byte-identical in all six.
     # 6ac74e... / 16a5a7... = adds option selfplay-forward (games 192-271, GAME_IDS=272) and lets stream_train run copies + both_sides for it.
+    # c9a3f48a... / b6c20be4... / 26852522... = fork tree 94ad43e (adds the sword obs option selfplay-forward-sword / selfplay-best-long-sword).
+    # 77dfc74c... / bb74158f... / 8b5ed17b... = fork tree fc4ec63 (adds the T_max fix; the five-clip check re-run green at that commit).
     if metrics.canonical_hash(cfg['code_sha256']) not in ('207a9efdb9e29de75e7e7eaa948897a1295ec569618dbfc7473930fd9f3506cb',
                                                           'b815d3d1cc2f9ebfe44abcc6e182875ea806e7e06e4f84f0b77f2d8b19d51f4d',
                                                           'da6afb4beb5be743217dc4f14a4b7690661e368c7620b047f40b6994cbd5f1a1',
@@ -359,7 +361,14 @@ def checked_config(cfg):
                           # (7 sequences, 582 frames, 20 samples, 6 standing guard checks).
                           'c9a3f48a4faa80fe89c6c1999e9518d0f2dd6e284761b5661630de70579f8b24',  # stream 25-D sword, fork tree 94ad43e
                           'b6c20be4673562d777b1540b90368cd23a077dad7db309d5355a3cb0b7dbd737',  # stream non-sword, fork tree 94ad43e
-                          '26852522d52152b6e91deb09219bbbf551bf33e73359f55efb78af2b0c759653'):  # paired (base-death), fork tree 94ad43e
+                          '26852522d52152b6e91deb09219bbbf551bf33e73359f55efb78af2b0c759653',  # paired (base-death), fork tree 94ad43e
+                          # Same reader hashes as fc4ec63: the T_max fix (game_actor passes the configured
+                          # t_max to run_match; stream_train _record_test validates against the configured
+                          # limit). sword_obs.py is byte-identical; the five-clip check was re-run green
+                          # offline at that commit (7 sequences, 582 frames, 20 samples, 6 standing checks).
+                          '77dfc74c49c5ae3536e1f7fb82049aeb39d2293508ac2f8be2df91133c07e3b3',  # stream 25-D sword, fork tree fc4ec63
+                          'bb74158f5e8dbabfa8589f528ddaa2fa5425a02588a5d94520261929fc909568',  # stream non-sword, fork tree fc4ec63
+                          '8b5ed17bde0ef96e54040d6e225ec495c60ba949bb57eac1603b089518135334'):  # paired (base-death), fork tree fc4ec63
         raise RuntimeError('training sources differ from the five-clip check')
     # check_commit identifies the commit at which the five-clip check was re-run green.
     if metrics.canonical_hash(cfg['code_sha256']) in (
@@ -372,6 +381,11 @@ def checked_config(cfg):
             'b6c20be4673562d777b1540b90368cd23a077dad7db309d5355a3cb0b7dbd737',
             '26852522d52152b6e91deb09219bbbf551bf33e73359f55efb78af2b0c759653'):
         check_commit = '94ad43e4e6bd600a19735fac218d88d7f6ad48bc'
+    elif metrics.canonical_hash(cfg['code_sha256']) in (
+            '77dfc74c49c5ae3536e1f7fb82049aeb39d2293508ac2f8be2df91133c07e3b3',
+            'bb74158f5e8dbabfa8589f528ddaa2fa5425a02588a5d94520261929fc909568',
+            '8b5ed17bde0ef96e54040d6e225ec495c60ba949bb57eac1603b089518135334'):
+        check_commit = 'fc4ec6345d23ab30bfb7a871bfc3fde67a388c89'
     else:
         check_commit = 'ea0cd9b6f4520c4a794ac88547c8c6c5e2eefb10'
     marked = dict(cfg, valid=True, check_commit=check_commit)
