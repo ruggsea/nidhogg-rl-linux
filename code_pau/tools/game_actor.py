@@ -21,11 +21,12 @@ ALL_KEYS = sorted({key for keys in roll.slots.KEYS.values() for key in keys.valu
 
 class _Capture:
     """Start at the first policy tick. Sample independently of rollout overruns."""
-    def __init__(self, grabber):
+    def __init__(self, grabber, buf_seconds=None):
         self.grabber = grabber
         self.times, self.frames = [], []
         self.stop = threading.Event()
         self.thread = self.error = None
+        self.buf_seconds = float(buf_seconds) if buf_seconds is not None else clips.DEFAULT_BUF_SECONDS
         self.crop = (grabber.x, grabber.y, grabber.w, grabber.h)
         if (grabber.w, grabber.h) != (320, 200) or not grabber.window_name.startswith('Nidhogg'):
             raise RuntimeError('missing native game window')
@@ -44,7 +45,7 @@ class _Capture:
         due = self.times[0] + period
         try:
             while not self.stop.wait(max(0, due-time.monotonic())):
-                if len(self.frames) >= clips.DEFAULT_FPS * clips.DEFAULT_BUF_SECONDS:
+                if len(self.frames) >= clips.DEFAULT_FPS * self.buf_seconds:
                     raise RuntimeError('clip buffer exhausted')
                 self._grab()
                 due += period
@@ -222,7 +223,8 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
             session.load_tolerant = True
             grabber = clips.X11Grabber(display_name=display)
             stack.callback(grabber.close)
-            capture = _Capture(grabber)
+            t_max = cfg.get('T_max', roll.T_MAX)
+            capture = _Capture(grabber, buf_seconds=max(t_max + 30.0, clips.DEFAULT_BUF_SECONDS))
             if capture.crop[:2] != (fs.gx, fs.gy):
                 raise RuntimeError('policy and recording window mismatch')
             def dispatch(commands):
@@ -241,7 +243,7 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
             rec = roll.run_match(env, session, env.dispatcher, episode_id, learner, opp,
                                  opp_policy=opp_policy, replay=replay, rng=random.Random(rng_seed),
                                  train=training, eps=eps if training else 0., tick_fn=capture.tick,
-                                 t_max=cfg.get('T_max', roll.T_MAX),
+                                 t_max=t_max,
                                  r_kill=cfg['r_kill'], r_death=cfg['r_death'], terminal=cfg['terminal'],
                                  gamma=cfg['gamma'], pbrs=cfg['pbrs'], sword=bool(cfg.get('sword_obs', False)),
                                  geometry=bool(cfg.get('geometry_obs', False)))
