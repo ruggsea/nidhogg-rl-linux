@@ -4,7 +4,7 @@ import argparse, json, os, random, time
 os.environ.setdefault("NIDFARM", os.path.expanduser("~/nf-p/pau86"))
 os.environ.setdefault("NID_DISPLAY_BASE", "88")
 from league import agent, fsm, league, metrics, reset, slots
-from tools import live_positions
+from tools import live_positions, sword_obs
 
 R_KILL, R_WIN, R_LOSS, R_TIMEOUT, REBIND_MISSES = 0.0, 1.0, -1.0, -1.0, (20, 45, 75)
 T_MAX, STEP_HZ = agent.T_MAX, 15.0
@@ -75,7 +75,7 @@ class LiveMatchEnv:
 
 def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=None,
               replay=None, rng=None, mirror=False, train=True, eps=0.10, t_max=T_MAX,
-              step_hz=STEP_HZ, gamma=agent.DEFAULT_GAMMA, batch_size=64, tick_fn=None, r_kill=R_KILL, pbrs="cont_trunc", terminal=None, *, r_death=None):
+              step_hz=STEP_HZ, gamma=agent.DEFAULT_GAMMA, batch_size=64, tick_fn=None, r_kill=R_KILL, pbrs="cont_trunc", terminal=None, *, r_death=None, sword=False):
     """Run a verified match. Death costs the kill bonus unless explicitly overridden."""
     if terminal is None: terminal = {'win': R_WIN, 'loss': R_LOSS, 'timeout': R_TIMEOUT}
     r_death = -float(r_kill) if r_death is None else float(r_death)
@@ -146,8 +146,10 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         elif elapsed >= t_max: done, outcome = True, "timeout"
         else: done, outcome = False, None
         t_rem = max(0.0, t_max - elapsed)
-        obs_me = agent.obs_vector(learner_slot, dir_of[learner_slot], last_recs[learner_slot],
-                                  last_recs[opp_slot], cur_room, arrow_owner=arrow_owner, t_remaining=t_rem, t_max=t_max)
+        recs = [last_recs[sl] for sl in (learner_slot, opp_slot) if last_recs[sl]]
+        obs_me = agent.obs_vector(learner_slot, dir_of[learner_slot], last_recs[learner_slot], last_recs[opp_slot], cur_room, arrow_owner=arrow_owner, t_remaining=t_rem, t_max=t_max)
+        obs_opp = agent.obs_vector(opp_slot, dir_of[opp_slot], last_recs[opp_slot], last_recs[learner_slot], cur_room, arrow_owner=arrow_owner, t_remaining=t_rem, t_max=t_max)
+        if sword: obs_me, obs_opp = sword_obs.pair_frames(obs_me, obs_opp, recs, bindings["type_of"], dir_of, learner_slot, opp_slot)
         if tracker: tracker.log(step_idx, learner_slot, obs_me, arrow_owner)
         # Hold the last measured potential across gaps, not the policy's missing-value marker.
         phi = (league.potential_cont(cur_room, float(obs_me[2]), dir_of[learner_slot], done=done, outcome=outcome)
@@ -168,8 +170,6 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
             break
         me_hist.append(obs_me)
         a_me = learner.act(agent.stack_obs(me_hist, k=learner.k, obs_dim=learner.obs_dim), eps=(eps if train else 0.0), rng=r)
-        obs_opp = agent.obs_vector(opp_slot, dir_of[opp_slot], last_recs[opp_slot],
-                                   last_recs[learner_slot], cur_room, arrow_owner=arrow_owner, t_remaining=t_rem, t_max=t_max)
         opp_hist.append(obs_opp)
         a_opp = (slots.scripted_action(obs_opp, step_idx) if (opp.kind == "scripted" or opp_policy is None)
                  else opp_policy.act(agent.stack_obs(opp_hist, k=opp_policy.k, obs_dim=opp_policy.obs_dim), eps=0.0, rng=r))

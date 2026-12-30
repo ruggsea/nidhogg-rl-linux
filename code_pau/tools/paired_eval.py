@@ -134,7 +134,9 @@ def check_positions(out, attempt, cfg, row, trs=None):
                 visible = {p['slot']: p['used'] for p in players if p['slot'] not in awaiting}
                 masked = slots.canonical_obs(slot, direction, visible.get(slot), visible.get(3-slot),
                                              record['room'], record['go'], record['obs'][8], 1.)
-                if list(masked) != record['obs']:
+                if cfg.get('sword_obs'):  # 25-D obs; reconstruction target is the same base 10-D
+                    if list(record['obs'][:10]) != list(masked): raise train.IntegrityError('stale crossing observation')
+                elif list(masked) != record['obs']:
                     raise train.IntegrityError('stale crossing observation')
             expected = detector.step(record['room'], players, record['hud_owner'])
             if detector.owner:

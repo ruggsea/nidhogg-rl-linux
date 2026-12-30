@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from league import agent, fsm, metrics, train
-from tools import baseline_runs, game_actor
+from tools import baseline_runs, game_actor, sword_obs
 from tools.paired_eval import EvalMixin, actor_config, check_positions
 
 
@@ -90,6 +90,11 @@ class Paired(EvalMixin, train.Trainer):
         cfg.update(self.settings, kind='paired_training', updates='one per transition after episode when replay ready')
         if cfg['matches_target'] % 2:
             raise train.ConfigError('paired training needs an even target')
+        if cfg.get('sword_obs'):
+            cfg['sword_obs'] = True
+            cfg['obs_dim'] = sword_obs.DIM
+            cfg['code_sha256']['../tools/sword_obs.py'] = metrics.file_sha256(Path(__file__).with_name('sword_obs.py'))
+            cfg['initial_learner_sha256'] = agent.learner_hash(train.make_learner(cfg))
         for file in ('baseline_runs', 'game_actor', 'paired_train', 'paired_eval', 'clip_recorder',
                      'v11_watch', 'combat', 'death_detector', 'p1_impact_probe', 'identity', 's0_measure'):
             cfg['code_sha256'][f'../tools/{file}.py'] = metrics.file_sha256(Path(__file__).with_name(file+'.py'))

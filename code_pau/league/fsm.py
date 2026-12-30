@@ -180,8 +180,10 @@ def decode_record(raw, addr=0):
     if not raw or len(raw) < REC: return None
     u = struct.unpack("<128I", raw[:REC])
     x, y = struct.unpack("<ff", raw[0xEC:0xF4])
-    return {"id": u[0xB4 // 4], "type": u[0xB8 // 4], "spr": u[0xBC // 4], "dw1": u[1], "dw98": u[98],
-            "x": x, "y": y, "facing": struct.unpack("<f", raw[0xD8:0xDC])[0], "addr": addr}
+    rec = {"id": u[0xB4 // 4], "type": u[0xB8 // 4], "spr": u[0xBC // 4], "dw1": u[1], "dw98": u[98], "x": x, "y": y, "facing": struct.unpack("<f", raw[0xD8:0xDC])[0], "addr": addr}
+    rec["prev_x"] = rec["prev_y"] = None
+    if len(raw) >= 0x100: rec["prev_x"], rec["prev_y"] = struct.unpack_from("<ff", raw, 0xFC)
+    return rec
 
 
 def sane(r):
@@ -260,11 +262,7 @@ class Fighters:
         blobs = (mem_many_fn or n.memory_many)(self.pid, reqs)
         out, pos = {}, 0
         for sl in slots:
-            p, raw = self.pinned[sl], blobs[pos]
-            pos += 1
-            braw = blobs[pos] if sl in body_idx else None
-            if sl in body_idx:
-                pos += 1
+            p, raw = self.pinned[sl], blobs[pos]; braw = blobs[pos + 1] if sl in body_idx else None; pos += 1 + (sl in body_idx)
             rec = decode_record(raw, p["addr"])
             if rec is None:
                 out[sl] = {"ok": False, "alive": False, "id_ok": False, "type_ok": False, "rec": None}
@@ -274,6 +272,7 @@ class Fighters:
             brec = decode_record(braw, p["body_addr"]) if braw else None
             if brec is not None and brec["type"] == 74 and brec["id"] == rec["id"] + 1 and brec["facing"] in (-1.0, 1.0):
                 rec["facing"], rec["body_spr"], rec["facing_ok"] = float(brec["facing"]), int(brec["spr"]), True
+                rec["body"] = brec
             else:
                 rec["facing"], rec["facing_ok"] = 0.0, False
             out[sl] = {"ok": sane_ok, "alive": alive, "id_ok": id_ok, "type_ok": type_ok,

@@ -92,6 +92,13 @@ def extend(base, rows, me, them, direction):
     return np.asarray((*base, *fighter(rows,me,direction), *fighter(rows,them,direction), *blade), np.float32)
 
 
+def pair_frames(obs_me, obs_opp, recs, type_of, dir_of, learner_slot, opp_slot):
+    """Both fighters' frames extended, using the reset binding, never address order."""
+    rows = recs + [b for r in recs if (b := r.get("body"))]
+    return (extend(obs_me, rows, type_of[learner_slot], type_of[opp_slot], dir_of[learner_slot]),
+            extend(obs_opp, rows, type_of[opp_slot], type_of[learner_slot], dir_of[opp_slot]))
+
+
 def expand(parent):
     """Copy the winning policy's online weights, preserving the original per-frame layout."""
     if parent.obs_dim != 10:

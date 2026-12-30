@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from league import agent, fsm, league, metrics, slots, train
-from tools import baseline_runs, game_actor
+from tools import baseline_runs, game_actor, sword_obs
 from tools.paired_eval import _seed_for, actor_config, check_positions
 from tools.paired_train import Paired, require, validate
 
@@ -135,6 +135,9 @@ def _load_continuation(self_obj):
     require(metrics.file_sha256(pool_path) == cont['pool_sha256'], 'continue_from pool hash mismatch')
     loaded = agent.DoubleDQN.load(ckpt)
     want = self_obj.learner
+    if self_obj.cfg.get('sword_obs'):
+        require(loaded.obs_dim == agent.OBS_DIM and want.obs_dim == sword_obs.DIM, 'continue_from learner shape mismatch')
+        loaded = sword_obs.expand(loaded)
     require((loaded.obs_dim, loaded.k, loaded.n_actions, loaded.hidden, loaded.gamma, loaded.lr,
              loaded.target_sync_every, loaded.grad_clip, loaded.n_step) ==
             (want.obs_dim, want.k, want.n_actions, want.hidden, want.gamma, want.lr,
