@@ -53,6 +53,11 @@ STREAM = {
                                                       pool_path=RUN_C_POOL, pool_sha256=RUN_C_POOL_SHA))),
     'selfplay-forward-sword': ('Self-play (25-D sword obs), forward reward and kills', 6,
                               dict(r_forward=1., sword_obs=True)),
+    'selfplay-best-long-sword': ('Self-play (25-D sword obs), 180 s matches, best-copy gate', 6,
+                                 dict(r_forward=1., r_kill=0.05, r_death=0., terminal={'win': 5., 'loss': -1., 'timeout': -1.},
+                                      recent_k=5, recent_share=0.80, T_max=180., win_speed_bonus=1.,
+                                      gate=dict(every=250, n=40, threshold=0.55, best_share=0.5, older_share=0.25),
+                                      sword_obs=True)),
 }
 STREAM_FIRST, STREAM_STARTS, GAME_IDS = 64, 3, 272
 
