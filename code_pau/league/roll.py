@@ -73,9 +73,8 @@ class LiveMatchEnv:
         self.ft.bind_bodies(slots=(slot,))
         return (self.ft.read().get(slot) or {}).get("rec")
 
-def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=None,
-              replay=None, rng=None, mirror=False, train=True, eps=0.10, t_max=T_MAX,
-              step_hz=STEP_HZ, gamma=agent.DEFAULT_GAMMA, batch_size=64, tick_fn=None, r_kill=R_KILL, pbrs="cont_trunc", terminal=None, *, r_death=None, sword=False):
+def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=None, replay=None, rng=None, mirror=False, train=True, eps=0.10, t_max=T_MAX,
+              step_hz=STEP_HZ, gamma=agent.DEFAULT_GAMMA, batch_size=64, tick_fn=None, r_kill=R_KILL, pbrs="cont_trunc", terminal=None, *, r_death=None, sword=False, geometry=False):
     """Run a verified match. Death costs the kill bonus unless explicitly overridden."""
     if terminal is None: terminal = {'win': R_WIN, 'loss': R_LOSS, 'timeout': R_TIMEOUT}
     r_death = -float(r_kill) if r_death is None else float(r_death)
@@ -149,7 +148,8 @@ def run_match(env, reset_sess, dispatcher, episode_id, learner, opp, opp_policy=
         recs = [last_recs[sl] for sl in (learner_slot, opp_slot) if last_recs[sl]]
         obs_me = agent.obs_vector(learner_slot, dir_of[learner_slot], last_recs[learner_slot], last_recs[opp_slot], cur_room, arrow_owner=arrow_owner, t_remaining=t_rem, t_max=t_max)
         obs_opp = agent.obs_vector(opp_slot, dir_of[opp_slot], last_recs[opp_slot], last_recs[learner_slot], cur_room, arrow_owner=arrow_owner, t_remaining=t_rem, t_max=t_max)
-        if sword: obs_me, obs_opp = sword_obs.pair_frames(obs_me, obs_opp, recs, bindings["type_of"], dir_of, learner_slot, opp_slot)
+        if geometry and not sword: raise ValueError("geometry extension requires sword_obs")
+        if sword: obs_me, obs_opp = sword_obs.pair_frames(obs_me, obs_opp, recs, bindings["type_of"], dir_of, learner_slot, opp_slot, room_id=cur_room if geometry else None)
         if tracker: tracker.log(step_idx, learner_slot, obs_me, arrow_owner)
         # Hold the last measured potential across gaps, not the policy's missing-value marker.
         phi = (league.potential_cont(cur_room, float(obs_me[2]), dir_of[learner_slot], done=done, outcome=outcome)

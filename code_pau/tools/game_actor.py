@@ -242,7 +242,8 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
                                  opp_policy=opp_policy, replay=replay, rng=random.Random(rng_seed),
                                  train=training, eps=eps if training else 0., tick_fn=capture.tick,
                                  r_kill=cfg['r_kill'], r_death=cfg['r_death'], terminal=cfg['terminal'],
-                                 gamma=cfg['gamma'], pbrs=cfg['pbrs'], sword=bool(cfg.get('sword_obs', False)))
+                                 gamma=cfg['gamma'], pbrs=cfg['pbrs'], sword=bool(cfg.get('sword_obs', False)),
+                                 geometry=bool(cfg.get('geometry_obs', False)))
         rec.update(tags, config_hash=cfg.get('config_hash'), frames_per_s=rate.finish())
         capture.save(game, rec, tags)
         return rec, replay.trs if training else []

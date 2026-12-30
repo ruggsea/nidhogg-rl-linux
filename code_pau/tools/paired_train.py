@@ -52,8 +52,12 @@ def group_ids(cfg, n):
 
 
 class Paired(EvalMixin, train.Trainer):
-    def __init__(self, out, option, start, workers, width=2, **kwargs):
+    def __init__(self, out, option, start, workers, width=2, geometry_obs=False, **kwargs):
         self.settings = baseline_runs.settings(option, start, width)
+        geometry_obs = bool(geometry_obs)
+        if geometry_obs and not self.settings.get('sword_obs'):
+            raise train.ConfigError('geometry_obs requires sword_obs')
+        self.geometry_obs = geometry_obs
         self.workers = workers
         super().__init__(out, seed=start, env=workers, v11=True, config_factory=self._config, **kwargs)
         require(len(self.matches) == self.valid_n == self.global_match == len(self.state['transitions'])
@@ -94,6 +98,10 @@ class Paired(EvalMixin, train.Trainer):
             cfg['sword_obs'] = True
             cfg['obs_dim'] = sword_obs.DIM
             cfg['code_sha256']['../tools/sword_obs.py'] = metrics.file_sha256(Path(__file__).with_name('sword_obs.py'))
+            if self.geometry_obs:
+                cfg['geometry_obs'] = True
+                cfg['obs_dim'] = sword_obs.DIM_GEOMETRY
+                cfg['code_sha256']['../league/geometry.py'] = metrics.file_sha256(Path(__file__).with_name('../league/geometry.py'))
             cfg['initial_learner_sha256'] = agent.learner_hash(train.make_learner(cfg))
         for file in ('baseline_runs', 'game_actor', 'paired_train', 'paired_eval', 'clip_recorder',
                      'v11_watch', 'combat', 'death_detector', 'p1_impact_probe', 'identity', 's0_measure'):

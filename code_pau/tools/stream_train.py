@@ -136,8 +136,10 @@ def _load_continuation(self_obj):
     loaded = agent.DoubleDQN.load(ckpt)
     want = self_obj.learner
     if self_obj.cfg.get('sword_obs'):
-        require(loaded.obs_dim == agent.OBS_DIM and want.obs_dim == sword_obs.DIM, 'continue_from learner shape mismatch')
-        loaded = sword_obs.expand(loaded)
+        geometry = bool(self_obj.cfg.get('geometry_obs'))
+        want_dim = sword_obs.DIM_GEOMETRY if geometry else sword_obs.DIM
+        require(loaded.obs_dim == agent.OBS_DIM and want.obs_dim == want_dim, 'continue_from learner shape mismatch')
+        loaded = sword_obs.load(ckpt, sword=True, geometry=geometry)
     require((loaded.obs_dim, loaded.k, loaded.n_actions, loaded.hidden, loaded.gamma, loaded.lr,
              loaded.target_sync_every, loaded.grad_clip, loaded.n_step) ==
             (want.obs_dim, want.k, want.n_actions, want.hidden, want.gamma, want.lr,
