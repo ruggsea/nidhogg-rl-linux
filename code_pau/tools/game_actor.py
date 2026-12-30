@@ -241,6 +241,7 @@ def play(cfg, iid, episode_id, learner, opp, opp_policy, eps, rng_seed, out, tra
             rec = roll.run_match(env, session, env.dispatcher, episode_id, learner, opp,
                                  opp_policy=opp_policy, replay=replay, rng=random.Random(rng_seed),
                                  train=training, eps=eps if training else 0., tick_fn=capture.tick,
+                                 t_max=cfg.get('T_max', roll.T_MAX),
                                  r_kill=cfg['r_kill'], r_death=cfg['r_death'], terminal=cfg['terminal'],
                                  gamma=cfg['gamma'], pbrs=cfg['pbrs'], sword=bool(cfg.get('sword_obs', False)),
                                  geometry=bool(cfg.get('geometry_obs', False)))

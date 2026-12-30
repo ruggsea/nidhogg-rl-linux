@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from league import agent, fsm, league, metrics, roll, slots, train
+from league import agent, fsm, league, metrics, slots, train
 from tools import baseline_runs, game_actor, sword_obs
 from tools.paired_eval import _seed_for, actor_config, check_positions
 from tools.paired_train import Paired, require, validate
@@ -490,7 +490,7 @@ class Stream(Paired):
         row = baseline_runs.match_row(self.cfg, job['iid'], rec)
         require(trs == [] and rec['config_hash'] == self.cfg['config_hash'] and rec['episode_id'] == job['episode']
                 and rec['opp_id'] == job['opp'].opp_id and rec['learner_slot'] == job['test'][2], 'invalid test match')
-        check_positions(self.out, job['attempt'], dict(self.cfg, T_max=roll.T_MAX), row)
+        check_positions(self.out, job['attempt'], self.cfg, row)
         row.update(eval_type='gate' if len(job['test']) == 4 else 'test', test_point=job['test'][0], actor_seed=job['rng_seed'], eps=0., train=False, replay=False,
                    policy_sha256=job['policy_sha256'], finished_at=metrics.now_iso())
         self._eval_log(row)
