@@ -42,3 +42,7 @@ quoted, which was the farm's own file at 11:00:14Z *before* the 12:03:05Z edit -
 recorded without the time that made it stale). From here on, a deploy is `git archive <commit>` into the farm
 or a clone at a named commit, this file is written in the same action, and the claim "the fix is running" is
 checked by the table above, not by a sentence.
+
+## 2026-12-31T14:50Z - commit 459b5c923c09e1ad438384f2c3ce2772b90fc899 (fork sword-reward-tweak, r_death trial)
+
+Deployed by `git archive 459b5c9 nidstate.py nidlinux.py code_pau | tar -x -C ~/nf-p/base_459b5c9/` on freja (2026-12-31T14:50Z), same layout/pattern as base_f51a926. The box wrote its own record at `~/nf-p/DEPLOYED` (commit + md5s: `nidstate.py d18f95d5...`, `nidlinux.py 6238c31d...`, `code_pau/nidstate.py c4d36d32...`, `code_pau/nidlinux.py 07663ce0...`). `~/nf-p/base_459b5c9/code_pau` is the r_death trial code (r_death=-0.5, commit 459b5c9, stream rdeath option 1000 matches); the `selfplay-best-long-sword-rdeath-w24-s0` launch script points COMMIT at 459b5c9.
