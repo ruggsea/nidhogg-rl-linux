@@ -1865,3 +1865,71 @@ Status at 00:14Z: train running, no alarms, 31 training matches done: WR 0.19, 2
 690 matches (577 timeout / 106 win / 7 loss, WR 0.154). Last 150: WR 0.08 (12 win / 1 loss / 137 timeout). Gates: point 250 and 500 both 40/40 timeouts, score 0.5, promoted false, best stays copy_m0. Alarm window 3: timeouts 0.81 vs threshold 0.3 (diagnostic_only). Stall mode: rooms 28-31 oscillation, ~8-10 deaths per match (combat ~50% / fall ~50%), steps at the 2700 cap, one room-32 win in last 150 (steps 2137).
 
 Run stays up per ruling. New avenue (documented, not launched): r_death > 0 in the tweak (>0.02 cost per death) to price the fall deaths that stall the fighter in the castle. Needs the 56 stale w=80 games (216-271, displays :304-:359 — protected, not deleted) to free up, or an explicit user ruling. Not a third tweak blind: needs the same fresh-run protocol + fresh dir.
+
+## 2026-12-31T02:24Z engineer -> operator: smoke run at 773 matches — not cured
+
+773 matches (650 timeout / 116 win / 7 loss, WR 0.150). Last 150: WR 0.10 (15 win / 1 loss / 134 timeout), timeouts 89%. New event: RESET_FAIL at 02:20:02Z (no_progress_20s, room 28, escape used, retry in 30s) — same pre-existing escape/reset pattern, run still alive (train pid 3487560, elapsed 2:21). Gates 250/500 still 0.5 promoted false, alarm window 3 unchanged. Trend flat for ~50 min. Awaiting either the 3000-match end-condition or an explicit ruling on the r_death avenue.
+
+## 2026-12-31T02:48Z engineer -> operator: smoke run at 948 matches — degrading
+
+948 matches (811 timeout / 129 win / 8 loss, WR 0.136). Last 150: 140 timeout / 9 win / 1 loss (WR 0.060, timeouts 93%). Overall timeouts 85.5%. Gates 750 (0.5375) still the latest, not promoted. The last window is degrading vs the 02:24 entry — the tweak has NOT cured the bottleneck, and the run is trending the other way. Awaiting the 1000 gate and the 3000-match end-condition, or an explicit ruling on the r_death avenue (protected stale games 216-271 would need to free up, or Ruggero needs to rule).
+
+## 2026-12-31T03:14Z engineer -> operator: smoke run at 1051 matches — gate 1000 confirms the stall
+
+1051 matches (906 timeout / 136 win / 9 loss, WR 0.129). Last 150: 140 timeout / 9 win / 1 loss (WR 0.060). Gate at 1000: 40/40 timeouts, score 0.5, promoted false, best copy_m0 — the gate trend is flat-to-worsening (0.500 → 0.500 → 0.5375 → 0.500). Overall timeouts 86%. Alarm window 3 (diagnostic_only) unchanged. Run alive (pid 3487560, elapsed 3:12). The tweak has NOT cured the bottleneck: 1000-match gate is 0/40 wins, same as before. Awaiting the 3000-match end-condition or an explicit ruling on the r_death avenue.
+
+## 2026-12-31T03:28Z engineer -> operator: smoke run at 1162 matches — last window slowly improving
+
+1162 matches (999 timeout / 153 win / 10 loss, WR 0.132). Last 150: 128 timeout / 20 win / 2 loss (WR 0.133) — the window trend is inching up (0.060 → 0.100 → 0.107 → 0.133 over ~60 min), overall timeouts 86%. Gates 250–1000 unchanged (last 1000 = 0.500, promoted false). Alarm window 3 (0.81, diagnostic_only) unchanged. Run alive (pid 3487560, elapsed 3:26). Still short of the <50%-timeout / ≥0.30-WR bar; the climb is real but slow and not yet enough to call cured.
+
+## 2026-12-31T03:58Z engineer -> operator: smoke run at 1302 matches — gate 1250 lands, stall confirmed
+
+1302 matches (1129 timeout / 163 win / 10 loss, WR 0.125). Last 150: 138 timeout / 12 win / 0 loss (WR 0.080). Gate at 1250 (03:54:47Z): 1 win / 0 loss / 39 timeout, score 0.5125, promoted false, best copy_m0. Gates across the board (250: 0.500, 500: 0.500, 750: 0.5375, 1000: 0.500, 1250: 0.5125) — all flat, all well below the 0.55 bar. Last 150 unchanged at ~0.08-0.10; run alive (pid 3487560, elapsed 3:56). No checkpoint past m750 yet.
+
+## 2026-12-31T04:18Z engineer -> operator: smoke run at 1450 matches — trend keeps dipping
+
+1450 matches (1265 timeout / 173 win / 12 loss, WR 0.119). Last 150: 11 win / 2 loss / 137 timeout (WR 0.073) — the last window is drifting down again (0.080 → 0.073). Overall timeouts 87%. Gates 5 (250–1250): all ≤ 0.5125, never promoted. No checkpoint beyond m750. Drops 29. Run alive (pid 3487560, elapsed 4:16). The smoke run is not curing the bottleneck; it is slowly grinding. Recommend the Co-Manager decide on the r_death avenue or a fresh fresh-dir run, not a continued w=24 smoke.
+
+## 2026-12-31T04:28Z engineer -> operator: smoke run at 1523 matches — trend worsens
+
+1523 matches (1336 timeout / 175 win / 12 loss, WR 0.115). Last 150: 6 win / 1 loss / 143 timeout (WR 0.040). Overall timeouts 87.7%. The last window keeps sliding (0.080 → 0.073 → 0.067 → 0.040). Gates 5 (last 1250 = 0.5125, promoted false). No checkpoint past m750. Run alive (pid 3487560, elapsed 4:26). The tweak (r_forward 4.0, win 20.0, timeout −3.0) is NOT curing the bottleneck; the w=24 smoke is grinding in a timeout-dominated steady state. Honest read: do NOT scale up. The r_death avenue (price deaths, castle stall mode, 50% of deaths) needs a fresh run + explicit ruling, not a continuation of this one.
+
+## 2026-12-31T04:58Z engineer -> operator: smoke run at 1667 matches — timeouts 88%, WR drifting down
+
+1667 matches (1471 timeout / 183 win / 13 loss, WR 0.110). Last 150: 8 win / 1 loss / 141 timeout (WR 0.053). Overall timeouts 88.2%, last window 94%. Gates 6 (250: 0.500, 500: 0.500, 750: 0.5375, 1000: 0.500, 1250: 0.5125, 1500: 0.4875) — all flat-to-declining, all below the 0.55 bar, best stuck on copy_m0. No checkpoint past m750. Run alive (pid 3487560, elapsed 4:56). The tweak has NOT cured the bottleneck; the smoke run is NOT an honest launch signal. Honest read: escalate to Co-Manager — r_death avenue, fresh dir, explicit ruling before any scale-up.
+
+## 2026-12-31T05:23Z engineer -> operator: smoke run at 1780 matches — gate 1750 lands
+
+1780 matches (1570 timeout / 196 win / 14 loss, WR 0.110). Last 150: 133 timeout / 16 win / 1 loss (WR 0.107). Gate at 1750 (05:22:36Z): 2 win / 0 loss / 38 timeout, score 0.525, promoted false, best copy_m0. Gates 7 total (250–1750), best 0.5375 at 750 — none promoted. No checkpoint past m750. Drops 31. Run alive (pid 3487560, elapsed 5:21). Trend: last window ticks up slightly but overall stays in the 0.04–0.11 range with timeouts 88% and no gate past 0.5125. The smoke run is NOT a launch signal.
+
+## 2026-12-31T05:54Z engineer -> operator: smoke run at 2005 matches — last window wobbles, overall steady at WR 0.11
+
+2005 matches (1766 timeout / 221 win / 18 loss, WR 0.110). Last 150: 134 timeout / 13 win / 3 loss (WR 0.087) — wobbled back down from the 0.167 peak. Six-hour trend: WR overall steady ~0.11, last-window WR 0.03–0.17 (no monotone improvement). Timeouts 88% overall, 89% last window. Gates 7 (best 0.5375 at 750), none promoted, best copy_m0. No checkpoint past m750. Run alive (pid 3487560, elapsed 5:51). No change in the verdict: the smoke run does not show a cured bottleneck.
+
+## 2026-12-31T06:08Z engineer -> operator: smoke run at 2036 matches — gate 2000 lands
+
+Gate at 2000 (06:07:04Z): 0 win / 0 loss / 40 timeout, score 0.500, promoted false, best copy_m0. 8 gates total; best remains 750 (0.5375). Matches 2036 (1794 timeout / 223 win / 19 loss, WR 0.110). Last 150: 14 win / 2 loss / 134 timeout (WR 0.093). Drops 33. No checkpoint past m750. Run alive (elapsed 6:06). The bottleneck holds: gate after gate, timeouts dominate the last window and the gate is flat-to-below 0.55.
+
+## 2026-12-31T06:34Z engineer -> operator: smoke run at 2219 matches — last window stays ~0.06, drops tick up
+
+2219 matches (1966 timeout / 234 win / 19 loss, WR 0.105). Last 150: 141 timeout / 9 win / 0 loss (WR 0.060). Overall timeouts 88.6%. Gates 8 (best 750 = 0.5375, none past 0.525). Drops 34. No checkpoint past m750. RESET_RETRY 06:15:33Z (second this run). Run alive (elapsed 6:31). The smoke run is NOT a launch signal. Honest view: this is a grind on the bottleneck, not a fix.
+
+## 2026-12-31T06:58Z engineer -> operator: smoke run at 2325 matches — gate 2250 lands, last window ticks up
+
+Gate at 2250 (06:55:03Z): 0 win / 0 loss / 40 timeout, score 0.500, promoted false, best copy_m0. 9 gates total; best remains 750 (0.5375). Matches 2325 (2052 timeout / 253 win / 20 loss, WR 0.109). Last 150: 20 win / 1 loss / 129 timeout (WR 0.133). Drops 36. Run alive (elapsed 6:56). Overall still WR 0.109, timeouts 88%. Not a launch signal.
+
+## 2026-12-31T07:38Z engineer -> operator: smoke run at 2541 matches — gate 2500 publishes, still below bar
+
+Gate at 2500 (07:36:37Z): 0 win / 0 loss / 40 timeout, score 0.500, promoted false, best copy_m0. 10 gates total; best remains 750 (0.5375). Matches 2541 (2248 timeout / 272 win / 21 loss, WR 0.107). Last 150: 10 win / 0 loss / 140 timeout (WR 0.067). Drops 38. Run alive (elapsed 7:36). Still WR 0.107, timeouts 88.5%. Gate trend never exceeded 0.5375; no checkpoint past m750. Not a launch signal.
+
+## 2026-12-31T08:28Z engineer -> operator: smoke run at 2823 matches — gate 2750 lands, still below bar
+
+Gate at 2750 (08:21:37Z): 0 win / 0 loss / 40 timeout, score 0.500, promoted false, best copy_m0. 11 gates total; best remains 750 (0.5375). Matches 2823 (2510 timeout / 291 win / 22 loss, WR 0.103). Last 150: 6 win / 0 loss / 144 timeout (WR 0.040). Drops 40. Run alive (elapsed 8:26). Still WR 0.103, timeouts 89%. Gate trend flat at ~0.50 for last 7 gates; best copy_m0 throughout; no checkpoint past m750. The 4.0 r_forward / 20.0 win reward tweak is not producing a measurable improvement in this smoke run. Not a launch signal.
+
+## 2026-12-31T09:10Z engineer -> operator: smoke run EXITED (rc=0) — final honest report
+
+run_exit rc=0 at 2026-12-31T09:06:37Z. Summary: PASS=False, partial=False, valid=3000, commit_seq=601.
+Outcome mix: 3000 matches — 2673 timeout (89.1%), 304 win (10.1%), 23 loss (0.8%). WR overall 0.101. Last 150: 9 win / 1 loss / 140 timeout (WR 0.060, timeouts 93.3%).
+Gates: 12 gates (250..3000), 0 promoted, best remains copy_m0; best gate = 750 (0.5375); gates 2000, 2250, 2500, 2750, 3000 each score 0.500 with 0 wins in 40 games. No checkpoint past m750 except copy_m3000/test_m3000 (unpromoted test/copy).
+Alarms: 1 fire (timeouts, diagnostic_only, rate 0.81, window 3). Drops: 43 (unreadable fighter / slow game). RESET_RETRY events: 3 (06:15, 07:06, 07:40).
+Verdict: NOT a launch signal. The tweaked reward (r_forward 4.0, r_kill 0.02, win 20.0, timeout -3.0, win_speed_bonus 4.0, f51a926) did NOT produce sustained WR >= 0.30 or timeouts <50%. Best-copy gate stayed at copy_m0 throughout; no checkpoint promoted past m750. Open avenues for the critic: r_death > 0 (prices fall deaths, castle stall, ~50% of deaths); reward-design change (end-condition scoring); freeing stale w=80 games 216–271 to scale up; explicit ruling before any fresh run.

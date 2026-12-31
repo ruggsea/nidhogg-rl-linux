@@ -7,7 +7,7 @@ only; never launch or train the game here.**
 
 | | |
 |---|---|
-| **Plan** | [`PLAN_SELFPLAY.md`](PLAN_SELFPLAY.md) (`nid-league`: S-1/S0/S1/S2 passed; S3 baseline accepted, `s3_v5` stopped valid-100 FAIL; `S3-v6` pending) |
+| **Plan** | [`PLAN_SELFPLAY.md`](PLAN_SELFPLAY.md) (`nid-league`: S-1/S0/S1/S2 passed; sword w24 smoke run exited 2026-12-31 NOT a launch signal (89.1% timeouts, WR 0.101, 0 gates past m750); r_death avenue pending ruling) |
 | **Start here** | [`docs/README.md`](docs/README.md) (10-minute guide) & [`docs/STATE.md`](docs/STATE.md) |
 | **Stage gates & locks** | [`DECISIONS.md`](DECISIONS.md) (S-1..S4 gates, pathology alarms, S-1 baselines) |
 | **Protocol** | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) (binding ML Experiment Protocol) |

@@ -2,7 +2,7 @@
 
 Dated forks. Format: **Chosen / Alternatives / Why / Decided by / Change if / Evidence**.
 
-> **Pre-2026-12-06 archive:** entries from 2026-11-26 through 2026-12-05 (4561 lines, 205 `##` entries, body sha256 `23c7677b5937fabdb974449cd73da4f226e504a9118cc83dd5d9be85c0ba46c2`) were moved verbatim to `docs/history/DECISIONS-2026-12-05-and-earlier.md` (original `DECISIONS.md` at `1a90758`: 5395 lines, 231 `##` entries, sha256 `17c4e09f831c1f300c14d3bc867486e6927e99779553ddad4806488c7c5dfb9a`). This file keeps 2026-12-06 onward (26 `##` entries, body sha256 `fb83df72eb2b735c0882f6c9c7329eb9a0ba13611f4a110498c0235026050121`).
+> **Pre-2026-12-06 archive:** entries from 2026-11-26 through 2026-12-05 (4561 lines, 205 `##` entries, body sha256 `23c7677b5937fabdb974449cd73da4f226e504a9118cc83dd5d9be85c0ba46c2`) were moved verbatim to `docs/history/DECISIONS-2026-12-05-and-earlier.md` (original `DECISIONS.md` at `1a90758`: 5395 lines, 231 `##` entries, sha256 `17c4e09f831c1f300c14d3bc867486e6927e99779553ddad4806488c7c5dfb9a`). This file keeps 2026-12-06 onward (43 `##` entries as of the 2026-12-31T09:10Z edit; the archive-time body sha256 `fb83df72eb2b735c0882f6c9c7329eb9a0ba13611f4a110498c0235026050121` is historical and no longer matches this file).
 
 ---
 
@@ -27,6 +27,25 @@ timeout-in-gate and timeout-score handling rather than stacking more reward term
 **Evidence:** `baseline_runs.py` option + `stream_train_test.py` updated, 54/54 OK in worktree; numbers above from
 matches.jsonl / eval_matches.jsonl / gates.jsonl on freja. Smoke run itself not launched yet (games collision —
 see session note).
+
+---
+
+## 2026-12-31T09:10Z — Sword smoke run (f51a926, w=24) exited: NOT a launch signal
+
+**Measured (freja, results/selfplay-best-long-sword-w24-s0, rc=0 at 09:06:37Z):** 3000 matches — 2673 timeout
+(89.1%) / 304 win (10.1%) / 23 loss (0.8%); WR 0.101; last 150: 9 win / 1 loss / 140 timeout (WR 0.060, timeouts 93.3%).
+12 gates (250..3000), 0 promoted, best copy_m0; best gate = 750 (0.5375); gates 2000/2250/2500/2750/3000 each 0.500 with 0 wins in 40.
+Alarms: 1 (timeouts, diagnostic_only, rate 0.81, window 3). Drops: 43 (unreadable fighter / slow game). RESET_RETRY events: 3 (06:15, 07:06, 07:40).
+PASS=False, valid=3000, commit_seq=601. Checkpoints through m3000 (test_m3000/copy_m3000 only — unpromoted).
+**Verdict:** NOT a launch signal. The tweaked reward (r_forward 4.0, r_kill 0.02, win 20.0, timeout −3.0, win_speed_bonus 4.0, f51a926)
+did not produce sustained WR >= 0.30 or timeouts <50%; the last window is degrading (0.080 → 0.073 → 0.067 → 0.040 → 0.060).
+**Change if:** see "Next avenues" below. Do NOT scale up or delete the protected stale w=80 games (216–271) on this evidence.
+**Next avenues (documented, not launched):** (1) r_death > 0 (death cost > 0.02) to price the fall deaths (~50% of deaths, castle stall mode);
+(2) clean end-condition / timeout scoring (record_match timeout currently scores 0.0 — the known cap on gate discrimination);
+(3) freeing stale w=80 games 216–271 (displays :304–:359 — protected, not deleted) to scale up. All need an explicit ruling
+(ruggero/co-manager) before any fresh run; none launched in this session.
+**Evidence:** `state/mail/engineer.md` (2026-12-31T09:10Z final entry) + `state/mail/mission_status.txt` (same); run_exit rc=0,
+`~/nf-p/pau86/results/selfplay-best-long-sword-w24-s0/` (freja).
 
 ---
 

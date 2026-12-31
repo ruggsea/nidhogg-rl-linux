@@ -1,8 +1,10 @@
-updated=2026-12-31T02:05Z
+updated=2026-12-31T09:10Z
 goal=50 wins in 100 matches against scripted_anchor on each of two independent random starts.
-stage=Smoke run ACTIVE but NOT cured: 690 matches, WR 0.154 overall (last 150: 0.08, 12 win / 1 loss / 137 timeout), timeouts 84%. Gates 250 and 500 both scored 0.5 (40/40 timeouts, 0 wins), best stays copy_m0, promoted false. Alarm: window 3 timeouts 0.81 vs threshold 0.3 (diagnostic_only). Wins are rare and late (room 32 reach, ~14% overall); stall mode is rooms 28-31 with ~8-10 deaths/match (combat ~50%, fall ~50%).
-next_change=Keep the run alive; do NOT stop it. No scale-up. Next avenue (documented, NOT launched): r_death > 0 in the tweak to price the fall deaths (50% of deaths, the stall mode); needs the 56 stale w=80 games (216-271, displays :304-:359, protected) to free up or an explicit user ruling. Honest note: the f51a926 reward tweak did NOT cure the timeout bottleneck as of this checkpoint.
-capacity=Freja, 24 games (192-215), 3 threads each, nice -n 15. Train pid 3487560 (config 2029078a…). Load 339/384 with other users; stale games untouched.
+stage=Smoke run EXITED 2026-12-31T09:06:37Z (rc=0): 3000 matches (2673 timeout / 304 win / 23 loss; WR 0.101; timeouts 89.1%), last 150 WR 0.060. Gates 12 (250..3000), 0 promoted, best copy_m0, best gate 750 (0.5375); gates 2000-3000 each 0.500 with 0 wins/40. Alarms 1 (timeouts, diagnostic_only). Drops 43. PASS=False, valid=3000, commit_seq=601. NOT a launch signal.
+next_change=No scale-up on this evidence. Next avenue (documented, NOT launched): r_death > 0 in the tweak (death cost > 0.02) to price the fall deaths (~50% of deaths, castle stall) + clean end-condition scoring, on a fresh dir with a fresh-run protocol — needs an explicit ruling (ruggero/co-manager) before any run. Protected w=80 games 216-271 and inst-stale-20261230/ untouched.
+capacity=Freja currently free of smoke run (exited). Protected w=80 games untouched. No run active.
 farm=freja ~/nf-p/pau86/results/selfplay-best-long-sword-w24-s0 (fresh; old w80 dir + inst-stale-20261230/ untouched, never deleted)
-live=Smoke running 2026-12-31 00:03Z (commit f51a926, tweaked rewards, 25-D sword path). Alarm(3) timeouts 0.81 fired (diagnostic_only). Harness: every ~10 min until run_exit.
-read_next=DECISIONS.md — 2026-12-31 entry (w80 stop + f51a926 tweak + smoke ruling). Do NOT scale up until timeouts stay <50% and WR climbs toward 0.30.
+live=none. Smoke run exited rc=0 (see ## FINAL below + engineer.md 2026-12-31T09:10Z entry).
+read_next=DECISIONS.md — 2026-12-31 final smoke-run verdict entry. r_death trial pending.
+## FINAL 2026-12-31T09:06:37Z (raw rc=0)
+run_exit rc=0 at 2026-12-31T09:06:37Z. Summary: PASS=False, partial=False, valid=3000, commit_seq=601.
