@@ -1,11 +1,11 @@
-updated=2026-12-31T13:20Z
+updated=2026-12-31T14:31Z
 goal=50 wins in 100 matches against scripted_anchor on each of two independent random starts.
 stage=Smoke run EXITED 2026-12-31T09:06:37Z (rc=0): 3000 matches (2673 timeout / 304 win / 23 loss; WR 0.101; timeouts 89.1%), last 150 WR 0.060. Gates 12 (250..3000), 0 promoted, best copy_m0, best gate 750 (0.5375); gates 2000-3000 each 0.500 with 0 wins/40. Alarms 1 (timeouts, diagnostic_only). Drops 43. PASS=False, valid=3000, commit_seq=601. NOT a launch signal.
-next_change=r_death trial prep pass 2026-12-31T13:20Z — NOT launched: r_death sign negative confirmed (roll.py:80-81,163; default -0.02 = 0.02 cost/death, NOT the documented >0.02 avenue); magnitude NOT recorded; match_count=300 exact (ruling) conflicts with train.py:38/274 warm_start floor (ConfigError <1000); end-condition scoring already clean (win +20.0 / timeout -3.0 / loss -1.0); fresh dir still required. Protected w=80 games 216-271 and inst-stale-20261230/ untouched.
+next_change=r_death trial (ruling 12:49 UTC 2026-12-31) — NOT launched, prep pass done 2026-12-31T14:30Z: 459b5c9 rdeath option + five-clip re-pin (8801b4b) landed and green (64/64 tests; five-clip 7 seqs/582 frames/20 samples/6 guards); 300 = inspect point, target stays 1000 (warm_start floor satisfied); fresh dir still required (launcher refuses pre-existing); games 192-215 reused (19/24 entered: 194/198/208/210/211 missing). Pending from the Co-Manager: EXACT r_death magnitude (459b5c9 uses -0.5, unconfirmed, 25x the >0.02 documented avenue) + go-ahead to launch + the inspect-at-300-then-finish protocol. Do NOT launch without that.
 capacity=Freja currently free of smoke run (exited). Protected w=80 games untouched. No run active.
 farm=freja ~/nf-p/pau86/results/selfplay-best-long-sword-w24-s0 (fresh; old w80 dir + inst-stale-20261230/ untouched, never deleted)
 live=none. Smoke run exited rc=0 (see ## FINAL below + engineer.md 2026-12-31T09:10Z entry).
-read_next=DECISIONS.md — 2026-12-31 r_death trial prep pass (NOT launched). Pending: exact r_death magnitude + count/override from the 12:49 UTC ruling.
+read_next=DECISIONS.md — 2026-12-31T14:30Z entry (r_death trial, NOT launched). Pending: exact r_death magnitude + the count/override (inspect-at-300 protocol) + launch authorization from the Co-Manager.
 ## FINAL 2026-12-31T09:06:37Z (raw rc=0)
 run_exit rc=0 at 2026-12-31T09:06:37Z. Summary: PASS=False, partial=False, valid=3000, commit_seq=601.
 Gates: 12 gates (250..3000), 0 promoted, best remains copy_m0; best gate = 750 (0.5375); gates 2000, 2250, 2500, 2750, 3000 each score 0.500 with 0 wins in 40 games. No checkpoint past m750 except copy_m3000/test_m3000 (unpromoted test/copy).

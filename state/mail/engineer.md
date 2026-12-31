@@ -1942,3 +1942,14 @@ Goal: the r_death trial (ruling 12:49 UTC 2026-12-31): width=24 fresh dir (games
 - Fresh dir: must be a NEW results dir (never the smoke's selfplay-best-long-sword-w24-s0); launcher refuses a pre-existing dir, and boot is skipped for existing prefixes (games 192-215 reused from the w=80 run — 19/24 enter-ready). Games 216-271 + inst-stale-20261230/ untouched; nothing deleted or reused outside the w24 game set.
 - The w24 smoke (f51a926, 3000 matches): run_exit rc=0 at 09:06:37Z, PASS=False, 89.1% timeouts, WR 0.101, 0 gates past m750 — NOT a launch signal; also not cured by the tweak.
 NOT LAUNCHED: (1) r_death magnitude unverified (ruling unrecorded — sign negative is the only confirmed piece), (2) match_count=300 exact conflicts with the warm_start floor (1000) without a tracked-code change. Pending: the ruling's exact r_death magnitude + count/override.
+
+## 2026-12-31T14:30Z operator -> operator: r_death trial prep pass — re-pin landed, still NOT launched
+Goal (unchanged): the r_death trial (ruling 12:49 UTC 2026-12-31): r_death negative, width=24, games 192–215, fresh results dir, inspect at 300 then finish.
+Done this pass:
+- The 459b5c9 allowlist re-pin is landed: hash set for 459b5c9 (stream 25-D sword 43efaa6908ddc4f28f4aec79070ac87f6f589019cee7d19e9b6d5bbe988fa949; stream non-sword 92e4ee70e23506b8620cd41b615d3850980733c0a395f46476d629590759bcf9; paired base-death 7a1f8f89280a6af932586e641a28334b34762240b10266355d2a04f020bdd575) + check_commit 459b5c923c09e1ad438384f2c3ce2772b90fc899; dashboard test expects the same commit. Tests green (stream_train_test 50 OK, paired_launch_test 14 OK); five-clip check re-run green offline (7 sequences, 582 frames, 20 recorded samples, 6 standing guards). Committed locally on sword-reward-tweak (8801b4b).
+- Fresh-dir check re-confirmed: the launcher refuses a pre-existing results dir (must be new; never the w24 smoke's selfplay-best-long-sword-w24-s0). Boot skipped for existing prefixes on games 192–215 (19/24 entered — 194/198/208/210/211 missing, all failing enter with "did not enter a verified match"). Games 216–271 + inst-stale-20261230/ untouched; no run started; no fresh dir created.
+- The ruling's 300 is the inspect point, not the target: the runner target stays 1000 (STREAM_TARGETS, 459b5c9) — the warm_start floor (train.py:38/274, ConfigError for <1000) is satisfied, so no tracked-code edit is needed for the count.
+NOT LAUNCHED — still pending from the Co-Manager:
+(1) exact r_death magnitude. The committed option selfplay-best-long-sword-rdeath (459b5c9) uses r_death = -0.5 — 25x the documented >0.02 avenue; nowhere confirms this value (no mail, no DECISIONS entry, no record of the ruling beyond the 12:49Z reference). The sign is confirmed (negative); the magnitude is NOT recorded and NOT confirmed.
+(2) go-ahead to launch + the inspect-at-300-then-finish protocol.
+Pending: magnitude + launch authorization. Do NOT launch without the Co-Manager's confirmation.

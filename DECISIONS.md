@@ -49,6 +49,17 @@ did not produce sustained WR >= 0.30 or timeouts <50%; the last window is degrad
 
 ---
 
+## 2026-12-31T14:30Z — r_death trial (ruling 12:49Z): prep pass, NOT launched — pending magnitude + count/override
+
+**Ruling as recorded (mission, 12:49 UTC):** r_death negative (to price deaths), width=24, games 192–215, fresh results dir, inspect at 300 then finish. Sign confirmed at the source (roll.py:80-81,163: r_death added to the reward; default None -> −float(r_kill) = −0.02 with the f51a926 tweak — a 0.02 cost per death, NOT the documented >0.02 avenue).
+**Ruling as NOT recorded:** the exact r_death magnitude — nowhere (no mail, no DECISIONS entry, no mission status, no repo record beyond the mission's own reference). The committed option `selfplay-best-long-sword-rdeath` (459b5c9, fork `sword-reward-tweak`) uses **r_death = −0.5** (a 0.5 cost per death, 25× the default, and 25× the documented >0.02 avenue) — recorded only in the commit, never confirmed by the Co-Manager.
+**What IS confirmed at the source:** end-condition scoring (win +20.0 / timeout −3.0 / loss −1.0, f51a926 tweak). The five-clip gate re-pin (8801b4b on sword-reward-tweak): 459b5c9 stream-25-D-sword hash 43efaa69…, stream non-sword 92e4ee70…, paired base-death 7a1f8f89…, check_commit 459b5c9; tests 64/64 OK; five-clip check re-run green (7 sequences, 582 aligned frames, 20 recorded samples, 6 standing guards).
+**The 300 is the inspect point, not the target:** the runner target stays 1000 (`STREAM_TARGETS`, 459b5c9), so the warm_start floor (train.py:38/274 ConfigError for <1000) is satisfied — no tracked-code edit needed for the count. The trial's 300 = inspect cadence then finish, per the ruling.
+**NOT launched:** (a) the exact magnitude is unverified — the committed −0.5 is an unconfirmed value (not a ruling); (b) no go-ahead from the Co-Manager to launch, including the inspect-at-300-then-finish protocol. Pending: magnitude + launch authorization. Launch must NOT proceed until the Co-Manager confirms (a) the magnitude, (b) the go-ahead, (c) the protocol. Games 192–215 stay in place (boot skipped for existing prefixes; 19/24 entered — 194/198/208/210/211 missing); games 216–271 + inst-stale-20261230/ untouched; no run started; no fresh dir created.
+**Evidence:** `state/mail/engineer.md` (2026-12-31T14:30Z pass entry) + `state/mail/mission_status.txt` (same); worktree `sword-reward-tweak` 459b5c9 + 8801b4b.
+
+---
+
 ## 2026-12-06T14:2xZ — Cleanup item 1 **re-blocked, not closed**: the stuck decision is one rule, two relaunch triggers still bypass it
 
 Judged at the artefact on pippi (read-only), against the 2026-12-03T01:25Z decision's own change-if: *"the four remaining
