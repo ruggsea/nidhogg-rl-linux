@@ -420,7 +420,7 @@ def checked_config(cfg):
 
 
 STREAM_MATCHES = 3000  # about 5 hours at 21 sessions if the learner keeps up
-STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000, 'selfplay-recent-progress': 5000, 'selfplay-recent-progress-anc25': 5000, 'selfplay-recent-progress-hold4': 5000, 'selfplay-recent-apex': 5000, 'selfplay-recent-decay': 3000, 'selfplay-forward-sword': 5000}
+STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000, 'selfplay-recent-progress': 5000, 'selfplay-recent-progress-anc25': 5000, 'selfplay-recent-progress-hold4': 5000, 'selfplay-recent-apex': 5000, 'selfplay-recent-decay': 3000, 'selfplay-forward-sword': 5000, 'selfplay-best-long-sword-rdeath': 1000}
 
 
 def train(option, start, commit, width=2, geometry_obs=False):
