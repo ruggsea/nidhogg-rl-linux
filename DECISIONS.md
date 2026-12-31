@@ -49,6 +49,15 @@ did not produce sustained WR >= 0.30 or timeouts <50%; the last window is degrad
 
 ---
 
+## 2026-12-31T14:50Z — r_death trial RULING CONFIRMED + LAUNCHED — r_death = −0.5 (459b5c9)
+
+**Ruling (Co-Manager, 2026-12-31T14:50Z):** r_death = **−0.5** is CONFIRMED as the exact ruling for the r_death trial; commit 459b5c9 is the code. Launch on width=24 games 192–215, fresh results dir, match_count=1000, inspect at 300 matches (early check), then let it finish to 1000. No further approval needed.
+**Recorded from the Co-Manager's word:** the ruling names the trial, the value, the code commit, the games, the fresh dir, and the protocol. (The 12:49Z ruling remains the original decision record; this entry supersedes the "magnitude NOT confirmed" status written at 09:10Z and 14:30Z.)
+**Trial launch:** `~/nf-p/launch-best-long-sword-rdeath-w24-s0.sh` on freja (boot/enter ×3 + train), COMMIT=459b5c9, OPT=`selfplay-best-long-sword-rdeath`, games 192–215, width=24, start=0, fresh dir `selfplay-best-long-sword-rdeath-w24-s0` (refuses a pre-existing dir), matches_target=1000 (`STREAM_TARGETS`), warm_start floor satisfied (target 1000). Early check at 300 matches (inspect `matches.jsonl` + `gates.jsonl` in the fresh dir, then finish the run).
+**Deploy:** 459b5c9 via `git archive 459b5c9 nidstate.py nidlinux.py code_pau | tar -x -C ~/nf-p/base_459b5c9/` on freja (same pattern as base_f51a926); `~/nf-p/DEPLOYED` written in the same action; fork `sword-reward-tweak` (8801b4b) pushed to `ruggsea/nidhogg-rl-linux`.
+
+---
+
 ## 2026-12-31T14:30Z — r_death trial (ruling 12:49Z): prep pass, NOT launched — pending magnitude + count/override
 
 **Ruling as recorded (mission, 12:49 UTC):** r_death negative (to price deaths), width=24, games 192–215, fresh results dir, inspect at 300 then finish. Sign confirmed at the source (roll.py:80-81,163: r_death added to the reward; default None -> −float(r_kill) = −0.02 with the f51a926 tweak — a 0.02 cost per death, NOT the documented >0.02 avenue).
