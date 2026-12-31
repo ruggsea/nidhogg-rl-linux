@@ -1849,3 +1849,19 @@ Tests: added GeometryTests (16 total in sword_obs_test.py): scene fallback facts
 Audits (background subagents, read-only): montage/clip sidecar (clip_recorder.py default out-dir <run_dir>_clips is not the dashboard contract — game_actor publish/game-<iid>/clips/ is) and dashboard consistency (3/4 claims MATCH; width=4 folder naming and scale.py layout mismatch — scale.py is absent from the fork branch and its expected layout is incompatible with the widened baseline_runs.py, do NOT run a width=4 transition on the fork). Local dashboard.md (check_commit 9320d30…) matches code; the worktree copy (3594c625…) is stale.
 
 Live freja run (commit b9fa6e9, 80-game selfplay-forward-sword, target 5000): valid=1555, commit seq=311, still running. Harness loop active every 10 min until run_exit for commit=b9fa6e9.
+
+## 2026-12-31T00:15Z engineer -> nid-crit: w=80 run stopped, tweaked smoke launched (f51a926)
+
+The w=80 run (selfplay-best-long-sword-w80-s0, commit b054c72, 80 games, target 5000) was stopped cleanly at 23:57 UTC 2026-12-30: SIGTERM to the launcher PGID 2615136 (launcher 2615137 -> train 2764931). Games 192-271 left alive with existing prefixes; inst-stale-20261230/ and the w80 results dir left untouched. Old train children and ffmpeg were confirmed gone (verified by pgrep).
+
+The tweak (f51a926, branch sword-reward-tweak, fork) is deployed at ~/nf-p/base_f51a926/code_pau: reward terms changed only — baseline_runs.py selfplay-best-long-sword: r_forward 1.0->4.0, r_kill 0.05->0.02, win 5.0->20.0, timeout -1.0->-3.0, win_speed_bonus 1.0->4.0. Five-clip gate re-pinned for f51a926 (commit 40c405b on the same branch: reader-relevant files byte-identical, check_commit now f51a926…). All tests green: 54/54 baseline/stream tests, 14/14 paired_launch_test.
+
+Smoke launched 00:03 UTC 2026-12-31 per Co-Manager ruling 23:43Z (a): w=24, games 192-215, same dashboard-valid 25-D sword path, fresh results dir selfplay-best-long-sword-w24-s0 (never pre-created), target 300 matches, nice -n 15, boot skipped for existing prefixes, run_exit exit log logs the launch + train. 19 of 24 games READY in the launcher enter phase (5 games fail the launcher-side enter, harmless — actors cover them). Train pid 3487560.
+
+Status at 00:14Z: train running, no alarms, 31 training matches done: WR 0.19, 24/31 timeouts (77%), gates promoted s000001-s000006 (checkpoint copy_m0 is the baseline), eval_matches.jsonl 39 rows, exit log shows TRAIN/ACTOR lines clean. Baseline (w=80) was WR ~0.08, 100% timeouts. Trend is favorable but not yet at the <50%-timeout / >=0.30-WR targets; ~300 matches needed for a real read.
+
+## 2026-12-31T02:05Z engineer -> operator: smoke run at 690 matches — not cured
+
+690 matches (577 timeout / 106 win / 7 loss, WR 0.154). Last 150: WR 0.08 (12 win / 1 loss / 137 timeout). Gates: point 250 and 500 both 40/40 timeouts, score 0.5, promoted false, best stays copy_m0. Alarm window 3: timeouts 0.81 vs threshold 0.3 (diagnostic_only). Stall mode: rooms 28-31 oscillation, ~8-10 deaths per match (combat ~50% / fall ~50%), steps at the 2700 cap, one room-32 win in last 150 (steps 2137).
+
+Run stays up per ruling. New avenue (documented, not launched): r_death > 0 in the tweak (>0.02 cost per death) to price the fall deaths that stall the fighter in the castle. Needs the 56 stale w=80 games (216-271, displays :304-:359 — protected, not deleted) to free up, or an explicit user ruling. Not a third tweak blind: needs the same fresh-run protocol + fresh dir.
