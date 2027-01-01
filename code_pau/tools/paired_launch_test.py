@@ -88,9 +88,10 @@ class LaunchTests(unittest.TestCase):
                     cfg = obj._config('out', 'base', 'sha', baseline, 'launch', start, 1000, True)
                 marked = launch.checked_config(cfg)
                 self.assertIs(marked['valid'], True)
-                # The fork tree with the Lever A pivot (fresh learner, r_forward 8.0) is re-pinned
-                # against a fresh green five-clip check.
-                self.assertEqual(marked['check_commit'], 'ab2a2fec5d3bcd50fc892bbd0647000e8c2f0a49')
+                # The fork tree with the Lever A timeout_freezes_promotion fix (one value
+                # flip in the option table, matching test flip) is re-pinned against a fresh
+                # green five-clip check.
+                self.assertEqual(marked['check_commit'], '64c312f8b3c6c362e6197ac8669d78c0e5ed0250')
                 self.assertEqual(marked.pop('config_hash'), metrics.canonical_hash(marked))
                 cfg['code_sha256']['../tools/combat.py'] = 'changed'
                 with self.assertRaisesRegex(RuntimeError, 'five-clip'):
