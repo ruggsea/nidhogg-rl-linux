@@ -398,7 +398,14 @@ def checked_config(cfg):
                           # The five-clip check was re-run green offline at fa60a4e8bc69c0563918f05b8415376d84a406b7.
                           '954b95199143c2dfa899b740164ff6c04c265f672caedb255b50f5af2fe5751e',  # stream 25-D sword, fork tree fa60a4e
                           '4c88f25182e16cc3b4eebe95a4954eba36c2dc97eb3f97a27fdf542f073e1a29',  # stream non-sword, fork tree fa60a4e
-                          'b5206259a657aca9fbb4888e3f359e3c37162fc8ebaa87583b3c78230d5acdb6'):  # paired (base-death), fork tree fa60a4e
+                          'b5206259a657aca9fbb4888e3f359e3c37162fc8ebaa87583b3c78230d5acdb6',  # paired (base-death), fork tree fa60a4e
+                          # Lever A pivot: fresh learner (warm_start=None for selfplay-best-long-sword),
+                          # r_forward 4.0 -> 8.0. Only the option table changed, sword_obs and all
+                          # reader-relevant files byte-identical. The five-clip check was re-run green
+                          # offline at ab2a2fec5d3bcd50fc892bbd0647000e8c2f0a49.
+                          'b4020b21b523cd91fc2035b4aa6fe2d14118e23e9a0563b0eedf1097ac5cf1e0',  # stream 25-D sword, fork tree ab2a2fe
+                          '8797b89831c493890a4a2fd2c472423e6dbec6d42d8330cc91cc50335e44f04f',  # stream non-sword, fork tree ab2a2fe
+                          'cd94dfa052811f18af86c4ceaa22ea5da8120ec8fdea2c6dbd2f03538db0b8ec'):  # paired (base-death), fork tree ab2a2fe
         raise RuntimeError('training sources differ from the five-clip check')
     # check_commit identifies the commit at which the five-clip check was re-run green.
     if metrics.canonical_hash(cfg['code_sha256']) in (
@@ -436,6 +443,11 @@ def checked_config(cfg):
             '4c88f25182e16cc3b4eebe95a4954eba36c2dc97eb3f97a27fdf542f073e1a29',
             'b5206259a657aca9fbb4888e3f359e3c37162fc8ebaa87583b3c78230d5acdb6'):
         check_commit = 'fa60a4e8bc69c0563918f05b8415376d84a406b7'
+    elif metrics.canonical_hash(cfg['code_sha256']) in (
+            'b4020b21b523cd91fc2035b4aa6fe2d14118e23e9a0563b0eedf1097ac5cf1e0',
+            '8797b89831c493890a4a2fd2c472423e6dbec6d42d8330cc91cc50335e44f04f',
+            'cd94dfa052811f18af86c4ceaa22ea5da8120ec8fdea2c6dbd2f03538db0b8ec'):
+        check_commit = 'ab2a2fec5d3bcd50fc892bbd0647000e8c2f0a49'
     else:
         check_commit = 'ea0cd9b6f4520c4a794ac88547c8c6c5e2eefb10'
     marked = dict(cfg, valid=True, check_commit=check_commit)
