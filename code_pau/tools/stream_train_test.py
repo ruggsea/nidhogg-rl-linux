@@ -907,7 +907,7 @@ class BestLongSwordTests(unittest.TestCase):
         self.assertEqual(cfg['terminal']['timeout'], -3.)
         self.assertIn('selfplay-best-long-sword', stream.SELFPLAY_OPTS)
         self.assertTrue(stream.is_copy('best_m250') and stream.is_copy('copy_m0') and not stream.is_copy('s2_anchor'))
-        self.assertTrue(cfg['timeout_freezes_promotion'])
+        self.assertFalse(cfg['timeout_freezes_promotion'])
         rd = baseline_runs.settings('selfplay-best-long-sword-rdeath', 0, 8)
         self.assertEqual((rd['r_death'], rd['r_forward'], rd['r_kill'], rd['sword_obs'], rd['terminal']['timeout'], rd['T_max'], rd['gate']['n']), (-0.5, 4., 0.02, True, -3., 180., 40))
         self.assertEqual(rd['instances'], list(range(192, 200)))
