@@ -88,10 +88,12 @@ class LaunchTests(unittest.TestCase):
                     cfg = obj._config('out', 'base', 'sha', baseline, 'launch', start, 1000, True)
                 marked = launch.checked_config(cfg)
                 self.assertIs(marked['valid'], True)
-                # The fork tree with the Lever A timeout_freezes_promotion fix (one value
-                # flip in the option table, matching test flip) is re-pinned against a fresh
-                # green five-clip check.
-                self.assertEqual(marked['check_commit'], '64c312f8b3c6c362e6197ac8669d78c0e5ed0250')
+                # The fork tree with the room-20 bad-end drop (df7c3bd) is re-pinned against a
+                # fresh green five-clip check. The paired path has byte-identical reader and
+                # (unhashed) stream-train code at this tree; it keeps its 64c312f check_commit.
+                expected = ('df7c3bd0c11a6da4b5a97391cad65b3341981155' if option in baseline_runs.STREAM
+                            else '64c312f8b3c6c362e6197ac8669d78c0e5ed0250')
+                self.assertEqual(marked['check_commit'], expected)
                 self.assertEqual(marked.pop('config_hash'), metrics.canonical_hash(marked))
                 cfg['code_sha256']['../tools/combat.py'] = 'changed'
                 with self.assertRaisesRegex(RuntimeError, 'five-clip'):

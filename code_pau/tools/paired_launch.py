@@ -412,7 +412,15 @@ def checked_config(cfg):
                           # green offline at 64c312f8b3c6c362e6197ac8669d78c0e5ed0250.
                           '2cfd1475ee478adb24af957bbf158393217d50e987ac04adff834d085029ae69',  # stream 25-D sword, fork tree 64c312f
                           '43d1bc02dcf7dcc209feb2fa94ffd728182deff770b64f0c421c4c0b4fb6536e',  # stream non-sword, fork tree 64c312f
-                          '23e29aa76d43c7f1d15dc60cfe9677bb708ec87ef82fff1d819c547f3e15e13a'):  # paired (base-death), fork tree 64c312f
+                          '23e29aa76d43c7f1d15dc60cfe9677bb708ec87ef82fff1d819c547f3e15e13a',  # paired (base-death), fork tree 64c312f
+                          # Room-20 bad-end drop (df7c3bd): stream_train.py BAD_END tuple gains the exact
+                          # live_positions.finish() message for a match that reaches the end screen
+                          # (room 20) without playable history. The drop routing changed; every
+                          # reader-relevant file is byte-identical. The five-clip check was re-run
+                          # green offline at df7c3bd0c11a6da4b5a97391cad65b3341981155
+                          # (7 sequences, 582 aligned frames, 20 recorded samples, 6 standing guard checks).
+                          'a6ada18dc48d2d36c1d723999c1b5fffc3f443e0287cfef367b7d9677994e94c',  # stream 25-D sword, fork tree df7c3bd
+                          '89fe269f4209035ffc88e29794d01bcc038414a5dfa4056ed3faa44ac0ba50c9'):  # stream non-sword, fork tree df7c3bd
         raise RuntimeError('training sources differ from the five-clip check')
     # check_commit identifies the commit at which the five-clip check was re-run green.
     if metrics.canonical_hash(cfg['code_sha256']) in (
@@ -460,6 +468,10 @@ def checked_config(cfg):
             '43d1bc02dcf7dcc209feb2fa94ffd728182deff770b64f0c421c4c0b4fb6536e',
             '23e29aa76d43c7f1d15dc60cfe9677bb708ec87ef82fff1d819c547f3e15e13a'):
         check_commit = '64c312f8b3c6c362e6197ac8669d78c0e5ed0250'
+    elif metrics.canonical_hash(cfg['code_sha256']) in (
+            'a6ada18dc48d2d36c1d723999c1b5fffc3f443e0287cfef367b7d9677994e94c',
+            '89fe269f4209035ffc88e29794d01bcc038414a5dfa4056ed3faa44ac0ba50c9'):
+        check_commit = 'df7c3bd0c11a6da4b5a97391cad65b3341981155'
     else:
         check_commit = 'ea0cd9b6f4520c4a794ac88547c8c6c5e2eefb10'
     marked = dict(cfg, valid=True, check_commit=check_commit)
