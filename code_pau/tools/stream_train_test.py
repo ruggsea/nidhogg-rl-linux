@@ -907,6 +907,80 @@ class BestLongSwordTests(unittest.TestCase):
         self.assertEqual(rd['instances'], list(range(192, 200)))
         self.assertIn('selfplay-best-long-sword-rdeath', stream.SELFPLAY_OPTS)
 
+    def test_gate_freezes_on_alarm_and_locks_copy_m0(self):
+        """Promotion is frozen by an active timeout alarm; gate rows always measure copy_m0, not the best copy."""
+        import random
+        cfg = baseline_runs.settings('selfplay-best-long-sword', 0, 8)
+        cfg.update(matches_target=1000, hold=1, config_hash='h',
+                   gate=dict(every=250, n=4, threshold=0.55, best_share=0.5, older_share=0.25))
+        obj = stream.Stream.__new__(stream.Stream)
+        obj.cfg = cfg
+        obj.valid_n = 250
+        obj.state = {'next_episode': 1, 'best': 'copy_m0', 'gate_opp': {}, 'gate_done': {},
+                     'freeze_promotion': False, 'mutual_pacifism_active': False, 'unreportable_windows': [],
+                     'regression_windows': [], 'pool_collapse_active': False, 'baseline_seq': 0,
+                     'baseline_segments': [], 'rebaseline_pending': False}
+        obj.pool = league.LeaguePool(anchor_share=0.5)
+        obj.pool.add_member(league.Opponent(opp_id='copy_m0', kind='snapshot', path='0.npz', is_anchor=False, created_match=0))
+        obj.jobs, obj.tests, obj.eval_rows = {}, [], []
+        obj.rng = random.Random(0)
+        with tempfile.TemporaryDirectory() as tmp:
+            obj.out = tmp
+            obj.log_path = str(Path(tmp) / 'run.log')
+            # A promotion already happened at 250: the gate for 500 must still measure the locked copy_m0.
+            obj.state['best'] = 'best_m250'
+            obj._queue_tests()
+            self.assertEqual([t[1] for t in obj.tests if len(t) == 4], ['copy_m0'] * 4)
+            rows = [dict(test_point=250, eval_type='gate', opp_id='copy_m0', learner_slot=1 + i % 2, outcome=o) for i, o in enumerate(('win', 'win', 'win', 'timeout'))]
+            obj.eval_rows = rows
+            obj._gate_check(250)
+            self.assertTrue(obj.state['gate_done']['250']['promoted'])
+            self.assertFalse(obj.state['gate_done']['250']['frozen'])
+            self.assertEqual(obj.state['best'], 'best_m250')
+            # Forced promotion freeze: the same score does not promote and records why.
+            obj.valid_n = 500
+            obj.state['freeze_promotion'] = True
+            obj.eval_rows = [dict(r, test_point=500) for r in rows]
+            obj._queue_tests()
+            # The 500 rows are already present, so the gate queues nothing new — the check runs from eval_rows.
+            self.assertEqual(obj.state['gate_opp']['500'], 'copy_m0')
+            obj._gate_check(500)
+            self.assertFalse(obj.state['gate_done']['500']['promoted'])
+            self.assertTrue(obj.state['gate_done']['500']['frozen'])
+
+    def test_apply_consequences_mirrors_league(self):
+        """The stream applies the same alarm consequences as the league trainer (freeze, mutual pacifism, pool collapse)."""
+        cfg = baseline_runs.settings('selfplay-best-long-sword', 0, 8)
+        cfg.update(matches_target=1000, hold=1, config_hash='h', timeout_freezes_promotion=True)
+        obj = stream.Stream.__new__(stream.Stream)
+        obj.cfg = cfg
+        obj.valid_n = 300
+        obj.state = {'valid_n': 300, 'freeze_promotion': False, 'mutual_pacifism_active': False,
+                     'pre_pacifism_anchor_share': 0.5, 'unreportable_windows': [], 'regression_active': False,
+                     'regression_windows': [], 'pool_collapse_active': False, 'baseline_seq': 0,
+                     'baseline_segments': [], 'rebaseline_pending': False, 'pool_anchor_share': 0.5}
+        obj.pool = league.LeaguePool(anchor_share=0.5)
+        fire = {'timeouts': {'active': True}, 'mutual_pacifism': {'active': True},
+                'kills_or_rooms_collapse': {'active': True}, 'pool_collapse': {'active': True}}
+        obj._apply_consequences(fire, 3)
+        self.assertTrue(obj.state['freeze_promotion'])
+        self.assertTrue(obj.state['mutual_pacifism_active'])
+        self.assertEqual(obj.pool.anchor_share, 1.0)
+        self.assertEqual(obj.state['unreportable_windows'], [3])
+        self.assertTrue(obj.state['regression_active'])
+        self.assertEqual(obj.state['regression_windows'], [3])
+        self.assertTrue(obj.state['pool_collapse_active'])
+        self.assertEqual(obj.state['baseline_seq'], 1)
+        self.assertTrue(obj.state['rebaseline_pending'])
+        clean = {'timeouts': {'active': False}, 'mutual_pacifism': {'active': False},
+                 'kills_or_rooms_collapse': {'active': False}, 'pool_collapse': {'active': False}}
+        obj._apply_consequences(clean, 4)
+        self.assertFalse(obj.state['freeze_promotion'])
+        self.assertFalse(obj.state['mutual_pacifism_active'])
+        self.assertFalse(obj.state['regression_active'])
+        self.assertFalse(obj.state['pool_collapse_active'])
+        self.assertEqual(obj.pool.anchor_share, 0.50)
+
 
 if __name__ == '__main__':
     unittest.main()

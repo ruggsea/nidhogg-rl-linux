@@ -351,7 +351,28 @@ class Stream(Paired):
         return cfg
 
     def _apply_consequences(self, status, window_id):
-        """Alarms are written down but change nothing."""
+        """Mirror the league trainer's alarm consequences: promotion freeze, mutual pacifism, regression, pool collapse."""
+        s = self.state
+        s['freeze_promotion'] = self.cfg.get('timeout_freezes_promotion', True) and bool(status['timeouts']['active'])
+        if status['mutual_pacifism']['active']:
+            if not s['mutual_pacifism_active']:
+                s['pre_pacifism_anchor_share'] = float(self.pool.anchor_share); self.pool.anchor_share = 1.0
+                s['mutual_pacifism_active'] = True
+            if window_id not in s['unreportable_windows']: s['unreportable_windows'].append(int(window_id))
+        elif s['mutual_pacifism_active']:
+            s['mutual_pacifism_active'] = False
+            self.pool.anchor_share = 0.50 if s['pool_collapse_active'] else float(s['pre_pacifism_anchor_share'])
+        s['regression_active'] = bool(status['kills_or_rooms_collapse']['active'])
+        if s['regression_active'] and window_id not in s['regression_windows']: s['regression_windows'].append(int(window_id))
+        pc = bool(status['pool_collapse']['active'])
+        if pc and not s['pool_collapse_active']:
+            s['pool_collapse_active'] = True; self.pool.anchor_share = 0.50; s['baseline_seq'] += 1
+            s['baseline_segments'].append({'baseline_seq': int(s['baseline_seq']), 'window_id': int(window_id), 'valid_n': int(self.valid_n), 'started_at': metrics.now_iso(), 'status': 'pending', 'policy': 'scripted_learner_v1', 'n_baseline': 50})
+            s['rebaseline_pending'] = True
+        elif not pc: s['pool_collapse_active'] = False
+        if s['mutual_pacifism_active']: self.pool.anchor_share = 1.0
+        elif s['pool_collapse_active']: self.pool.anchor_share = max(self.pool.anchor_share, 0.50)
+        s['pool_anchor_share'] = float(self.pool.anchor_share)
 
     def _pending_episodes(self):
         return self.pending
@@ -376,7 +397,7 @@ class Stream(Paired):
             for point in range(gate['every'], self.valid_n + 1, gate['every']):
                 if str(point) in done:
                     continue
-                opp = opps.setdefault(str(point), self.state.setdefault('best', 'copy_m0'))
+                opp = opps.setdefault(str(point), 'copy_m0')  # gate rows are locked to the fixed copy_m0 baseline
                 for slot in (1, 2):
                     have = sum(r['test_point'] == point and r.get('eval_type') == 'gate' and r['opp_id'] == opp
                                and r['learner_slot'] == slot for r in self.eval_rows)
@@ -478,7 +499,7 @@ class Stream(Paired):
         row, trs = validate(self.cfg, job['iid'], job['episode'], job['opp'], (rec, trs), out=self.out, attempt=job['attempt'])
         row.update(global_match=self.global_match + 1, eps=job['eps'], actor_seed=job['rng_seed'],
                    policy_sha256=job['policy_sha256'], policy_match=job['policy_match'], opp_sha256=self._opp_sha(job['opp']),
-                   reportable=True)
+                   reportable=not self.state['mutual_pacifism_active'])
         extra = []
         if is_copy(job['opp'].opp_id):
             with (Path(self.out) / row['position_log']).open() as src:
@@ -504,13 +525,15 @@ class Stream(Paired):
         if len(rows) < gate['n'] or str(point) in self.state['gate_done']:
             return
         score = gate_score([r['outcome'] for r in rows])
-        promoted = score > gate['threshold']
+        frozen = bool(self.state.get('freeze_promotion'))
+        promoted = score > gate['threshold'] and not frozen
         if promoted:
             oid = f'best_m{point}'
             path = str(Path(self.out) / 'checkpoints' / f'test_m{point}.npz')
             self.pool.add_member(league.Opponent(opp_id=oid, kind='snapshot', path=path, is_anchor=False, created_match=point))
             self.state['best'] = oid
         entry = dict(point=point, against=opp, n=len(rows), score=score, promoted=promoted, best=self.state['best'],
+                     frozen=frozen,
                      outcomes={o: sum(r['outcome'] == o for r in rows) for o in ('win', 'loss', 'timeout')}, ts=metrics.now_iso())
         self.state['gate_done'][str(point)] = entry
         metrics.append_fsync(str(Path(self.out) / 'gates.jsonl'), entry)

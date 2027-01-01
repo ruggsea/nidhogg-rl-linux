@@ -19,9 +19,9 @@ def load_baseline(path, expected_sha=LOCKED_BASELINE_SHA):
 V10_PATH = '/home/ruggsea/nf-p/pau86/results/s3_v10/checkpoints/s000100.npz'; V10_SHA = '5cc8ddedd706d7b4daedd0aef746de75a42636276ed5472f063d7fbc962bddb5'
 def make_learner(cfg):
     n = cfg["network"]; model = agent.DoubleDQN(obs_dim=cfg["obs_dim"], k=cfg["k"], n_actions=cfg["actions"], hidden=tuple(n["hidden"]), gamma=cfg["gamma"], lr=n["lr"], target_sync_every=n["target_sync_every"], grad_clip=n["grad_clip"], seed=cfg["seed"], n_step=cfg["n_step"])
-    if 'warm_start' not in cfg: return model
-    with open(V10_PATH, 'rb') as f: data = f.read()
-    if hashlib.sha256(data).hexdigest() != V10_SHA: raise IntegrityError('v10 weights hash mismatch')
+    if not (ws := cfg.get('warm_start')): return model
+    with open(ws['path'], 'rb') as f: data = f.read()
+    if hashlib.sha256(data).hexdigest() != ws['sha256']: raise IntegrityError('warm-start weights hash mismatch')
     with np.load(io.BytesIO(data), allow_pickle=False) as z:
         parent = agent.DoubleDQN(obs_dim=agent.OBS_DIM, k=cfg["k"], n_actions=cfg["actions"], hidden=tuple(n["hidden"]), gamma=cfg["gamma"], lr=n["lr"], target_sync_every=n["target_sync_every"], grad_clip=n["grad_clip"], seed=cfg["seed"], n_step=cfg["n_step"]) if cfg.get("sword_obs") else model  # 10-D parent fed v10 weights, then grown to 25-D
         for i, layer in enumerate(parent.params):
