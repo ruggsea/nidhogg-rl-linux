@@ -879,9 +879,13 @@ class BestLongSwordTests(unittest.TestCase):
         self.assertAlmostEqual(late[-1][5], 0.)
 
     def test_gate_score(self):
-        self.assertAlmostEqual(stream.gate_score(['win'] * 10 + ['timeout'] * 20 + ['loss'] * 10), 0.5)
-        self.assertGreater(stream.gate_score(['win'] * 3 + ['timeout'] * 37), 0.53)
-        self.assertLess(stream.gate_score(['win'] * 3 + ['timeout'] * 37), 0.55)
+        # Timeouts score 0: only a real win promotes.
+        self.assertAlmostEqual(stream.gate_score(['win'] * 10 + ['timeout'] * 20 + ['loss'] * 10), 0.25)
+        self.assertGreater(stream.gate_score(['win'] * 23 + ['timeout'] * 17), 0.55)
+        self.assertAlmostEqual(stream.gate_score(['win'] * 22 + ['timeout'] * 18), 0.55)
+        self.assertEqual(stream.gate_score(['timeout'] * 40), 0.)
+        self.assertEqual(stream.gate_score(['loss'] * 40), 0.)
+        self.assertEqual(stream.gate_score(['win'] * 40), 1.)
 
     def test_sample_gated_shares(self):
         import random
@@ -902,6 +906,7 @@ class BestLongSwordTests(unittest.TestCase):
         self.assertEqual(cfg['terminal']['timeout'], -3.)
         self.assertIn('selfplay-best-long-sword', stream.SELFPLAY_OPTS)
         self.assertTrue(stream.is_copy('best_m250') and stream.is_copy('copy_m0') and not stream.is_copy('s2_anchor'))
+        self.assertTrue(cfg['timeout_freezes_promotion'])
         rd = baseline_runs.settings('selfplay-best-long-sword-rdeath', 0, 8)
         self.assertEqual((rd['r_death'], rd['r_forward'], rd['r_kill'], rd['sword_obs'], rd['terminal']['timeout'], rd['T_max'], rd['gate']['n']), (-0.5, 4., 0.02, True, -3., 180., 40))
         self.assertEqual(rd['instances'], list(range(192, 200)))

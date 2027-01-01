@@ -135,8 +135,8 @@ def win_speed(trs, outcome, steps_per_match, bonus):
 
 
 def gate_score(outcomes):
-    """Score of the learner in check matches against the best copy: win 1, timeout 0.5, loss 0."""
-    return sum({'win': 1., 'timeout': .5}.get(o, 0.) for o in outcomes) / len(outcomes)
+    """Score of the learner in check matches against the best copy: win 1, timeout 0, loss 0."""
+    return sum({'win': 1.}.get(o, 0.) for o in outcomes) / len(outcomes)
 
 
 def sample_gated(pool, rng, best_id, best_share, older_share):
