@@ -34,7 +34,10 @@ MAX_DROP_SHARE = 0.25  # keeps MIN_HZ=13.5 strict while absorbing shared-host re
 STUCK_S = 15 * 60  # a match with a normal restart takes under 4 minutes
 STUCK = 'stuck session'
 UNREADABLE = 'position unavailable for 90 consecutive reads'
-BAD_END = ('end room without match stats', 'unexpected end sequence')  # the game's end screen could not be read
+# Room 20 (rMatchStats) with no playable history is an unreadable end screen too: the game reached
+# its end screen without leaving an arena room, so the match cannot be scored. Drop it, per the rule that
+# BAD_END-style failures retire the match instead of killing the run.
+BAD_END = ('end room without match stats', 'unexpected end sequence', 'unexpected room 20 without playable history')  # the game's end screen could not be read
 CLOSED = ('game disappeared or was replaced', 'ambiguous game or display mismatch', 'missing native game window')
 TEST_EPISODES = 900_000  # added to the episode id of a test match
 OTHER_SIDE = 10_000_000  # added to the episode id, so stacks and n-step sums never mix the two sides

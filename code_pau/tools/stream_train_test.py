@@ -396,6 +396,20 @@ class Runs(StreamTests):
         b = self.run_stream(target=40)
         self.assertEqual(b.dropped, 7)  # a restart does not forget them
 
+    def test_room_20_is_a_clean_drop_not_a_crash(self):
+        """A match that reaches the end screen (room 20) with no playable history is
+        dropped as an unreadable end screen, not a crash that kills the run."""
+        self.small()
+        self.fail = {20: RuntimeError('unexpected room 20 without playable history')}
+        a = self.run_stream(target=40)
+        a.run()  # must complete, not raise
+        dropped = [json.loads(x) for x in (Path(a.out)/'dropped.jsonl').open()]
+        self.assertEqual(len(dropped), 1)
+        self.assertEqual(dropped[0]['reason'], 'unreadable end screen')
+        self.assertEqual(dropped[0]['episode_id'], 20)
+        self.assertEqual(a.valid_n, 40)
+        self.assertFalse(any(r['episode_id'] == 20 for r in a.matches))
+
     def test_the_number_of_a_dropped_match_is_not_used_again(self):
         self.small()
         a = self.run_stream(target=40)

@@ -181,6 +181,24 @@ class PositionTest(unittest.TestCase):
                     self.assertEqual(row['outcome'], 'win' if (end == 32) != flip else 'loss')
                     self.assertGreaterEqual(row['duration_s'], 12.)
 
+    def test_room_20_without_playable_history_is_a_bad_end_message(self):
+        # Room 20 (rMatchStats) must raise the exact message the stream layer
+        # drops as a bad end, so a match that jumps to the end screen cannot
+        # kill a run. No playable history: the first read is room 20.
+        for following in (20, None):
+            with self.subTest(following=following):
+                with self.assertRaisesRegex(RuntimeError, 'unexpected room 20 without playable history'):
+                    self.play_end(20, delay=0, following=following)
+                self.assertFalse(self.proxy.trs)
+                self.assertTrue(self.disp.release_all.called)
+        # Same raise from finish() with a stepped match and with no step.
+        self.env.now = lambda: 1.5
+        for step in (0, 3):
+            dispatcher = Mock()
+            with self.assertRaisesRegex(RuntimeError, 'unexpected room 20 without playable history'):
+                self.reader.finish(20, dispatcher, step, 1, 1.0, 180.0)
+            dispatcher.release_all.assert_called_once_with()
+
     def test_unresolved_end_and_wrong_room_fail_closed(self):
         for end, following in ((32, 32), (32, 26), (26, 29), (26, None), (20, 20)):
             with self.subTest(end=end, following=following):
