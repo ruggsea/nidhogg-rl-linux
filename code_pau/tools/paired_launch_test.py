@@ -89,10 +89,11 @@ class LaunchTests(unittest.TestCase):
                 marked = launch.checked_config(cfg)
                 self.assertIs(marked['valid'], True)
                 # The fork tree with the UTD=1.0 -> 0.25 + stratified replay sampling fix
-                # (237643f4a4c9335d68db68fb936436bf99f93049) is re-pinned against a fresh green
-                # five-clip check. Both paired and stream options change hash at this tree
-                # (league/agent.py is hashed by the paired family too).
-                expected = '237643f4a4c9335d68db68fb936436bf99f93049'
+                # (237643f...) is re-pinned at 10cfcdf against a fresh green
+                # five-clip check, after the agent.py ReplayProxy stratify fix. Both paired
+                # and stream options change hash at this tree (league/agent.py is hashed by
+                # the paired family too).
+                expected = '10cfcdf7f4fe702f0cca637b347cec1e09e85fa3'
                 self.assertEqual(marked['check_commit'], expected)
                 self.assertEqual(marked.pop('config_hash'), metrics.canonical_hash(marked))
                 cfg['code_sha256']['../tools/combat.py'] = 'changed'
