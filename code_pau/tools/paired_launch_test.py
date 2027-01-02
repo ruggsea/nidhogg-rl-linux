@@ -88,11 +88,11 @@ class LaunchTests(unittest.TestCase):
                     cfg = obj._config('out', 'base', 'sha', baseline, 'launch', start, 1000, True)
                 marked = launch.checked_config(cfg)
                 self.assertIs(marked['valid'], True)
-                # The fork tree with the room-20 bad-end drop (df7c3bd) is re-pinned against a
-                # fresh green five-clip check. The paired path has byte-identical reader and
-                # (unhashed) stream-train code at this tree; it keeps its 64c312f check_commit.
-                expected = ('df7c3bd0c11a6da4b5a97391cad65b3341981155' if option in baseline_runs.STREAM
-                            else '64c312f8b3c6c362e6197ac8669d78c0e5ed0250')
+                # The fork tree with the UTD=1.0 -> 0.25 + stratified replay sampling fix
+                # (237643f4a4c9335d68db68fb936436bf99f93049) is re-pinned against a fresh green
+                # five-clip check. Both paired and stream options change hash at this tree
+                # (league/agent.py is hashed by the paired family too).
+                expected = '237643f4a4c9335d68db68fb936436bf99f93049'
                 self.assertEqual(marked['check_commit'], expected)
                 self.assertEqual(marked.pop('config_hash'), metrics.canonical_hash(marked))
                 cfg['code_sha256']['../tools/combat.py'] = 'changed'
