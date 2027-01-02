@@ -824,14 +824,37 @@ class NumbersTests(unittest.TestCase):
         self.assertEqual({stream.sample_recent(small, rng, 5, 0.80).opp_id for _ in range(50)}, {'copy_m0'})
 
     def test_forward_reward_pays_net_progress(self):
-        def tr(room, pos, gone=False, y=.4):
-            obs = np.zeros(10, dtype=np.float32); obs[6], obs[2], obs[3], obs[9] = room/3, pos, y, -1. if gone else 0.
+        def tr(room, pos, gone=False, y=.4, arrow=1.):
+            obs = np.zeros(10, dtype=np.float32); obs[6], obs[2], obs[3], obs[9], obs[7] = room/3, pos, y, -1. if gone else 0., arrow
             return (1, 0, 29, obs, 1, .01, obs, False, 1, 'x')
         walk = [tr(0, .2), tr(0, .9), tr(1, .1), tr(1, .5, gone=True), tr(1, .3), tr(0, .95)]
         got = [t[5] - .01 for t in stream.forward(walk, 1.)]
         np.testing.assert_allclose(got, [.7, .2, 0, .2, -.35, 0], atol=1e-6)
         self.assertEqual(stream.forward(walk, 0.), walk)
         self.assertEqual([t[3] is u[3] and t[6:] == u[6:] for t, u in zip(walk, stream.forward(walk, 1.))], [True]*6)
+
+    def test_forward_reward_pays_only_when_arrow_owned_on_both_steps(self):
+        # t[3] is the current frame, t[6] the next one (as in the real stream); arrow_rel obs[7] > 0.5
+        # means this fighter owns the GO arrow
+        def tr(room, pos, arrow, arrow_next):
+            cur = np.zeros(10, dtype=np.float32); cur[6], cur[2], cur[7] = room/3, pos, arrow
+            nxt = cur.copy(); nxt[7] = arrow_next
+            return (1, 0, 29, cur, 1, .01, nxt, False, 1, 'x')
+        walk = [tr(0, .2, 1., 1.), tr(0, .9, 1., 1.), tr(1, .1, 1., 1.)]
+        got = [t[5] - .01 for t in stream.forward(walk, 1.)]
+        self.assertTrue(np.allclose(got, [.7, .2, 0], atol=1e-6), got)  # arrow-owned on both steps: pays net progress
+        for other in (0., -1.):  # GO arrow absent or in the opponent's hand: no pay
+            walk = [tr(0, .2, other, other), tr(0, .9, other, other), tr(1, .1, other, other)]
+            got = [t[5] - .01 for t in stream.forward(walk, 1.)]
+            self.assertTrue(np.allclose(got, [0, 0, 0], atol=1e-6), (other, got))
+        # owned on the current frame only: the next step already hands it away, no pay
+        walk = [tr(0, .2, 1., 0.), tr(0, .9, 1., 1.), tr(1, .1, 1., 1.)]
+        got = [t[5] - .01 for t in stream.forward(walk, 1.)]
+        self.assertTrue(np.allclose(got, [0, .2, 0], atol=1e-6), got)
+        # owned on the next frame only: the current step already lost it, no pay
+        walk = [tr(0, .2, 0., 1.), tr(0, .9, 0., 1.), tr(1, .1, 1., 1.)]
+        got = [t[5] - .01 for t in stream.forward(walk, 1.)]
+        self.assertTrue(np.allclose(got, [0, 0, 0], atol=1e-6), got)
 
     def test_reward_options(self):
         get = lambda o: baseline_runs.settings(o, 0, 8)

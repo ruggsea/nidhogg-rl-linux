@@ -187,9 +187,14 @@ def _load_continuation(self_obj):
 
 
 def forward(trs, r_forward):
-    """Add r_forward for each room of progress. Progress is the room plus the place in it, seen from the fighter's own
-    direction (obs 6 and 2). While the fighter cannot be seen, its last place counts. The sum over a match is
-    r_forward times the net progress, so walking back and forth pays nothing."""
+    """Add r_forward for each room of progress, paid only while the fighter owns the GO arrow.
+
+    Progress is the room plus the place in it, seen from the fighter's own direction (obs 6 and 2).
+    While the fighter cannot be seen, its last place counts. The sum over a match is
+    r_forward times the net progress, so walking back and forth pays nothing. The gate on obs[7] (the
+    arrow-rel flag, +1 when this fighter owns the GO arrow) means running past a crouching opponent to the
+    camera tether pays nothing: the learner is only paid for real arrow-owned progress.
+    """
     if not r_forward or not trs:
         return trs
     places = []
@@ -198,7 +203,8 @@ def forward(trs, r_forward):
         missing = obs[9] < 0 or (obs[2] == .5 and obs[3] == np.float32(192. / fsm.Y_MAX) and obs[0] == 0)
         places.append(places[-1] if missing and places else 3 * float(obs[6]) + float(obs[2]))
     places.append(places[-1])  # a finished match has no next place
-    return [(*t[:5], t[5] + r_forward * (after - before), *t[6:]) for t, before, after in zip(trs, places, places[1:])]
+    return [(*t[:5], t[5] + (r_forward * (after - before) if float(t[3][7]) > .5 and float(t[6][7]) > .5 else 0.), *t[6:])
+            for t, before, after in zip(trs, places, places[1:])]
 
 
 class Held:

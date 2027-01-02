@@ -2,7 +2,23 @@
 
 Dated forks. Format: **Chosen / Alternatives / Why / Decided by / Change if / Evidence**.
 
-> **Pre-2026-12-06 archive:** entries from 2026-11-26 through 2026-12-05 (4561 lines, 205 `##` entries, body sha256 `23c7677b5937fabdb974449cd73da4f226e504a9118cc83dd5d9be85c0ba46c2`) were moved verbatim to `docs/history/DECISIONS-2026-12-05-and-earlier.md` (original `DECISIONS.md` at `1a90758`: 5395 lines, 231 `##` entries, sha256 `17c4e09f831c1f300c14d3bc867486e6927e99779553ddad4806488c7c5dfb9a`). This file keeps 2026-12-06 onward (26 `##` entries, body sha256 `fb83df72eb2b735c0882f6c9c7329eb9a0ba13611f4a110498c0235026050121`).
+> **Pre-2026-12-06 archive:** entries from 2026-11-26 through 2026-12-05 (4561 lines, 205 `##` entries, body sha256 `23c7677b5937fabdb974449cd73da4f226e504a9118cc83dd5d9be85c0ba46c2`) were moved verbatim to `docs/history/DECISIONS-2026-12-05-and-earlier.md` (original `DECISIONS.md` at `1a90758`: 5395 lines, 231 `##` entries, sha256 `17c4e09f831c1f300c14d3bc867486e6927e99779553ddad4806488c7c5dfb9a`). This file keeps 2026-12-06 onward (27 `##` entries as of the 2027-01-02T07:15Z edit; the archive-time body sha256 `fb83df72eb2b735c0882f6c9c7329eb9a0ba13611f4a110498c0235026050121` is historical and no longer matches this file).
+
+---
+
+## 2027-01-02T07:15Z — Arrow-gated r_forward (live-run stalemate fix): pay forward only when the fighter owns the GO arrow
+
+**Evidence (utd025, freja, 74fc972, games 192–215, 29-D geometry):**
+gates never promoted (all 5 rows: m250=0.025, m500=0.000, m750=0.150, m1000=0.100, m1250=0.225 — best copy_m0 throughout).
+m500 gate row (position log game-212/.../m900735...): outcome=timeout, 2700 steps, room 29 throughout, go=0 on every record (0 hits of either owner), learner x track 807→1023→808 (runs past a stationary copy_m0 to the camera tether, then stays).
+Recent training match gm=1464 (05:5xZ): same pattern — 2701 records all go=0, x 806→1028→894, room 29. Surrounding gm=1457 shows the healthy pattern (go flips 0/2/1, x sweeps 254→1890, room 32).
+
+**Chosen:** `forward()` in `code_pau/tools/stream_train.py` (74fc972) pays `r_forward × (place_after − place_before)` only when the frame's obs[7] (arrow_rel) is > 0.5 on BOTH the current and the next transition — i.e. the fighter owns the GO arrow across the whole step. Otherwise the forward term is 0. No other change: win/loss/timeout/r_kill/r_death/win_speed/gate rules/config all unchanged.
+**Why:** `forward()` currently pays +8·Δplace unconditionally (utd025 r_forward=8.0), so running past a crouching opponent to the tether pays the same reward as real progress toward the end room — 250→1400 matches of training make the learner chase the camera tether instead of the arrow. With obs[7]==0 on every record, the gate pays 0 and the learner re-receives real signal only when it owns the GO arrow (where the healthy wins come from). The last transition is a no-op either way (places[n] == places[n-1], zero bonus already).
+**Alternatives:** (a) gate on obs[7]>0.5 on the current frame only — rejected: pays for a step that ends by handing the GO arrow away; (b) zero the forward term outright — rejected: destroys the within-room progress signal on real arrow-owned matches (the healthy gm=1457-style movement); (c) reward arrow ownership directly (new term) — rejected: a new reward axis, not a minimal fix.
+**Change if:** the fix does not turn the gate rows up (e.g. m250 > 0.55) within the fresh run: revisit the timeout scoring / record_match timeout = 0.0 cap (named in the 2026-12-31T09:10Z entry), not the arrow gate.
+**Decided by:** Pi Chief (operator, from 06:49 EUREKA task + this pre-registration). Ruling of the live run: utd025 is stopped before this fix is tested; the fix is NOT applied to the deployed 74fc972 copy on the farm until the fresh run starts. No code is deployed to freja until the unit tests + five-clip check pass and a fresh run is authorized.
+**Evidence (fresh-run gate):** unit tests (stream_train_test.py, `test_forward_reward_pays_net_progress` + the new arrow-gate test) and the five-clip check on the fix branch. Not launched: this entry is a pre-registration, not a launch sign-off.
 
 ---
 
