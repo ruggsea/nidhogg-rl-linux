@@ -5,6 +5,7 @@ from contextlib import contextmanager, ExitStack
 import multiprocessing as mp
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import time
@@ -262,9 +263,16 @@ def enter(iid):
     print('READY', iid, identity, n._geometry(iid), flush=True)
 
 
+TAG_RE = re.compile(r'^-[a-z0-9][a-z0-9-]*$')
+
+
 @contextmanager
-def reserve(root, option, start, width=2, geometry_obs=False):
-    name = baseline_runs.folder(option, start, width) + ('-geom' if geometry_obs else '')
+def reserve(root, option, start, width=2, geometry_obs=False, tag=''):
+    # tag is a literal directory-name suffix (e.g. '-utd025') keeping a re-run's results
+    # dir distinct from the archived one; it must be a simple slug, never a path.
+    if tag and not TAG_RE.match(tag):
+        raise ValueError(f'invalid results-dir tag: {tag!r}')
+    name = baseline_runs.folder(option, start, width) + ('-geom' if geometry_obs else '') + tag
     out = root/name
     with ExitStack() as stack:
         stack.enter_context(v11_watch.exclusive(root/f'.{name}.lock'))
@@ -498,7 +506,7 @@ STREAM_MATCHES = 3000  # about 5 hours at 21 sessions if the learner keeps up
 STREAM_TARGETS = {'selfplay-forward': 5000, 'selfplay-recent-forward': 5000, 'selfplay-recent-progress': 5000, 'selfplay-recent-progress-anc25': 5000, 'selfplay-recent-progress-hold4': 5000, 'selfplay-recent-apex': 5000, 'selfplay-recent-decay': 3000, 'selfplay-forward-sword': 5000, 'selfplay-best-long-sword-rdeath': 1000}
 
 
-def train(option, start, commit, width=2, geometry_obs=False):
+def train(option, start, commit, width=2, geometry_obs=False, tag=''):
     from tools.paired_train import Paired
     from tools.stream_train import Stream
 
@@ -508,7 +516,7 @@ def train(option, start, commit, width=2, geometry_obs=False):
 
     ids = baseline_runs.settings(option, start, width)['instances']
     pin(LEARNERS[ids[0]//2])
-    with reserve(n.FARM/'results', option, start, width, geometry_obs) as out, ExitStack() as stack:
+    with reserve(n.FARM/'results', option, start, width, geometry_obs, tag) as out, ExitStack() as stack:
         workers = {}
         ctx = mp.get_context('spawn')
         cancel = ctx.Event()
@@ -543,10 +551,12 @@ def main():
     run.add_argument('--games', type=int, default=2, help='games that play at the same time for this learner')
     run.add_argument('--geometry-obs', action='store_true',
                      help='extend 25-D sword frames with the 4 geometry features (needs a sword_obs option)')
+    run.add_argument('--tag', default='', metavar='SUFFIX',
+                     help="literal results-dir suffix (e.g. -utd025) to keep a re-run's results dir distinct")
     args = parser.parse_args()
     cpu_only()
     if args.command == 'train':
-        train(args.option, args.start, args.commit, args.games, args.geometry_obs)
+        train(args.option, args.start, args.commit, args.games, args.geometry_obs, args.tag)
         return
     if Path(os.environ['NIDART']) != n.FARM/'art'/str(args.iid):
         raise RuntimeError('game needs its own screenshot directory')

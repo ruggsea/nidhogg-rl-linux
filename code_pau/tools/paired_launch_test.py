@@ -147,6 +147,14 @@ class LaunchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td, launch.reserve(Path(td), 'selfplay-forward-sword', 0, 80) as out:
             self.assertEqual(out.name, 'selfplay-forward-sword-w80-s0')
 
+    def test_results_tag_makes_a_distinct_dir_name(self):
+        with tempfile.TemporaryDirectory() as td, launch.reserve(Path(td), 'selfplay-forward-sword', 0, 80, True, '-utd025') as out:
+            self.assertEqual(out.name, 'selfplay-forward-sword-w80-s0-geom-utd025')
+        for bad in ('utd025', '-', '-UTD025', '-../other', '-a b'):
+            with self.assertRaises(ValueError):
+                with launch.reserve(Path('/tmp'), 'selfplay-forward-sword', 0, 80, True, bad):
+                    self.fail('tag must be refused')
+
     def test_geometry_obs_run_never_marked_valid(self):
         from league import metrics
         from tools import paired_launch
