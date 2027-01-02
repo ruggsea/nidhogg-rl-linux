@@ -283,8 +283,8 @@ class ReplayProxy:
     def __init__(self, buf, stratify=False): self.buf, self.trs, self.stratify = buf, [], bool(stratify)
     def __len__(self): return len(self.buf)
     def push(self, *tr): self.trs.append(tr); self.buf.push(*tr)
-    def sample(self, batch_size, rng=None, n_step=1, gamma=DEFAULT_GAMMA):
-        return self.buf.sample(batch_size, rng=rng, stratify=self.stratify, n_step=n_step, gamma=gamma)
+    def sample(self, batch_size, rng=None, stratify=None, n_step=1, gamma=DEFAULT_GAMMA):
+        return self.buf.sample(batch_size, rng=rng, stratify=self.stratify if stratify is None else bool(stratify), n_step=n_step, gamma=gamma)
 def rng_state(r):
     v, i, g = r.getstate(); return [v, list(i), g]
 def rng_restore(r, st): r.setstate((st[0], tuple(st[1]), st[2]))
