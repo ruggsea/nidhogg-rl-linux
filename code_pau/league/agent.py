@@ -239,8 +239,8 @@ class DoubleDQN:
         if self.target_sync_every > 0 and self.train_steps % self.target_sync_every == 0:
             self.sync_target()
         return {"loss": loss, "mean_q": mean_q, "grad_norm": float(norm), "train_steps": self.train_steps}
-    def train_step(self, replay: ReplayBuffer, batch_size=64, rng=None):
-        return self.update_batch(*replay.sample(batch_size, rng=rng, n_step=self.n_step, gamma=self.gamma))
+    def train_step(self, replay: ReplayBuffer, batch_size=64, rng=None, stratify=False):
+        return self.update_batch(*replay.sample(batch_size, rng=rng, stratify=stratify, n_step=self.n_step, gamma=self.gamma))
     def save(self, path):
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         payload = {"meta": np.array([self.obs_dim, self.k, self.n_actions, self.target_sync_every, self.train_steps, self.n_step], dtype=np.int64),

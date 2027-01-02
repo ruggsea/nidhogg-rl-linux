@@ -556,11 +556,13 @@ class Stream(Paired):
                    other_side_steps=len(extra))
         for tr in trs + extra:
             self.replay.push(*tr)
-        # Holding a move leaves fewer transitions, so each is used more often: 2 updates each at 4 steps, 4 at 8 steps.
-        updates = (steps if self.cfg['hold'] == 1 else steps // 2) if len(self.replay) >= train.BATCH else 0
+        # 0.25 UTD (Pi Chief ruling, 2027-01-01): the per-match update count is the old
+        # hold-aware count scaled by 1/4 (hold=1: 1 update per 4 raw steps; the held modes keep
+        # their /2-when-held scaling, so hold>1: 1 update per 8 raw steps).
+        updates = (steps if self.cfg['hold'] == 1 else steps // 2) // 4 if len(self.replay) >= train.BATCH else 0
         losses = []
         for _ in range(updates):
-            step = self.learner.train_step(self.replay, batch_size=train.BATCH, rng=self.np_rng)
+            step = self.learner.train_step(self.replay, batch_size=train.BATCH, rng=self.np_rng, stratify=True)
             require(all(np.isfinite(v) for v in step.values()), 'non-finite update')
             losses.append(step['loss'])
         for group in (self.learner.params, self.learner.target_params, self.learner._m, self.learner._v):

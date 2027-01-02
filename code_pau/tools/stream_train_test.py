@@ -326,7 +326,7 @@ class Runs(StreamTests):
                 self.assertEqual((result['valid_training_matches'], result['partial']), (40, False))
                 self.assertEqual((a.valid_n, len(a.matches), len(a.state['transitions'])), (40, 40, 40))
                 self.assertEqual(self.together, 8)
-                self.assertEqual(sum(r['train_delta'] for r in a.matches), 40*66)
+                self.assertEqual(sum(r['train_delta'] for r in a.matches), 40*(66 // 4))
                 copies = [m for m in a.pool.members if m.startswith('copy_')]
                 against = [r for r in a.matches if r['opp_id'].startswith('copy_')]
                 if option in ('selfplay', 'selfplay-forward'):
@@ -355,7 +355,7 @@ class Runs(StreamTests):
                 a.run()
                 self.assertEqual((a.valid_n, a.learner.n_step, len(a.eval_rows)), (40, 4, 3*2*4))
                 each = -(-66//hold)  # choices per match; learning starts when a batch of 64 is stored
-                self.assertEqual([r['train_delta'] for r in a.matches], [33 if each*i >= 64 else 0 for i in range(1, 41)])
+                self.assertEqual([r['train_delta'] for r in a.matches], [(66 // 2) // 4 if each*i >= 64 else 0 for i in range(1, 41)])
                 self.assertEqual(len(a.replay), 40*each)
                 b = self.run_stream(option, option, target=40)
                 self.assertEqual(agent.learner_hash(a.learner), agent.learner_hash(b.learner))
